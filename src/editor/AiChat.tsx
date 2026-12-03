@@ -2,21 +2,19 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { KeyRound } from "lucide-react";
 import { documentSchema, type TemplateDocument } from "./model";
 import type { ChatMessage, ConversationRecord } from "./aiApi";
-import { photoSamples } from "./photoCatalog";
 import { announcementSource, encodeAiDesign, prepareAiDesign, type AiAnnouncementTarget, type CanvasSnapshot, type RetainedCanvas } from "./aiWork";
 import { newConversationId, readChat, rememberOpen, rememberedOpen, saveChat } from "./chatHistory";
 import { AiChatHeader } from "./AiChatHeader";
+import { AiChatWelcome } from "./AiChatWelcome";
 import { AiComposer } from "./AiComposer";
 import { AiPhaseMark } from "./AiPhaseMark";
 import { baseWaitingConfirm, canSendNow, composerSendBlocked, planBoundOpen } from "./pendingResultPlan";
 import { useChatMessages } from "./useChatMessages";
-import { AiChatIdeas } from "./AiChatIdeas";
-import type { RevisionChoice } from "./aiPromptChips";
 import { canvasOutro } from "./AiCanvasMotion";
 import { chatSizeStep, chatWidthLimits, clampSize, readChatLayout, saveChatLayout, trackSize } from "./chatLayout";
 import { aiProviderSummary, isAiConfigured, readAiSettings, subscribeAiSettings, type AiSettings } from "./aiSettings";
 import { AiSettingsDialog } from "./AiSettingsDialog";
-import { runLocalAiDesign, suggestLocalRevision } from "./aiAgent";
+import { runLocalAiDesign } from "./aiAgent";
 import "./AiChat.css";
 
 // El encargo conserva su foto adjunta y el lienzo desde el que se preparó.
@@ -48,7 +46,6 @@ export function AiChat({
   onWorking,
   onPhase,
   onManual,
-  onBlank,
   hasHandEdits,
   getCanvasSnapshot,
   retainedCanvas,
@@ -84,7 +81,6 @@ export function AiChat({
   const [composerHeight, setComposerHeight] = useState(() => readChatLayout().height);
   const [chatWidth, setChatWidth] = useState(() => readChatLayout().width);
   const busy = Boolean(phase);
-  const [designed, setDesigned] = useState(false);
   const [saveNote, setSaveNote] = useState("");
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const [savingBase, setSavingBase] = useState(false);
@@ -143,7 +139,6 @@ export function AiChat({
   const sendBlocked = composerSendBlocked({ saving: savingBase, changedCanvas });
   const ideasAvailable = !restoringHistory && !inputDisabled;
   const showWelcome = ideasAvailable && messages.length === 0 && !baseToConfirm && !saveNote && !manualBase;
-  const showIdeas = showWelcome || (ideasAvailable && !designed);
 
   useEffect(() => {
     if (showWelcome) {
@@ -174,7 +169,6 @@ export function AiChat({
       const parsed = documentSchema.safeParse(detail);
       if (!parsed.success) return;
       thread.append({ role: "assistant", text: "Listo el anuncio de prueba." });
-      setDesigned(true);
       delivered.current(parsed.data);
     }
     window.addEventListener("qroma-ai-demo", onDemo);
@@ -187,7 +181,6 @@ export function AiChat({
     rememberOpen(row.id);
     setConversationId(row.id);
     thread.replace(row.messages);
-    setDesigned(Boolean(row.qroma));
     setManualBase(Boolean(row.manualBase && row.qroma));
     setSaveNote("");
   }
@@ -260,19 +253,24 @@ export function AiChat({
 
   useEffect(() => {
     mounted.current = true;
-    const attempt = ++opening.current;
+    let active = true;
     const id = keepCanvas ? initialChatId : rememberedOpen() || initialChatId;
     if (!id) {
       setRestoringHistory(false);
-      return () => { mounted.current = false; };
+      return () => {
+        active = false;
+        mounted.current = false;
+      };
     }
     const loader = keepCanvas ? openBound(id) : openSaved(id);
     void loader.catch(() => {
-      if (mounted.current) setSaveNote("No se pudo abrir el historial.");
+      if (active && mounted.current) setSaveNote("No se pudo abrir el historial.");
     }).finally(() => {
-      if (mounted.current && attempt === opening.current) setRestoringHistory(false);
+      // Usa la bandera local del efecto porque openBound/openSaved también incrementan opening.current.
+      if (active && mounted.current) setRestoringHistory(false);
     });
     return () => {
+      active = false;
       mounted.current = false;
       opening.current++;
       if (activeController.current) {
@@ -282,26 +280,6 @@ export function AiChat({
       }
     };
   }, []);
-
-  /** Pide una idea al proveedor BYOK configurado para rellenar el formulario de anuncio. */
-  function suggestRevision(choice: RevisionChoice) {
-    if (!configured) {
-      setSettingsOpen(true);
-      return Promise.reject(Error("Configura tu API Key en «Configurar IA» para pedir sugerencias."));
-    }
-    const photos = photoSamples.map(({ id, label }) => ({ id, label }));
-    const controller = new AbortController();
-    return suggestLocalRevision(
-      settings,
-      photos,
-      {
-        ...(choice.tipo ? { tipo: choice.tipo } : {}),
-        ...(choice.diseno ? { diseno: choice.diseno } : {}),
-        ...(choice.formato ? { formato: choice.formato } : {}),
-      },
-      controller.signal,
-    );
-  }
 
   /** Cancela inmediatamente el bucle BYOK y las peticiones fetch en curso. */
   function cancelWork() {
@@ -384,7 +362,6 @@ export function AiChat({
         delivered.current(result.doc);
         const after = getCanvasSnapshot();
         retainedCanvas.current = { chatId: id, docId: after.doc.id, contentRevision: after.contentRevision, qroma: result.qroma };
-        setDesigned(true);
         setManualBase(false);
       }
     } catch (error) {
@@ -439,7 +416,7 @@ export function AiChat({
         onSettings={() => setSettingsOpen(true)}
       />
       <div className="ai-log" ref={thread.scroll} data-welcome={showWelcome || undefined}>
-        {!configured && !busy && (
+        {!configured && !busy && !showWelcome && (
           <div className="ai-assistant ai-confirm" role="region" aria-label="Configurar IA local">
             <p>Conecta tu propia API Key (Google Gemini o cualquier API OpenAI-compatible) para diseñar directo desde tu navegador.</p>
             <button type="button" className="ai-keep" onClick={() => setSettingsOpen(true)}>
@@ -468,17 +445,18 @@ export function AiChat({
         {saveNote && <p className="ai-assistant ai-feedback" role="status">{saveNote}</p>}
         {manualBase && !pendingOpen && !changedCanvas && !busy && <p className="ai-assistant ai-feedback" role="status">La IA continuará desde el lienzo actual.</p>}
         {busy && <AiPhaseMark phase={phase} detail={phaseDetail} />}
-        {showIdeas && (
-          <AiChatIdeas
-            welcome={showWelcome}
-            width={doc.width}
-            height={doc.height}
-            sendBlocked={inputDisabled || sendBlocked}
-            preserveCanvas={manualBase}
-            onBlank={onBlank}
-            onSendRevision={(prompt, target) => { void send(prompt, target); }}
-            onSuggest={suggestRevision}
-          />
+        {showWelcome && (
+          configured ? (
+            <AiChatWelcome />
+          ) : (
+            <AiChatWelcome subtitle="Conecta tu propia API Key (Google Gemini o cualquier API OpenAI-compatible) para diseñar directo desde tu navegador.">
+              <div className="ai-welcome-action">
+                <button type="button" onClick={() => setSettingsOpen(true)}>
+                  <KeyRound size={14} aria-hidden="true" /> Configurar API Key
+                </button>
+              </div>
+            </AiChatWelcome>
+          )
         )}
       </div>
       <AiComposer

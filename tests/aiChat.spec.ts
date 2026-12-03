@@ -157,4 +157,10 @@ test("carga y selecciona automáticamente los modelos disponibles al ingresar la
   await dialog.getByRole("button", { name: "Guardar configuración" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Configurar IA (Gemini · gemini-2.5-pro)" })).toBeVisible();
+  // Tras configurar la API Key queda la bienvenida limpia con el logo, el spotlight y «¿Qué vamos a crear?», sin atajos de formato.
+  const welcome = page.locator(".ai-welcome");
+  await expect(welcome.getByRole("heading", { name: "¿Qué vamos a crear?", exact: true })).toBeVisible();
+  await expect(welcome.locator(".ai-welcome-logo")).toBeVisible();
+  await expect(welcome.locator(".ai-welcome-light")).toBeAttached();
+  await expect(welcome.getByRole("button")).toHaveCount(0);
 });

@@ -32,7 +32,22 @@
 }
 
 .ai-welcome-intro h2 { margin: 0; font-size: 19px; font-weight: 670; line-height: 1.2; }
-.ai-welcome-intro p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.ai-welcome-intro p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+.ai-welcome-action {
+  display: flex;
+  justify-content: center;
+}
+
+.ai-welcome-action button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-color: var(--control-border);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  backdrop-filter: blur(8px);
+}
 
 .ai-welcome-mark {
   display: grid;
