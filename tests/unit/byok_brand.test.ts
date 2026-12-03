@@ -10,6 +10,7 @@ import {
 import {
   buildGeminiRequest, buildOpenAiRequest, sanitizeSchemaForGemini,
 } from "../../src/editor/aiProviders";
+import { parseGeminiModels, parseOpenAiModels } from "../../src/editor/aiModels";
 import { blank, layer } from "../../src/editor/model";
 
 test("safeAreaForDocument calcula márgenes genéricos en banners y redes sociales", () => {
@@ -130,4 +131,28 @@ test("buildGeminiRequest fusiona turnos consecutivos del mismo rol tras un reint
   const contents = req.body.contents as Array<{ role: string; parts: Array<{ text?: string }> }>;
   assert.deepEqual(contents.map((item) => item.role), ["user", "model"]);
   assert.equal(contents[0].parts.length, 2);
+});
+
+test("aiModels filtra y ordena modelos compatibles de Gemini y servidores OpenAI-compatible", () => {
+  const gemini = parseGeminiModels({
+    models: [
+      { name: "models/embedding-001", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] },
+      { name: "models/imagen-3.0", displayName: "Imagen", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.0-flash", displayName: "Gemini 2.0 Flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash", displayName: "Gemini 2.5 Flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-pro", displayName: "Gemini 2.5 Pro", supportedGenerationMethods: ["generateContent"] },
+    ],
+  });
+  assert.deepEqual(gemini.map((m) => m.id), ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
+  assert.equal(gemini[0].label, "Gemini 2.5 Flash (gemini-2.5-flash)");
+
+  const openAi = parseOpenAiModels({
+    data: [
+      { id: "text-embedding-3-small" },
+      { id: "whisper-1" },
+      { id: "qwen2.5:14b" },
+      { id: "gpt-4.1-mini" },
+    ],
+  });
+  assert.deepEqual(openAi.map((m) => m.id), ["gpt-4.1-mini", "qwen2.5:14b"]);
 });

@@ -127,3 +127,34 @@ test("muestra un error claro cuando el proveedor OpenAI-compatible rechaza la AP
   // Conserva el texto del encargo en el cuadro para que la persona pueda reintentar tras corregir la clave.
   await expect(page.getByRole("textbox", { name: "Encargo" })).toHaveValue(prompt);
 });
+
+test("carga y selecciona automáticamente los modelos disponibles al ingresar la API Key de Gemini", async ({ page }) => {
+  let receivedKey = "";
+  await page.route("https://generativelanguage.googleapis.com/v1beta/models*", async (route) => {
+    receivedKey = route.request().headers()["x-goog-api-key"] ?? "";
+    return route.fulfill({
+      json: {
+        models: [
+          { name: "models/text-embedding-004", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] },
+          { name: "models/gemini-2.5-pro", displayName: "Gemini 2.5 Pro", supportedGenerationMethods: ["generateContent"] },
+          { name: "models/gemini-2.5-flash", displayName: "Gemini 2.5 Flash", supportedGenerationMethods: ["generateContent"] },
+        ],
+      },
+    });
+  });
+
+  await openAiPanel(page);
+  await page.getByRole("button", { name: "Configurar API Key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar IA (BYOK)" });
+  await dialog.getByLabel("API Key").fill("AIza-clave-modelos");
+
+  // Espera la carga automática al escribir una clave válida y comprueba que aparece el selector con los modelos compatibles.
+  await expect(dialog.getByText("2 modelos disponibles con esta clave.")).toBeVisible();
+  expect(receivedKey).toBe("AIza-clave-modelos");
+  const select = dialog.getByLabel("Modelo");
+  await expect(select).toHaveValue("gemini-2.5-flash");
+  await select.selectOption("gemini-2.5-pro");
+  await dialog.getByRole("button", { name: "Guardar configuración" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Configurar IA (Gemini · gemini-2.5-pro)" })).toBeVisible();
+});

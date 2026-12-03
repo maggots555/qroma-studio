@@ -35,14 +35,81 @@
   font-size: 12px;
 }
 
-.ai-settings-key-row {
+.ai-settings-key-row,
+.ai-settings-model-row {
   display: flex;
   gap: 6px;
   align-items: center;
 }
 
-.ai-settings-key-row input {
+.ai-settings-key-row input,
+.ai-settings-model-row input,
+.ai-settings-model-row select {
   flex: 1;
+  min-width: 0;
+}
+
+.ai-settings-field {
+  display: grid;
+  gap: 6px;
+}
+
+.ai-settings-model-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-settings-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--highlight);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-settings-link:hover {
+  text-decoration: underline;
+  background: transparent;
+}
+
+.ai-settings-refresh {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.ai-settings-spin {
+  animation: ai-settings-rotate 0.8s linear infinite;
+}
+
+@keyframes ai-settings-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ai-settings-models-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: #86efac;
+  font-size: 12px;
+}
+
+.ai-settings-models-note {
+  display: block;
+  margin-top: 4px;
+  color: #ffc6a7;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .ai-settings-check {
@@ -61,4 +128,10 @@
   margin: 0;
   color: var(--danger);
   font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-settings-spin {
+    animation: none;
+  }
 }
