@@ -14,6 +14,8 @@
 
 Editor de plantillas y diseño gráfico en el navegador, open source y 100 % local, construido con Astro, React, TypeScript y react-konva. Guarda tus diseños en IndexedDB, exporta PNG a resolución completa y permite compartir proyectos editables en formato `.qroma`.
 
+**Pruébalo en vivo:** https://maggots555.github.io/qroma-studio/
+
 - **Plantillas de muestra:** Frecuencia Studio, Promoción · Laptop, Venta de equipos, Servicio · Diagnóstico y Recursos · Servicios.
 - **Kit de marca local (Brand Kit):** sube tus propios logos (PNG, WebP o JPG), fotos reutilizables, paleta de colores y textos frecuentes guardados en IndexedDB.
 - **Diseño asistido por IA (BYOK):** conecta tu propia API Key de Google Gemini o de cualquier servidor OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio) directo desde el navegador, sin servidor intermedio.
