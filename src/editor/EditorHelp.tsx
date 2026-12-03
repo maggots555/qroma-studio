@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Layers3, Pencil, Scan } from "lucide-react";
+import { HardDrive, Layers3, Pencil, Scan } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { publicUrl } from "./publicUrl";
 import "./EditorHelp.css";
@@ -75,7 +75,15 @@ export function EditorHelp({ onClose }: { onClose: () => void }) {
           </section>
         ))}
       </div>
-      <p className="editor-help-note">Los atajos de teclado se pausan mientras escribes en un campo.</p>
+      <div className="editor-help-footer">
+        <p className="editor-help-storage">
+          <HardDrive size={15} aria-hidden="true" />
+          <span>
+            <strong>Guardado solo en este navegador:</strong> tus plantillas, piezas, Kit de marca y conversaciones se almacenan localmente en tu navegador (IndexedDB), sin cuenta ni servidor. Usa <strong>Compartir archivo .qroma</strong> para respaldarlos o llevarlos a otro equipo.
+          </span>
+        </p>
+        <p className="editor-help-note">Los atajos de teclado se pausan mientras escribes en un campo.</p>
+      </div>
     </Dialog>
   );
 }

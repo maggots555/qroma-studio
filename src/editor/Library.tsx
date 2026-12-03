@@ -2,6 +2,7 @@ import { useState, type DragEvent } from "react";
 import { Archive, ArchiveRestore, ArrowDown, ArrowDownUp, ArrowUp, Copy, Eye, FileUp, FolderOpen, GripVertical, Images, LayoutGrid, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { DeleteDocumentDialog } from "./DeleteDocumentDialog";
 import { LibraryGallery, LibraryPreview } from "./LibraryGallery";
+import { LocalStorageNotice } from "./LocalStorageNotice";
 import { Scene } from "./Scene";
 import { readLibraryOrder, saveLibraryOrder } from "./libraryOrder";
 import { compareByNewest, groupTemplatesBySize, moveVisibleTemplates, type TemplateSizeGroup } from "./librarySizes";
@@ -319,6 +320,7 @@ export function Library({
           </div>
         )}
       </div>
+      <LocalStorageNotice />
       <div className="library-filter">
         <div className="segments">
           {(canArchive

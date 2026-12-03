@@ -170,7 +170,7 @@ Una corrección de un bug dentro de una función que ya existe puede quedarse ah
 
 | Archivo | Líneas (última revisión) | Qué no se le agrega | A dónde sale lo siguiente |
 | --- | --- | --- | --- |
-| `Editor.tsx` | 1439 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
+| `Editor.tsx` | 1431 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`LocalSaveBadge.tsx`, `useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
 | `studio.css` | 1562 | El estilo de una sección que ya tiene componente | Un `.css` junto a ese componente, importado por él |
 | `Scene.tsx` | 616 | Otro gesto o adorno del lienzo | Un hermano del lienzo |
 | `recipeShape.ts` | 539 | Otra familia de la receta | El módulo de esa familia (`recipeDesignFields.ts`) |

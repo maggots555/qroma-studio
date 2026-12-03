@@ -3,13 +3,11 @@ import {
   LayoutGrid,
   Download,
   Eye,
-  CloudCheck,
-  CloudUpload,
-  CloudAlert,
   SlidersHorizontal,
   X,
   MessagesSquare,
 } from "lucide-react";
+import { LocalSaveBadge } from "./LocalSaveBadge";
 import {
   blank,
   resizeCanvas,
@@ -1116,9 +1114,6 @@ export default function Editor() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
-  const saveWarning =
-    status === "Cambios sin guardar" || status === "Almacenamiento no disponible";
-  const SaveIcon = saveWarning ? CloudAlert : status === "Guardando…" ? CloudUpload : CloudCheck;
   return (
     <div
       className="studio"
@@ -1163,10 +1158,7 @@ export default function Editor() {
           </button>
         </nav>
         <EditorMode assisted={aiMode} onManual={enterManual} onAssisted={enterAi} />
-        <span className={saveWarning ? "save-state save-warning" : "save-state"} role="status">
-          <SaveIcon size={16} aria-hidden="true" />
-          {status}
-        </span>
+        <LocalSaveBadge status={status} />
         <div className="top-actions">
           {inEditor && (
             <>

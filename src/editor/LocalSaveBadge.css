@@ -1,0 +1,73 @@
+.local-save-badge {
+  position: relative;
+}
+
+.local-save-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.local-save-trigger:hover,
+.local-save-trigger[aria-expanded="true"] {
+  border-color: var(--control-border);
+  background: var(--field);
+  color: var(--text);
+}
+
+.local-save-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(310px, calc(100vw - 24px));
+  padding: 13px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  white-space: normal;
+  line-height: 1.48;
+}
+
+.local-save-popover strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 640;
+}
+
+.local-save-popover p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.local-save-popover p + p {
+  margin-top: 7px;
+}
+
+.local-save-popover code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--workbench);
+  color: var(--text);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .local-save-trigger {
+    gap: 4px;
+    padding: 2px 6px;
+    min-height: 24px;
+  }
+}

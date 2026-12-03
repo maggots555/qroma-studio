@@ -2563,6 +2563,40 @@ test("Ayuda agrupa los atajos y anima la Q al abrir", async ({ page }, info) => 
   await expect(help).toBeHidden();
 });
 
+/** Comprueba los avisos de guardado local en Biblioteca, barra superior y Ayuda. */
+test("avisa que todo se guarda solo en el navegador en Biblioteca, barra superior y Ayuda", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // En la primera visita aparece el aviso discreto en la Biblioteca y desaparece al confirmarlo.
+  const notice = page.locator(".local-storage-notice");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("Todo se guarda solo en este navegador");
+  await notice.getByRole("button", { name: "Entendido", exact: true }).click();
+  await expect(notice).toBeHidden();
+
+  // Al recargar recuerda la decisión en localStorage.
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  // El indicador de la barra superior explica el guardado local al hacer clic y cierra con Escape.
+  const badge = page.getByRole("button", { name: "Guardado local", exact: true });
+  await badge.click();
+  const popover = page.locator(".local-save-popover");
+  await expect(popover).toBeVisible();
+  await expect(popover).toContainText("Se guarda solo en este navegador");
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+
+  // En Ayuda también queda documentado el guardado local y el respaldo en .qroma.
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Ayuda", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "Atajos del editor" });
+  await expect(help).toContainText("Guardado solo en este navegador:");
+  await expect(help).toContainText("Compartir archivo .qroma");
+});
+
 /** Comprueba la ficha de Qroma, la animación decorativa y su alternativa para pantallas con movimiento reducido. */
 test("Acerca de identifica al desarrollador y muestra la playa con aves en Q", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 920 });
