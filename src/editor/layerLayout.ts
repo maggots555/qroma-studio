@@ -1,0 +1,150 @@
+import type { LayerData } from "./model";
+import { connectorBounds, connectorPoints, isConnector } from "./connectors";
+
+type Point = { x: number; y: number };
+export type Bounds = Point & { width: number; height: number };
+type RotatedBounds = Bounds & { rotation: number };
+export type LayerPosition = Point & { id: string };
+export type LayerLayoutAction =
+  | { kind: "align"; axis: "x" | "y"; fraction: 0 | 0.5 | 1 }
+  | { kind: "distribute"; axis: "x" | "y" };
+export type AnchorSide = "left" | "right" | "top" | "bottom";
+/** Centro solo tiene sentido dentro de la referencia. Por fuera se usan los cuatro lados. */
+export type InsetSide = AnchorSide | "center";
+export type AnchorPlace = "outside" | "inside";
+
+/** Calcula la caja exterior de un rectángulo girado en píxeles del documento. */
+export function layerBounds(layer: RotatedBounds): Bounds {
+  // Konva gira la caja sobre su esquina inicial. Proyecta sus lados sobre X e Y para obtener los bordes visibles.
+  const radians = (layer.rotation % 360) * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  const right = { x: layer.width * cosine, y: layer.width * sine };
+  const down = { x: -layer.height * sine, y: layer.height * cosine };
+  return {
+    x: layer.x + Math.min(0, right.x) + Math.min(0, down.x),
+    y: layer.y + Math.min(0, right.y) + Math.min(0, down.y),
+    width: Math.abs(right.x) + Math.abs(down.x),
+    height: Math.abs(right.y) + Math.abs(down.y),
+  };
+}
+
+/**
+ * Lleva una caja medida dentro de la capa a píxeles del anuncio.
+ * El giro sale de la esquina superior izquierda de la capa, igual que en el lienzo.
+ */
+export function localBoxOnLayer(layer: RotatedBounds, local: Bounds): Bounds {
+  const radians = (layer.rotation % 360) * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  // Primero gira la esquina de la palabra alrededor del origen de la capa y después la traslada.
+  return layerBounds({
+    x: layer.x + local.x * cosine - local.y * sine,
+    y: layer.y + local.x * sine + local.y * cosine,
+    width: local.width,
+    height: local.height,
+    rotation: layer.rotation,
+  });
+}
+
+/**
+ * Calcula el nuevo origen de una capa para dejarla a un lado de otra caja.
+ * El lado elegido separa los bordes. El otro eje centra las dos cajas,
+ * para que un adorno quede a la altura de la palabra y no pegado arriba.
+ * No guarda la relación: el resultado son los x e y que se escriben en la capa.
+ */
+export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap: number) {
+  const box = layerBounds(layer);
+  let nextX = target.x + (target.width - box.width) / 2;
+  let nextY = target.y + (target.height - box.height) / 2;
+  if (side === "right") nextX = target.x + target.width + gap;
+  if (side === "left") nextX = target.x - gap - box.width;
+  if (side === "bottom") nextY = target.y + target.height + gap;
+  if (side === "top") nextY = target.y - gap - box.height;
+  return {
+    x: layer.x + (nextX - box.x),
+    y: layer.y + (nextY - box.y),
+  };
+}
+
+/**
+ * Calcula el origen para dejar una capa dentro de otra, con un margen en píxeles.
+ * El lado elegido mide el margen. El otro eje centra las dos cajas.
+ * center ignora el margen y centra los dos ejes. No guarda la relación.
+ */
+export function insetOrigin(layer: RotatedBounds, target: Bounds, side: InsetSide, gap: number) {
+  const box = layerBounds(layer);
+  // El centro es la base. Cada lado solo corre el eje del margen para no desalinear el otro.
+  let nextX = target.x + (target.width - box.width) / 2;
+  let nextY = target.y + (target.height - box.height) / 2;
+  if (side === "left") nextX = target.x + gap;
+  if (side === "right") nextX = target.x + target.width - gap - box.width;
+  if (side === "top") nextY = target.y + gap;
+  if (side === "bottom") nextY = target.y + target.height - gap - box.height;
+  return {
+    x: layer.x + (nextX - box.x),
+    y: layer.y + (nextY - box.y),
+  };
+}
+
+/** Calcula una caja que contiene todos los rectángulos ya proyectados al anuncio. */
+function unionBounds(boxes: readonly Bounds[]): Bounds | null {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  };
+}
+
+/** Mide la caja que abarca varios renglones en las coordenadas del anuncio. */
+export function selectionBounds(layers: readonly RotatedBounds[]): Bounds | null {
+  return unionBounds(layers.map(layerBounds));
+}
+
+/** Mide el tramo y sus remates para encuadrar, alinear y compartir el conector completo. */
+function placementBounds(item: LayerData, frames: ReadonlyMap<string, LayerData>): Bounds {
+  return isConnector(item) ? connectorBounds(item, connectorPoints(item, frames)) : layerBounds(item);
+}
+
+/** Mide un conjunto de capas, incluidos los extremos fijos a capas fuera de la selección. */
+export function layerSelectionBounds(layers: readonly LayerData[], references = layers): Bounds | null {
+  const frames = new Map(references.map((item) => [item.id, item]));
+  return unionBounds(layers.map((item) => placementBounds(item, frames)));
+}
+
+/** Devuelve las posiciones nuevas para alinear bordes o centros, o repartir el espacio libre entre capas. */
+export function arrangeLayerPositions(layers: readonly LayerData[], action: LayerLayoutAction): LayerPosition[] {
+  const frames = new Map(layers.map((item) => [item.id, item]));
+  const items = layers.map((layer) => ({ layer, box: placementBounds(layer, frames) }));
+  const bounds = unionBounds(items.map(({ box }) => box));
+  if (!bounds || layers.length < (action.kind === "align" ? 2 : 3)) return [];
+  const axis = action.axis;
+  const extent = axis === "x" ? "width" : "height";
+
+  /** Desplaza el origen de la capa para dejar su caja exterior en la posición solicitada. */
+  function position(layer: LayerData, start: number, nextStart: number): LayerPosition {
+    return { id: layer.id, x: layer.x, y: layer.y, [axis]: layer[axis] + (nextStart - start) };
+  }
+
+  if (action.kind === "align") {
+    // Usa el mismo borde o centro del rectángulo de toda la selección como referencia de cada capa.
+    const guide = bounds[axis] + bounds[extent] * action.fraction;
+    return items.map(({ layer, box }) => position(layer, box[axis], guide - box[extent] * action.fraction));
+  }
+
+  // Reparte el hueco entre bordes, incluso si las capas tienen anchos o altos distintos.
+  // Si se enciman y falta espacio, colócalas contiguas desde el primer borde.
+  items.sort((a, b) => a.box[axis] - b.box[axis]);
+  const occupied = items.reduce((sum, { box }) => sum + box[extent], 0);
+  const gap = Math.max(0, (bounds[extent] - occupied) / (items.length - 1));
+  let nextStart = bounds[axis];
+  return items.map(({ layer, box }) => {
+    const next = position(layer, box[axis], nextStart);
+    nextStart += box[extent] + gap;
+    return next;
+  });
+}

@@ -1,0 +1,25 @@
+.library-head .action-row { flex-wrap: wrap; }
+
+.library-card-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-bottom: 4px;
+}
+
+.card-body .library-card-title h3 { margin: 0; }
+
+.library-ai-origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #beeaff;
+  background: var(--selection);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.library-ai-origin svg { width: 12px; height: 12px; }

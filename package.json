@@ -1,0 +1,58 @@
+{
+  "name": "qroma-studio",
+  "version": "1.0.0",
+  "description": "Standalone open-source browser-based template and ad design editor built with Astro, React, TypeScript, and Konva.",
+  "author": "Jorge Magos",
+  "license": "MIT",
+  "keywords": [
+    "design-editor",
+    "template-editor",
+    "canvas",
+    "konva",
+    "astro",
+    "react",
+    "indexeddb",
+    "byok",
+    "mcp"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=26.13.1",
+    "pnpm": ">=12.21.0"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "astro preview",
+    "test:e2e": "playwright test",
+    "test:rapido": "node --experimental-strip-types --import ./scripts/qroma-ts-register.mjs --test tests/unit/*.test.ts",
+    "qroma:arte": "node scripts/qroma-arte.mjs",
+    "qroma:mcp": "node scripts/qroma-mcp.mjs",
+    "qroma:diagnostico": "node scripts/qroma-mcp-diagnostico.mjs"
+  },
+  "dependencies": {
+    "@astrojs/react": "7.1.9",
+    "@fontsource-variable/inter": "5.3.0",
+    "astro": "7.4.13",
+    "diff": "9.0.0",
+    "fflate": "0.8.3",
+    "konva": "10.10.0",
+    "lucide-react": "1.77.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-konva": "19.3.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8"
+  }
+}

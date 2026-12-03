@@ -1,0 +1,33 @@
+.ai-design { display: grid; gap: 3px; }
+.ai-design > span { color: var(--muted); font-size: 11px; }
+
+.ai-design-current,
+.ai-design-panel button {
+  width: 100%;
+  text-align: left;
+  color: #fff;
+  background: var(--field);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.ai-design-panel {
+  display: grid;
+  gap: 4px;
+}
+
+.ai-design-panel button[aria-selected="true"],
+.ai-design-panel button:hover,
+.ai-design-panel button:focus-visible {
+  border-color: #ff9a50;
+}
+
+.ai-design-preview {
+  width: 100%;
+  max-height: 168px;
+  object-fit: contain;
+  background: #0c1428;
+  border-radius: 8px;
+}

@@ -1,0 +1,103 @@
+button.ai-action {
+  position: relative;
+  isolation: isolate;
+}
+
+/* El halo del botón acompaña la Q y el texto se apoya sobre el fondo oscuro. */
+button.ai-action::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(108deg, #508bff39, #39bff02c 40%, #b474f826 73%, #f578ad26);
+  box-shadow: inset 0 0 0 1px #a5aeff4d;
+  opacity: 0;
+}
+
+.ai-button-mark {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  pointer-events: none;
+}
+
+.ai-button-mark::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background: radial-gradient(closest-side, #68baff7a, #5682f92e 63%, transparent);
+  opacity: 0.67;
+}
+
+.ai-button-mark-ink {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask: var(--ai-qroma-logo) center / contain no-repeat;
+  background: linear-gradient(145deg, #dcf6ff, #a1ccff 51%, #80a7ff);
+}
+
+/* Una capa recorre el espectro y otra pasa un reflejo por el corte diagonal de la Q. */
+.ai-button-mark-ink::before,
+.ai-button-mark-ink::after {
+  content: "";
+  position: absolute;
+  opacity: 0;
+}
+
+.ai-button-mark-ink::before {
+  inset: 0 -100%;
+  background: linear-gradient(125deg, var(--ai-spectrum-blue) 15%, var(--ai-spectrum-cyan) 32%,
+    var(--ai-spectrum-violet) 50%, var(--ai-spectrum-pink) 65%, var(--ai-spectrum-gold) 83%);
+}
+
+.ai-button-mark-ink::after {
+  inset: 0;
+  background: linear-gradient(135deg, transparent 30%, #f1fbff 50%, transparent 70%);
+}
+
+/* Al enfocar con teclado se ve la misma respuesta que al pasar el puntero. */
+.ai-action:is(:hover, :focus-visible):not(:disabled)::before,
+.ai-action:is(:hover, :focus-visible):not(:disabled) .ai-button-mark-ink::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button.ai-action::before,
+  .ai-button-mark-ink::before {
+    transition: opacity 240ms ease-out;
+  }
+
+  /* La pasada espera a que salga la bienvenida. Luego la Q conserva su brillo en reposo. */
+  [data-qroma-editor]:not([inert]) .ai-button-mark::before {
+    animation: ai-qroma-halo 4.2s ease-in-out;
+  }
+
+  [data-qroma-editor]:not([inert]) .ai-button-mark-ink::after {
+    animation: ai-qroma-reflection 4.2s ease-out;
+  }
+
+  .ai-action:is(:hover, :focus-visible):not(:disabled) .ai-button-mark-ink::before {
+    animation: ai-qroma-spectrum 2.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ai-qroma-halo {
+  0%, 100% { opacity: 0.67; }
+  55% { opacity: 1; }
+}
+
+@keyframes ai-qroma-reflection {
+  0%, 42% { opacity: 0; transform: translateX(-110%); }
+  55% { opacity: 0.88; }
+  76%, 100% { opacity: 0; transform: translateX(110%); }
+}
+
+@keyframes ai-qroma-spectrum {
+  from { transform: translateX(-22%); }
+  to { transform: translateX(22%); }
+}

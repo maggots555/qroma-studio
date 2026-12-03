@@ -1,0 +1,107 @@
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import type Konva from "konva";
+import { layerTextLimit, type LayerData } from "./model";
+import { layoutWordText } from "./wordTextLayout";
+
+/** Lee la caja y la tipografía que Konva dibujó, en píxeles del anuncio antes de aplicar el zoom. */
+export function canvasTextLayout(node: Konva.Text) {
+  // El origen ya incluye el giro de la capa y los desplazamientos internos de distintivos y logos.
+  const { x, y, rotation } = node.getAbsoluteTransform(node.getStage() ?? undefined).decompose();
+  // Konva combina ambos valores, pero el campo de edición los recibe por separado.
+  const styles = node.fontStyle().split(" ");
+  return {
+    x,
+    y,
+    rotation,
+    width: node.width(),
+    height: node.height(),
+    fontFamily: node.fontFamily(),
+    bold: styles.includes("bold"),
+    italic: styles.includes("italic"),
+    fontSize: node.fontSize(),
+    lineHeight: node.lineHeight(),
+    letterSpacing: node.letterSpacing(),
+    align: node.align() as "left" | "center" | "right",
+    middle: node.verticalAlign() === "middle",
+    lines: node.textArr.length,
+  };
+}
+
+/** Coloca el campo nativo sobre la caja completa de un texto con estilos por palabra. */
+export function canvasWordTextLayout(node: Konva.Shape, item: LayerData): ReturnType<typeof canvasTextLayout> {
+  const { x, y, rotation } = node.getAbsoluteTransform(node.getStage() ?? undefined).decompose();
+  const text = layoutWordText(item);
+  // El borrador usa la tipografía general. Al confirmar, el lienzo vuelve a componer los estilos sobre el texto nuevo.
+  return {
+    x, y, rotation, width: item.width, height: item.height, fontFamily: text.family, bold: item.bold, italic: Boolean(item.italic),
+    fontSize: text.fontSize, lineHeight: text.leading, letterSpacing: text.fontSize * text.tracking,
+    align: item.align, middle: false, lines: text.lines.length,
+  };
+}
+
+/** Superpone un campo nativo sobre el texto. Confirma una sola vez y permite descartar el borrador. */
+export function CanvasTextEditor({ name, value, layout, scale, onFinish }: {
+  name: string;
+  value: string;
+  layout: ReturnType<typeof canvasTextLayout>;
+  scale: number;
+  onFinish: (text?: string) => void;
+}) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const finished = useRef(false);
+
+  useLayoutEffect(() => {
+    // Selecciona el texto para facilitar un reemplazo sin desplazar el lienzo al enfocar.
+    input.current?.focus({ preventScroll: true });
+    input.current?.select();
+  }, []);
+
+  /** Entrega el borrador o cancela la edición, incluso si cerrar el campo también dispara un blur. */
+  function finish(text?: string) {
+    if (finished.current) return;
+    finished.current = true;
+    onFinish(text);
+  }
+
+  /** Confirma con Enter, cancela con Esc y conserva los saltos con Mayús + Enter. */
+  function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finish(event.key === "Escape" ? undefined : event.currentTarget.value);
+  }
+
+  // Conserva la caja del texto a su escala actual y da espacio para editar cuando el zoom es muy pequeño.
+  const width = Math.max(112, layout.width * scale);
+  const height = Math.max(36, layout.height * scale);
+  const fontSize = Math.max(14, layout.fontSize * scale);
+  const textHeight = Math.max(1, layout.lines) * fontSize * layout.lineHeight;
+  const paddingTop = layout.middle ? Math.max(3, (height - textHeight) / 2) : 3;
+  return (
+    <textarea
+      ref={input}
+      className="canvas-text-editor"
+      aria-label={`Editar ${name} en el lienzo`}
+      defaultValue={value}
+      maxLength={layerTextLimit}
+      onBlur={(event) => finish(event.currentTarget.value)}
+      onKeyDown={keyDown}
+      style={{
+        left: layout.x * scale,
+        top: layout.y * scale,
+        width,
+        height,
+        transform: `rotate(${layout.rotation}deg)`,
+        fontFamily: `"${layout.fontFamily}"`,
+        fontWeight: layout.bold ? 700 : 400,
+        fontStyle: layout.italic ? "italic" : "normal",
+        fontSize,
+        lineHeight: layout.lineHeight,
+        letterSpacing: layout.letterSpacing * scale,
+        textAlign: layout.align,
+        paddingTop,
+      }}
+    />
+  );
+}

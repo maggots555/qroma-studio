@@ -1,0 +1,126 @@
+.dialog.editor-about {
+  isolation: isolate;
+  width: min(920px, calc(100% - 24px));
+  max-width: none;
+  max-height: 90dvh;
+  padding: 0;
+  border-color: #4a6378;
+  border-radius: 14px;
+  background: #17283e;
+  scrollbar-color: #5c7182 transparent;
+}
+
+/* El título y el cierre se mantienen a la vista aunque la ficha se desplace. */
+.editor-about .dialog-title {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0;
+  padding: 15px 24px;
+  background: linear-gradient(180deg, rgb(17 26 49 / 94%), rgb(17 26 49 / 48%) 75%, transparent);
+}
+
+.editor-about .dialog-title .icon {
+  background: #192c44;
+  color: #e8f4ff;
+}
+
+.editor-about-body {
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(460px, 63dvh, 570px);
+  padding: 24px;
+}
+
+/* La ficha ocupa la izquierda para dejar visibles el reflejo y la orilla. */
+.editor-about-panel {
+  width: min(100%, 414px);
+  padding: 21px 24px;
+  border: 1px solid #597487;
+  border-radius: 11px;
+  background: #112337f5;
+  color: #f4f7fd;
+  box-shadow: 0 14px 40px #10182745;
+}
+
+.editor-about-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 13px;
+  font-size: 35px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.editor-about-brand img {
+  width: 32px;
+  height: 32px;
+}
+
+.editor-about-details {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.editor-about-details > div {
+  padding-top: 9px;
+  border-top: 1px solid #345069;
+}
+
+.editor-about-details dt {
+  margin-bottom: 3px;
+  color: #a8d6e5;
+  font-size: 12px;
+  font-weight: 680;
+}
+
+.editor-about-details dd {
+  margin: 0;
+  color: #e0ebf1;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.editor-about-details .editor-about-credit {
+  color: #f4f7fd;
+  font-weight: 650;
+}
+
+.editor-about-technologies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-about-technologies li {
+  padding: 2px 7px;
+  border: 1px solid #41617b;
+  border-radius: 4px;
+  background: #1a3048;
+  font-size: 11px;
+}
+
+@media (max-width: 42rem) {
+  .editor-about { --about-mobile-beach-space: clamp(228px, 63vw, 282px); }
+
+  .editor-about .dialog-title { padding: 12px 14px; }
+
+  /* En móvil, primero queda una vista de la playa y después la ficha ocupa todo el ancho. */
+  .editor-about-body {
+    min-height: 0;
+    padding: var(--about-mobile-beach-space) 12px 12px;
+  }
+
+  .editor-about-panel {
+    width: 100%;
+    padding: 15px 16px;
+  }
+
+  .editor-about-brand { font-size: 29px; }
+}

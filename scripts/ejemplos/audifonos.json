@@ -1,0 +1,30 @@
+{
+  "name": "Volumen Total",
+  "base": { "type": "template", "id": "frecuencia-studio" },
+  "changes": [
+    {
+      "op": "edit", "layer": "Fondo degradado",
+      "set": {
+        "locked": false,
+        "style": "gradientRadial",
+        "color": "#534791",
+        "design": { "endColor": "#101027" }
+      }
+    },
+    { "op": "edit", "layer": "Órbitas", "set": { "locked": false, "ink": "#d0c1ff", "opacity": 0.48 } },
+    { "op": "edit", "layer": "Marca SONORA", "set": { "ink": "#f6efff" } },
+    { "op": "edit", "layer": "Colección", "set": { "text": "COLECCIÓN AUDIO / 01", "ink": "#e1d9ff" } },
+    {
+      "op": "edit", "layer": "Título",
+      "set": { "text": "VOLUMEN\nTOTAL.", "font": "Barlow Condensed", "fontSize": 150, "design": { "textShadowOpacity": 0.25 } }
+    },
+    { "op": "edit", "layer": "Modelo", "set": { "ink": "#ffffff" } },
+    { "op": "edit", "layer": "Descripción", "set": { "ink": "#e1d9ff" } },
+    { "op": "edit", "layer": "Precio", "set": { "text": "$1,999", "color": "#c9b7ff", "ink": "#1e1539" } },
+    { "op": "remove", "layer": "Onda de audio" },
+    {
+      "op": "add", "kind": "text", "name": "Llamada a la acción",
+      "set": { "text": "ESCÚCHALOS HOY", "x": 694, "y": 979, "width": 315, "height": 48, "fontSize": 30, "font": "Barlow Condensed", "bold": true, "align": "right", "ink": "#e1d9ff" }
+    }
+  ]
+}

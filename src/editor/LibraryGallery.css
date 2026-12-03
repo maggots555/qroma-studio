@@ -1,0 +1,282 @@
+.library-view-switch {
+  display: flex;
+  gap: 3px;
+}
+
+.library-view-switch button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .library-filter .library-tools-gallery {
+    width: 100%;
+  }
+
+  .library-filter .library-tools-gallery input {
+    /* Comparte el renglón con el selector y toma el espacio sobrante para buscar. */
+    flex: 1 1 98px;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+.gallery-shelf {
+  /* El ancho y el alto del soporte dejan espacio para leer cada formato antes de abrirlo. */
+  --gallery-tile-width: clamp(230px, 21vw, 318px);
+  --gallery-art-height: 230px;
+  min-width: 0;
+}
+
+.gallery-shelf[data-format="portrait"] {
+  --gallery-tile-width: clamp(184px, 21vw, 267px);
+  --gallery-art-height: clamp(214px, 20vw, 298px);
+}
+
+.gallery-shelf[data-format="banner"] {
+  --gallery-tile-width: clamp(282px, 29vw, 420px);
+  --gallery-art-height: clamp(106px, 12vw, 164px);
+}
+
+.gallery-shelf + .gallery-shelf {
+  margin-top: 26px;
+}
+
+.gallery-shelf-head {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.gallery-shelf-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.gallery-shelf-measure h2 {
+  margin: 0;
+  font-size: clamp(17px, 1.6vw, 22px);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-shelf-measure span,
+.gallery-detail-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.gallery-arrows {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.gallery-arrows button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.gallery-arrows button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.gallery-arrows button[aria-disabled="true"] {
+  background: var(--field);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.gallery-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(var(--gallery-tile-width), 84%);
+  align-items: stretch;
+  gap: 12px;
+  padding: 10px 2px 8px;
+  overflow-x: auto;
+  /* Evita que al limpiar una búsqueda el navegador ancle el carrusel en una tarjeta intermedia. */
+  overflow-anchor: none;
+  overscroll-behavior-inline: contain;
+  /* Se usa el desplazamiento nativo para que el gesto táctil y el trackpad tengan la misma inercia. */
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+
+.gallery-tile {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--gallery-art-height) 1fr;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  scroll-snap-align: start;
+}
+
+.gallery-art {
+  display: grid;
+  place-items: center;
+  padding: 17px;
+  overflow: hidden;
+  /* La bienvenida usa la esquina de la primera miniatura para alinear los puntos de la retícula. */
+  background: var(--workbench) var(--workbench-grid-image) left top / var(--workbench-grid-size);
+}
+
+.gallery-canvas {
+  box-shadow: 0 9px 28px #0009;
+  pointer-events: none;
+  transition: transform 180ms ease-out;
+}
+
+.gallery-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--field);
+}
+
+.gallery-caption h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 610;
+  overflow-wrap: anywhere;
+}
+
+.gallery-tile button.gallery-tile-open {
+  /* Un solo botón cubre tanto el anuncio como su título sin interceptar los gestos del carrusel. */
+  position: absolute;
+  inset: 0;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 9px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.gallery-tile-open:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: -3px;
+}
+
+.gallery-expand {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: #fff;
+  background: #121316d9;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+}
+
+@media (hover: hover) {
+  .gallery-tile:hover {
+    border-color: var(--muted);
+  }
+
+  .gallery-tile:has(.gallery-tile-open:hover:not(:disabled)) .gallery-canvas {
+    transform: scale(1.025);
+  }
+}
+
+.dialog.wide.gallery-detail {
+  width: min(1056px, 95vw);
+  max-height: 94dvh;
+  padding: clamp(12px, 2vw, 22px);
+}
+
+.dialog.wide.gallery-detail-portrait {
+  width: min(690px, 95vw);
+}
+
+.gallery-detail[open] {
+  animation: gallery-open 220ms ease-out;
+}
+
+@keyframes gallery-open {
+  from {
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gallery-detail .dialog-title {
+  margin-bottom: 12px;
+}
+
+.gallery-detail .dialog-title button {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.gallery-detail .preview-art {
+  min-height: clamp(144px, 24dvh, 240px);
+  max-height: min(62dvh, 670px);
+  border: 1px solid var(--border);
+}
+
+.gallery-detail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-detail-position {
+  min-width: 56px;
+  text-align: center;
+  color: #fff;
+}
+
+.gallery-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gallery-detail .dialog-actions {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gallery-detail .dialog-actions button {
+  min-height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-rail { scroll-behavior: auto; }
+  .gallery-canvas { transition: none; }
+  .gallery-tile:has(.gallery-tile-open:hover:not(:disabled)) .gallery-canvas { transform: none; }
+  .gallery-detail[open] { animation: none; }
+}

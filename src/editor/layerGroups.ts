@@ -1,0 +1,181 @@
+import { designLimits, hasBrandArtwork } from "./designs";
+import { detachConnectorEnds, isConnector, remapConnector, scaledConnector } from "./connectors";
+import { layerSelectionBounds } from "./layerLayout";
+import { blank, groupNameSchema, kindNames, uid, type LayerData, type LayerGroup, type TemplateDocument } from "./model";
+
+/** Capas de una copia, ordenadas de atrás hacia delante y con sus recursos de imagen. */
+export type GroupBlock = { name: string; layers: LayerData[] };
+/** Posición de la esquina superior izquierda en píxeles y factor de escala proporcional. */
+export type GroupPlacement = { x?: number; y?: number; scale?: number };
+
+/** Devuelve las capas de un grupo en el orden de dibujo de la plantilla. */
+export function groupLayers(doc: TemplateDocument, group: LayerGroup): LayerData[] {
+  const members = new Set(group.layerIds);
+  return doc.layers.filter((item) => members.has(item.id));
+}
+
+/** Encuentra el grupo que coincide con toda la selección de capas. */
+export function selectedLayerGroup(doc: TemplateDocument, selection: readonly string[]) {
+  if (selection.length < 2) return undefined;
+  const selected = new Set(selection);
+  return doc.groups?.find((group) =>
+    group.layerIds.length === selected.size && group.layerIds.every((id) => selected.has(id)),
+  );
+}
+
+/** Comprueba que las capas estén disponibles y que aún no pertenezcan a un grupo. */
+export function canGroupLayers(doc: TemplateDocument, ids: readonly string[]) {
+  if (doc.type !== "template" || ids.length < 2) return false;
+  const selected = new Set(ids);
+  const available = new Set(doc.layers.map(({ id }) => id));
+  return selected.size === ids.length && ids.every((id) => available.has(id)) &&
+    !(doc.groups ?? []).some((group) => group.layerIds.some((id) => selected.has(id)));
+}
+
+/** Genera un nombre único que cabe en el documento y se puede usar en una receta del MCP. */
+function uniqueName(name: string, used: ReadonlySet<string>) {
+  if (!used.has(name)) return name;
+  let index = 2;
+  let candidate: string;
+  do {
+    // Reserva espacio para el sufijo sin partir un carácter Unicode.
+    const suffix = " · " + index++;
+    candidate = name.slice(0, 160 - suffix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + suffix;
+  } while (used.has(candidate));
+  return candidate;
+}
+
+/** Crea un grupo sin mover sus capas ni cambiar el orden en que se dibujan. */
+export function createLayerGroup(doc: TemplateDocument, layerIds: readonly string[], name: string) {
+  if (!canGroupLayers(doc, layerIds)) throw Error("Selecciona al menos dos capas que todavía no estén agrupadas.");
+  const groups = doc.groups ?? [];
+  const group: LayerGroup = {
+    id: uid(), name: uniqueName(groupNameSchema.parse(name), new Set(groups.map((entry) => entry.name))),
+    layerIds: [...layerIds],
+  };
+  return { document: { ...doc, groups: [...groups, group] }, group };
+}
+
+/** Renombra un grupo conservando la clave que identifica sus capas. */
+export function renameLayerGroup(doc: TemplateDocument, group: LayerGroup, name: string) {
+  const next = groupNameSchema.parse(name);
+  if (next === group.name) return doc;
+  if (doc.groups?.some((entry) => entry.id !== group.id && entry.name === next)) {
+    throw Error("Ya existe un grupo con ese nombre.");
+  }
+  return { ...doc, groups: doc.groups?.map((entry) => entry.id === group.id ? { ...entry, name: next } : entry) };
+}
+
+/** Disuelve el grupo y deja todas sus capas en su posición y orden actuales. */
+export function ungroupLayers(doc: TemplateDocument, group: LayerGroup) {
+  return { ...doc, groups: doc.groups?.filter((entry) => entry.id !== group.id) };
+}
+
+/** Elimina una capa y limpia su referencia. Un grupo con una sola capa se disuelve. */
+export function removeLayerFromDocument(doc: TemplateDocument, id: string): TemplateDocument {
+  const frames = new Map(doc.layers.map((item) => [item.id, item]));
+  const keep = new Set(frames.keys());
+  keep.delete(id);
+  return {
+    ...doc,
+    // Un extremo que seguía la capa eliminada se queda donde estaba como punto libre.
+    layers: doc.layers.filter((item) => item.id !== id).map((item) => detachConnectorEnds(item, frames, keep)),
+    ...(doc.groups && {
+      groups: doc.groups.map((group) => group.layerIds.includes(id)
+        ? { ...group, layerIds: group.layerIds.filter((member) => member !== id) }
+        : group).filter((group) => group.layerIds.length >= 2),
+    }),
+  };
+}
+
+/** Coloca las capas con una escala uniforme alrededor de la esquina de la caja que las contiene. */
+function placeLayers(layers: LayerData[], placement: GroupPlacement, references = layers): LayerData[] {
+  const bounds = layerSelectionBounds(layers, references);
+  if (!bounds) throw Error("El grupo está vacío.");
+  const { x = bounds.x, y = bounds.y, scale = 1 } = placement;
+  if (![x, y, scale].every(Number.isFinite) || scale <= 0) throw Error("La posición debe ser numérica y la escala mayor que cero.");
+  if (x === bounds.x && y === bounds.y && scale === 1) return layers;
+
+  return layers.map((item) => {
+    const width = item.width * scale;
+    const height = item.height * scale;
+    const hasText = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
+    const fontSize = hasText ? item.fontSize * scale : item.fontSize;
+    const nextX = x + (item.x - bounds.x) * scale;
+    const nextY = y + (item.y - bounds.y) * scale;
+    // Respeta los límites del documento v1 para que la transformación pase siempre la validación.
+    if (![width, height, fontSize, nextX, nextY].every(Number.isFinite) ||
+        Math.min(width, height, fontSize) < 0.000001 || fontSize > 8192) {
+      throw Error("La escala deja una capa o su texto fuera de las medidas admitidas.");
+    }
+    const outline = item.design?.textOutlineWidth;
+    // Los tamaños propios de las palabras son píxeles y escalan junto con el tamaño general de la capa.
+    const wordStyles = item.wordStyles;
+    const words = scale !== 1 && wordStyles?.words.map((word) => {
+      if (word.fontSize === undefined) return word;
+      const size = word.fontSize * scale;
+      if (size <= 0 || size > 8192) throw Error("La escala deja una palabra fuera de las medidas admitidas.");
+      return { ...word, fontSize: size };
+    });
+    return {
+      ...item, x: nextX, y: nextY, width, height, fontSize,
+      ...(isConnector(item) && { connector: scaledConnector(item, scale) }),
+      ...(wordStyles && words && { wordStyles: { ...wordStyles, words } }),
+      // El contorno está en píxeles. El espaciado y los recortes ya son proporciones y escalan con la caja.
+      ...(outline && scale !== 1 && {
+        design: { ...item.design, textOutlineWidth: Math.min(outline * scale, designLimits.textOutlineWidth.max) },
+      }),
+    };
+  });
+}
+
+/** Mueve o escala todas las capas de un grupo. Si alguna está bloqueada, conserva el conjunto. */
+export function transformLayerGroup(doc: TemplateDocument, group: LayerGroup, placement: GroupPlacement) {
+  const members = groupLayers(doc, group);
+  if (members.some((item) => item.locked)) throw Error("Desbloquea las capas del grupo para moverlo o cambiar su escala.");
+  const placed = placeLayers(members, placement, doc.layers);
+  if (placed === members) return doc;
+  const updates = new Map(placed.map((item) => [item.id, item]));
+  return { ...doc, layers: doc.layers.map((item) => updates.get(item.id) ?? item) };
+}
+
+/** Guarda una copia de las capas del grupo para poder pegarla aunque se cambie la plantilla original. */
+export function captureLayerGroup(doc: TemplateDocument, group: LayerGroup): GroupBlock {
+  // Un bloque transportable conserva vínculos internos y deja libres los que apuntan fuera del grupo.
+  const frames = new Map(doc.layers.map((item) => [item.id, item]));
+  const keep = new Set(group.layerIds);
+  const layers = groupLayers(doc, group).map((item) => detachConnectorEnds(item, frames, keep));
+  return { name: group.name, layers: structuredClone(layers) };
+}
+
+/** Inserta un bloque con capas propias y recursos de imagen compartidos. */
+export function insertGroupBlock(doc: TemplateDocument, block: GroupBlock, placement?: GroupPlacement) {
+  if (doc.type !== "template") throw Error("Los grupos se insertan en plantillas.");
+  if (doc.layers.length + block.layers.length > 200) throw Error("El grupo supera el máximo de 200 capas.");
+  const bounds = layerSelectionBounds(block.layers);
+  if (!bounds) throw Error("El grupo está vacío.");
+  // Al pegar desde el editor, centra el bloque y redúcelo solo si no cabe completo.
+  const scale = Math.min(1, doc.width / bounds.width, doc.height / bounds.height);
+  const layers = placeLayers(block.layers, placement ?? {
+    scale, x: (doc.width - bounds.width * scale) / 2, y: (doc.height - bounds.height * scale) / 2,
+  });
+  const names = new Set(doc.layers.map((item) => item.name));
+  const ids = new Map(layers.map((item) => [item.id, uid()]));
+  const copies = layers.map((item) => {
+    const name = uniqueName(item.name.trim() || kindNames[item.kind], names);
+    names.add(name);
+    return { ...remapConnector(structuredClone(item), ids), id: ids.get(item.id)!, name };
+  });
+  return createLayerGroup({ ...doc, layers: [...doc.layers, ...copies] }, copies.map(({ id }) => id), block.name);
+}
+
+/** Crea una plantilla transportable que contiene solo el grupo y que se comparte como .qroma. */
+export function groupAsTemplate(block: GroupBlock): TemplateDocument {
+  const bounds = layerSelectionBounds(block.layers);
+  if (!bounds) throw Error("El grupo está vacío.");
+  // Conserva las proporciones incluso si el bloque original excede el tamaño máximo del lienzo.
+  const scale = Math.min(1, 8192 / bounds.width, 8192 / bounds.height);
+  const width = Math.max(1, Math.min(8192, Math.ceil(bounds.width * scale)));
+  const height = Math.max(1, Math.min(8192, Math.ceil(bounds.height * scale)));
+  return insertGroupBlock({ ...blank(block.name, width, height), layers: [] }, block, { x: 0, y: 0, scale }).document;
+}

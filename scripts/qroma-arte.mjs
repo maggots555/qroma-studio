@@ -1,0 +1,78 @@
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspectQromaFile, readCatalog, readMeasurement, writeComposition } from "./qroma-render.mjs";
+
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] | componer <receta.json> [directorio-de-salida]";
+
+/** Separa las rutas de las banderas de vista, fichas y secciones agrupadas del catálogo. */
+function readArgs(args) {
+  const positional = [];
+  const options = { vista: false, recurso: undefined, recursos: undefined, partes: undefined };
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--vista") options.vista = true;
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--partes") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw Error(help);
+      // La consola separa por comas. El dibujante valida los mismos id y secciones que por MCP y Gemini.
+      if (arg === "--partes") options.partes = value.split(",").map((part) => part.trim());
+      else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
+      else options.recurso = value;
+      index += 1;
+    } else if (arg.startsWith("--")) throw Error(help);
+    else positional.push(arg);
+  }
+  return { positional, options };
+}
+
+/** Imprime el JSON. Si hay miniatura, la guarda en un temporal y deja la ruta en lugar del base64. */
+async function printResult(data) {
+  if (!data || typeof data !== "object" || typeof data.preview !== "string") {
+    console.log(JSON.stringify(data, null, 2));
+    return;
+  }
+  const dir = await mkdtemp(join(tmpdir(), "qroma-vista-"));
+  const vista = join(dir, "vista.png");
+  await writeFile(vista, Buffer.from(data.preview, "base64"));
+  const { preview, ...rest } = data;
+  console.log(JSON.stringify({ ...rest, vista }, null, 2));
+}
+
+/** Lee las opciones de la consola y entrega el resultado como JSON para que otro programa pueda usarlo. */
+async function main(argv) {
+  const [command, ...rest] = argv;
+  if (!command || command === "--help") {
+    console.log(help);
+    return;
+  }
+  const { positional, options } = readArgs(rest);
+  if ((options.partes || options.recursos) && command !== "catalogo") throw Error(help);
+  // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
+  if (command === "catalogo" && positional.length <= 1) {
+    if ((options.recurso || options.recursos) && positional.length) throw Error(help);
+    if (options.recursos && (options.recurso || options.partes)) throw Error(help);
+    if (options.vista && !options.recurso) throw Error(help);
+    await printResult(await readCatalog({
+      id: positional[0], resource: options.recurso, resources: options.recursos,
+      parts: options.partes, includePreview: options.vista,
+    }));
+  } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
+    console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
+  } else if (command === "medir" && positional.length === 1 && !options.recurso) {
+    const recipe = JSON.parse(await readFile(positional[0], "utf8"));
+    await printResult(await readMeasurement(recipe, { includePreview: options.vista }));
+  } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {
+    const recipe = JSON.parse(await readFile(positional[0], "utf8"));
+    console.log(JSON.stringify(await writeComposition(recipe, { output: positional[1] }), null, 2));
+  } else {
+    throw Error(help);
+  }
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

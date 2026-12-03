@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { documentContract } from "../../src/editor/documentContract";
+import { kinds, layer, layerSchema, type LayerData } from "../../src/editor/model";
+import {
+  connectorFraction, connectorPoints, connectorStroke,
+} from "../../src/editor/connectors";
+import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
+import {
+  contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
+} from "../../src/editor/readability";
+import { normalizeRecipe } from "../../src/editor/recipeShape";
+import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+
+test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
+  assert.equal(minimumReadableContrast(12, false), 4.5);
+  assert.equal(minimumReadableContrast(18, true), 4.5);
+  assert.equal(minimumReadableContrast(18.66, true), 3);
+  assert.equal(minimumReadableContrast(24, false), 3);
+  const black = { r: 0, g: 0, b: 0 };
+  const white = { r: 255, g: 255, b: 255 };
+  assert.ok(Math.abs(contrastRatio(black, white) - 21) < 0.05);
+  assert.ok(Math.abs(contrastRatio(black, black) - 1) < 0.001);
+  assert.equal(outlineHelps(1, 20), false);
+  assert.equal(outlineHelps(2, 10), true);
+  assert.deepEqual(glyphSamplePoints({ x: 0, y: 0, width: 0, height: 10 }), []);
+});
+
+test("el encuadre de la foto no se sale del marco", () => {
+  const frame = {
+    width: 200, height: 100, fit: "contain" as const, focusX: 0.5, focusY: 0.5,
+    reflection: false, photoZoom: 1,
+  };
+  const box = photoCropBox(frame, { width: 100, height: 100 });
+  assert.equal(box.x, 50);
+  assert.equal(box.y, 0);
+  const moved = movePhotoCrop(frame, { width: 100, height: 100 }, { x: 1000, y: 0 });
+  assert.equal(moved.focusX, 1);
+  assert.equal(moved.focusY, 0.5);
+  const reflected = photoCropBox({ ...frame, reflection: true, fit: "cover" }, { width: 100, height: 100 });
+  assert.equal(reflected.height, 78);
+});
+
+test("un extremo fijo sigue la caja de su capa, no la del conector", () => {
+  const item = { connector: { start: { x: 0.5, y: 0.5, layerId: "foto" }, end: { x: 1, y: 0.5 } } } as LayerData;
+  const points = connectorPoints(item, new Map([
+    ["foto", { x: 100, y: 20, width: 200, height: 80, rotation: 0 }],
+  ]));
+  assert.deepEqual(points.start, { x: 200, y: 60 });
+  const center = connectorFraction({ x: 0, y: 0, width: 100, height: 50, rotation: 0 }, { x: 50, y: 25 });
+  assert.deepEqual(center, { x: 0.5, y: 0.5 });
+  const turned = connectorFraction({ x: 0, y: 0, width: 100, height: 100, rotation: 90 }, { x: 0, y: 100 });
+  assert.ok(Math.abs(turned.x - 1) < 1e-9);
+  assert.ok(Math.abs(turned.y) < 1e-9);
+  const short = connectorStroke(
+    { connector: { thickness: 20, startCap: "arrow", endCap: "arrow" } } as LayerData,
+    { start: { x: 0, y: 0 }, end: { x: 10, y: 0 } },
+  );
+  assert.ok(short.pointerLength <= 10);
+});
+
+test("el estilo sigue a la palabra aunque se inserte otra en medio", () => {
+  assert.deepEqual(textWords("Hola, mundo"), ["Hola,", "mundo"]);
+  const styles = resolveWordStyles("Rojo verde azul", {
+    text: "Rojo azul",
+    words: [{ index: 0, ink: "#ff0000" }, { index: 1, ink: "#0000ff" }],
+  });
+  assert.equal(styles.get(0)?.ink, "#ff0000");
+  assert.equal(styles.get(2)?.ink, "#0000ff");
+  assert.equal(styles.has(1), false);
+  const item = layer("text", "Titular", { text: "Uno dos", wordStyles: { text: "Uno dos", words: [{ index: 1, bold: true }] } });
+  const cleared = styleWord(item, 1, null);
+  assert.equal(cleared, undefined);
+});
+
+test("la receta de Gemini guarda fondo como background y la foto como assetId", () => {
+  const recipe = normalizeRecipe({
+    changes: [{ op: "agregar", kind: "fondo", photoId: "studio-laptop", opacity: 80 }],
+  }) as { name: string; changes: Array<{ op: string; kind: string; set: { assetId?: string; opacity?: number } }> };
+  assert.equal(recipe.name, "Anuncio");
+  assert.equal(recipe.changes[0].op, "add");
+  assert.equal(recipe.changes[0].kind, "background");
+  assert.equal(recipe.changes[0].set.assetId, "studio-laptop");
+  assert.equal(recipe.changes[0].set.opacity, 0.8);
+});
+
+test("un alias cae en un campo del documento y una clave ajena no se traduce", () => {
+  // La lista de alias queda cerrada: el destino se importa del esquema, no se copia aquí.
+  const recipe = normalizeRecipe({
+    changes: [{
+      op: "agregar", kind: "fondo", photoId: "studio-laptop", align: "izquierda", inventado: "no-es-campo",
+    }],
+  }) as {
+    changes: Array<{ op: string; kind: string; inventado?: string; set: { assetId?: string; align?: string } }>;
+  };
+  const change = recipe.changes[0];
+  assert.equal(change.op, "add");
+  assert.equal(change.kind, "background");
+  assert.ok((kinds as readonly string[]).includes(change.kind));
+  assert.equal(change.set.assetId, "studio-laptop");
+  assert.ok("assetId" in layerSchema.shape);
+  assert.equal(change.set.align, "left");
+  assert.ok(documentContract().align.includes(change.set.align));
+  // Una clave que el documento no tiene sigue igual, para que el esquema estricto la rechace.
+  assert.equal("inventado" in layerSchema.shape, false);
+  assert.equal(change.inventado, "no-es-campo");
+
+  // to ya es legal en un ancla o un conector. En un add no se convierte en otro campo.
+  const misplaced = normalizeRecipe({
+    changes: [{ op: "add", kind: "text", name: "Nota", to: "Placa" }],
+  }) as { changes: Array<Record<string, unknown>> };
+  const added = misplaced.changes[0];
+  assert.equal(added.op, "add");
+  assert.equal(added.to, "Placa");
+  assert.equal(added.layer, undefined);
+  assert.equal("x" in added, false);
+});

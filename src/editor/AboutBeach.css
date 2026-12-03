@@ -1,0 +1,342 @@
+/* El horizonte separa el cielo del mar y también limita la altura de vuelo de la bandada. */
+.about-beach {
+  /* Los tiempos se cuentan desde que se abre el diálogo y se comparten entre cielo, mar y visitante. */
+  --beach-dusk-start: 120s;
+  --beach-moon-start: 180s;
+  --beach-night-start: 240s;
+  --beach-return-start: 300s;
+  --beach-dusk-span: calc(var(--beach-night-start) - var(--beach-dusk-start));
+  --beach-sunset-span: calc(var(--beach-moon-start) - var(--beach-dusk-start));
+  --beach-moon-span: calc(var(--beach-night-start) - var(--beach-moon-start));
+  --beach-stars-start: calc(var(--beach-moon-start) - 12s);
+  --beach-horizon-ratio: .45;
+  --beach-horizon: calc(var(--beach-horizon-ratio) * 100%);
+  --beach-sun-x: 73%;
+  --beach-moon-x: 67%;
+  --beach-shore: polygon(0 100%, 17% 93%, 30% 85%, 41% 73%, 52% 57%, 64% 42%, 77% 29%, 89% 23%, 100% 23%, 100% 100%);
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at var(--beach-sun-x) 47%, #ffc994bb 0, transparent 56%),
+    linear-gradient(180deg, #17233c 4%, #49496e 21%, #995f7b 34%, #efad89 45%, #273d57 60%, #16354b 100%);
+}
+
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .about-beach {
+    --beach-shore: shape(
+      from 0 100%,
+      curve to 100% 23% with 38% 98% / 60% 20%,
+      line to 100% 100%, close
+    );
+  }
+}
+
+.about-beach-sun {
+  position: absolute;
+  top: calc(var(--beach-horizon) - 8%);
+  left: var(--beach-sun-x);
+  width: clamp(64px, 11cqw, 102px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 8px, #e98c7b29 8px 9px),
+    linear-gradient(180deg, #fff3cb, #ffc489 76%, #f3a379);
+  box-shadow: 0 0 48px 16px #ffc48a40;
+  animation: about-beach-sunset var(--beach-sunset-span) ease-in var(--beach-dusk-start) forwards;
+}
+
+.about-beach-clouds {
+  position: absolute;
+  inset: 0 0 calc(100% - var(--beach-horizon));
+  background:
+    radial-gradient(ellipse, #f9b9ac70, transparent 72%) 84% 37% / 26% 5px no-repeat,
+    radial-gradient(ellipse, #ffe2c893, transparent 72%) 63% 73% / 49% 6px no-repeat,
+    radial-gradient(ellipse, #774e71bf, transparent 74%) 12% 68% / 47% 10px no-repeat,
+    radial-gradient(ellipse, #eab6c599, transparent 74%) 26% 51% / 31% 5px no-repeat,
+    radial-gradient(ellipse, #ffe5bd9e, transparent 74%) 95% 89% / 29% 5px no-repeat;
+  animation: about-beach-clouds-dim var(--beach-dusk-span) linear var(--beach-dusk-start) forwards;
+}
+
+.about-beach-headland {
+  position: absolute;
+  top: calc(var(--beach-horizon) - 14%);
+  left: 0;
+  width: 52%;
+  height: 14%;
+  background: linear-gradient(180deg, #645673, #342f4b 97%);
+  clip-path: polygon(0 26%, 7% 25%, 17% 38%, 26% 46%, 34% 40%, 44% 44%, 51% 51%, 61% 69%, 72% 75%, 88% 91%, 100% 100%, 0 100%);
+}
+
+.about-beach-headland--far {
+  top: calc(var(--beach-horizon) - 10%);
+  left: auto;
+  right: 0;
+  width: 25%;
+  height: 10%;
+  background: linear-gradient(180deg, #af6f80, #76516d);
+  transform: scaleX(-1);
+}
+
+.about-beach-water {
+  position: absolute;
+  inset: var(--beach-horizon) 0 0;
+  overflow: hidden;
+  border-top: 1px solid #f4bca18a;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 14px, #89b8bb1b 14px 15px, transparent 15px 23px),
+    radial-gradient(ellipse at var(--beach-sun-x) 0, #ba8f91 0%, #65859a 32%, transparent 70%),
+    linear-gradient(180deg, #4e6e87, #284d69 49%, #1f677b);
+}
+
+/* El brillo se ensancha sobre el mismo eje del sol, incluso mientras cambia de ancho. */
+.about-beach-reflection {
+  position: absolute;
+  top: 0;
+  bottom: -4%;
+  left: var(--reflection-x, var(--beach-sun-x));
+  width: 47%;
+  translate: -50% 0;
+  background: repeating-linear-gradient(180deg, #ffdc9ca6 0 2px, #ffcfab4d 2px 4px, transparent 4px 11px);
+  clip-path: polygon(46.5% 0, 53.5% 0, 90% 89%, 100% 100%, 0 100%, 10% 89%);
+  mask-image: radial-gradient(ellipse 50% 100% at 50% 0, black 12%, transparent 76%);
+  transform-origin: center top;
+  opacity: .74;
+  animation:
+    about-beach-glint 7s ease-in-out infinite alternate,
+    about-beach-glint-fade var(--beach-sunset-span) ease-in var(--beach-dusk-start) forwards;
+}
+
+.about-beach-reflection--moon {
+  --reflection-x: var(--beach-moon-x);
+  --night-opacity: .68;
+  background: repeating-linear-gradient(180deg, #d6f1fa9c 0 2px, #a8d9f069 2px 4px, transparent 4px 11px);
+  opacity: 0;
+  animation:
+    about-beach-glint 8s ease-in-out var(--beach-moon-start) infinite alternate,
+    about-beach-night-color var(--beach-moon-span) ease-in var(--beach-moon-start) forwards;
+}
+
+.about-beach-foam,
+.about-beach-sand,
+.about-beach-breakers {
+  position: absolute;
+  inset: var(--beach-horizon) -5% -10%;
+}
+
+.about-beach-breakers {
+  animation: about-beach-clouds-dim var(--beach-dusk-span) linear var(--beach-dusk-start) forwards;
+  --dim-opacity: .57;
+}
+
+.about-beach-foam,
+.about-beach-sand {
+  clip-path: var(--beach-shore);
+}
+
+.about-beach-foam {
+  background: linear-gradient(134deg, #85c3bb, #d8e4c8 73%, #ffe1b0 100%);
+  transform: translateY(-9px);
+  animation: about-beach-tide 7s ease-in-out infinite alternate;
+}
+
+.about-beach-foam--outer {
+  translate: 0 -13px;
+  opacity: .32;
+  animation-delay: -4s;
+}
+
+.about-beach-sand {
+  transform: translateY(7px);
+  background:
+    radial-gradient(ellipse at 94% 30%, #ffd1a387, transparent 49%),
+    repeating-linear-gradient(158deg, transparent 0 29px, #ffe1ba18 29px 30px, transparent 30px 57px),
+    linear-gradient(168deg, #a8787b 14%, #c78c79 52%, #dca785 76%, #9a626e);
+  box-shadow: inset 0 0 0 1px #dbaba4;
+}
+
+/* Los bordes finos y las salpicaduras se abren cuando la ola alcanza la arena. */
+.about-beach-breaker {
+  --breaker-pitch: calc(var(--breaker-angle) * var(--beach-slope, 1));
+  position: absolute;
+  width: min(var(--breaker-width), 14cqw);
+  height: clamp(6px, 1.2cqw, 12px);
+  transform: translate(-50%, -5px) rotate(var(--breaker-pitch));
+  border-top: 2px solid #f5fff3;
+  border-radius: 53% 46% 34% 45%;
+  box-shadow: 0 -2px 4px -2px #f9ffed;
+  opacity: .72;
+  animation: about-beach-break ease-in-out infinite;
+}
+
+.about-beach-breaker::after {
+  position: absolute;
+  top: 1px;
+  left: 20%;
+  width: 56%;
+  height: 2px;
+  background: radial-gradient(ellipse at center, #fff 0 30%, transparent 65%) left center / 7px 2px repeat-x;
+  content: "";
+}
+
+.about-beach-bird {
+  /* Convierte la altura de la orilla a un desplazamiento desde el carril del ave. */
+  --bird-landing-span: 11s;
+  --bird-perch-y: calc(
+    100cqh * var(--beach-horizon-ratio) * (1 - var(--bird-lane))
+    + (110cqh - 100cqh * var(--beach-horizon-ratio)) * var(--bird-shore) + 12px
+  );
+  --bird-touchdown: calc(var(--bird-landing) + var(--bird-landing-span));
+  --bird-fold-start: calc(var(--bird-touchdown) - 1.4s);
+  position: absolute;
+  top: calc(var(--beach-horizon) * var(--bird-lane));
+  left: 0;
+  width: var(--bird-size);
+  aspect-ratio: 1;
+  color: #b7e9ff;
+  filter: drop-shadow(0 1px 1px #192538d9);
+  animation:
+    about-beach-flight var(--bird-time) linear var(--bird-delay) var(--bird-flights),
+    about-beach-land var(--bird-landing-span) ease-in-out var(--bird-landing) forwards;
+}
+
+.about-beach-bird-mark {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  mask: var(--beach-logo) center / contain no-repeat;
+}
+
+/* Las alas se apoyan en el anillo del logo. El trazo diagonal queda atrás durante el vuelo. */
+.about-beach-bird::before,
+.about-beach-bird::after {
+  position: absolute;
+  top: 24%;
+  width: 64%;
+  height: 37%;
+  border-top: max(1px, .1cqw) solid currentColor;
+  border-radius: 88% 55% 0 0;
+  content: "";
+}
+
+.about-beach-bird::before {
+  --wing-fold: -32deg;
+  right: 70%;
+  transform-origin: right top;
+  animation:
+    about-beach-wing-left 2.2s ease-in-out var(--bird-delay) infinite,
+    about-beach-fold 1.4s ease-out var(--bird-fold-start) forwards;
+}
+
+.about-beach-bird::after {
+  --wing-fold: 32deg;
+  left: 63%;
+  border-radius: 55% 88% 0 0;
+  transform-origin: left top;
+  animation:
+    about-beach-wing-right 2.2s ease-in-out var(--bird-delay) infinite,
+    about-beach-fold 1.4s ease-out var(--bird-fold-start) forwards;
+}
+
+@keyframes about-beach-glint {
+  from { transform: scaleX(.94) translateY(-2px); }
+  to { transform: scaleX(1.06) translateY(2px); }
+}
+
+@keyframes about-beach-sunset {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(16cqh); }
+}
+
+@keyframes about-beach-clouds-dim {
+  to { opacity: var(--dim-opacity, .12); }
+}
+
+@keyframes about-beach-glint-fade {
+  to { opacity: 0; }
+}
+
+@keyframes about-beach-tide {
+  from { transform: translateY(-19px); }
+  to { transform: translateY(-5px); }
+}
+
+@keyframes about-beach-break {
+  0% { transform: translate(-55%, -19px) rotate(var(--breaker-pitch)) scaleX(.72); opacity: 0; }
+  43% { opacity: .9; }
+  65% { transform: translate(-50%, -5px) rotate(var(--breaker-pitch)) scaleX(1); opacity: .87; }
+  100% { transform: translate(-46%, 4px) rotate(var(--breaker-pitch)) scaleX(1.25); opacity: 0; }
+}
+
+/* El tramo termina fuera del cuadro incluso en el último vuelo, antes del descenso. */
+@keyframes about-beach-flight {
+  0% { transform: translate(calc(100cqw + 32px), 0) rotate(-4deg); }
+  33% { transform: translate(66cqw, -8px) rotate(3deg); }
+  67% { transform: translate(32cqw, 6px) rotate(-3deg); }
+  100% { transform: translate(-64px, 0) rotate(3deg); }
+}
+
+@keyframes about-beach-wing-left {
+  0%, 100% { transform: rotate(16deg); }
+  45% { transform: rotate(-26deg); }
+}
+
+@keyframes about-beach-wing-right {
+  0%, 100% { transform: rotate(-18deg); }
+  45% { transform: rotate(24deg); }
+}
+
+/* La aproximación pierde altura y velocidad. Ya en la arena, la Q se queda quieta. */
+@keyframes about-beach-land {
+  0% { transform: translate(calc(100cqw + 32px), 0) rotate(-4deg); }
+  65% { transform: translate(calc(var(--bird-land-x) + 4cqw), calc(var(--bird-perch-y) - 16px)) rotate(-12deg); }
+  100% { transform: translate(var(--bird-land-x), var(--bird-perch-y)) scale(.67); }
+}
+
+@keyframes about-beach-fold {
+  to { transform: rotate(var(--wing-fold)) scaleX(.5); opacity: .16; }
+}
+
+@media (max-width: 42rem) {
+  /* La escena conserva una zona de arena por encima de la ficha, aunque el texto ocupe más renglones. */
+  .about-beach {
+    --beach-horizon-ratio: .42;
+    --beach-slope: 1.65;
+    bottom: auto;
+    height: calc(var(--about-mobile-beach-space) + 120px);
+    mask-image: linear-gradient(#000 0 86%, transparent);
+  }
+
+  .about-beach-bird { width: min(var(--bird-size), 5cqw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-beach-foam,
+  .about-beach-breaker {
+    animation: none;
+  }
+
+  .about-beach-sun { animation: about-beach-glint-fade 0s var(--beach-moon-start) forwards; }
+  .about-beach-reflection { animation: about-beach-glint-fade 0s var(--beach-moon-start) forwards; }
+  .about-beach-reflection--moon {
+    animation: about-beach-night-color 0s var(--beach-moon-start) forwards;
+  }
+
+  .about-beach-clouds,
+  .about-beach-breakers { animation-timing-function: steps(4, end); }
+
+  /* El cambio de lugar ocurre al terminar el aterrizaje, sin mover la silueta por el cielo. */
+  .about-beach-bird {
+    transform: translateX(var(--bird-rest));
+    animation: about-beach-land 0s var(--bird-touchdown) forwards;
+  }
+
+  .about-beach-bird::before,
+  .about-beach-bird::after {
+    animation: about-beach-fold 0s var(--bird-touchdown) forwards;
+  }
+}

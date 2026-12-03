@@ -1,0 +1,5 @@
+/* Mantiene juntos la capa de referencia, las coordenadas y el remate de cada extremo. */
+.connector-end {
+  display: grid;
+  gap: 7px;
+}

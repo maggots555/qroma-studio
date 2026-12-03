@@ -1,0 +1,238 @@
+/* Atenúa los controles en pausa, conservando el lienzo y la acción Cancelar en su propio panel. */
+.studio > .top[inert],
+.desk > .rail[inert],
+.desk > .layers-panel[inert],
+.workspace[inert] > :is(.doc-header, .workspace-foot) {
+  opacity: .65;
+}
+
+/* El velo cubre el anuncio completo. El agua crece desde abajo con la variable que pone la etapa. */
+.ai-canvas-motion {
+  /* La ola repite los colores del borde del chat. Los extremos rosas empatan al pasar de un tramo al siguiente. */
+  --water-spectrum: linear-gradient(90deg, var(--ai-spectrum-pink), var(--ai-spectrum-gold) 18%,
+    var(--ai-spectrum-cyan) 42%, var(--ai-spectrum-blue) 65%, var(--ai-spectrum-violet) 83%, var(--ai-spectrum-pink));
+  --water-surface-shade: color-mix(in srgb, var(--workbench) 52%, transparent);
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--workbench) 62%, transparent);
+}
+
+.ai-water-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(var(--water-level, 0) * 100%);
+  transition: height 2.6s cubic-bezier(.2, .7, .2, 1);
+}
+
+.ai-water-fill::before {
+  /* La sombra da profundidad. Solo el color es translúcido, para que las Q y la cresta sigan nítidas. */
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, var(--water-surface-shade), color-mix(in srgb, var(--workbench) 84%, transparent)),
+    var(--water-spectrum);
+  opacity: .92;
+  content: "";
+}
+
+/* Los peces y las burbujas viven solo dentro del agua. La ola queda por encima para no recortarse. */
+.ai-water-life {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container: ai-water / size;
+}
+
+.ai-fish {
+  display: none;
+  position: absolute;
+  /* El margen de .65 em deja espacio para el giro del cuerpo sin salir por arriba ni por abajo. */
+  top: clamp(.65em, var(--fish-lane), calc(100% - .65em));
+  left: 0;
+  translate: 0 -50%;
+  color: color-mix(in srgb, var(--ai-spectrum-cyan) 45%, white);
+  font-size: min(var(--fish-size), 64cqh, max(14px, 8cqw));
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--workbench) 66%, transparent);
+  animation:
+    ai-fish-in .35s ease-out both,
+    ai-fish-swim var(--fish-time) linear var(--fish-delay) infinite;
+}
+
+/* La primera Q queda casi blanca. Las que nadan más arriba toman un tono violeta. */
+.ai-fish--lead { color: color-mix(in srgb, var(--ai-spectrum-cyan) 12%, white); }
+.ai-fish--middle, .ai-fish--upper { color: color-mix(in srgb, var(--ai-spectrum-violet) 55%, white); }
+
+/* Cada Q entra cuando el ancho y la profundidad reales permiten mostrarla completa. */
+@container ai-water (min-width: 28px) and (min-height: 13px) {
+  .ai-fish--lead { display: block; }
+}
+
+@container ai-water (min-width: 115px) and (min-height: 58px) {
+  .ai-fish--near { display: block; }
+}
+
+@container ai-water (min-width: 155px) and (min-height: 105px) {
+  .ai-fish--middle { display: block; }
+}
+
+@container ai-water (min-width: 205px) and (min-height: 153px) {
+  .ai-fish--lower { display: block; }
+}
+
+@container ai-water (min-width: 240px) and (min-height: 215px) {
+  .ai-fish--upper { display: block; }
+}
+
+.ai-fish-body {
+  display: block;
+  animation: ai-fish-sway 2s ease-in-out var(--fish-delay) infinite;
+}
+
+/* El ojo queda del lado opuesto al trazo de la Q y gira junto con el cuerpo. */
+.ai-fish-body::after {
+  position: absolute;
+  top: .33em;
+  left: .27em;
+  width: .1em;
+  height: .1em;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.ai-bubble {
+  position: absolute;
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  /* El contorno y el reflejo claros siguen visibles sobre los distintos tonos del agua. */
+  border: 1px solid rgb(255 255 255 / 72%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 27%, rgb(255 255 255 / 75%), transparent 47%);
+}
+
+.ai-water-bubble {
+  bottom: 0;
+  opacity: 0;
+  animation: ai-bubble-rise var(--bubble-time) linear var(--bubble-delay) infinite;
+}
+
+/* Un par de tamaños y momentos de salida separa las burbujas que nacen junto al pez. */
+.ai-fish-bubble {
+  --bubble-size: max(3px, .18em);
+  --bubble-rise: min(.95em, 38cqh);
+  top: 46%;
+  left: -.12em;
+  opacity: 0;
+  animation: ai-fish-bubble-rise calc(var(--fish-time) / 5) linear infinite;
+}
+
+.ai-fish-bubble--small {
+  --bubble-size: max(2px, .12em);
+  --bubble-rise: min(1.16em, 44cqh);
+  animation-delay: .24s;
+}
+
+.ai-water-wave {
+  /* La curva se repite cada cuarto de la franja. El ancho extra cubre siempre el borde derecho. */
+  --wave-profile: shape(
+    from 0 14%,
+    curve to 12.5% 76% with 4.2% 14% / 8.3% 76%,
+    curve to 25% 14% with 16.7% 76% / 20.8% 14%,
+    curve to 37.5% 76% with 29.2% 14% / 33.3% 76%,
+    curve to 50% 14% with 41.7% 76% / 45.8% 14%,
+    curve to 62.5% 76% with 54.2% 14% / 58.3% 76%,
+    curve to 75% 14% with 66.7% 76% / 70.8% 14%,
+    curve to 87.5% 76% with 79.2% 14% / 83.3% 76%,
+    curve to 100% 14% with 91.7% 76% / 95.8% 14%,
+    line to 100% 100%, line to 0 100%, close
+  );
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 200%;
+  height: 9px;
+  clip-path: var(--wave-profile);
+  background: var(--water-spectrum) left / 50% 100% repeat-x;
+  /* La cresta recorre dos curvas por ciclo para que el degradado también vuelva al mismo punto. */
+  animation: ai-water-current 13.6s linear infinite;
+}
+
+.ai-water-wave::after {
+  /* La sombra de la superficie deja un filo luminoso de 1 px que acompaña la ola. */
+  position: absolute;
+  inset: 0;
+  clip-path: var(--wave-profile);
+  background: var(--water-surface-shade);
+  transform: translateY(1px);
+  content: "";
+}
+
+@keyframes ai-water-current {
+  to { transform: translateX(-50%); }
+}
+
+@keyframes ai-fish-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* La Q cambia de orientación fuera del lienzo. Hacia la izquierda se lee con su forma original. */
+@keyframes ai-fish-swim {
+  0%, 100% { transform: translateX(calc(104cqw + 12px)) scaleX(1); }
+  48% { transform: translateX(calc(-100% - 4cqw - 12px)) scaleX(1); }
+  50% { transform: translateX(calc(-100% - 4cqw - 12px)) scaleX(-1); }
+  98% { transform: translateX(calc(104cqw + 12px)) scaleX(-1); }
+}
+
+@keyframes ai-fish-sway {
+  0%, 100% { transform: translateY(.04em) rotate(-6deg); }
+  50% { transform: translateY(-.04em) rotate(7deg); }
+}
+
+@keyframes ai-bubble-rise {
+  from { transform: translate(0, 0) scale(.8); opacity: 0; }
+  18%, 65% { opacity: .55; }
+  42% { transform: translate(var(--bubble-sway), -44cqh) scale(.9); }
+  to { transform: translate(0, -104cqh) scale(1); opacity: 0; }
+}
+
+/* La deriva compensa parte del nado para que la burbuja quede atrás al separarse. */
+@keyframes ai-fish-bubble-rise {
+  from { transform: translate(0, 0) scale(.65); opacity: 0; }
+  8% { opacity: .9; }
+  27% { opacity: .6; }
+  34%, 100% { transform: translate(12cqw, calc(-1 * var(--bubble-rise))) scale(1); opacity: 0; }
+}
+
+/* El cierre usa los mismos 1050, 280 y 800 ms que canvasOutro en AiCanvasMotion.tsx. */
+.ai-canvas-motion.is-done .ai-water-fill {
+  transition-duration: 1.05s;
+  transition-timing-function: cubic-bezier(.2, .85, .2, 1);
+}
+
+.ai-canvas-motion.is-done {
+  animation: ai-water-leave .8s ease 1.33s forwards;
+}
+
+@keyframes ai-water-leave {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-water-fill { transition: none; }
+  .ai-canvas-motion.is-done,
+  .ai-water-wave,
+  .ai-fish,
+  .ai-fish-body,
+  .ai-bubble { animation: none; }
+  .ai-fish { left: var(--fish-rest); }
+  .ai-fish-bubble { display: none; }
+  .ai-water-bubble { bottom: 28%; opacity: .55; }
+}

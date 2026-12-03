@@ -1,0 +1,13 @@
+---
+import Editor from '../editor/Editor';
+import EditorStartup from '../editor/EditorStartup.astro';
+import '@fontsource-variable/inter';
+import '../editor/studio.css';
+import { publicUrl } from '../editor/publicUrl';
+const icono = publicUrl('/qroma.svg');
+---
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#1a1c20"/><title>Qroma · Estudio de diseño</title><link rel="icon" href={icono}/></head>
+<body>
+  <EditorStartup><Editor client:only="react" /></EditorStartup>
+</body></html>

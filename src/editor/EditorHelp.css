@@ -1,0 +1,184 @@
+.dialog.editor-help {
+  width: min(818px, calc(100% - 24px));
+  max-width: none;
+  max-height: min(89dvh, 720px);
+  padding: 0;
+  scrollbar-color: var(--control-border) transparent;
+}
+
+/* El cierre queda a la vista cuando las secciones necesitan desplazarse. */
+.editor-help .dialog-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 18px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.editor-help h2 {
+  font-size: clamp(18px, 4.8vw, 24px);
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+
+/* La Q reutiliza el logo y la retícula del editor. Solo las dos pasadas de tinta se mueven. */
+.editor-help-emblem {
+  position: relative;
+  width: 62px;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--workbench);
+  background-image: var(--workbench-grid-image);
+  background-size: var(--workbench-grid-size);
+}
+
+.editor-help-emblem::before,
+.editor-help-emblem::after {
+  position: absolute;
+  inset: 20%;
+  content: "";
+  mask: var(--editor-help-logo) center / contain no-repeat;
+}
+
+.editor-help-emblem::before {
+  background: var(--highlight);
+  opacity: 0;
+  animation: editor-help-cyan 740ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.editor-help-emblem::after {
+  background: var(--accent);
+  animation: editor-help-blue 740ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes editor-help-cyan {
+  from { opacity: 0; transform: translate(8px, 5px) rotate(14deg) scale(.84); }
+  25% { opacity: .65; }
+  70% { opacity: .35; transform: translate(1px, 1px) rotate(0) scale(1.04); }
+  to { opacity: 0; transform: none; }
+}
+
+@keyframes editor-help-blue {
+  from { opacity: .45; transform: translate(-4px, -2px) rotate(-12deg) scale(.84); }
+  70% { opacity: 1; transform: scale(1.04); }
+  to { opacity: 1; transform: none; }
+}
+
+.editor-help-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 20px 22px 15px;
+}
+
+.editor-help-group + .editor-help-group {
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.editor-help-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 680;
+}
+
+.editor-help-group h3 svg {
+  width: 16px;
+  height: 16px;
+  color: var(--highlight);
+}
+
+.editor-help-group dl {
+  margin: 0;
+}
+
+.editor-help-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.editor-help-row + .editor-help-row {
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.editor-help-row dt {
+  font-weight: 570;
+}
+
+.editor-help-row dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.editor-help-row kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--workbench);
+  color: #e0ecfc;
+  font: inherit;
+  font-weight: 580;
+}
+
+/* Las teclas que se presionan juntas permanecen en el mismo renglón. */
+.editor-help-key-chain {
+  white-space: nowrap;
+}
+
+.editor-help-note {
+  margin: 0;
+  padding: 13px 22px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* En una ventana angosta, cada tema usa todo el ancho y conserva los gestos junto a sus acciones. */
+@media (max-width: 42rem) {
+  .editor-help .dialog-title {
+    gap: 12px;
+    padding: 13px 16px;
+  }
+
+  .editor-help-emblem { width: 48px; }
+
+  .editor-help-groups {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+    padding: 16px 16px 10px;
+  }
+
+  .editor-help-group + .editor-help-group {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .editor-help-row {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .editor-help-note { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-help-emblem::before,
+  .editor-help-emblem::after { animation: none; }
+}

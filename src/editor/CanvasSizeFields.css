@@ -1,0 +1,88 @@
+/* El formulario gana espacio en pantallas bajas y el diálogo puede desplazarse al abrir un grupo. */
+.dialog.create-template-dialog {
+  max-height: 94dvh;
+}
+
+.create-template-dialog .dialog-actions {
+  margin-block-start: 0;
+}
+
+.canvas-size-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.canvas-size-featured {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.canvas-size-featured legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.canvas-size-options {
+  display: grid;
+  gap: 6px;
+}
+
+.canvas-size-options button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.canvas-size-dimensions {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Los cuatro banners muestran la medida debajo del nombre, como en el selector del chat. */
+.canvas-size-featured .canvas-size-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.canvas-size-featured button {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 44px;
+  padding-block: 5px;
+}
+
+/* Las medidas de cada grupo quedan alineadas a la derecha para recorrer la lista de un vistazo. */
+.canvas-size-groups {
+  border-block-start: 1px solid var(--border);
+}
+
+.canvas-size-groups details {
+  border-block-end: 1px solid var(--border);
+}
+
+.canvas-size-groups summary {
+  padding: 9px 3px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 520;
+}
+
+.canvas-size-groups summary:hover,
+.canvas-size-groups details[open] > summary {
+  color: var(--highlight);
+}
+
+.canvas-size-groups .canvas-size-options {
+  padding-block-end: 8px;
+}
+
+.canvas-size-groups button {
+  justify-content: space-between;
+  min-height: 38px;
+  text-align: start;
+}

@@ -1,0 +1,129 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openCurrentEditor } from "./navigation";
+
+/** Abre el editor local y activa el panel de Diseño asistido (IA). */
+async function openAiPanel(page: Page) {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: /^IA$/ }).click();
+  await expect(page.getByRole("complementary", { name: "Chat de diseño" })).toBeVisible();
+}
+
+test("configura la API Key de Gemini y ejecuta el bucle local catalogo -> medir -> componer", async ({ page }) => {
+  let turn = 0;
+  let capturedKey = "";
+  let sawPreviewImage = false;
+
+  await page.route("https://generativelanguage.googleapis.com/**", async (route) => {
+    capturedKey = route.request().headers()["x-goog-api-key"] ?? "";
+    const body = route.request().postDataJSON() as {
+      contents?: Array<{ parts?: Array<{ inlineData?: { mimeType?: string } }> }>;
+    };
+    const hasInlinePng = body.contents?.some((content) =>
+      content.parts?.some((part) => part.inlineData?.mimeType === "image/png"),
+    );
+    if (hasInlinePng) sawPreviewImage = true;
+
+    turn += 1;
+    const recipe = {
+      name: "Promo BYOK",
+      base: { type: "blank", width: 1080, height: 1080 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#0f172a" } },
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular BYOK",
+          set: { text: "OFERTA LOCAL", x: 90, y: 120, width: 900, height: 140, fontSize: 96, ink: "#ffffff", bold: true },
+        },
+      ],
+    };
+
+    if (turn === 1) {
+      return route.fulfill({
+        json: {
+          candidates: [{
+            content: {
+              parts: [{ functionCall: { name: "qroma_catalogo", args: { partes: ["plantillas", "fuentes"] } } }],
+            },
+          }],
+        },
+      });
+    }
+    if (turn === 2) {
+      return route.fulfill({
+        json: {
+          candidates: [{
+            content: {
+              parts: [{ functionCall: { name: "qroma_medir", args: { receta: recipe, vistaPrevia: true } } }],
+            },
+          }],
+        },
+      });
+    }
+    if (turn === 3) {
+      return route.fulfill({
+        json: {
+          candidates: [{
+            content: {
+              parts: [{ functionCall: { name: "qroma_componer", args: { receta: recipe } } }],
+            },
+          }],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        candidates: [{
+          content: {
+            parts: [{ text: "Listo, diseñé la promoción con tu clave local." }],
+          },
+        }],
+      },
+    });
+  });
+
+  await openAiPanel(page);
+  await expect(page.getByRole("button", { name: "Configurar API Key" })).toBeVisible();
+  await page.getByRole("button", { name: "Configurar API Key" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Configurar IA (BYOK)" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("API Key").fill("AIza-clave-prueba");
+  await dialog.getByRole("button", { name: "Guardar configuración" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("textbox", { name: "Encargo" }).fill("Crea una promoción oscura de ejemplo");
+  await page.getByRole("button", { name: /Enviar/i }).click();
+
+  await expect(page.getByText("Listo, diseñé la promoción con tu clave local.")).toBeVisible({ timeout: 20000 });
+  expect(capturedKey).toBe("AIza-clave-prueba");
+  expect(sawPreviewImage).toBe(true);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Promo BYOK");
+});
+
+test("muestra un error claro cuando el proveedor OpenAI-compatible rechaza la API Key (HTTP 401)", async ({ page }) => {
+  await page.route("https://api.openai.com/v1/chat/completions", async (route) => {
+    return route.fulfill({
+      status: 401,
+      json: { error: { message: "Incorrect API key provided" } },
+    });
+  });
+
+  await openAiPanel(page);
+  await page.getByRole("button", { name: "Configurar API Key" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Configurar IA (BYOK)" });
+  await dialog.getByRole("button", { name: "OpenAI-compatible" }).click();
+  await dialog.getByLabel("API Key").fill("sk-invalida");
+  await dialog.getByRole("button", { name: "Guardar configuración" }).click();
+
+  const prompt = "Cambia el fondo a azul marino";
+  await page.getByRole("textbox", { name: "Encargo" }).fill(prompt);
+  await page.getByRole("button", { name: /Enviar/i }).click();
+
+  await expect(page.getByText(/La API Key fue rechazada por el proveedor \(HTTP 401\)/)).toBeVisible();
+  // Conserva el texto del encargo en el cuadro para que la persona pueda reintentar tras corregir la clave.
+  await expect(page.getByRole("textbox", { name: "Encargo" })).toHaveValue(prompt);
+});

@@ -1,0 +1,112 @@
+.ai-chat {
+  grid-column: 4;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--workbench);
+  border-left: 1px solid var(--border);
+}
+
+/* El inspector deja desbordar su columna. El chat no: el historial ya se desplaza por dentro. */
+.inspector.ai-chat { overflow: hidden; }
+
+/* El borde izquierdo ensancha el chat hacia el lienzo. En el teléfono el panel es una franja y no se arrastra. */
+.ai-chat-width {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ai-chat-width::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+}
+
+.ai-chat-width:hover::after,
+.ai-chat-width:focus-visible::after {
+  background: var(--highlight);
+}
+
+.ai-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-user,
+.ai-assistant {
+  flex: none;
+  margin: 0;
+  padding: 10px;
+  border-radius: 9px 9px 9px 3px;
+  background: var(--field);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ai-user {
+  align-self: flex-end;
+  max-width: 88%;
+  border-radius: 9px 9px 3px 9px;
+  background: var(--selection);
+}
+
+.ai-assistant p,
+.ai-user p { margin: 0; white-space: pre-wrap; }
+.ai-feedback { font-size: 13px; border-inline-start: 2px solid #345381; }
+
+.ai-assistant img {
+  display: block;
+  width: 100%;
+  max-height: min(42dvh, 380px);
+  margin-top: 8px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--workbench);
+}
+
+.ai-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  border-inline-start: 2px solid var(--accent);
+}
+
+.ai-confirm p { flex-basis: 100%; }
+.ai-confirm button { padding: 6px 8px; font-size: 12px; }
+.ai-confirm .ai-keep { background: var(--accent); border-color: var(--accent); }
+
+@media (max-width: 680px) {
+  /* En pantallas bajas el chat reserva espacio para escribir sin consumir toda la mesa. */
+  .desk.desk-ai[data-mobile-panel="inspector"] {
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, clamp(min(216px, 66%), 42dvh, 330px));
+  }
+  /* Si el encargo crece, el historial puede ceder espacio y seguir desplazándose. */
+  .ai-log { flex-basis: 28px; padding: 8px 10px; }
+  .ai-chat-width { display: none; }
+  /* La columna 4 no existe en el teléfono. El chat baja a la franja, como el inspector. */
+  .inspector.ai-chat { grid-column: 1 / -1; grid-row: 3; }
+  .ai-assistant img { max-height: 220px; }
+}

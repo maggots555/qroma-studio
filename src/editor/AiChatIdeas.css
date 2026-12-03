@@ -1,0 +1,99 @@
+.ai-chat-ideas {
+  display: grid;
+  flex: none;
+  gap: 10px;
+}
+
+.ai-ideas-details summary {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.ai-ideas-details summary svg { width: 15px; height: 15px; }
+.ai-ideas-details[open] summary svg { transform: rotate(90deg); }
+.ai-ideas-details[open] .ai-prompts { margin-top: 8px; }
+
+.ai-prompts { display: grid; gap: 8px; }
+
+/* El color de cada tarjeta pertenece a la misma paleta que el cuadro de encargo. */
+.ai-idea {
+  --idea-accent: var(--ai-spectrum-cyan);
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 12px;
+  gap: 9px;
+  min-height: 56px;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border-color: color-mix(in srgb, var(--idea-accent) 20%, var(--border));
+  background: color-mix(in srgb, var(--panel) 87%, transparent);
+}
+
+.ai-idea[data-idea="anuncio"] { --idea-accent: #ff9a50; }
+.ai-idea[data-idea="ram"] { --idea-accent: var(--ai-spectrum-violet); }
+.ai-idea[data-idea="limpieza"] { --idea-accent: var(--ai-spectrum-pink); }
+.ai-idea[data-idea="aire"] { --idea-accent: var(--ai-spectrum-gold); }
+
+.ai-idea-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--idea-accent) 14%, var(--panel));
+  color: var(--idea-accent);
+}
+
+.ai-idea-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-idea-copy strong { font-size: 13px; font-weight: 650; }
+.ai-idea-copy span { color: var(--muted); font-size: 12px; }
+.ai-idea svg.ai-idea-arrow { width: 12px; height: 12px; color: var(--muted); }
+
+/* El foco de teclado revela el mismo acento que el puntero y mantiene su propio contorno. */
+.ai-idea:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--idea-accent) 80%, transparent);
+  background: color-mix(in srgb, var(--idea-accent) 9%, var(--panel));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--idea-accent) 20%, transparent);
+}
+
+.ai-idea:is(:hover, :focus-visible) .ai-idea-arrow { color: var(--idea-accent); }
+.ai-idea:focus-visible { outline-color: var(--idea-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-idea .ai-idea-arrow { transition: transform 160ms ease-out; }
+  .ai-idea:is(:hover, :focus-visible) .ai-idea-arrow { transform: translateX(2px); }
+}
+
+.ai-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ai-sizes button {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 36px;
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.ai-size-dimensions { color: var(--muted); font-size: 10px; }
+.ai-sizes button[aria-pressed="true"] { border-color: var(--accent); background: var(--selection); }
+
+@media (max-width: 680px) {
+  /* En el panel inferior las tarjetas caben con menos espacio arriba y abajo. */
+  .ai-welcome .ai-prompts { gap: 6px; }
+  .ai-welcome .ai-idea { min-height: 50px; padding-block: 5px; }
+}

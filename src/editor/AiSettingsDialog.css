@@ -1,0 +1,64 @@
+.ai-settings-form {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-settings-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: var(--workbench);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ai-settings-privacy svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--highlight);
+}
+
+.ai-settings-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-settings-presets button {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.ai-settings-key-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ai-settings-key-row input {
+  flex: 1;
+}
+
+.ai-settings-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ai-settings-check input {
+  width: auto;
+}
+
+.ai-settings-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}

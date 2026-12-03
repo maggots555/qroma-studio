@@ -1,0 +1,33 @@
+Fuentes del anuncio. No van dentro de cada archivo .qroma: la página las sirve.
+
+El documento guarda el nombre de siempre. El lienzo dibuja el archivo de esta carpeta:
+
+  Arial                      → Arimo
+  Inter Variable             → Inter
+  Georgia                    → Gelasio
+  Courier New                → Cousine
+  Barlow Condensed           → Barlow Condensed
+  Montserrat                 → Montserrat
+  Lora                       → Lora
+  Oxanium                    → Oxanium
+  Atkinson Hyperlegible Next → Atkinson Hyperlegible Next
+  Bricolage Grotesque        → Bricolage Grotesque
+  Fraunces                   → Fraunces
+  IBM Plex Mono              → IBM Plex Mono
+
+Cada familia trae peso regular (400) y negrita (700) bajo la licencia SIL Open Font License 1.1. El archivo LICENCIA-<familia>.txt conserva el texto legal correspondiente.
+
+Arimo, Inter y Barlow Condensed también incluyen cursiva auténtica en ambos pesos. Los seis WOFF2 latinos vienen de @fontsource/arimo, @fontsource/inter y @fontsource/barlow-condensed en la versión 5.3.0. Cada cursiva conserva la revisión y la licencia de su variante recta.
+
+Las siguientes familias vienen de paquetes Fontsource en la versión 5.3.0. Se copiaron sus archivos WOFF2 estáticos del subconjunto latino y el archivo LICENSE de cada paquete.
+
+  @fontsource/barlow-condensed
+  @fontsource/montserrat
+  @fontsource/lora
+  @fontsource/oxanium
+  @fontsource/atkinson-hyperlegible-next
+  @fontsource/bricolage-grotesque
+  @fontsource/fraunces
+  @fontsource/ibm-plex-mono
+
+La interfaz del editor usa otra Inter, la variable, que llega con el paquete de la aplicación. No es la que mide el texto del anuncio.

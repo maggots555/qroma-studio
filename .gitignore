@@ -1,0 +1,38 @@
+# Dependencias de Node. No se suben: se reinstalan con pnpm install.
+node_modules/
+
+# El proyecto usa pnpm. Este archivo solo aparece si alguien ejecuta npm install.
+package-lock.json
+
+# Sitio ya compilado. Lo genera pnpm build.
+dist/
+
+# Archivos de diseño y exportaciones locales.
+/entregas/
+/salida/
+
+# Caché de Astro (tipos y compilación local).
+.astro/
+
+# Variables de entorno locales. Nunca deben ir al repositorio.
+.env
+.env.*
+!.env.example
+
+# Informes de Playwright.
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Basura del sistema y de editores.
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*~
+
+# Registros de pnpm, npm y del sistema.
+*.log
+npm-debug.log*
+pnpm-debug.log*

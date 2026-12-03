@@ -1,0 +1,3347 @@
+import { test, expect, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { readFile, writeFile } from "node:fs/promises";
+import { blank, layer, type TemplateDocument } from "../src/editor/model";
+import { openCurrentEditor, saveCurrentTemplate, showAllDocuments } from "./navigation";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => console.error(e.message));
+  page.on("console", (e) => {
+    if (e.type() === "error") console.error(e.text());
+  });
+  page.on("requestfailed", (r) =>
+    console.error(r.url(), r.failure()?.errorText),
+  );
+});
+/** Espera la descarga iniciada por el clic y devuelve la ruta temporal que la prueba puede leer. */
+async function downloaded(page: Page, click: () => Promise<void>) {
+  const event = page.waitForEvent("download");
+  await click();
+  const file = await event;
+  return (await file.path())!;
+}
+test("exporta una plantilla a escala real e intercambia un archivo con otro navegador", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await expect(page.locator(".asset-card img")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("estudio.png") });
+  await showAllDocuments(page);
+  const card = page
+    .locator("article")
+    .filter({ hasText: "Promoción · Laptop" });
+  await card.getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Alejar", exact: true }).click();
+  const file = await downloaded(page, () =>
+    page.getByRole("button", { name: "Exportar PNG" }).click(),
+  );
+  const buf = await readFile(file);
+  expect([buf.readUInt32BE(16), buf.readUInt32BE(20)]).toEqual([1080, 1080]);
+  await page.getByRole("button", { name: "Encabezado", exact: true }).click();
+  await page.getByLabel("Contenido").fill("Promoción local");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Encabezado", exact: true }).click();
+  await expect(page.getByLabel("Contenido")).toHaveValue("Promoción local");
+  const pack = await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  const other = await browser.newContext({ baseURL });
+  const dest = await other.newPage();
+  await dest.goto("/");
+  await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
+  await dest.locator('input[accept=".qroma"]').setInputFiles({
+    name: "intercambio.qroma",
+    mimeType: "application/zip",
+    buffer: await readFile(pack),
+  });
+  await expect(dest.getByLabel("Nombre del documento")).toHaveValue(
+    "Promoción · Laptop",
+  );
+  await dest.getByRole("button", { name: "Encabezado", exact: true }).click();
+  await expect(dest.getByLabel("Contenido")).toHaveValue("Promoción local");
+  await other.close();
+  expect(errors).toEqual([]);
+});
+
+/** La vista previa detecta un logo cubierto por una capa encima y limpia el aviso al ocultarla. */
+test("la vista previa avisa si una forma cubre el logo", async ({ page }) => {
+  const doc = blank("Logo bajo una forma", 480, 1200);
+  doc.layers.push(
+    layer("logo", "Marca Principal", { x: 40, y: 50, width: 220, height: 60, style: "wordmark", text: "STUDIO", ink: "#ffffff" }),
+    layer("graphic", "Cobertura", { x: 20, y: 30, width: 260, height: 100, style: "plain", color: "#0f172a" }),
+  );
+  const buffer = Buffer.from(zipSync({
+    "template.json": strToU8(JSON.stringify(doc)),
+    "assets.json": strToU8("{}"),
+  }));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({ name: "logo.qroma", mimeType: "application/zip", buffer });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const openPreview = page.getByRole("button", { name: "Vista previa", exact: true });
+  const preview = page.getByRole("dialog", { name: "Vista previa" });
+  const warnings = preview.getByRole("list", { name: "Avisos de visibilidad del logo" });
+  await openPreview.click();
+  await expect(warnings).toContainText(/Cobertura.*del logo «Marca Principal»/);
+  await preview.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page.getByRole("button", { name: "Ocultar Cobertura", exact: true }).click();
+  await openPreview.click();
+  await expect(preview.locator(".preview-art canvas")).toBeVisible();
+  await expect(warnings).toHaveCount(0);
+});
+
+/** Corrige un texto desde el inspector con el alto sugerido y conserva el tamaño de letra. */
+test("el inspector sugiere el alto para conservar el tamaño de letra", async ({ page }) => {
+  const doc = blank("Prueba de caja de texto", 640, 420);
+  doc.layers.push(layer("text", "Titular de dos renglones", {
+    x: 24, y: 30, width: 400, height: 65, fontSize: 48, text: "Primera línea\nSegunda línea",
+  }));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "caja.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+  await page.getByRole("button", { name: "Titular de dos renglones", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const suggestion = inspector.getByText("Para conservar el tamaño de letra, usa 100 px de alto con el ancho actual.");
+  await expect(suggestion).toBeVisible();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  const height = inspector.getByLabel("Alto", { exact: true });
+  await height.fill("100");
+  await height.press("Enter");
+  await expect(suggestion).toHaveCount(0);
+  await expect(inspector.getByLabel("Tamaño", { exact: true })).toHaveValue("48");
+});
+
+/** Comprueba el orden de tamaños de la biblioteca y la presencia del muestrario de servicios. */
+test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño importado", async ({ page }, info) => {
+  // Las muestras comparten fecha para comprobar su orden alfabético cuando hay empate.
+  await page.clock.setFixedTime(new Date("2026-01-01T00:00:00Z"));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const library = page.getByRole("navigation").getByRole("button", { name: "Biblioteca" });
+  const sizes = page.getByRole("heading", { level: 2 });
+  const templates = page.getByRole("button", { name: "Plantillas", exact: true });
+  await showAllDocuments(page);
+  await expect(sizes).toHaveCount(0);
+  await templates.click();
+  await page.getByRole("button", { name: "Tarjetas", exact: true }).click();
+
+  // El ancho manda. Los formatos de igual ancho se ordenan por altura.
+  const includedSizes = [
+    "323 × 584 px",
+    "1080 × 1080 px",
+    "1200 × 450 px",
+    "1200 × 1010 px",
+  ];
+  await expect(sizes).toHaveText(includedSizes);
+  await expect(page.getByRole("region", { name: "323 × 584 px", exact: true })
+    .getByRole("heading", { name: "Venta de equipos", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "1200 × 1010 px", exact: true })
+    .getByRole("heading", { name: "Recursos · Servicios", exact: true })).toBeVisible();
+  const square = page.getByRole("region", { name: "1080 × 1080 px", exact: true });
+  await expect(square.getByRole("heading", { level: 3 })).toHaveText([
+    "Frecuencia Studio",
+    "Promoción · Laptop",
+  ]);
+  await page.screenshot({ path: info.outputPath("plantillas-por-tamano.png") });
+
+  // Buscar conserva el orden numérico y solo muestra grupos con plantillas que coinciden.
+  const search = page.getByRole("textbox", { name: "Buscar en biblioteca" });
+  await search.fill("Servicio");
+  await expect(sizes).toHaveText(includedSizes.filter((size) => size.startsWith("1200")));
+  await search.fill("Sin coincidencias de prueba");
+  await expect(sizes).toHaveCount(0);
+  await expect(page.getByText("Sin documentos que coincidan con estos filtros.")).toBeVisible();
+
+  // Importar un ancho conocido con un alto nuevo crea otro grupo entre los tamaños vecinos.
+  const doc = blank("Banner importado", 1200, 628);
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "banner-importado.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8("{}"),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  await saveCurrentTemplate(page);
+  await library.click();
+  await templates.click();
+  const afterShortBanner = includedSizes.indexOf("1200 × 450 px") + 1;
+  await expect(sizes).toHaveText([
+    ...includedSizes.slice(0, afterShortBanner), "1200 × 628 px", ...includedSizes.slice(afterShortBanner),
+  ]);
+  const imported = page.getByRole("region", { name: "1200 × 628 px", exact: true });
+  await expect(imported.getByRole("heading", { name: doc.name, exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await search.fill(doc.name);
+  await expect(sizes).toHaveText(["1200 × 628 px"]);
+  await expect(imported.getByRole("button", { name: "Vista previa de " + doc.name })).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("plantillas-por-tamano-movil.png") });
+});
+
+/** Recorre la galería con flechas, teclado y un gesto táctil, incluyendo plantillas guardadas por la persona. */
+test("recorre la galería de plantillas y abre el detalle del mismo tamaño", async ({ page }, info) => {
+  const created = blank("Mi plantilla para la galería", 1080, 1080);
+  const extras = [
+    created,
+    blank("Campaña · SSD externo", 1080, 1080),
+    blank("Campaña · Monitores", 1080, 1080),
+    blank("Campaña · Laptops", 1080, 1080),
+  ];
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  for (const item of extras) {
+    await page.locator('input[accept=".qroma"]').setInputFiles({
+      name: `${item.id}.qroma`, mimeType: "application/zip",
+      buffer: Buffer.from(zipSync({
+        "template.json": strToU8(JSON.stringify(item)),
+        "assets.json": strToU8("{}"),
+      })),
+    });
+    await expect(page.getByLabel("Nombre del documento")).toHaveValue(item.name);
+    await saveCurrentTemplate(page);
+  }
+  const library = page.getByRole("navigation").getByRole("button", { name: "Biblioteca" });
+  const templates = page.getByRole("button", { name: "Plantillas", exact: true });
+  const gallery = page.getByRole("button", { name: "Galería", exact: true });
+  const cards = page.getByRole("button", { name: "Tarjetas", exact: true });
+  await library.click();
+  await expect(templates).toHaveAttribute("aria-pressed", "true");
+  await expect(gallery).toHaveAttribute("aria-pressed", "true");
+
+  const square = page.getByRole("region", { name: "1080 × 1080 px", exact: true });
+  const compact = page.getByRole("region", { name: "323 × 584 px", exact: true });
+  const rail = square.locator(".gallery-rail");
+  const imported = square.getByRole("button", { name: "Vista previa de " + created.name });
+  const right = square.getByRole("button", { name: "Avanzar en 1080 × 1080 px" });
+  const left = square.getByRole("button", { name: "Retroceder en 1080 × 1080 px" });
+  await expect(imported).toBeVisible();
+  const names = await square.getByRole("heading", { level: 3 }).allTextContents();
+  expect(names).toHaveLength(6);
+  // Las muestras pueden quedar fechadas en milisegundos distintos. Las flechas siguen el orden visible.
+  const [firstName, secondName] = names;
+  const firstButton = square.getByRole("button", { name: "Vista previa de " + firstName, exact: true });
+  const secondButton = square.getByRole("button", { name: "Vista previa de " + secondName, exact: true });
+  await expect(compact).toBeVisible();
+  await expect(square.locator(".gallery-tile").nth(1).locator("canvas")).toBeVisible();
+  await expect(page.locator("[data-qroma-startup]")).toBeHidden();
+  await page.screenshot({ path: info.outputPath("galeria-escritorio.png"), animations: "disabled" });
+
+  await expect(left).toBeDisabled();
+  await right.click();
+  await expect(left).toBeEnabled();
+  await expect(right).toBeDisabled();
+  await left.click();
+  await expect(left).toBeDisabled();
+
+  // El teclado selecciona otra miniatura y el detalle recorre la misma fila sin cambiar de medida.
+  await firstButton.press("ArrowRight");
+  await expect(secondButton).toBeFocused();
+  await secondButton.press("ArrowLeft");
+  await expect(firstButton).toBeFocused();
+  await firstButton.press("Enter");
+  let detail = page.getByRole("dialog", { name: firstName });
+  await expect(detail.locator(".preview-art canvas")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("galeria-detalle.png"), animations: "disabled" });
+  await expect(detail.getByRole("status")).toHaveText(firstName + ", 1 de 6");
+  await detail.getByRole("button", { name: "Plantilla siguiente" }).click();
+  detail = page.getByRole("dialog", { name: secondName });
+  await expect(detail.getByRole("status")).toHaveText(secondName + ", 2 de 6");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("dialog", { name: firstName })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(firstButton).toBeFocused();
+
+  const search = page.getByRole("textbox", { name: "Buscar en biblioteca" });
+  await search.fill("cAMPAÑA");
+  await expect(compact).toHaveCount(0);
+  // El filtro conserva solo las coincidencias y el detalle empieza en la primera que quedó visible.
+  const filteredNames = names.filter((name) => name.toLowerCase().includes("campaña"));
+  expect(filteredNames).toHaveLength(3);
+  await expect(square.getByRole("heading", { level: 3 })).toHaveText(filteredNames);
+  const [firstMatch] = filteredNames;
+  await square.getByRole("button", { name: "Vista previa de " + firstMatch, exact: true }).click();
+  detail = page.getByRole("dialog", { name: firstMatch });
+  await expect(detail.getByRole("button", { name: "Plantilla anterior" })).toBeDisabled();
+  await expect(detail.getByRole("status")).toHaveText(firstMatch + ", 1 de 3");
+  await detail.getByRole("button", { name: "Cerrar" }).click();
+  await search.clear();
+
+  // Chromium entrega los eventos táctiles al navegador para que el carrusel use su desplazamiento real.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(rail).toHaveCSS("scroll-behavior", "auto");
+  await rail.scrollIntoViewIfNeeded();
+  await expect(left).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("galeria-movil.png") });
+  const area = await rail.boundingBox();
+  if (!area) throw Error("El carrusel móvil quedó fuera de la vista.");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const y = Math.round(area.y + area.height / 2);
+  const x = Math.round(area.x + area.width * 0.8);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (const distance of [30, 76, 127, 180, 230]) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - distance, y }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => rail.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await cdp.detach();
+
+  await search.fill(created.name);
+  await imported.click();
+  await page.getByRole("dialog", { name: created.name }).getByRole("button", { name: "Editar plantilla" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(created.name);
+  await library.click();
+  await templates.click();
+  await expect(gallery).toHaveAttribute("aria-pressed", "true");
+  await search.fill(created.name);
+  await imported.click();
+  await page.getByRole("dialog", { name: created.name }).getByRole("button", { name: "Crear pieza" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(created.name + " · Pieza");
+  await library.click();
+  await cards.click();
+  await expect(page.getByRole("button", { name: "Ordenar plantillas" })).toBeVisible();
+  // Tarjetas se recuerda al volver del editor. El logo y una recarga llevan de nuevo a la galería.
+  await openCurrentEditor(page);
+  await library.click();
+  await expect(cards).toHaveAttribute("aria-pressed", "true");
+  await search.fill(created.name);
+  await page.getByRole("link", { name: "Qroma", exact: true }).click();
+  await expect(gallery).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toHaveValue("");
+  await cards.click();
+  await page.reload();
+  await expect(gallery).toHaveAttribute("aria-pressed", "true");
+  await openCurrentEditor(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(created.name + " · Pieza");
+  expect(errors).toEqual([]);
+});
+
+test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", async ({ page }, info) => {
+  // Todas las plantillas nacen en el mismo instante para partir del mismo orden en cada ejecución.
+  await page.clock.setFixedTime(new Date("2026-01-01T00:00:00Z"));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const laptop = "Campaña · Laptops";
+  const monitor = "Campaña · Monitores";
+  const ssd = "Campaña · SSD externo";
+  for (const name of [ssd, monitor, laptop]) {
+    const item = blank(name, 1080, 1080);
+    await page.locator('input[accept=".qroma"]').setInputFiles({
+      name: `${item.id}.qroma`, mimeType: "application/zip",
+      buffer: Buffer.from(zipSync({
+        "template.json": strToU8(JSON.stringify(item)),
+        "assets.json": strToU8("{}"),
+      })),
+    });
+    await expect(page.getByLabel("Nombre del documento")).toHaveValue(name);
+    await saveCurrentTemplate(page);
+  }
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  const cards = page.getByRole("button", { name: "Tarjetas", exact: true });
+  await cards.click();
+  const order = page.getByRole("button", { name: "Ordenar plantillas", exact: true });
+  const square = page.getByRole("region", { name: "1080 × 1080 px", exact: true });
+  const compact = page.getByRole("region", { name: "323 × 584 px", exact: true });
+  const names = square.getByRole("heading", { level: 3 });
+  const studioName = "Frecuencia Studio";
+  const promoName = "Promoción · Laptop";
+  await expect(names).toHaveText([laptop, monitor, ssd, studioName, promoName]);
+  await order.click();
+  await expect(order).toHaveAttribute("aria-pressed", "true");
+  const moving = square.getByRole("article").filter({ has: page.getByRole("heading", { name: promoName, exact: true }) });
+  const destination = square.getByRole("article").filter({ has: page.getByRole("heading", { name: monitor, exact: true }) });
+
+  // La tarjeta llega a la posición de destino cuando ambas están en el mismo tamaño.
+  const handle = moving.getByTitle("Arrastrar para mover");
+  await handle.dragTo(destination);
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName]);
+  await expect(page.getByText("Orden guardado en este navegador.", { exact: false })).toBeVisible();
+  // Mantén ambos grupos a la vista para que el desplazamiento automático no cambie la tarjeta que se arrastra.
+  await page.setViewportSize({ width: 1440, height: 1600 });
+  await handle.dragTo(compact.getByRole("article").first());
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName]);
+  await expect(compact.getByRole("heading", { level: 3 })).toHaveText(["Venta de equipos"]);
+  await expect(page.getByText(`Se movió «${promoName}». Orden guardado en este navegador.`, { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await order.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("ordenar-plantillas.png") });
+
+  // Las flechas funcionan con el teclado en una pantalla angosta. Las tarjetas ocultas conservan su lugar.
+  const search = page.getByRole("textbox", { name: "Buscar en biblioteca" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await search.fill("campaña");
+  await expect(names).toHaveText([laptop, monitor, ssd]);
+  await square.getByRole("button", { name: "Adelantar " + ssd, exact: true }).press("Enter");
+  await expect(names).toHaveText([laptop, ssd, monitor]);
+  await search.clear();
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Galería", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+  await cards.click();
+  await expect(order).toHaveAttribute("aria-pressed", "false");
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+});
+
+test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la composición", async ({ page, browser, baseURL }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Gráficos de muestra");
+  await dialog.getByLabel("Ancho (px)").fill("200");
+  await dialog.getByLabel("Alto (px)").fill("200");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  const forma = page.getByRole("button", { name: "Forma", exact: true });
+  await forma.click();
+  await expect(dialog.getByRole("button", { name: "Marco para foto" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Marco ovalado" }).click();
+  await page.getByLabel("Color", { exact: true }).fill("#ff0000");
+  /** Descarga el PNG de la página indicada para comparar el anuncio antes y después de importarlo. */
+  const png = (p: Page) => downloaded(p, () => p.getByRole("button", { name: "Exportar PNG" }).click());
+  const frame = await readFile(await png(page));
+  // En esta plantilla de 200 × 200, el primer punto cae en el borde rojo y el segundo en el hueco que deja ver el fondo blanco.
+  const pixels = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 200;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    return [52, 100].map(x => Array.from(ctx.getImageData(x, 100, 1, 1).data));
+  }, frame.toString("base64"));
+  expect(pixels).toEqual([[255, 0, 0, 255], [255, 255, 255, 255]]);
+
+  await forma.click();
+  await dialog.getByRole("button", { name: "Pinceladas" }).click();
+  await expect(dialog.getByRole("button", { name: "Franja de marcador" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Brocha seca" }).click();
+  await page.getByLabel("Ancho", { exact: true }).fill("150");
+  await page.getByLabel("Ancho", { exact: true }).press("Enter");
+  const original = await readFile(await png(page));
+  expect(original.equals(frame)).toBe(false);
+  const pack = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const other = await browser.newContext({ baseURL });
+  try {
+    const dest = await other.newPage();
+    await dest.goto("/");
+    await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
+    await dest.locator('input[accept=".qroma"]').setInputFiles({
+      name: "graficos.qroma", mimeType: "application/zip", buffer: await readFile(pack),
+    });
+    await expect(dest.getByLabel("Nombre del documento")).toHaveValue("Gráficos de muestra");
+    expect((await readFile(await png(dest))).equals(original)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+/** Comprueba que las fotos instaladas cargan en el editor y que la composición se conserva al compartirla. */
+test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compartir", async ({ page, browser, baseURL }, info) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Equipo de prueba");
+  await dialog.getByLabel("Ancho (px)").fill("640");
+  await dialog.getByLabel("Alto (px)").fill("400");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const design = inspector.getByRole("combobox", { name: "Diseño", exact: true });
+  const addLayer = layers.getByRole("button", { name: "Añadir capa" });
+  /** Descarga el PNG para revisar el dibujo y comparar el mismo documento tras compartirlo. */
+  const png = async (editor: Page) => readFile(await downloaded(editor, () =>
+    editor.getByRole("button", { name: "Exportar PNG" }).click(),
+  ));
+
+  await addLayer.click();
+  await layers.getByRole("button", { name: "Fondo", exact: true }).first().click();
+  await design.selectOption("gradientLinear");
+  await inspector.getByLabel("Color inicial").fill("#182e50");
+  await inspector.getByLabel("Color final").fill("#070e22");
+  await inspector.getByLabel("Ángulo del degradado").press("Home");
+
+  await addLayer.click();
+  await layers.getByRole("button", { name: "Gráfico", exact: true }).click();
+  await dialog.getByRole("button", { name: "Tecnología", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Órbitas", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Onda de señal", exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("galeria-tecnologia.png") });
+  await dialog.getByRole("button", { name: "Circuito impreso", exact: true }).click();
+  await expect(design).toHaveValue("techCircuit");
+  await design.selectOption("techDots");
+  await inspector.getByLabel("Densidad", { exact: true }).press("Home");
+  await inspector.getByLabel("Grosor del patrón").press("End");
+
+  await tools.getByRole("button", { name: "Imagen", exact: true }).click();
+  const sample = inspector.getByLabel("Imagen de muestra");
+  // Comprueba que el selector sigue ofreciendo las fotos anteriores y que carga los recortes de energía.
+  for (const id of [
+    "studio-headphones", "studio-mini-pc", "studio-monitor", "studio-keyboard", "studio-ssd",
+    "studio-bateria-laptop", "studio-cargador-punta-chica", "studio-cargador-punta-grande", "studio-cargador-usb-c",
+    "studio-hub-usb-c", "studio-bisel-pantalla", "studio-ram-sodimm",
+    "studio-laptop",
+  ]) {
+    await sample.selectOption(id);
+    await expect(inspector.locator(".asset-card img")).toBeVisible();
+  }
+  await tools.getByRole("button", { name: "Logo", exact: true }).click();
+  await design.selectOption("wordmark");
+  await inspector.getByLabel("Texto de la marca").fill("PC");
+  await inspector.getByLabel("Color", { exact: true }).fill("#ff00ff");
+  // Confirma que el texto de la marca se dibuja a la derecha del símbolo incluso con la caja alta inicial.
+  const withWordmark = await png(page);
+  const drawsWordmarkText = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(215, 60, 200, 200).data;
+    return pixels.some((red, i) => i % 4 === 0 && red === 255 && pixels[i + 1] === 0 && pixels[i + 2] === 255);
+  }, withWordmark.toString("base64"));
+  expect(drawsWordmarkText).toBe(true);
+  await design.selectOption("brandChip");
+  await inspector.getByLabel("Texto de la marca").fill("Nodo Labs");
+  await inspector.getByLabel("Tipografía").selectOption("Inter Variable");
+  await inspector.getByLabel("Color", { exact: true }).fill("#a2dded");
+
+  await tools.getByRole("button", { name: "Oferta", exact: true }).click();
+  await design.selectOption("badgeCut");
+  await inspector.getByLabel("Contenido").fill("$12,499");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Equipo de prueba");
+  await expect(sample).toHaveValue("studio-laptop");
+  await page.screenshot({ path: info.outputPath("anuncio-tecnologia.png") });
+
+  const original = await png(page);
+  const archive = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const entries = unzipSync(archive);
+  const doc = JSON.parse(strFromU8(entries["template.json"])) as TemplateDocument;
+  // La plantilla incluye ajustes y la foto elegida, aunque no se haya subido desde el disco.
+  expect(doc.layers.find((item) => item.style === "gradientLinear")?.design).toEqual({ endColor: "#070e22", angle: 0 });
+  expect(doc.layers.find((item) => item.style === "techDots")?.design).toEqual({ density: 3, stroke: 300 });
+  expect(doc.layers.find((item) => item.style === "brandChip")?.text).toBe("Nodo Labs");
+  expect(doc.layers.find((item) => item.style === "badgeCut")?.text).toBe("$12,499");
+  expect(entries["assets/studio-laptop"].byteLength).toBeGreaterThan(0);
+
+  const other = await browser.newContext({ baseURL });
+  try {
+    const dest = await other.newPage();
+    await dest.goto("/");
+    await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
+    await dest.locator('input[accept=".qroma"]').setInputFiles({
+      name: "equipo.qroma", mimeType: "application/zip", buffer: archive,
+    });
+    await expect(dest.getByLabel("Nombre del documento")).toHaveValue("Equipo de prueba");
+    expect((await png(dest)).equals(original)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+/** Comprueba que un anuncio con una foto del catálogo y estilos editables conserva su aspecto al compartirlo. */
+test("amplía un anuncio con equipos, colores separados y estilos de texto", async ({ page, browser, baseURL }, info) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Catálogo de equipo");
+  await dialog.getByLabel("Ancho (px)").fill("720");
+  await dialog.getByLabel("Alto (px)").fill("420");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const design = inspector.getByRole("combobox", { name: "Diseño", exact: true });
+  const form = tools.getByRole("button", { name: "Forma", exact: true });
+
+  // Se puede seleccionar el fondo inicial sin desbloquear la plantilla recién creada.
+  await expect(layers.getByRole("button", { name: "Bloquear Fondo", exact: true })).toBeVisible();
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Fondo", exact: true }).first().click();
+  await design.selectOption("gradientTrio");
+  await inspector.getByLabel("Color inicial").fill("#11253d");
+  await inspector.getByLabel("Color intermedio", { exact: true }).fill("#245c69");
+  await inspector.getByLabel("Color final").fill("#071728");
+  await inspector.getByLabel("Posición del color intermedio").press("End");
+
+  await form.click();
+  await dialog.getByRole("button", { name: "Equipos", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Torre de PC" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("galeria-equipos.png") });
+  await dialog.getByRole("button", { name: "SSD externo" }).click();
+  await expect(design).toHaveValue("ssdIcon");
+
+  await form.click();
+  const search = dialog.getByRole("searchbox", { name: "Buscar formas" });
+  await search.fill("sin coincidencia");
+  await expect(dialog.getByRole("status")).toHaveText("No hay formas con ese nombre.");
+  // La búsqueda se aplica a todo el catálogo y acepta escribir sin acentos.
+  await search.fill("circulo");
+  await expect(dialog.getByRole("button", { name: "Círculo", exact: true })).toBeVisible();
+  await search.fill("hexagonal");
+  await dialog.getByRole("button", { name: "Panal hexagonal" }).click();
+  await expect(design).toHaveValue("techHex");
+  await inspector.getByLabel("Densidad", { exact: true }).press("End");
+
+  await tools.getByRole("button", { name: "Diagonales", exact: true }).click();
+  await design.selectOption("diagonalOpposite");
+  await inspector.getByLabel("Voltear horizontalmente").check();
+  await inspector.getByLabel("Ancho de las bandas").press("Home");
+
+  await tools.getByRole("button", { name: "Logo", exact: true }).click();
+  await design.selectOption("brandShield");
+  await inspector.getByLabel("Texto de la marca").fill("Nube Digital");
+  await inspector.getByLabel("Color del símbolo").fill("#5ddbd7");
+
+  await tools.getByRole("button", { name: "Oferta", exact: true }).click();
+  await design.selectOption("badgeTicket");
+  await inspector.getByLabel("Contenido").fill("Envío incluido");
+
+  await tools.getByRole("button", { name: "Texto", exact: true }).click();
+  await inspector.getByLabel("Contenido").fill("SSD 2 TB\nUSB-C");
+  await inspector.getByLabel("Estilo de texto").selectOption("model");
+  await expect(inspector.getByLabel("Tipografía")).toHaveValue("Courier New");
+  await inspector.getByLabel("Interlineado").press("ArrowRight");
+  await expect(inspector.getByLabel("Contenido")).toHaveValue("SSD 2 TB\nUSB-C");
+
+  await tools.getByRole("button", { name: "Imagen", exact: true }).click();
+  await inspector.getByLabel("Imagen de muestra").selectOption({ label: "SSD interno SATA" });
+  await expect(inspector.locator(".asset-card img")).toBeVisible();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  const png = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  expect(png.readUInt32BE(16)).toBe(720);
+  expect(png.readUInt32BE(20)).toBe(420);
+  const archive = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click()));
+  const entries = unzipSync(archive);
+  const doc = JSON.parse(strFromU8(entries["template.json"])) as TemplateDocument;
+  expect(doc.layers.find((item) => item.style === "gradientTrio")?.design)
+    .toEqual({ middleColor: "#245c69", endColor: "#071728", balance: 90 });
+  expect(doc.layers.find((item) => item.style === "techHex")?.design?.density).toBe(60);
+  expect(doc.layers.find((item) => item.style === "diagonalOpposite")?.design).toEqual({ flip: true, stroke: 1 });
+  expect(doc.layers.find((item) => item.style === "brandShield")?.design?.symbolColor).toBe("#5ddbd7");
+  expect(doc.layers.find((item) => item.style === "badgeTicket")?.text).toBe("Envío incluido");
+  expect(doc.layers.find((item) => item.kind === "text")?.design).toEqual({ leading: 1.16, tracking: 10 });
+  // El paquete lleva la foto interna para que pueda abrirse en otro navegador.
+  expect(doc.layers.find((item) => item.kind === "photo")?.assetId).toBe("studio-ssd-sata");
+  expect(entries["assets/studio-ssd-sata"].byteLength).toBeGreaterThan(0);
+
+  // Importar en otro navegador vuelve a validar las capas y debe conservar los mismos píxeles.
+  const other = await browser.newContext({ baseURL });
+  try {
+    const dest = await other.newPage();
+    await dest.goto("/");
+    await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
+    await dest.locator('input[accept=".qroma"]').setInputFiles({
+      name: "catalogo.qroma", mimeType: "application/zip", buffer: archive,
+    });
+    await expect(dest.getByLabel("Nombre del documento")).toHaveValue("Catálogo de equipo");
+    const result = await readFile(await downloaded(dest, () => dest.getByRole("button", { name: "Exportar PNG" }).click()));
+    expect(result.equals(png)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+test("abre plantillas de venta y servicio, exporta sus tamaños y aplica una paleta", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // Ambos anuncios deben aparecer en la Biblioteca con su composición completa y medidas originales.
+  for (const [name, width, height, file] of [
+    ["Servicio · Diagnóstico", 1200, 450, "servicio"],
+    ["Promoción · Laptop", 1080, 1080, "promocion"],
+  ] as const) {
+    await showAllDocuments(page);
+    await page.locator("article").filter({ has: page.getByRole("heading", { name, exact: true }) })
+      .getByRole("button", { name: "Editar plantilla" }).click();
+    const png = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+    expect(png.readUInt32BE(16)).toBe(width);
+    expect(png.readUInt32BE(20)).toBe(height);
+    await writeFile(info.outputPath(file + ".png"), png);
+  }
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await layers.getByRole("button", { name: "Desbloquear Fondo", exact: true }).click();
+  await layers.getByRole("button", { name: "Fondo", exact: true }).click();
+  await inspector.getByLabel("Paleta de fondo").selectOption("copper");
+  await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#ffe7cd");
+  await inspector.getByRole("combobox", { name: "Diseño", exact: true }).selectOption("gradientTrio");
+  await expect(inspector.getByLabel("Color intermedio", { exact: true })).toHaveValue("#d28356");
+  await expect(inspector.getByLabel("Color final", { exact: true })).toHaveValue("#622f38");
+
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Venta y servicio", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Soporte por chat", exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("galeria-servicio.png") });
+  await dialog.getByRole("button", { name: "Envío", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño", exact: true })).toHaveValue("shippingIcon");
+});
+
+/** Comprueba que el Brand Kit local guarde logos, fotos, colores y textos propios en IndexedDB y los exporte en .qroma. */
+test("administra logos, fotos, colores y textos desde el Kit de marca local", async ({ page, browser, baseURL }) => {
+  await page.goto("/");
+  const saved = page.getByText("Guardado local", { exact: true });
+  await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Crear plantilla" });
+  await creation.getByLabel("Nombre").fill("Campaña de marca");
+  await creation.getByLabel("Ancho (px)").fill("1360");
+  await creation.getByLabel("Alto (px)").fill("140");
+  await creation.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const gallery = page.getByRole("dialog", { name: "Kit de marca" });
+  const tool = page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Marca" });
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Kit de marca" }).press("Enter");
+  await expect(gallery).toBeVisible();
+
+  // Sube un logo propio (WebP) al Brand Kit local e insértalo en el anuncio.
+  await gallery.locator('input[type="file"]').setInputFiles({
+    name: "logo-estudio.webp",
+    mimeType: "image/webp",
+    buffer: await readFile("public/assets/headphones.webp"),
+  });
+  await expect(gallery.getByRole("button", { name: "logo-estudio", exact: true })).toBeVisible();
+  await gallery.getByRole("button", { name: "logo-estudio", exact: true }).click();
+  await expect(layers.getByRole("button", { name: "logo-estudio", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // Agrega un color propio en la paleta local y aplícalo como fondo nuevo.
+  await tool.click();
+  await gallery.getByRole("button", { name: "Colores" }).click();
+  await gallery.getByPlaceholder(/Nombre/).fill("Carmesí");
+  await gallery.getByLabel("Elegir color").fill("#e11d48");
+  await gallery.getByRole("button", { name: "Agregar color" }).click();
+  await expect(gallery.getByLabel("Aplicar color a")).toHaveValue("background");
+  await gallery.getByRole("button", { name: /^Carmesí/ }).click();
+
+  // Guarda un texto reutilizable e insértalo como placa editable.
+  await tool.click();
+  await gallery.getByRole("button", { name: "Textos" }).click();
+  await gallery.getByPlaceholder(/Etiqueta/).fill("Lema");
+  await gallery.getByPlaceholder(/Texto reutilizable/).fill("Diseña en tu navegador.");
+  await gallery.getByRole("button", { name: "Guardar texto" }).click();
+  await gallery.getByRole("button", { name: /^Lema/ }).click();
+  await expect(page.getByLabel("Contenido")).toHaveValue("Diseña en tu navegador.");
+
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Campaña de marca");
+  // El color guardado en IndexedDB sigue apareciendo en el selector del inspector tras recargar.
+  await expect(page.getByRole("group", { name: "Colores del kit de marca" }).first().getByRole("button", { name: "Carmesí" })).toBeVisible();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const files = unzipSync(pack);
+  const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+  const logoLayer = doc.layers.find((item) => item.kind === "logo");
+  expect(logoLayer?.assetId).toBeTruthy();
+  expect(files["assets/" + logoLayer!.assetId]).toBeDefined();
+
+  const context = await browser.newContext({ baseURL });
+  try {
+    const imported = await context.newPage();
+    await imported.goto("/");
+    await expect(imported.getByText("Guardado local", { exact: true })).toBeVisible();
+    await imported.locator('input[accept=".qroma"]').setInputFiles({
+      name: "brand-kit.qroma", mimeType: "application/zip", buffer: pack,
+    });
+    await expect(imported.getByLabel("Nombre del documento")).toHaveValue("Campaña de marca");
+  } finally {
+    await context.close();
+  }
+});
+
+test("recorta una foto con cada marco sin cambiar el archivo original", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Prueba de marcos");
+  await dialog.getByLabel("Ancho (px)").fill("200");
+  await dialog.getByLabel("Alto (px)").fill("200");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Imagen", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const source = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ff0000";
+    context.fillRect(0, 0, 8, 8);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const pick = page.waitForEvent("filechooser");
+  await inspector.getByRole("button", { name: "Reemplazar imagen" }).click();
+  await (await pick).setFiles({ name: "rojo.png", mimeType: "image/png", buffer: Buffer.from(source, "base64") });
+  await expect(inspector.locator(".asset-card img")).toBeVisible();
+  await inspector.getByLabel("Encuadre").selectOption("cover");
+
+  /** Devuelve los colores de una esquina y del centro de la foto en el PNG exportado. */
+  async function samplePixels() {
+    const png = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      // La caja inicial va de (20, 30) a (136, 130). El centro siempre queda dentro de los cinco marcos.
+      return [22, 78].map((x, index) => Array.from(context.getImageData(x, index === 0 ? 32 : 80, 1, 1).data));
+    }, png.toString("base64"));
+  }
+
+  const red = [255, 0, 0, 255], white = [255, 255, 255, 255];
+  expect(await samplePixels()).toEqual([red, red]);
+  const frame = inspector.getByLabel("Marco de imagen");
+  for (const style of ["photoRound", "photoOval", "photoRounded", "photoArch", "photoChamfer"]) {
+    await frame.selectOption(style);
+    expect(await samplePixels()).toEqual([white, red]);
+  }
+  await inspector.getByLabel("Tamaño de las esquinas").press("End");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(frame).toHaveValue("photoChamfer");
+  await expect(inspector.getByLabel("Tamaño de las esquinas")).toHaveValue("50");
+  await frame.selectOption("plain");
+  expect(await samplePixels()).toEqual([red, red]);
+});
+
+/** Comprueba el zoom y el desplazamiento con píxeles reconocibles y conserva la foto original al compartir. */
+test("acerca y desplaza una foto dentro del marco sin cambiar su archivo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  // Una imagen ancha con tres zonas permite distinguir qué región entra en un marco cuadrado.
+  const stripes = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 60;
+    const context = canvas.getContext("2d")!;
+    for (const [index, color] of ["#ff0000", "#00ff00", "#0000ff"].entries()) {
+      context.fillStyle = color;
+      context.fillRect(index * 40, 0, 40, 60);
+    }
+    return canvas.toDataURL().split(",")[1];
+  });
+  const image = Buffer.from(stripes, "base64");
+  const doc = blank("Encuadre con zoom", 120, 120);
+  doc.layers.push(layer("photo", "Franjas", { x: 20, y: 30, width: 60, height: 60, assetId: "franjas" }));
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "encuadre.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ franjas: "image/png" })),
+      "assets/franjas": image,
+    })),
+  });
+  await saveCurrentTemplate(page);
+  await page.getByRole("button", { name: "Franjas", exact: true }).click();
+  const zoom = page.getByRole("slider", { name: "Zoom de la foto" });
+  const horizontal = page.getByRole("slider", { name: "Posición horizontal" });
+  await expect(zoom).toHaveValue("100");
+  await expect(horizontal).toHaveCount(0);
+
+  /** Lee la esquina, la franja izquierda y el centro del marco en el PNG exportado por el editor. */
+  async function samplePixels() {
+    const png = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+    return page.evaluate(async (data) => {
+      const rendered = new Image();
+      rendered.src = "data:image/png;base64," + data;
+      await rendered.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = rendered.width;
+      canvas.height = rendered.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(rendered, 0, 0);
+      return [[23, 33], [32, 57], [50, 60]].map(([x, y]) =>
+        Array.from(context.getImageData(x, y, 1, 1).data),
+      );
+    }, png.toString("base64"));
+  }
+
+  const white = [255, 255, 255, 255], red = [255, 0, 0, 255];
+  const green = [0, 255, 0, 255], blue = [0, 0, 255, 255];
+  // La versión sin campo de zoom conserva el encuadre anterior. Al acercar se llena el marco.
+  expect(await samplePixels()).toEqual([white, red, green]);
+  await zoom.fill("200");
+  expect(await samplePixels()).toEqual([red, green, green]);
+  await horizontal.press("End");
+  await page.getByLabel("Marco de imagen").selectOption("photoRound");
+  expect(await samplePixels()).toEqual([white, green, blue]);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(zoom).toHaveValue("200");
+  await expect(horizontal).toHaveValue("100");
+
+  // El archivo compartido guarda el factor y la posición, junto con los mismos bytes de la imagen.
+  const pack = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const files = unzipSync(await readFile(pack));
+  const saved = JSON.parse(strFromU8(files["template.json"])) as TemplateDocument;
+  const photo = saved.layers[1];
+  expect(photo).toMatchObject({ photoZoom: 2, focusX: 1, fit: "contain", style: "photoRound" });
+  // La importación asigna una clave propia, así que se compara la imagen que la capa realmente referencia.
+  expect(Buffer.from(files["assets/" + photo.assetId])).toEqual(image);
+});
+
+/** Prueba el encuadre directo, su vista temporal y el historial con la foto seleccionada en el lienzo. */
+test("encuadra la foto seleccionada con Mayús, rueda y movimiento sin clic", async ({ page }) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Auriculares", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await expect(inspector.locator(".asset-card img")).toBeVisible();
+  const zoom = inspector.getByRole("slider", { name: "Zoom de la foto" });
+  const horizontal = inspector.getByRole("slider", { name: "Posición horizontal" });
+  const canvasZoom = await page.getByTitle("Ajustar a pantalla").innerText();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  const x = inspector.getByLabel("X", { exact: true });
+  const y = inspector.getByLabel("Y", { exact: true });
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("No se encontró el lienzo de la foto.");
+  const scale = box.width / 1080;
+  // El puntero parte fuera del centro para comprobar que el zoom se ancla a la zona señalada.
+  const point = { x: box.x + 752 * scale, y: box.y + 575 * scale };
+  await page.mouse.move(point.x, point.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, -100);
+  await expect(page.locator(".sheet-canvas .konvajs-content").locator("..")).toHaveCSS("cursor", "move");
+  await expect(zoom).toHaveValue("100");
+  await page.keyboard.up("Shift");
+  await expect(zoom).toHaveValue("125");
+  const anchored = Number(await horizontal.inputValue());
+  expect(anchored).toBeGreaterThan(55);
+
+  // Mover sin modificador conserva el encuadre. Con Mayús, el contenido sigue el mouse dentro del marco.
+  await page.mouse.move(point.x + 10, point.y);
+  await expect(horizontal).toHaveValue(String(anchored));
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, -100);
+  await page.mouse.move(point.x - 25, point.y + 10, { steps: 4 });
+  await page.keyboard.up("Shift");
+  await expect(zoom).toHaveValue("156");
+  expect(Number(await horizontal.inputValue())).toBeGreaterThan(anchored + 7);
+  await expect(page.getByTitle("Ajustar a pantalla")).toHaveText(canvasZoom);
+  await expect(x).toHaveValue("312");
+  await expect(y).toHaveValue("213");
+
+  // La rueda y el movimiento se revierten juntos. Esc retira una vista temporal sin agregar historial.
+  const undo = page.getByRole("button", { name: "Deshacer", exact: true });
+  await undo.click();
+  await expect(zoom).toHaveValue("125");
+  await expect(horizontal).toHaveValue(String(anchored));
+  await page.mouse.move(point.x, point.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, -100);
+  await expect(page.locator(".sheet-canvas .konvajs-content").locator("..")).toHaveCSS("cursor", "move");
+  await page.keyboard.press("Escape");
+  await page.keyboard.up("Shift");
+  await expect(zoom).toHaveValue("125");
+  await expect(horizontal).toHaveValue(String(anchored));
+
+  await layers.getByRole("button", { name: "Bloquear Auriculares" }).click();
+  await expect(zoom).toBeDisabled();
+  await page.mouse.move(point.x, point.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, -100);
+  await page.mouse.move(point.x - 25, point.y + 10);
+  await page.keyboard.up("Shift");
+  await expect(zoom).toHaveValue("125");
+});
+
+test("agrega diagonales en una plantilla en blanco y guarda el diseño al compartir", async ({ page, browser, baseURL }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Diagonales de prueba");
+  await dialog.getByLabel("Ancho (px)").fill("320");
+  await dialog.getByLabel("Alto (px)").fill("240");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const design = page.getByRole("combobox", { name: "Diseño", exact: true });
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Diagonales", exact: true }).click();
+  await expect(design).toHaveValue("diagonalWide");
+  /** Exporta la composición actual para comparar los píxeles que cambian al elegir otro diseño. */
+  const png = async (p: Page) => readFile(await downloaded(p, () =>
+    p.getByRole("button", { name: "Exportar PNG" }).click(),
+  ));
+  const wide = await png(page);
+  await design.selectOption({ label: "Bandas finas" });
+  const fine = await png(page);
+  expect(fine.equals(wide)).toBe(false);
+
+  // Elegir otro estilo vectorial sustituye el dibujo en la misma capa. Deshacer recupera las bandas finas.
+  await design.selectOption({ label: "Esquina sólida" });
+  await expect(page.getByLabel("Ancho", { exact: true })).toHaveValue("320");
+  expect((await png(page)).equals(fine)).toBe(false);
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(design).toHaveValue("diagonalFine");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await layers.getByRole("button", { name: "Diagonales", exact: true }).click();
+  await expect(design).toHaveValue("diagonalFine");
+  const pack = await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  const other = await browser.newContext({ baseURL });
+  try {
+    const dest = await other.newPage();
+    await dest.goto("/");
+    await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
+    await dest.locator('input[accept=".qroma"]').setInputFiles({
+      name: "diagonales.qroma", mimeType: "application/zip", buffer: await readFile(pack),
+    });
+    await expect(dest.getByLabel("Nombre del documento")).toHaveValue("Diagonales de prueba");
+    expect((await png(dest)).equals(fine)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+/** Verifica que la Biblioteca guarde una plantilla editable con su propia identidad. */
+test("duplica una plantilla con la misma composición y guarda sus cambios por separado", async ({ page }) => {
+  const originalName = "Frecuencia Studio";
+  const copyName = originalName + " · copia";
+  const price = page.getByRole("button", { name: "Precio", exact: true });
+  const content = page.getByLabel("Contenido");
+  const name = page.getByLabel("Nombre del documento");
+  const saved = page.getByText("Guardado local", { exact: true });
+
+  /** Descarga el documento con su revisión e identificadores para comparar lo que guarda Qroma. */
+  async function exportDocument(): Promise<TemplateDocument> {
+    const file = await downloaded(page, () =>
+      page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+    );
+    return JSON.parse(strFromU8(unzipSync(await readFile(file))["template.json"]));
+  }
+
+  /** Lee el PNG a tamaño real para comparar la apariencia de ambas plantillas. */
+  async function exportImage() {
+    return readFile(await downloaded(page, () =>
+      page.getByRole("button", { name: "Exportar PNG" }).click(),
+    ));
+  }
+
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Auriculares", exact: true }).click();
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Reemplazar imagen" }).click();
+  await (await picker).setFiles("public/assets/headphones.webp");
+  // El selector queda vacío cuando la capa ya usa el archivo subido en lugar de la colección.
+  await expect(page.getByLabel("Imagen de muestra")).toHaveValue("");
+  await price.click();
+  await content.fill("$1,999");
+  await expect(saved).toBeVisible();
+  const original = await exportDocument();
+  const originalPng = await exportImage();
+  expect(original.layers.find((layer) => layer.kind === "photo")?.assetId).toMatch(/^[0-9a-f-]{36}$/);
+
+  await showAllDocuments(page);
+  const originalCard = page.locator("article").filter({ has: page.getByRole("heading", { name: originalName, exact: true }) });
+  await expect(originalCard.getByRole("button", { name: "Duplicar plantilla" })).toBeVisible();
+  await originalCard.getByRole("button", { name: "Vista previa de " + originalName }).click();
+  await page.getByRole("dialog", { name: originalName }).getByRole("button", { name: "Duplicar plantilla" }).click();
+  await expect(name).toHaveValue(copyName);
+
+  // La copia conserva el formato, el orden, los permisos y los archivos, con claves, revisión y fecha propias.
+  const copy = await exportDocument();
+  expect(copy.id).not.toBe(original.id);
+  expect(Date.parse(copy.createdAt ?? "")).toBeGreaterThan(Date.parse(original.createdAt ?? ""));
+  expect(copy).toEqual({
+    ...original, id: copy.id, revision: 1, name: copyName, type: "template", source: null,
+    createdAt: copy.createdAt,
+    layers: original.layers.map((layer) => ({ ...layer, id: expect.any(String) })),
+  });
+  expect(copy.layers.some((layer, index) => layer.id === original.layers[index].id)).toBe(false);
+  expect((await exportImage()).equals(originalPng)).toBe(true);
+
+  // Los cambios de la copia siguen ahí tras recargar y la plantilla original conserva su revisión.
+  await price.click();
+  await content.fill("$899");
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(name).toHaveValue(copyName);
+  await price.click();
+  await expect(content).toHaveValue("$899");
+  await showAllDocuments(page);
+  await originalCard.getByRole("button", { name: "Editar plantilla" }).click();
+  await expect(name).toHaveValue(originalName);
+  expect(await exportDocument()).toEqual(original);
+});
+
+test("dos piezas conservan la maestra, el precio y las fotos independientes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.locator(".asset-card img")).toBeVisible();
+  for (const [i, price] of ["$799", "$899"].entries()) {
+    await showAllDocuments(page);
+    await page
+      .locator("article")
+      .filter({ hasText: "Frecuencia Studio" })
+      .filter({ has: page.getByRole("button", { name: "Editar plantilla" }) })
+      .getByRole("button", { name: "Crear pieza", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Editar anuncio" }),
+    ).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "Precio", exact: true })
+      .fill(price);
+    const pick = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Reemplazar imagen" }).click();
+    await (await pick).setFiles("public/assets/headphones.webp");
+    await page.getByLabel("Nombre del documento").fill("Anuncio " + (i + 1));
+    await expect(page.locator(".asset-card img")).toBeVisible();
+    const file = await downloaded(page, () =>
+      page.getByRole("button", { name: "Exportar PNG" }).click(),
+    );
+    const buf = await readFile(file);
+    expect(buf.readUInt32BE(16)).toBe(1080);
+  }
+  await showAllDocuments(page);
+  await expect(page.getByRole("heading", { name: "Anuncio 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anuncio 2" })).toBeVisible();
+  await page
+    .locator("article")
+    .filter({ hasText: "Frecuencia Studio" })
+    .getByRole("button", { name: "Editar plantilla" })
+    .click();
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await expect(page.getByLabel("Contenido")).toHaveValue("$2,499");
+});
+
+/** Ejerce los controles de texto y relleno sobre una plantilla v1 anterior y comprueba su intercambio. */
+test("el inspector edita cursiva y degradados de distintivo y conserva su PNG al reabrir", async ({ page, browser, baseURL }) => {
+  const legacy = blank("Anuncio sin ajustes nuevos", 320, 260);
+  legacy.layers.push(
+    layer("text", "Titular", { x: 20, y: 18, width: 280, height: 65, text: "Incluye kit GRATIS", fontSize: 28, bold: true }),
+    layer("badge", "Botón", { x: 20, y: 125, width: 280, height: 54, text: "AGENDA TU MANTENIMIENTO", fontSize: 16, align: "center" }),
+  );
+  const archive = zipSync({ "template.json": strToU8(JSON.stringify(legacy)), "assets.json": strToU8("{}") });
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "plantilla-anterior.qroma", mimeType: "application/zip", buffer: Buffer.from(archive),
+  });
+  await page.getByRole("button", { name: "Titular", exact: true }).click();
+  const italic = page.getByRole("button", { name: "Cursiva", exact: true });
+  await expect(italic).toHaveAttribute("aria-pressed", "false");
+  await italic.click();
+  await expect(italic).toHaveAttribute("aria-pressed", "true");
+
+  const sheet = page.locator(".sheet-canvas canvas").first();
+  const box = await sheet.boundingBox();
+  if (!box) throw Error("El lienzo no está visible.");
+  await sheet.dblclick({ position: { x: 100 * box.width / 320, y: 44 * box.height / 260 } });
+  const inline = page.getByRole("textbox", { name: "Editar Titular en el lienzo" });
+  await expect(inline).toHaveCSS("font-style", "italic");
+  await expect(inline).toHaveCSS("font-weight", "700");
+  await inline.press("Escape");
+
+  await page.getByText("Estilo por palabra", { exact: true }).click();
+  const word = page.getByLabel("Palabra del texto");
+  const wordItalic = page.getByLabel("Cursiva de la palabra");
+  await word.selectOption("1");
+  await wordItalic.selectOption("normal");
+  await page.getByLabel("Peso de la palabra").selectOption("regular");
+  await wordItalic.selectOption("");
+  await wordItalic.selectOption("italic");
+  await wordItalic.selectOption("normal");
+
+  await page.getByRole("button", { name: "Botón", exact: true }).click();
+  const fill = page.getByLabel("Relleno del distintivo");
+  await expect(fill).toHaveValue("solid");
+  await fill.selectOption("gradient");
+  await page.getByLabel("Color inicial", { exact: true }).fill("#f52540");
+  await page.getByLabel("Color final", { exact: true }).fill("#941326");
+  const angle = page.getByLabel("Ángulo del degradado");
+  await angle.press("Home");
+  await fill.selectOption("solid");
+  await expect(angle).toHaveCount(0);
+  await fill.selectOption("gradient");
+  await expect(page.getByLabel("Color final", { exact: true })).toHaveValue("#941326");
+  await expect(angle).toHaveValue("0");
+  await page.getByRole("combobox", { name: "Diseño", exact: true }).selectOption("badgeSquare");
+  await expect(fill).toHaveValue("gradient");
+
+  const fonts = await page.evaluate(async () => Promise.all(
+    ["Arimo", "Inter", "Qroma Barlow Condensed"].flatMap((family) => ["400", "700"].map(async (weight) => {
+      const faces = await document.fonts.load(`italic ${weight} 20px "${family}"`, "¡35% GRATIS!");
+      return faces.some((face) => face.style === "italic" && face.weight === weight && face.status === "loaded");
+    })),
+  ));
+  expect(fonts).toEqual([true, true, true, true, true, true]);
+  const saved = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const packed = unzipSync(await readFile(saved));
+  const doc = JSON.parse(strFromU8(packed["template.json"])) as TemplateDocument;
+  expect(doc.layers.find(({ name }) => name === "Titular")).toMatchObject({
+    italic: true, bold: true, wordStyles: { words: [{ index: 1, italic: false, bold: false }] },
+  });
+  expect(doc.layers.find(({ name }) => name === "Botón")).toMatchObject({
+    style: "badgeSquare", design: { gradientFill: true, angle: 0, endColor: "#941326" },
+  });
+  const original = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+
+  const context = await browser.newContext({ baseURL });
+  try {
+    const reopened = await context.newPage();
+    await reopened.goto("/");
+    await expect(reopened.getByText("Guardado local", { exact: true })).toBeVisible();
+    await reopened.locator('input[accept=".qroma"]').setInputFiles(saved);
+    await expect(reopened.getByLabel("Nombre del documento")).toHaveValue(legacy.name);
+    const png = await downloaded(reopened, () => reopened.getByRole("button", { name: "Exportar PNG" }).click());
+    expect(await readFile(png)).toEqual(original);
+  } finally {
+    await context.close();
+  }
+
+  await page.getByRole("button", { name: "Titular", exact: true }).click();
+  await page.getByLabel("Tipografía").selectOption("Oxanium");
+  await expect(italic).toBeDisabled();
+  await expect(italic).toHaveAttribute("aria-pressed", "false");
+  await page.getByLabel("Tipografía").selectOption("Arial");
+  if (!(await word.isVisible())) await page.getByText("Estilo por palabra", { exact: true }).click();
+  await word.selectOption("1");
+  await expect(wordItalic).toHaveValue("");
+  await expect(page.getByLabel("Peso de la palabra")).toHaveValue("regular");
+});
+
+/** Guarda las familias añadidas al catálogo v1, reabre el diseño en otra sesión y compara sus PNG. */
+test("reabre y exporta un diseño con las fuentes añadidas al catálogo", async ({ page, browser, baseURL }) => {
+  // Las muestras usan el mismo texto en filas separadas y alternan regular y negrita.
+  const fonts = [
+    "Barlow Condensed", "Montserrat", "Lora", "Oxanium", "Atkinson Hyperlegible Next",
+    "Bricolage Grotesque", "Fraunces", "IBM Plex Mono",
+  ];
+  const positions = fonts.map((_, index) => 22 + index * 72);
+  const sample = "¡Qué año! $1,299";
+
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Catálogo de tipografías");
+  await dialog.getByLabel("Ancho (px)").fill("720");
+  await dialog.getByLabel("Alto (px)").fill(String(fonts.length * 72 + 24));
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const y = page.getByLabel("Y", { exact: true });
+  for (const [index, font] of fonts.entries()) {
+    await page.getByTitle("Añadir texto").click();
+    await page.getByLabel("Nombre de la capa").fill(font);
+    await page.getByLabel("Contenido").fill(sample);
+    await page.getByLabel("Tipografía").selectOption(font);
+    // El texto se inserta en negrita. Cambia a regular las muestras que van en filas pares del arreglo.
+    if (index % 2 === 0) await page.getByRole("button", { name: "Negrita", exact: true }).click();
+    if (!(await y.isVisible())) await page.getByText("Transformación", { exact: true }).click();
+    await y.fill(String(positions[index]));
+    await y.press("Enter");
+  }
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // El navegador debe registrar los dos pesos de cada nueva familia bajo el nombre que usa el lienzo.
+  const registered = await page.evaluate(async (families) => Promise.all(
+    families.flatMap((family) => ["400", "700"].map(async (weight) => {
+      const faces = await document.fonts.load(`${weight} 20px "Qroma ${family}"`);
+      return faces.some((face) => face.weight === weight && face.status === "loaded");
+    })),
+  ), fonts);
+  expect(registered.filter(Boolean)).toHaveLength(fonts.length * 2);
+
+  /** Lee el PNG a tamaño real que se genera al pulsar Exportar PNG en la página indicada. */
+  async function exportPng(editor: Page) {
+    return readFile(await downloaded(editor, () => editor.getByRole("button", { name: "Exportar PNG" }).click()));
+  }
+
+  const original = await exportPng(page);
+  const visibleText = await page.evaluate(async ({ png, rows }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    // En el fondo blanco de esta plantilla, un píxel oscuro en cada franja confirma que se dibujó el texto.
+    return rows.map((top) => {
+      const { data } = context.getImageData(0, top, image.width, 56);
+      return data.some((value, index) => index % 4 === 0 && value < 100);
+    });
+  }, { png: original.toString("base64"), rows: positions });
+  expect(visibleText.filter(Boolean)).toHaveLength(fonts.length);
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const packedDesign = JSON.parse(strFromU8(unzipSync(pack)["template.json"])) as TemplateDocument;
+  expect(packedDesign.schemaVersion).toBe(1);
+  expect(packedDesign.layers.filter((layer) => layer.kind === "text")).toMatchObject(
+    fonts.map((font, index) => ({ font, bold: index % 2 === 1, text: sample })),
+  );
+
+  const other = await browser.newContext({ baseURL });
+  try {
+    const imported = await other.newPage();
+    await imported.goto("/");
+    await expect(imported.getByText("Guardado local", { exact: true })).toBeVisible();
+    await imported.locator('input[accept=".qroma"]').setInputFiles({
+      name: "tipografias.qroma",
+      mimeType: "application/zip",
+      buffer: pack,
+    });
+    await expect(imported.getByLabel("Nombre del documento")).toHaveValue("Catálogo de tipografías");
+    expect((await exportPng(imported)).equals(original)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+test("exporta texto visible y ajusta los renglones de la pieza dentro de la caja de la plantilla", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Texto en caja fija");
+  await dialog.getByLabel("Ancho (px)").fill("300");
+  await dialog.getByLabel("Alto (px)").fill("150");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  await page.getByTitle("Añadir texto").click();
+  await page.getByLabel("Contenido").fill("AVISO");
+  await page.getByText("Transformación", { exact: true }).click();
+
+  /** Cambia un campo numérico del inspector y confirma su valor al salir. */
+  async function setNumber(name: string, value: string) {
+    const field = page.getByLabel(name, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+
+  /** Obtiene el PNG que ve la persona al exportar el documento actual. */
+  async function png() {
+    return readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  }
+
+  await setNumber("Tamaño", "44");
+  await setNumber("Ancho", "238");
+  await setNumber("Alto", "38");
+  const tight = await png();
+  // Konva ya dibuja el renglón completo. Dar más altura no debe cambiar el PNG.
+  await setNumber("Alto", "60");
+  expect((await png()).equals(tight)).toBe(true);
+
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await dialog.getByRole("button", { name: "Crear pieza", exact: true }).click();
+  await page.getByRole("textbox", { name: "Texto", exact: true }).fill("AVISO\nREVISADO");
+  const exported = await png();
+  const pixels = await page.locator(".sheet-canvas canvas").first().evaluate(async (view, data) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const png = document.createElement("canvas");
+    png.width = image.width;
+    png.height = image.height;
+    png.getContext("2d")!.drawImage(image, 0, 0);
+
+    /** Cuenta píxeles oscuros en la franja donde debe aparecer el segundo renglón. */
+    function countInk(canvas: HTMLCanvasElement) {
+      const scale = canvas.width / 300;
+      const { data } = canvas.getContext("2d")!.getImageData(
+        Math.round(30 * scale), Math.round(70 * scale), Math.round(238 * scale), Math.round(12 * scale),
+      );
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 100 && data[i + 3] === 255) ink++;
+      }
+      return ink;
+    }
+    return [countInk(view as HTMLCanvasElement), countInk(png)];
+  }, exported.toString("base64"));
+  expect(pixels[0]).toBeGreaterThan(20);
+  expect(pixels[1]).toBeGreaterThan(20);
+
+  const pack = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const files = unzipSync(await readFile(pack));
+  const piece = JSON.parse(strFromU8(files["template.json"])) as TemplateDocument;
+  // El ajuste se usa solo para dibujar, así la pieza conserva la caja y la fuente definidas en la plantilla.
+  expect(piece.layers.find((layer) => layer.kind === "text")).toMatchObject({ width: 238, height: 60, fontSize: 44 });
+});
+
+/** Verifica el dibujo, el guardado y la herencia del contorno y la sombra en un precio. */
+test("conserva el contorno y la sombra del texto en la vista previa y el PNG", async ({ page }, info) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await page.getByText("Contorno y sombra", { exact: true }).click();
+  const outline = page.getByRole("slider", { name: "Grosor del contorno" });
+  const shadow = page.getByRole("slider", { name: "Intensidad de la sombra" });
+  await expect(outline).toHaveValue("0");
+  await expect(shadow).toHaveValue("0");
+
+  /** Recupera el PNG a tamaño real del documento que está abierto en el editor. */
+  async function exportPng() {
+    return readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  }
+
+  const original = await exportPng();
+  await shadow.fill("35");
+  const withShadow = await exportPng();
+  expect(withShadow.equals(original)).toBe(false);
+  await shadow.fill("70");
+  const strongerShadow = await exportPng();
+  expect(strongerShadow.equals(withShadow)).toBe(false);
+
+  // El magenta permite reconocer el contorno de esta prueba entre los demás colores del anuncio.
+  await page.getByLabel("Color del contorno", { exact: true }).fill("#ff00ff");
+  await outline.fill("4.5");
+  /** Cuenta los píxeles en el color usado por el contorno de prueba. */
+  function magentaPixels(element: Element) {
+    const canvas = element as HTMLCanvasElement;
+    const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > 220 && pixels[i + 1] < 45 && pixels[i + 2] > 220 && pixels[i + 3] > 150) count++;
+    }
+    return count;
+  }
+  const drawing = page.locator(".sheet-canvas canvas").first();
+  await expect.poll(() => drawing.evaluate(magentaPixels)).toBeGreaterThan(0);
+  const styled = await exportPng();
+  expect(styled.equals(strongerShadow)).toBe(false);
+  await page.screenshot({ path: info.outputPath("efectos-de-texto.png") });
+
+  // Volver a cero retira los dos efectos del dibujo, aunque sus ajustes sigan disponibles en Propiedades.
+  await outline.fill("0");
+  await shadow.fill("0");
+  await expect.poll(() => drawing.evaluate(magentaPixels)).toBe(0);
+  expect((await exportPng()).equals(original)).toBe(true);
+  await outline.fill("4.5");
+  await shadow.fill("70");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  expect((await exportPng()).equals(styled)).toBe(true);
+
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Vista previa" });
+  await expect.poll(() => preview.locator(".preview-art canvas").first().evaluate(magentaPixels)).toBeGreaterThan(0);
+  await preview.getByRole("button", { name: "Crear pieza" }).click();
+  await expect(page.getByText("Contorno y sombra", { exact: true })).toHaveCount(0);
+  await page.getByRole("region", { name: "Precio", exact: true }).getByRole("textbox").fill("$1,999");
+  const file = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const packed = JSON.parse(strFromU8(unzipSync(await readFile(file))["template.json"])) as TemplateDocument;
+  expect(packed.layers.find((layer) => layer.name === "Precio")).toMatchObject({
+    text: "$1,999",
+    design: { textOutlineColor: "#ff00ff", textOutlineWidth: 4.5, textShadowOpacity: 0.7 },
+  });
+});
+
+/** Comprueba que se puede acercar, arrastrar y retocar una foto autorizada debajo de un precio editable. */
+test("retoca, mueve y redimensiona la foto autorizada de una pieza", async ({ page }) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  // Coloca el precio sobre el centro del anuncio, encima de la foto que se va a mover en la pieza.
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await page.getByText("Transformación", { exact: true }).click();
+  for (const [label, value] of [["X", "510"], ["Y", "518"]]) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await page.locator("article").filter({ hasText: "Frecuencia Studio" })
+    .getByRole("button", { name: "Crear pieza", exact: true }).click();
+  const photo = page.getByRole("region", { name: "Auriculares", exact: true });
+  const x = photo.getByLabel("X", { exact: true });
+  const y = photo.getByLabel("Y", { exact: true });
+  await expect(x).toHaveValue("312");
+  await expect(y).toHaveValue("213");
+
+  // El centro cae en las dos capas. El doble clic abre el precio y el arrastre mueve la foto.
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("No se pudo encontrar el lienzo de la pieza.");
+  const centerX = box.x + box.width / 2;
+  const centerY = box.y + box.height / 2;
+  await page.mouse.dblclick(centerX, centerY);
+  const inlinePrice = page.getByRole("textbox", { name: "Editar Precio en el lienzo" });
+  await expect(inlinePrice).toHaveValue("$2,499");
+  await inlinePrice.press("Escape");
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.mouse.move(centerX + 34, centerY + 25, { steps: 5 });
+  await page.mouse.up();
+  await expect(x).not.toHaveValue("312");
+  await expect(y).not.toHaveValue("213");
+
+  const width = photo.getByLabel("Ancho", { exact: true });
+  await width.fill("612");
+  await width.press("Enter");
+  await photo.getByRole("combobox", { name: "Encuadre", exact: true }).selectOption("cover");
+  // Producción puede acercar la foto porque la plantilla permite ajustar su encuadre.
+  const zoom = photo.getByRole("slider", { name: "Zoom de la foto" });
+  await zoom.fill("240");
+  await page.mouse.move(centerX, centerY);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Shift");
+  await expect(zoom).toHaveValue("300");
+  await photo.getByRole("checkbox", { name: "Mejorar imagen" }).check();
+  await photo.getByRole("checkbox", { name: "Reflejo" }).check();
+  await photo.getByRole("button", { name: "Retocar foto" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Acercar foto" }).click();
+  await dialog.getByRole("button", { name: "Desplazar" }).click();
+  const viewport = dialog.locator(".retouch-area");
+  const viewportBox = await viewport.boundingBox();
+  if (!viewportBox) throw Error("No se pudo encontrar el área de retoque.");
+  const scrollBefore = await viewport.evaluate((area) => area.scrollTop);
+  // Arrastrar con la mano desplaza la vista sin incorporar un trazo al historial.
+  await page.mouse.move(viewportBox.x + viewportBox.width / 2, viewportBox.y + viewportBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(viewportBox.x + viewportBox.width / 2, viewportBox.y + viewportBox.height / 2 - 30, { steps: 5 });
+  await page.mouse.up();
+  expect(await viewport.evaluate((area) => area.scrollTop)).toBeGreaterThan(scrollBefore);
+  await expect(dialog.getByRole("button", { name: "Deshacer retoque" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Quitar fondo claro" }).click();
+  await dialog.getByRole("button", { name: "Aplicar retoque" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(width).toHaveValue("612");
+  await expect(zoom).toHaveValue("300");
+  await expect(photo.getByRole("checkbox", { name: "Mejorar imagen" })).toBeChecked();
+
+  // La pieza incluye la máscara y las medidas al compartirla, además del recurso original.
+  const pack = await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  const files = unzipSync(await readFile(pack));
+  const piece = JSON.parse(strFromU8(files["template.json"])) as TemplateDocument;
+  const adjusted = piece.layers.find((item) => item.name === "Auriculares");
+  expect(adjusted).toMatchObject({ width: 612, fit: "cover", photoZoom: 3, enhanced: true, reflection: true, assetId: "studio-headphones" });
+  expect(adjusted?.maskId).toBeTruthy();
+  expect(files["assets/" + adjusted?.maskId]).toBeDefined();
+});
+
+test("crea una plantilla, deshace movimientos y conserva un retoque reversible", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.locator(".asset-card img")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Biblioteca", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Oferta de prueba");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(
+    "Oferta de prueba",
+  );
+  await page.getByTitle("Añadir foto").click();
+  const pick = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Reemplazar imagen" }).click();
+  const bytes = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 60;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 60, 60);
+    ctx.fillStyle = "black";
+    ctx.fillRect(10, 10, 40, 40);
+    ctx.fillStyle = "white";
+    ctx.fillRect(20, 20, 20, 20);
+    return c.toDataURL().split(",")[1];
+  });
+  await (
+    await pick
+  ).setFiles({
+    name: "equipo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(bytes, "base64"),
+  });
+  await page.getByRole("button", { name: "Retocar foto" }).click();
+  await page.getByRole("button", { name: "Quitar fondo claro" }).click();
+  /** Lee la transparencia del borde y del centro para verificar que el retoque conserva la zona interior. */
+  const alpha = () =>
+    page.locator(".retouch-area canvas").evaluate((c) => {
+      const ctx = (c as HTMLCanvasElement).getContext("2d")!;
+      return [
+        ctx.getImageData(0, 0, 1, 1).data[3],
+        ctx.getImageData(30, 30, 1, 1).data[3],
+      ];
+    });
+  expect(await alpha()).toEqual([0, 255]);
+  const paint = dialog.locator(".retouch-area canvas");
+  const brush = dialog.locator(".retouch-brush");
+  await dialog.getByRole("slider", { name: "Tamaño del pincel" }).fill("10");
+  await paint.hover({ position: { x: 30, y: 30 } });
+  await expect(brush).toBeVisible();
+  expect((await brush.boundingBox())?.width).toBeCloseTo(10, 1);
+  await dialog.getByRole("button", { name: "Acercar foto" }).click();
+  // La vista duplica el contorno, pero la máscara conserva el diámetro de 10 píxeles.
+  await paint.hover({ position: { x: 60, y: 60 } });
+  expect((await brush.boundingBox())?.width).toBeCloseTo(20, 1);
+  await page.screenshot({ path: test.info().outputPath("retoque-pincel.png") });
+  await paint.click({ position: { x: 60, y: 60 } });
+  expect(await alpha()).toEqual([0, 0]);
+  await page.keyboard.press("Control+z");
+  expect(await alpha()).toEqual([0, 255]);
+  await dialog.getByRole("button", { name: "Rehacer retoque" }).click();
+  expect(await alpha()).toEqual([0, 0]);
+  const originalView = dialog.getByRole("button", { name: "Ver original" });
+  await originalView.click();
+  expect(await alpha()).toEqual([255, 255]);
+  await originalView.click();
+  expect(await alpha()).toEqual([0, 0]);
+  await dialog.getByRole("button", { name: "Recuperar" }).click();
+  await paint.click({ position: { x: 60, y: 60 } });
+  expect(await alpha()).toEqual([0, 255]);
+  await page.getByRole("button", { name: "Aplicar retoque" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Retocar foto" }).click();
+  await expect.poll(alpha).toEqual([0, 255]);
+  await page.getByTitle("Restaurar original").click();
+  expect(await alpha()).toEqual([255, 255]);
+  await dialog.getByRole("button", { name: "Deshacer retoque" }).click();
+  expect(await alpha()).toEqual([0, 255]);
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByText("Transformación", { exact: true }).click();
+  await page.getByLabel("X", { exact: true }).fill("44");
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(page.getByLabel("X", { exact: true })).not.toHaveValue("44");
+  await page.getByRole("button", { name: "Rehacer", exact: true }).click();
+  await expect(page.getByLabel("X", { exact: true })).toHaveValue("44");
+
+  /** Inicia la exportación desde el editor abierto en esta prueba. */
+  const png = () => page.getByRole("button", { name: "Exportar PNG" }).click();
+  const original = await readFile(await downloaded(page, png));
+  const pack = await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  const other = await browser.newContext({ baseURL });
+  try {
+    const dest = await other.newPage();
+    await dest.goto("/");
+    await expect(
+      dest.getByText("Guardado local", { exact: true }),
+    ).toBeVisible();
+    await dest.locator('input[accept=".qroma"]').setInputFiles({
+      name: "retoque.qroma",
+      mimeType: "application/zip",
+      buffer: await readFile(pack),
+    });
+    await expect(dest.getByLabel("Nombre del documento")).toHaveValue(
+      "Oferta de prueba",
+    );
+    const imported = await readFile(
+      await downloaded(dest, () =>
+        dest.getByRole("button", { name: "Exportar PNG" }).click(),
+      ),
+    );
+    expect(imported.equals(original)).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+/** Verifica los márgenes de seguridad genéricos en formatos estándar y que no alteren el PNG exportado. */
+test("muestra márgenes de seguridad genéricos y exporta el PNG limpio", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Banner con margen");
+  await dialog.getByRole("button", { name: "Footer 1360 × 140 px", exact: true }).click();
+  await dialog.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  await saveCurrentTemplate(page);
+
+  const toggle = page.getByRole("button", { name: "Márgenes de seguridad", exact: true });
+  const canvases = page.locator(".sheet-canvas canvas");
+  const exportButton = page.getByRole("button", { name: "Exportar PNG" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(canvases).toHaveCount(2);
+
+  const fileWithGuides = await downloaded(page, () => exportButton.click());
+  const buffer = await readFile(fileWithGuides);
+  expect([buffer.readUInt32BE(16), buffer.readUInt32BE(20)]).toEqual([1360, 140]);
+
+  await toggle.click();
+  await expect(canvases).toHaveCount(1);
+  expect((await readFile(await downloaded(page, () => exportButton.click()))).equals(buffer)).toBe(true);
+});
+
+test("archiva, restaura y elimina una muestra solo al escribir ELIMINAR", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation");
+  const archived = page.getByRole("button", { name: "Archivadas", exact: true });
+  const sample = page.locator("article").filter({ has: page.getByRole("heading", { name: "Frecuencia Studio", exact: true }) });
+
+  await showAllDocuments(page);
+  await sample.getByRole("button", { name: "Archivar plantilla" }).click();
+  await expect(sample).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Editor", exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await expect(sample).toHaveCount(0);
+  await archived.click();
+  await expect(sample.getByRole("button", { name: "Crear pieza" })).toHaveCount(0);
+  await sample.getByRole("button", { name: "Restaurar" }).click();
+  await expect(sample).toHaveCount(0);
+  await page.getByRole("button", { name: "Todas", exact: true }).click();
+  await expect(sample.getByRole("button", { name: "Editar plantilla" })).toBeVisible();
+  await sample.getByRole("button", { name: "Archivar plantilla" }).click();
+  await expect(sample).toHaveCount(0);
+  await archived.click();
+
+  const remove = sample.getByRole("button", { name: "Eliminar", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Eliminar plantilla" });
+  const confirmation = dialog.getByRole("textbox");
+  const submit = dialog.getByRole("button", { name: "Eliminar definitivamente" });
+  await remove.click();
+  await expect(dialog).toContainText("Frecuencia Studio");
+  for (const invalid of ["", "eliminar", "ELIMINAR ", " ELIMINAR"]) {
+    await confirmation.fill(invalid);
+    await expect(submit).toBeDisabled();
+  }
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(sample).toBeVisible();
+  await remove.click();
+  await confirmation.fill("ELIMINAR");
+  await expect(submit).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("confirmacion.png") });
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("No hay documentos archivados.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await expect(sample).toHaveCount(0);
+  await archived.click();
+  await expect(page.getByText("No hay documentos archivados.")).toBeVisible();
+});
+
+test("archiva, restaura y elimina una pieza sin perder los cambios al restaurarla", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const template = page.locator("article").filter({ has: page.getByRole("heading", { name: "Frecuencia Studio", exact: true }) });
+  const piece = page.locator("article").filter({ has: page.getByRole("heading", { name: "Frecuencia Studio · Pieza", exact: true }) });
+  const archived = page.getByRole("button", { name: "Archivadas", exact: true });
+
+  await showAllDocuments(page);
+  await template.getByRole("button", { name: "Crear pieza" }).click();
+  const price = page.getByRole("textbox", { name: "Precio", exact: true });
+  await price.fill("$1,899");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await piece.getByRole("button", { name: "Archivar pieza" }).click();
+  await expect(piece).toHaveCount(0);
+  await expect(template).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await page.getByRole("button", { name: "Piezas", exact: true }).click();
+  await expect(piece).toHaveCount(0);
+  await archived.click();
+  await expect(piece.getByRole("button", { name: "Abrir pieza" })).toHaveCount(0);
+  await piece.getByRole("button", { name: "Restaurar" }).click();
+  await expect(piece).toHaveCount(0);
+  await page.getByRole("button", { name: "Piezas", exact: true }).click();
+  await piece.getByRole("button", { name: "Abrir pieza" }).click();
+  await expect(price).toHaveValue("$1,899");
+
+  await showAllDocuments(page);
+  await piece.getByRole("button", { name: "Archivar pieza" }).click();
+  await expect(piece).toHaveCount(0);
+  await archived.click();
+  await piece.getByRole("button", { name: "Eliminar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Eliminar pieza" });
+  const confirm = dialog.getByRole("textbox");
+  const remove = dialog.getByRole("button", { name: "Eliminar definitivamente" });
+  await confirm.fill("eliminar");
+  await expect(remove).toBeDisabled();
+  await confirm.fill("ELIMINAR");
+  await remove.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("No hay documentos archivados.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  await expect(piece).toHaveCount(0);
+  await expect(template).toBeVisible();
+  await archived.click();
+  await expect(piece).toHaveCount(0);
+});
+
+test("conserva las piezas de una instalación local anterior al archivar su plantilla", async ({ page }) => {
+  await page.route("**/probar-archivo-anterior", (route) => route.fulfill({ body: "<html></html>", contentType: "text/html" }));
+  await page.goto("/probar-archivo-anterior");
+  // Simula el almacén que tenían los usuarios antes de agregar el índice de piezas y la carpeta de archivo.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("qroma-studio", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("documents", { keyPath: "id" });
+      request.result.createObjectStore("assets");
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("documents", "readwrite");
+      const store = tx.objectStore("documents");
+      const template = { schemaVersion: 1, id: "plantilla-anterior", revision: 1, name: "Plantilla anterior",
+        width: 320, height: 240, type: "template", source: null, layers: [] };
+      store.add(template);
+      store.add({ ...template, id: "pieza-anterior", name: "Pieza anterior", type: "piece", source: { id: template.id, revision: 1 } });
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }));
+
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await showAllDocuments(page);
+  const template = page.locator("article").filter({ hasText: "Plantilla anterior" });
+  await template.getByRole("button", { name: "Archivar plantilla" }).click();
+  await expect(template).toHaveCount(0);
+  await page.getByRole("button", { name: "Archivadas", exact: true }).click();
+  await template.getByRole("button", { name: "Eliminar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Eliminar plantilla" });
+  await dialog.getByRole("textbox").fill("ELIMINAR");
+  await dialog.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("ya se usó para crear piezas");
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(template).toBeVisible();
+  await page.getByRole("button", { name: "Piezas", exact: true }).click();
+  await page.locator("article").filter({ hasText: "Pieza anterior" }).getByRole("button", { name: "Abrir pieza" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Pieza anterior");
+});
+
+test("exporta la composición del momento del clic mientras se carga una foto", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/assets/headphones.webp", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const exportButton = page.getByRole("button", { name: "Exportar PNG" });
+  const exporting = page.waitForEvent("download");
+  await exportButton.click();
+  try {
+    await expect(exportButton).toBeDisabled();
+    await page.getByRole("button", { name: "Precio", exact: true }).click();
+    await page.getByLabel("Contenido").fill("$100");
+  } finally {
+    release();
+  }
+  const snapshot = await readFile((await (await exporting).path())!);
+  const changed = await readFile(
+    await downloaded(page, () => exportButton.click()),
+  );
+  expect(changed.equals(snapshot)).toBe(false);
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  const restored = await readFile(
+    await downloaded(page, () => exportButton.click()),
+  );
+  expect(restored.equals(snapshot)).toBe(true);
+});
+
+test("avisa de ediciones simultáneas y conserva una copia exportable", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await page.getByLabel("Contenido").fill("$500");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/");
+  await openCurrentEditor(second);
+  await expect(
+    second.getByText("Guardado local", { exact: true }),
+  ).toBeVisible();
+  await second.getByRole("button", { name: "Precio", exact: true }).click();
+  await expect(second.getByLabel("Contenido")).toHaveValue("$500");
+  await page.getByLabel("Contenido").fill("$600");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await second.getByLabel("Contenido").fill("$700");
+  await expect(second.getByRole("alert")).toContainText(
+    "cambió en otra ventana",
+  );
+  await expect(second.getByLabel("Contenido")).toHaveValue("$700");
+  const pack = await downloaded(second, () =>
+    second.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  await page.reload();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await expect(page.getByLabel("Contenido")).toHaveValue("$600");
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "recuperación.qroma",
+    mimeType: "application/zip",
+    buffer: await readFile(pack),
+  });
+  await expect(
+    page.getByRole("button", { name: "Precio", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await expect(page.getByLabel("Contenido")).toHaveValue("$700");
+});
+
+test("un paquete incompleto deja intacto el documento actual", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "incompleto.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from("incompleto"),
+  });
+  await expect(page.getByRole("alert")).toContainText("incompleto");
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(
+    "Frecuencia Studio",
+  );
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+});
+
+/** Comprueba que el ajuste recupera el encuadre tanto en móvil como en escritorio. */
+test("ajusta y centra el lienzo después de cambiar el zoom", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  const fit = page.getByRole("button", { name: "Ajustar lienzo", exact: true });
+  const viewport = page.locator(".workspace .viewport");
+  const canvas = viewport.locator("canvas").first();
+  const zoom = page.getByTitle("Ajustar a pantalla");
+  const fittedZoom = await zoom.innerText();
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+
+  // Dos pasos de zoom hacen que el anuncio desborde el área y se pueda desplazar.
+  const zoomIn = page.getByRole("button", { name: "Acercar", exact: true });
+  await zoomIn.click();
+  await zoomIn.click();
+  await expect(zoom).not.toHaveText(fittedZoom);
+  await viewport.evaluate((area) => area.scrollTo(area.scrollWidth, area.scrollHeight));
+  await expect.poll(() => viewport.evaluate((area) => area.scrollLeft)).toBeGreaterThan(0);
+
+  await fit.click();
+  await expect(zoom).toHaveText(fittedZoom);
+  await expect.poll(() =>
+    viewport.evaluate((area) => ({
+      horizontal: area.scrollWidth - area.clientWidth,
+      vertical: area.scrollHeight - area.clientHeight,
+    })),
+  ).toEqual({ horizontal: 0, vertical: 0 });
+  await expect(canvas).toBeInViewport({ ratio: 1 });
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Alejar", exact: true }).click();
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  await zoom.click();
+  await expect(zoom).toHaveText(fittedZoom);
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+
+  // El modo automático recalcula el encuadre al pasar de un tamaño móvil a uno de escritorio.
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await expect(zoom).not.toHaveText(fittedZoom);
+  const desktopZoom = await zoom.innerText();
+  await zoomIn.click();
+  await expect(zoom).not.toHaveText(desktopZoom);
+  await fit.press("Enter");
+  await expect(zoom).toHaveText(desktopZoom);
+  await expect(canvas).toBeInViewport({ ratio: 1 });
+});
+
+/** Comprueba el ajuste al centro y a los bordes, el zoom y el historial de un arrastre. */
+test("alinea capas al centro y a los bordes con guías magnéticas", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  const dimensions = { width: 601, height: 401 };
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Prueba de guías");
+  await dialog.getByLabel("Ancho (px)").fill(String(dimensions.width));
+  await dialog.getByLabel("Alto (px)").fill(String(dimensions.height));
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  await page.getByTitle("Añadir texto").click();
+  await page.getByText("Transformación", { exact: true }).click();
+
+  const xField = page.getByLabel("X", { exact: true });
+  const yField = page.getByLabel("Y", { exact: true });
+  const start = { x: Number(await xField.inputValue()), y: Number(await yField.inputValue()) };
+  const width = Number(await page.getByLabel("Ancho", { exact: true }).inputValue());
+  const height = Number(await page.getByLabel("Alto", { exact: true }).inputValue());
+  const canvases = page.locator(".sheet-canvas canvas");
+  const toggle = page.getByRole("button", { name: "Guías magnéticas", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+  /** Inicia un arrastre real. Tanto el punto inicial como el desplazamiento usan píxeles del documento. */
+  async function dragLayer(from: { x: number; y: number }, by: { x: number; y: number }) {
+    const box = await canvases.first().boundingBox();
+    if (!box) throw Error("No se encontró el lienzo para arrastrar la capa.");
+    // La caja visible permite convertir un movimiento del documento a la escala de pantalla actual.
+    const scale = box.width / dimensions.width;
+    await page.mouse.move(box.x + from.x * scale, box.y + from.y * scale);
+    await page.mouse.down();
+    await page.mouse.move(box.x + (from.x + by.x) * scale, box.y + (from.y + by.y) * scale, { steps: 8 });
+  }
+
+  const center = { x: (dimensions.width - width) / 2, y: (dimensions.height - height) / 2 };
+  await dragLayer({ x: start.x + width / 2, y: start.y + height / 2 }, {
+    x: center.x - start.x + 3,
+    y: center.y - start.y + 3,
+  });
+  await expect(canvases).toHaveCount(2);
+  // Cada eje se ve en la capa de guías por encima del dibujo mientras el mouse está presionado.
+  const guidePixels = await canvases.nth(1).evaluate((element) => {
+    const canvas = element as HTMLCanvasElement;
+    const context = canvas.getContext("2d")!;
+    return [
+      context.getImageData(Math.floor(canvas.width / 2), 10, 1, 1).data[3],
+      context.getImageData(10, Math.floor(canvas.height / 2), 1, 1).data[3],
+    ];
+  });
+  expect(guidePixels.every((alpha) => alpha > 0)).toBe(true);
+  await page.mouse.up();
+  await expect(canvases).toHaveCount(1);
+  await expect(xField).toHaveValue(String(center.x));
+  await expect(yField).toHaveValue(String(center.y));
+
+  const png = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  const exportedGuidePixel = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + base64;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    // Arriba del texto y sobre el eje vertical, el PNG solo debe mostrar el fondo blanco.
+    return [...context.getImageData(Math.floor(image.width / 2), 10, 1, 1).data];
+  }, png.toString("base64"));
+  expect(exportedGuidePixel).toEqual([255, 255, 255, 255]);
+
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(xField).toHaveValue(String(start.x));
+  await expect(yField).toHaveValue(String(start.y));
+
+  // Al girar la capa 90°, su borde derecho coincide con X y su borde inferior queda a un ancho de Y.
+  const rotate = page.getByLabel("Giro", { exact: true });
+  await rotate.fill("90");
+  await rotate.press("Enter");
+  await page.getByRole("button", { name: "Alejar", exact: true }).click();
+  const rotatedCenter = { x: start.x - height / 2, y: start.y + width / 2 };
+  const edge = { x: dimensions.width, y: dimensions.height - width };
+  const towardEdge = { x: edge.x - start.x - 4, y: edge.y - start.y - 4 };
+  await dragLayer(rotatedCenter, towardEdge);
+  await page.mouse.up();
+  await expect(xField).toHaveValue(String(edge.x));
+  await expect(yField).toHaveValue(String(edge.y));
+
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await dragLayer(rotatedCenter, towardEdge);
+  await expect(canvases).toHaveCount(1);
+  await page.mouse.up();
+  expect(Number(await xField.inputValue())).toBeLessThan(edge.x);
+  expect(Number(await yField.inputValue())).toBeLessThan(edge.y);
+});
+
+/** Comprueba la selección múltiple y las operaciones que cambian varias posiciones a la vez. */
+test("mueve, alinea y distribuye las capas seleccionadas con Mayús", async ({ page }, info) => {
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Fila de productos");
+  await dialog.getByLabel("Ancho (px)").fill("500");
+  await dialog.getByLabel("Alto (px)").fill("360");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  // Las cajas tienen tamaños distintos y la segunda gira para distinguir bordes de orígenes y de centros.
+  const samples = [
+    { name: "Producto A", x: 40, y: 60, width: 40, height: 40, rotation: 0 },
+    { name: "Producto B", x: 140, y: 90, width: 60, height: 30, rotation: 90 },
+    { name: "Producto C", x: 290, y: 210, width: 80, height: 48, rotation: 0 },
+  ];
+  for (const sample of samples) {
+    await page.getByTitle("Añadir texto").click();
+    await page.getByLabel("Nombre de la capa").fill(sample.name);
+    await page.getByLabel("Contenido").fill(sample.name.at(-1)!);
+    if (!(await page.getByLabel("X", { exact: true }).isVisible())) {
+      await page.getByText("Transformación", { exact: true }).click();
+    }
+    for (const [label, value] of [["X", sample.x], ["Y", sample.y], ["Ancho", sample.width],
+      ["Alto", sample.height], ["Giro", sample.rotation]] as const) {
+      const field = page.getByLabel(label, { exact: true });
+      await field.fill(String(value));
+      await field.press("Enter");
+    }
+  }
+
+  /** Lee las posiciones que Qroma guardó en el archivo editable para comparar la edición completa. */
+  async function storedPositions() {
+    await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+    const file = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+    const packed = JSON.parse(strFromU8(unzipSync(await readFile(file))["template.json"])) as TemplateDocument;
+    return packed.layers.filter((layer) => layer.kind === "text").map(({ x, y }) => ({ x, y }));
+  }
+
+  const initial = samples.map(({ x, y }) => ({ x, y }));
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const selected = layers.locator('button.layer-name[aria-pressed="true"]');
+  const horizontal = page.getByRole("button", { name: "Distribuir horizontalmente", exact: true });
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  // Bloquea el fondo para comprobar que una capa fija no entre en la selección con Mayús.
+  await layers.getByRole("button", { name: "Bloquear Fondo", exact: true }).click();
+  await layers.getByRole("button", { name: "Producto A", exact: true }).click();
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("No se encontró el lienzo con los productos.");
+  const scale = box.width / 500;
+  await canvas.click({ position: { x: 125 * scale, y: 120 * scale }, modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(2);
+  await expect(horizontal).toBeDisabled();
+  await layers.getByRole("button", { name: "Fondo", exact: true }).click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(2);
+  await layers.getByRole("button", { name: "Producto C", exact: true }).click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath("seleccion-multiple.png") });
+
+  // Arrastra A casi hasta que el borde derecho del grupo toque el lienzo. La guía termina el ajuste de las tres cajas.
+  const pointer = { x: box.x + 60 * scale, y: box.y + 80 * scale };
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.down();
+  await page.mouse.move(pointer.x + 127 * scale, pointer.y + 45 * scale, { steps: 8 });
+  await expect(page.locator(".sheet-canvas canvas")).toHaveCount(2);
+  await page.mouse.up();
+  expect(await storedPositions()).toEqual(initial.map(({ x, y }) => ({ x: x + 130, y: y + 45 })));
+
+  const undo = page.getByRole("button", { name: "Deshacer", exact: true });
+  await undo.click();
+  expect(await storedPositions()).toEqual(initial);
+  await expect(selected).toHaveCount(3);
+
+  // Alinea los bordes superiores y comprueba cada distribución con un solo Deshacer entre operaciones.
+  await page.getByRole("button", { name: "Alinear arriba", exact: true }).click();
+  expect(await storedPositions()).toEqual(initial.map(({ x }) => ({ x, y: 60 })));
+  await undo.click();
+  await horizontal.click();
+  expect(await storedPositions()).toEqual([initial[0], { x: 200, y: 90 }, initial[2]]);
+  await undo.click();
+  await page.getByRole("button", { name: "Distribuir verticalmente", exact: true }).click();
+  expect(await storedPositions()).toEqual([initial[0], { x: 140, y: 125 }, initial[2]]);
+  await undo.click();
+  await page.keyboard.press("ArrowRight");
+  expect(await storedPositions()).toEqual(initial.map(({ x, y }) => ({ x: x + 1, y })));
+
+  await layers.getByRole("button", { name: "Bloquear Producto B", exact: true }).click();
+  await expect(layers.getByRole("button", { name: "Producto B", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(horizontal).toBeDisabled();
+  // Ocultar una capa la retira de la selección y mostrarla de nuevo permite añadirla con Mayús.
+  const productC = layers.getByRole("button", { name: "Producto C", exact: true });
+  await layers.getByRole("button", { name: "Ocultar Producto C", exact: true }).click();
+  await expect(selected).toHaveCount(1);
+  await layers.getByRole("button", { name: "Mostrar Producto C", exact: true }).click();
+  await expect(productC).toHaveAttribute("aria-pressed", "false");
+  await productC.click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(2);
+  await productC.click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(1);
+  await expect(page.getByLabel("Nombre de la capa")).toHaveValue("Producto A");
+});
+
+/** Comprueba edición directa, historial y permisos con un título girado y el precio de una pieza. */
+/** Revisa el ciclo de un grupo editable con capas intercaladas y una imagen incluida en el paquete. */
+test("agrupa, transforma y reutiliza capas en otra plantilla y en un archivo .qroma", async ({ page }) => {
+  const source = blank("Kit promocional", 500, 360);
+  const title = layer("text", "Nombre del kit", { x: 30, y: 30, width: 60, height: 40, text: "Kit", fontSize: 20, ink: "#07114e" });
+  const middle = layer("graphic", "Franja intercalada", { x: 80, y: 40, width: 65, height: 30 });
+  const photo = layer("photo", "Foto del kit", { x: 120, y: 50, width: 40, height: 40, assetId: "studio-laptop" });
+  source.layers.push(title, middle, photo);
+  const bytes = zipSync({
+    "template.json": strToU8(JSON.stringify(source)),
+    "assets.json": strToU8(JSON.stringify({ "studio-laptop": "image/webp" })),
+    "assets/studio-laptop": await readFile(new URL("../public/assets/laptop.webp", import.meta.url)),
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({ name: "kit.qroma", mimeType: "application/zip", buffer: Buffer.from(bytes) });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(source.name);
+  await saveCurrentTemplate(page);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const exportPNG = page.getByRole("button", { name: "Exportar PNG" });
+  const originalPNG = await readFile(await downloaded(page, () => exportPNG.click()));
+  await layers.getByRole("button", { name: title.name, exact: true }).click();
+  await layers.getByRole("button", { name: photo.name, exact: true }).click({ modifiers: ["Shift"] });
+  await layers.getByRole("button", { name: "Agrupar", exact: true }).click();
+  const nameField = page.getByLabel("Nombre del grupo");
+  await nameField.fill("Bloque del kit");
+  await nameField.press("Enter");
+  // Agrupar capas intercaladas mantiene los mismos píxeles y deja a la franja entre las dos.
+  expect(await readFile(await downloaded(page, () => exportPNG.click()))).toEqual(originalPNG);
+
+  const x = page.getByLabel("X del grupo");
+  const canvas = await page.locator(".sheet-canvas canvas").first().boundingBox();
+  if (!canvas) throw Error("No se encontró el lienzo del grupo.");
+  const scale = canvas.width / source.width;
+  // Arrastra una de las capas que forman el grupo. Deshacer revierte el desplazamiento de las dos.
+  const pointer = { x: canvas.x + 45 * scale, y: canvas.y + 45 * scale };
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.down();
+  await page.mouse.move(pointer.x + 25 * scale, pointer.y + 20 * scale, { steps: 6 });
+  await page.mouse.up();
+  await expect(x).toHaveValue("55");
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(x).toHaveValue("30");
+
+  await layers.getByRole("button", { name: "Bloquear " + photo.name }).click();
+  await expect(x).toBeDisabled();
+  await layers.getByRole("button", { name: "Desbloquear " + photo.name }).click();
+  await expect(x).toBeEnabled();
+  await x.fill("50");
+  await x.press("Enter");
+  const width = page.getByLabel("Ancho del grupo");
+  await expect(width).toHaveValue("130");
+  await width.fill("260");
+  await width.press("Enter");
+  await expect(page.getByLabel("Alto del grupo")).toHaveValue("120");
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(width).toHaveValue("130");
+  await page.getByRole("button", { name: "Rehacer", exact: true }).click();
+  await expect(width).toHaveValue("260");
+
+  const group = layers.getByRole("button", { name: "Seleccionar grupo Bloque del kit" });
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await group.click();
+  await expect(width).toHaveValue("260");
+  await layers.getByRole("button", { name: title.name, exact: true }).click();
+  await page.getByLabel("Contenido").fill("Kit Pro");
+  await group.click();
+
+  // Exporta solo las capas del grupo y verifica que viajen la geometría y los bytes de imagen.
+  const bundle = await readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar grupo" }).click()));
+  const files = unzipSync(bundle);
+  const exported = JSON.parse(strFromU8(files["template.json"])) as TemplateDocument;
+  expect(exported.groups?.[0].layerIds).toEqual(exported.layers.map(({ id }) => id));
+  expect(exported.layers).toMatchObject([
+    { name: title.name, x: 0, y: 0, width: 120, fontSize: 40, text: "Kit Pro" },
+    { name: photo.name, x: 180, y: 40, width: 80, assetId: "studio-laptop" },
+  ]);
+  expect(files["assets/studio-laptop"]).toBeDefined();
+
+  await page.getByRole("button", { name: "Copiar grupo" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  await layers.getByRole("button", { name: "Pegar grupo" }).click();
+  await expect(group).toBeVisible();
+  await expect(width).toHaveValue("260");
+  await page.getByRole("button", { name: "Desagrupar" }).click();
+  await expect(group).toHaveCount(0);
+  await expect(layers.getByRole("button", { name: title.name, exact: true })).toBeVisible();
+  await expect(layers.getByRole("button", { name: photo.name, exact: true })).toBeVisible();
+
+  // El archivo se abre como una plantilla con el mismo grupo listo para reutilizarse.
+  await page.locator('input[accept=".qroma"]').setInputFiles({ name: "bloque.qroma", mimeType: "application/zip", buffer: bundle });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Bloque del kit");
+  await group.click();
+  await expect(width).toHaveValue("260");
+});
+
+test("edita títulos y precios con doble clic en el lienzo", async ({ page }, info) => {
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Edición directa de texto");
+  await dialog.getByLabel("Ancho (px)").fill("600");
+  await dialog.getByLabel("Alto (px)").fill("400");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+  await page.getByTitle("Añadir texto").click();
+  await page.getByLabel("Nombre de la capa").fill("Título");
+  const content = page.getByLabel("Contenido", { exact: true });
+  await content.fill("Título original");
+  await page.getByText("Transformación", { exact: true }).click();
+  const rotation = page.getByLabel("Giro", { exact: true });
+  await rotation.fill("20");
+  await rotation.press("Enter");
+  await page.getByRole("button", { name: "Alejar", exact: true }).click();
+
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  const inline = page.locator(".canvas-text-editor");
+  /** Hace doble clic en un punto expresado en píxeles del documento con el zoom actual. */
+  async function editAt(x: number, y: number) {
+    const box = await canvas.boundingBox();
+    if (!box) throw Error("No se encontró el lienzo para editar el texto.");
+    await canvas.dblclick({ position: { x: x * box.width / 600, y: y * box.height / 400 } });
+  }
+
+  // La caja nace en (60, 60). El punto de prueba cae dentro de ella después de aplicarle el giro.
+  await editAt(160, 122);
+  await expect(page.getByRole("textbox", { name: "Editar Título en el lienzo" })).toBeFocused();
+  await expect(inline).toHaveValue("Título original");
+  const layout = await inline.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const matrix = new DOMMatrixReadOnly(style.transform);
+    return { x: parseFloat(style.left), y: parseFloat(style.top), angle: Math.atan2(matrix.b, matrix.a) * 180 / Math.PI };
+  });
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("No se pudo medir la escala del lienzo.");
+  expect(layout.x).toBeCloseTo(60 * box.width / 600, 0);
+  expect(layout.y).toBeCloseTo(60 * box.height / 400, 0);
+  expect(layout.angle).toBeCloseTo(20, 2);
+
+  // El inspector conserva la versión guardada mientras el campo nativo tiene un borrador.
+  await inline.fill("Oferta de");
+  await inline.press("End");
+  await inline.press("Shift+Enter");
+  await page.keyboard.insertText("temporada");
+  await expect(inline).toHaveValue("Oferta de\ntemporada");
+  await expect(content).toHaveValue("Título original");
+  await page.screenshot({ path: info.outputPath("edicion-texto-lienzo.png") });
+  await inline.press("Enter");
+  await expect(inline).toHaveCount(0);
+  await expect(content).toHaveValue("Oferta de\ntemporada");
+  await expect(page.getByLabel("Tipografía")).toHaveValue("Arial");
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(content).toHaveValue("Título original");
+  await page.getByRole("button", { name: "Rehacer", exact: true }).click();
+  await expect(content).toHaveValue("Oferta de\ntemporada");
+
+  await editAt(160, 122);
+  await inline.fill("Deshacer borrador");
+  await inline.press("Escape");
+  await expect(inline).toHaveCount(0);
+  await expect(content).toHaveValue("Oferta de\ntemporada");
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Bloquear Título", exact: true }).click();
+  await editAt(160, 122);
+  await expect(inline).toHaveCount(0);
+  await layers.getByRole("button", { name: "Desbloquear Título", exact: true }).click();
+  await layers.getByRole("button", { name: "Título", exact: true }).click();
+  await page.getByText("Permisos en producción", { exact: true }).click();
+  await page.getByLabel("Permitir cambiar texto").uncheck();
+
+  // Esta pieza no tiene fotos movibles. Solo el distintivo conserva permiso de edición de texto.
+  await page.getByTitle("Añadir distintivo").click();
+  await page.getByLabel("Nombre de la capa").fill("Precio");
+  await content.fill("$799");
+  const y = page.getByLabel("Y", { exact: true });
+  if (!(await y.isVisible())) await page.getByText("Transformación", { exact: true }).click();
+  await y.fill("230");
+  await y.press("Enter");
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("dialog", { name: "Vista previa" }).getByRole("button", { name: "Crear pieza" }).click();
+  await expect(page.getByText("Edición rápida", { exact: true })).toBeVisible();
+  await editAt(160, 122);
+  await expect(inline).toHaveCount(0);
+  await editAt(230, 260);
+  await expect(page.getByRole("textbox", { name: "Editar Precio en el lienzo" })).toBeFocused();
+  await expect(inline).toHaveValue("$799");
+  await inline.fill("$899");
+  await page.getByText("Lienzo 1", { exact: true }).click();
+  await expect(inline).toHaveCount(0);
+  const price = page.getByRole("region", { name: "Precio", exact: true }).getByRole("textbox");
+  await expect(price).toHaveValue("$899");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(price).toHaveValue("$899");
+});
+
+/** Verifica los gestos y atajos de zoom con el lienzo abierto y mientras se escribe en un campo. */
+test("acerca y aleja el lienzo con la rueda y el teclado numérico", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  const zoom = page.getByTitle("Ajustar a pantalla");
+  const fit = page.getByRole("button", { name: "Ajustar lienzo" });
+  const canvas = page.locator(".sheet-canvas");
+  const fittedZoom = await zoom.innerText();
+  const before = await canvas.boundingBox();
+  if (!before) throw Error("No se encontró el lienzo.");
+
+  // Toma un punto fuera del centro para distinguir el zoom hacia el mouse de un aumento centrado.
+  const fraction = 0.6;
+  const x = before.x + before.width * fraction;
+  const y = before.y + before.height * fraction;
+  await canvas.hover({ position: { x: before.width * fraction, y: before.height * fraction } });
+  await page.mouse.wheel(0, -100);
+  await expect(zoom).not.toHaveText(fittedZoom);
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  const after = await canvas.boundingBox();
+  if (!after) throw Error("No se encontró el lienzo ampliado.");
+  expect(after.width).toBeGreaterThan(before.width);
+  expect(Math.abs(after.x + after.width * fraction - x)).toBeLessThan(2);
+  expect(Math.abs(after.y + after.height * fraction - y)).toBeLessThan(2);
+
+  // Con la herramienta Desplazar, arrastrar mueve el anuncio y la rueda sigue cambiando la escala.
+  const viewport = page.locator(".workspace .viewport");
+  const previousScroll = await viewport.evaluate((area) => area.scrollTop);
+  await page.getByRole("button", { name: "Desplazar", exact: true }).click();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 24, y - 24);
+  await page.mouse.up();
+  await expect.poll(() => viewport.evaluate((area) => area.scrollTop)).toBeGreaterThan(previousScroll);
+  await page.mouse.wheel(0, 100);
+  await expect(zoom).toHaveText(fittedZoom);
+  await page.keyboard.press("NumpadAdd");
+  await expect(zoom).not.toHaveText(fittedZoom);
+  const keypadZoom = await zoom.innerText();
+
+  // Los signos se siguen insertando como texto si el foco está en un campo editable.
+  const name = page.getByRole("textbox", { name: "Nombre del documento" });
+  const initialName = await name.inputValue();
+  await name.press("End");
+  await name.press("NumpadAdd");
+  await name.press("NumpadSubtract");
+  await expect(name).toHaveValue(initialName + "+-");
+  await expect(zoom).toHaveText(keypadZoom);
+
+  await zoom.focus();
+  await page.keyboard.press("NumpadSubtract");
+  await expect(zoom).toHaveText(fittedZoom);
+  await fit.click();
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Ayuda", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "Atajos del editor" });
+  await expect(help.getByText("Rueda sobre el lienzo")).toBeVisible();
+  await expect(help.getByText("+ / − del teclado numérico")).toBeVisible();
+});
+
+/** Recorre Ayuda en escritorio y móvil para comprobar que la guía cabe y la Q respeta la preferencia de movimiento. */
+test("Ayuda agrupa los atajos y anima la Q al abrir", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  const trigger = page.getByRole("button", { name: "Ayuda", exact: true });
+  const help = page.getByRole("dialog", { name: "Atajos del editor" });
+  const emblem = help.locator(".editor-help-emblem");
+  await trigger.click();
+  for (const topic of ["Lienzo y fotos", "Capas", "Edición"]) {
+    await expect(help.getByRole("heading", { name: topic, exact: true })).toBeVisible();
+  }
+  await expect(help.locator("dt")).toHaveCount(11);
+  // El símbolo usa el archivo de marca y la pasada azul se reproduce una vez por apertura.
+  const logo = await emblem.evaluate((element) => {
+    const ink = getComputedStyle(element, "::after");
+    return { image: ink.maskImage, animation: ink.animationName, iterations: ink.animationIterationCount };
+  });
+  expect(logo.image).toContain("/qroma.svg");
+  expect(logo.animation).toBe("editor-help-blue");
+  expect(logo.iterations).toBe("1");
+  await page.screenshot({ path: info.outputPath("ayuda-escritorio.png"), animations: "disabled" });
+
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await trigger.click();
+  const motion = await emblem.evaluate((element) => getComputedStyle(element, "::after").animationName);
+  expect(motion).toBe("none");
+  expect(await help.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+
+  // El último atajo se alcanza con desplazamiento y el botón Cerrar sigue al alcance.
+  const redo = help.getByText("Rehacer", { exact: true });
+  await redo.scrollIntoViewIfNeeded();
+  await expect(redo).toBeInViewport();
+  const close = help.getByRole("button", { name: "Cerrar" });
+  await expect(close).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("ayuda-movil.png") });
+  await close.click();
+  await expect(help).toBeHidden();
+});
+
+/** Comprueba la ficha de Qroma, la animación decorativa y su alternativa para pantallas con movimiento reducido. */
+test("Acerca de identifica al desarrollador y muestra la playa con aves en Q", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  const help = page.getByRole("button", { name: "Ayuda", exact: true });
+  const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
+  await trigger.click();
+  const about = page.getByRole("dialog", { name: "Acerca de", exact: true });
+  await expect(about.getByText("Jorge Magos", { exact: true })).toBeVisible();
+  await expect(about.getByText("Objetivo", { exact: true })).toBeVisible();
+  await expect(about.getByText("Tecnologías", { exact: true })).toBeVisible();
+  for (const technology of ["Astro", "React", "TypeScript", "Konva", "IndexedDB"]) {
+    await expect(about.getByText(technology, { exact: true })).toBeVisible();
+  }
+  const bird = about.locator(".about-beach-bird").first();
+  const wave = about.locator(".about-beach-foam").last();
+  const breaker = about.locator(".about-beach-breaker").first();
+  await expect(bird).toHaveCSS("animation-name", "about-beach-flight, about-beach-land");
+  await expect(bird).toHaveCSS("color", "rgb(183, 233, 255)");
+  await expect(wave).toHaveCSS("animation-name", "about-beach-tide");
+  await expect(breaker).toHaveCSS("animation-name", "about-beach-break");
+  // El ancho del reflejo puede oscilar, pero su centro debe quedarse debajo del sol.
+  const sun = await about.locator(".about-beach-sun").boundingBox();
+  const reflection = await about.locator(".about-beach-reflection").first().boundingBox();
+  if (!sun || !reflection) throw new Error("El atardecer debe mostrar el sol y su reflejo.");
+  expect(Math.abs(sun.x + sun.width / 2 - (reflection.x + reflection.width / 2))).toBeLessThan(1);
+  // La silueta es el logo del producto, compartido con el botón de marca del editor.
+  await expect(bird.locator(".about-beach-bird-mark")).toHaveCSS("mask-image", /qroma\.svg/);
+  const firstPosition = await bird.evaluate((element) => getComputedStyle(element).transform);
+  await expect.poll(() => bird.evaluate((element) => getComputedStyle(element).transform)).not.toBe(firstPosition);
+  await page.screenshot({ path: info.outputPath("acerca-de-playa.png") });
+
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+  const helpBox = await help.boundingBox();
+  const triggerBox = await trigger.boundingBox();
+  if (!helpBox || !triggerBox) throw new Error("Los botones de Ayuda y Acerca de deben estar visibles.");
+  expect(triggerBox.y).toBeGreaterThan(helpBox.y);
+
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await trigger.click();
+  await expect(bird).toHaveCSS("animation-name", "about-beach-land");
+  await expect(bird).toHaveCSS("animation-duration", "0s");
+  await expect(wave).toHaveCSS("animation-name", "none");
+  await expect(breaker).toHaveCSS("animation-name", "none");
+  const stillVisitor = about.locator(".about-beach-visitor");
+  await expect(stillVisitor).toHaveCSS("animation-name", "about-beach-visitor-still, about-beach-visitor-still");
+  await expect(stillVisitor).toHaveCSS("animation-delay", "60s, 300s");
+  const close = about.getByRole("button", { name: "Cerrar" });
+  await expect(close).toBeInViewport();
+  expect(await about.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("acerca-de-movil.png") });
+  await close.click();
+  await expect(about).toBeHidden();
+});
+
+/** Comprueba el minuto de espera, el recorrido por la orilla y la pose final del visitante. */
+test("Acerca de muestra al visitante al cumplir un minuto", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
+  await trigger.click();
+  const about = page.getByRole("dialog", { name: "Acerca de", exact: true });
+  const visitor = about.locator(".about-beach-visitor");
+  await expect(visitor).toHaveCSS("animation-delay", "60s, 300s");
+  const frames = await visitor.evaluate(async (figure) => {
+    const walker = figure.querySelector(".about-beach-walker");
+    const seated = figure.querySelector(".about-beach-seated");
+    if (!walker || !seated) throw new Error("Faltan las poses del visitante.");
+
+    // Muestrea el instante anterior al minuto, la salida del agua y la llegada a la arena.
+    const animations = figure.getAnimations({ subtree: true });
+    for (const animation of animations) animation.pause();
+    await Promise.all(animations.map((animation) => animation.ready));
+    return [59999, 61400, 68000].map((ms) => {
+      for (const animation of animations) animation.currentTime = ms;
+      return {
+        left: figure.getBoundingClientRect().left,
+        visible: Number(getComputedStyle(figure).opacity),
+        walking: Number(getComputedStyle(walker).opacity),
+        sitting: Number(getComputedStyle(seated).opacity),
+      };
+    });
+  });
+  const [before, emerging, settled] = frames;
+  expect(before.visible).toBe(0);
+  expect(emerging).toMatchObject({ visible: 1, walking: 1, sitting: 0 });
+  expect(settled.left).toBeGreaterThan(emerging.left);
+  expect(settled).toMatchObject({ visible: 1, walking: 0, sitting: 1 });
+  await page.screenshot({ path: info.outputPath("acerca-de-atardecer.png") });
+
+  // La ficha móvil comienza debajo del visitante para que la escena se pueda ver completa.
+  await page.setViewportSize({ width: 390, height: 680 });
+  const personBox = await visitor.boundingBox();
+  const panelBox = await about.locator(".editor-about-panel").boundingBox();
+  if (!personBox || !panelBox) throw new Error("La escena móvil debe mostrar al visitante y la ficha.");
+  expect(personBox.y + personBox.height).toBeLessThan(panelBox.y);
+  await page.screenshot({ path: info.outputPath("acerca-de-atardecer-movil.png") });
+
+  await page.keyboard.press("Escape");
+  await trigger.click();
+  await expect(visitor).toHaveCSS("opacity", "0");
+});
+
+/** Recorre la noche y el regreso al mar usando la línea de tiempo que usa el diálogo. */
+test("Acerca de deja caer la noche y lleva al visitante de vuelta al mar", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Acerca de", exact: true });
+  const beach = dialog.locator(".about-beach");
+  const frames = await beach.evaluate(async (scene) => {
+    const sky = scene.querySelector(".about-beach-night-sky");
+    const moon = scene.querySelector(".about-beach-moon");
+    const stars = scene.querySelector(".about-beach-stars");
+    const sea = scene.querySelector(".about-beach-water");
+    const visitor = scene.querySelector(".about-beach-visitor");
+    const walker = scene.querySelector(".about-beach-walker");
+    const seated = scene.querySelector(".about-beach-seated");
+    const birds = [...scene.querySelectorAll(".about-beach-bird")];
+    if (!sky || !moon || !stars || !sea || !visitor || !walker || !seated) {
+      throw new Error("La playa debe mostrar los elementos del cielo y el visitante.");
+    }
+    const animations = scene.getAnimations({ subtree: true });
+    for (const animation of animations) animation.pause();
+    await Promise.all(animations.map((animation) => animation.ready));
+
+    // Las horas de la escena se muestrean en milisegundos desde que se abrió el diálogo.
+    const samples = [119999, 150000, 179999, 210000, 240000, 257000, 276000, 299999, 304000, 308000].map((ms) => {
+      for (const animation of animations) animation.currentTime = ms;
+      const horizon = sea.getBoundingClientRect().top;
+      return {
+        sky: Number(getComputedStyle(sky, "::before").opacity),
+        moon: Number(getComputedStyle(moon).opacity),
+        stars: Number(getComputedStyle(stars).opacity),
+        perched: birds.filter((bird) => bird.getBoundingClientRect().top > horizon
+          && Number(getComputedStyle(bird, "::after").opacity) < .25).length,
+        visitor: Number(getComputedStyle(visitor).opacity),
+        walker: Number(getComputedStyle(walker).opacity),
+        sitting: Number(getComputedStyle(seated).opacity),
+        position: visitor.getBoundingClientRect().left,
+      };
+    });
+    for (const animation of animations) animation.currentTime = 276000;
+    return samples;
+  });
+  const [day, dusk, beforeMoon, moonrise, night, landing, resting, beforeReturn, returning, underwater] = frames;
+  expect(day).toMatchObject({ sky: 0, moon: 0, stars: 0 });
+  expect(dusk.sky).toBeGreaterThan(0);
+  expect(beforeMoon.moon).toBe(0);
+  expect(moonrise.moon).toBeGreaterThan(0);
+  expect(night).toMatchObject({ sky: 1, moon: 1, stars: 1, perched: 0 });
+  expect(landing.perched).toBeGreaterThan(0);
+  expect(landing.perched).toBeLessThan(5);
+  expect(resting.perched).toBe(5);
+  expect(beforeReturn).toMatchObject({ visitor: 1, walker: 0, sitting: 1 });
+  expect(returning).toMatchObject({ visitor: 1, walker: 1, sitting: 0 });
+  expect(returning.position).toBeLessThan(beforeReturn.position);
+  expect(underwater.visitor).toBe(0);
+  await page.screenshot({ path: info.outputPath("acerca-de-noche.png") });
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.screenshot({ path: info.outputPath("acerca-de-noche-movil.png") });
+});
+
+test("en móvil el inspector edita la capa elegida con el anuncio a la vista", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeInViewport();
+  await page.getByRole("button", { name: "Capas", exact: true }).click();
+  await page.getByRole("button", { name: "Bloquear Precio", exact: true }).click();
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+
+  const content = page.getByLabel("Contenido", { exact: true });
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  await expect(content).toBeDisabled();
+  await expect(page.getByText("Capa bloqueada", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Desbloquear capa", exact: true }).click();
+  await expect(content).toBeEnabled();
+  await expect(content).toBeInViewport();
+  await content.fill("$1,499");
+  await expect(canvas).toBeInViewport();
+  await expect(content).toHaveValue("$1,499");
+
+  await page.getByRole("button", { name: "Propiedades", exact: true }).click();
+  await expect(content).toBeHidden();
+  await expect(canvas).toBeInViewport();
+});
+
+test("la miniatura abre una vista previa de una plantilla sin editarla", async ({ page }) => {
+  await page.goto("/");
+  await showAllDocuments(page);
+  const card = page.locator("article").filter({ hasText: "Servicio · Diagnóstico" });
+  const thumbnail = await card.locator("canvas").first().boundingBox();
+  await card.getByRole("button", { name: /Vista previa/ }).click();
+  const preview = page.getByRole("dialog", { name: "Servicio · Diagnóstico" });
+  await expect(preview).toBeVisible();
+  const enlarged = await preview.locator("canvas").first().boundingBox();
+  expect(enlarged!.width).toBeGreaterThan(thumbnail!.width);
+  await expect(preview.getByRole("button", { name: "Crear pieza" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await expect(page.locator('article').filter({ hasText: /Pieza · / })).toHaveCount(0);
+});
+
+/** Arma un .qroma mínimo para que una conversación de prueba pueda restaurar el lienzo. */
+function chatArchive(name: string) {
+  const doc: TemplateDocument = {
+    schemaVersion: 1,
+    id: name.toLowerCase().replace(/\s+/g, "-"),
+    revision: 0,
+    name,
+    type: "template",
+    width: 1080,
+    height: 1080,
+    source: null,
+    layers: [layer("background", "Fondo", { width: 1080, height: 1080, color: "#101828", locked: true })],
+  };
+  return Buffer.from(zipSync({
+    "template.json": strToU8(JSON.stringify(doc)),
+    "assets.json": strToU8("{}"),
+  })).toString("base64");
+}
+
+/** Deja dos chats en el navegador, cada uno con un anuncio de nombre distinto. */
+async function seedChats(page: Page) {
+  await page.evaluate(async ({ first, second }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("qroma-studio", 4);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("conversations", "readwrite");
+      const store = tx.objectStore("conversations");
+      store.put({
+        id: "chat-primero", title: "primer chat", updated: "2026-01-01T00:00:00.000Z",
+        messages: [{ role: "user", text: "primer chat" }], qroma: first, jobId: null,
+      });
+      store.put({
+        id: "chat-segundo", title: "segundo chat", updated: "2026-01-02T00:00:00.000Z",
+        messages: [{ role: "user", text: "segundo chat" }], qroma: second, jobId: null,
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }, { first: chatArchive("Lienzo primero"), second: chatArchive("Lienzo segundo") });
+}
+
+/** Sin clave configurada el chat avisa que hace falta configurar BYOK y no crea un lienzo desde Biblioteca. */
+test("el chat pide configurar API Key y recuerda su conversación local", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "IA", exact: true }).click();
+  await expect(page.getByText("Abre un anuncio para conversar. El chat no crea un lienzo nuevo.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "IA", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Configurar API Key" })).toBeVisible();
+});
+
+/** Comprueba que cada formato llena los campos y que el lienzo usa las medidas finales. */
+test("crear plantilla ofrece tamaños predefinidos y permite ajustar las medidas", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
+  const width = dialog.getByLabel("Ancho (px)");
+  const height = dialog.getByLabel("Alto (px)");
+  const create = dialog.getByRole("button", { name: "Crear plantilla", exact: true });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await expect(width).toHaveValue("1080");
+  await expect(height).toHaveValue("1080");
+
+  // Se declaran las medidas aprobadas aquí para detectar cambios accidentales en el catálogo.
+  const groups = [
+    ["Banners web", [
+      ["Skyscraper", 480, 1200], ["Cabecera", 1360, 200], ["Medio", 1360, 180], ["Footer", 1360, 140],
+    ]],
+    ["Redes sociales", [
+      ["Post cuadrado", 1080, 1080], ["Post vertical para Instagram", 1080, 1350],
+      ["Historias de Instagram y carruseles de TikTok", 1080, 1920],
+    ]],
+    ["Correo electrónico", [
+      ["Firma gráfica", 400, 120], ["Banner para el cuerpo del correo", 600, 200],
+      ["Arte promocional para adjuntar", 1200, 800],
+    ]],
+    ["Publicidad web", [
+      ["Anuncio horizontal para LinkedIn", 1200, 628], ["Rectángulo para Google Display", 300, 250],
+      ["Banner horizontal para Google Display", 728, 90],
+    ]],
+  ] as const;
+
+  await expect(dialog.getByRole("group", { name: "Banners web" })).toBeVisible();
+  for (const [group, formats] of groups) {
+    // Los banners web están a la vista. Los otros grupos se pueden abrir con el teclado.
+    if (group !== "Banners web") await dialog.getByText(group, { exact: true }).press("Enter");
+    for (const [name, w, h] of formats) {
+      const button = dialog.getByRole("button", { name: `${name} ${w} × ${h} px`, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(width).toHaveValue(String(w));
+      await expect(height).toHaveValue(String(h));
+    }
+  }
+  await expect(dialog.getByRole("button", { name: /Firma gráfica/ })).toHaveCount(0);
+
+  // Al editar una medida se desmarca el formato y se crea el lienzo con el ajuste manual.
+  await width.fill("720");
+  await expect(dialog.getByRole("button", { name: /Banner horizontal para Google Display/ })).toHaveAttribute("aria-pressed", "false");
+  await create.click();
+  await expect(page.getByText("720 × 90 px", { exact: true })).toBeVisible();
+});
+
+/** Descartar cierra el Editor. Si no se descarta, el recargo vuelve a abrir ese borrador. */
+test("descartar un borrador cierra el editor y el recargo conserva el que no se descartó", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Borrador vivo");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await expect(page.getByRole("button", { name: "Descartar borrador" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Borrador vivo");
+  await expect(page.getByRole("button", { name: "Guardar plantilla", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Descartar borrador" }).click();
+  await page.getByRole("dialog", { name: "Descartar borrador" }).getByRole("button", { name: "Descartar borrador" }).click();
+  const editor = page.getByRole("navigation").getByRole("button", { name: "Editor", exact: true });
+  await expect(editor).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await expect(editor).toBeDisabled();
+  await expect(page.getByLabel("Nombre del documento")).toHaveCount(0);
+});
+
+/** Salir del lienzo pregunta solo cuando el cambio todavía no está en la biblioteca. */
+test("salir con un borrador pregunta guardar o descartar y una plantilla guardada no", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Crear plantilla" });
+  await creation.getByLabel("Nombre", { exact: true }).fill("Cambio pendiente");
+  await creation.getByRole("button", { name: "Crear plantilla" }).click();
+  await expect(page.getByRole("button", { name: "Descartar borrador" })).toBeVisible();
+
+  const conversations = page.getByRole("navigation").getByRole("button", { name: "Conversaciones", exact: true });
+  await conversations.click();
+  const leave = page.getByRole("dialog", { name: "Cambios sin guardar" });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Cambio pendiente");
+
+  await conversations.click();
+  await leave.getByRole("button", { name: "Descartar borrador" }).click();
+  await expect(page.getByRole("heading", { name: "Conversaciones" })).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Editor", exact: true })).toBeDisabled();
+
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca", exact: true }).click();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const again = page.getByRole("dialog", { name: "Crear plantilla" });
+  await again.getByLabel("Nombre", { exact: true }).fill("Ya guardada");
+  await again.getByRole("button", { name: "Crear plantilla" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca", exact: true }).click();
+  const saveLeave = page.getByRole("dialog", { name: "Cambios sin guardar" });
+  await saveLeave.getByRole("button", { name: "Guardar plantilla" }).click();
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ya guardada", exact: true })).toBeVisible();
+
+  await openCurrentEditor(page);
+  await page.getByLabel("Nombre del documento").fill("Ya guardada y editada");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await conversations.click();
+  await expect(page.getByRole("dialog", { name: "Cambios sin guardar" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Conversaciones" })).toBeVisible();
+});
+
+/** Un chat viejo sin plantilla ligada no abre otro lienzo ni cambia el anuncio abierto. */
+test("abrir un chat sin plantilla no crea un lienzo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await seedChats(page);
+  await openCurrentEditor(page);
+  const name = await page.getByLabel("Nombre del documento").inputValue();
+  await page.getByRole("button", { name: "Conversaciones", exact: true }).click();
+  await page.getByRole("button", { name: "segundo chat", exact: true }).click();
+  await expect(page.getByText("Esta conversación no tiene una plantilla ligada. Puedes ver sus miniaturas, pero no abre un lienzo nuevo.")).toBeVisible();
+  await openCurrentEditor(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(name);
+  await expect(page.getByRole("button", { name: "A mano", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+/** Borrar un chat lo quita de la lista y no vacía el lienzo. */
+test("borrar un chat no quita el anuncio del lienzo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await seedChats(page);
+  await openCurrentEditor(page);
+  const name = await page.getByLabel("Nombre del documento").inputValue();
+  const chats = page.getByRole("button", { name: "Conversaciones", exact: true });
+  await chats.click();
+  await page.getByRole("button", { name: "Borrar segundo chat" }).click();
+  const ask = page.getByRole("dialog", { name: "Borrar conversación" });
+  await ask.getByRole("button", { name: "Borrar" }).click();
+  await expect(page.getByRole("button", { name: "primer chat", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "segundo chat", exact: true })).toHaveCount(0);
+  await openCurrentEditor(page);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(name);
+  await page.reload();
+  await chats.click();
+  await expect(page.getByRole("button", { name: "segundo chat", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "primer chat", exact: true })).toBeVisible();
+});
+
+/** Abre el chat, recibe un diseño simulado y vuelve a los controles sin perderlo. */
+test("el modo IA muestra el chat y deja el diseño listo para ajustarlo a mano", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "IA", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Chat de diseño" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Configurar API Key" })).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("qroma-ai-demo", {
+      detail: {
+        schemaVersion: 1,
+        id: "ai-demo",
+        revision: 0,
+        name: "Anuncio de prueba",
+        type: "template",
+        width: 1080,
+        height: 1080,
+        source: null,
+        layers: [{
+          id: "fondo",
+          kind: "background",
+          name: "Fondo",
+          x: 0,
+          y: 0,
+          width: 1080,
+          height: 1080,
+          rotation: 0,
+          visible: true,
+          locked: true,
+          opacity: 1,
+          color: "#101828",
+          ink: "#ffffff",
+          text: "",
+          fontSize: 40,
+          font: "Arial",
+          bold: false,
+          align: "left",
+          assetId: null,
+          maskId: null,
+          fit: "contain",
+          focusX: 0.5,
+          focusY: 0.5,
+          enhanced: false,
+          reflection: false,
+          editable: [],
+          style: "plain",
+        }],
+      },
+    }));
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Anuncio de prueba");
+  await page.getByRole("complementary", { name: "Chat de diseño" }).getByRole("button", { name: "A mano" }).click();
+  await expect(page.getByRole("complementary", { name: "Chat de diseño" })).toBeHidden();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Anuncio de prueba");
+});
+
+/** Comprueba que el deslizador de la foto guarda la misma fuerza y oscurece el piso del producto. */
+test("apoya la foto con una sombra y la conserva al compartir", async ({ page }) => {
+  await page.goto("/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Auriculares", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await expect(inspector.locator(".asset-card img")).toBeVisible();
+  const shadow = inspector.getByRole("slider", { name: "Sombra de apoyo" });
+  await expect(shadow).toHaveValue("0");
+
+  /** Exporta el PNG actual para comparar el piso antes y después de la sombra. */
+  async function exportPng() {
+    return readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  }
+  const before = await exportPng();
+  await shadow.fill("55");
+  await expect(shadow).toHaveValue("55");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const after = await exportPng();
+  const delta = await page.evaluate(async ([plain, grounded]) => {
+    async function pixels(data: string) {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(312, 213, 735, 725).data;
+    }
+    const start = await pixels(plain);
+    const next = await pixels(grounded);
+    let darker = 0;
+    let lighter = 0;
+    for (let index = 0; index < start.length; index += 4) {
+      const change = (next[index] + next[index + 1] + next[index + 2])
+        - (start[index] + start[index + 1] + start[index + 2]);
+      if (change <= -12) darker += 1;
+      else if (change >= 12) lighter += 1;
+    }
+    return { darker, lighter };
+  }, [before.toString("base64"), after.toString("base64")]);
+  expect(delta.darker).toBeGreaterThan(200);
+  expect(delta.lighter).toBeLessThan(delta.darker / 10);
+
+  await page.reload();
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Auriculares", exact: true }).click();
+  await expect(shadow).toHaveValue("55");
+  const pack = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const saved = JSON.parse(strFromU8(unzipSync(await readFile(pack))["template.json"])) as TemplateDocument;
+  expect(saved.layers.find((item) => item.name === "Auriculares")).toMatchObject({ contactShadow: 0.55 });
+});
+
+/** Comprueba que anclar escribe X e Y junto a la capa de referencia y no guarda una relación. */
+test("ancla una capa al lado de otra desde el inspector", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Anclaje");
+  await dialog.getByLabel("Ancho (px)").fill("400");
+  await dialog.getByLabel("Alto (px)").fill("300");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  await page.getByTitle("Añadir texto").click();
+  await page.getByLabel("Nombre de la capa").fill("Titular");
+  await page.getByLabel("Contenido").fill("Hola mundo");
+  if (!(await page.getByLabel("X", { exact: true }).isVisible())) {
+    await page.getByText("Transformación", { exact: true }).click();
+  }
+  for (const [label, value] of [["X", 40], ["Y", 50], ["Ancho", 160], ["Alto", 40]] as const) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.fill(String(value));
+    await field.press("Enter");
+  }
+
+  await page.getByTitle("Añadir texto").click();
+  await page.getByLabel("Nombre de la capa").fill("Adorno");
+  await page.getByLabel("Contenido").fill("·");
+  if (!(await page.getByLabel("X", { exact: true }).isVisible())) {
+    await page.getByText("Transformación", { exact: true }).click();
+  }
+  for (const [label, value] of [["X", 20], ["Y", 180], ["Ancho", 30], ["Alto", 20]] as const) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.fill(String(value));
+    await field.press("Enter");
+  }
+
+  await page.getByLabel("Capa de referencia").selectOption({ label: "Titular" });
+  await page.getByLabel("Lado del anclaje").selectOption("right");
+  await page.getByRole("button", { name: "Anclar", exact: true }).click();
+  await expect(page.getByLabel("X", { exact: true })).toHaveValue("208");
+  await expect(page.getByLabel("Y", { exact: true })).toHaveValue("60");
+});
+
+/** Comprueba el gesto de fijar un extremo, seguir la capa en vivo y conservarlo al compartir la plantilla. */
+test("fija y arrastra un conector desde el lienzo", async ({ page }) => {
+  const doc = blank("Detalle del equipo", 480, 300);
+  const plate = layer("graphic", "Placa", { x: 140, y: 50, width: 80, height: 80, color: "#dddddd" });
+  doc.layers.push(plate);
+  const buffer = Buffer.from(zipSync({
+    "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+  }));
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({ name: "placa.qroma", mimeType: "application/zip", buffer });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await page.getByRole("dialog", { name: "Insertar forma" }).getByRole("button", { name: "Conector", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Propiedades" });
+  await panel.getByLabel("Color", { exact: true }).fill("#e42931");
+  await panel.getByLabel("Remate de inicio").selectOption("dot");
+  const startX = panel.getByLabel("Inicio X (px)");
+  const startY = panel.getByLabel("Inicio Y (px)");
+  const endX = panel.getByLabel("Final X (px)");
+  await endX.fill("320");
+  await endX.press("Enter");
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  const view = await canvas.boundingBox();
+  if (!view) throw Error("El lienzo del anuncio no está visible.");
+
+  /** Convierte las coordenadas del anuncio a la posición del mouse en la página. */
+  async function pointer(x: number, y: number, steps = 1) {
+    await page.mouse.move(view!.x + x * view!.width / doc.width, view!.y + y * view!.height / doc.height, { steps });
+  }
+
+  /** Lee si el conector rojo se está dibujando en un punto del lienzo de edición. */
+  async function hasStroke(x: number, y: number) {
+    return canvas.evaluate((node, { x, y, width, height }) => {
+      const element = node as HTMLCanvasElement;
+      const pixel = element.getContext("2d")!.getImageData(x * element.width / width, y * element.height / height, 1, 1).data;
+      return pixel[0] > 200 && pixel[1] < 85 && pixel[2] < 85;
+    }, { x, y, width: doc.width, height: doc.height });
+  }
+
+  // El primer extremo se fija al soltarlo sobre la placa. Sus valores pasan de píxeles a proporciones.
+  await pointer(Number(await startX.inputValue()), Number(await startY.inputValue()));
+  await page.mouse.down();
+  await pointer(160, 70, 10);
+  await page.mouse.up();
+  await expect(panel.getByRole("combobox", { name: "Inicio del conector", exact: true })).toHaveValue(plate.id);
+  await expect.poll(async () => Number(await panel.getByLabel("Inicio X (0–1)").inputValue())).toBeCloseTo(0.25, 2);
+  await expect.poll(() => hasStroke(175, 77)).toBe(true);
+
+  // La llamada acompaña a la placa antes de soltarla y sigue unida cuando se confirma el movimiento.
+  expect(await hasStroke(220, 115)).toBe(false);
+  await pointer(205, 115);
+  await page.mouse.down();
+  await pointer(265, 160, 10);
+  await expect.poll(() => hasStroke(220, 115)).toBe(true);
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Placa", exact: true }).click();
+  await expect(panel.getByLabel("X", { exact: true })).toHaveValue("200");
+  await expect(panel.getByLabel("Y", { exact: true })).toHaveValue("95");
+  const rotation = panel.getByLabel("Giro", { exact: true });
+  await rotation.fill("90");
+  await rotation.press("Enter");
+  await expect.poll(() => hasStroke(195, 119)).toBe(true);
+  const width = panel.getByLabel("Ancho", { exact: true });
+  await width.fill("104");
+  await width.press("Enter");
+  await expect.poll(() => hasStroke(195, 124)).toBe(true);
+
+  const path = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const archive = await readFile(path);
+  const saved: TemplateDocument = JSON.parse(strFromU8(unzipSync(archive)["template.json"]));
+  const connector = saved.layers.find(({ style }) => style === "connector")!;
+  expect(connector.connector).toMatchObject({ start: { layerId: plate.id }, startCap: "dot" });
+  await page.locator('input[accept=".qroma"]').setInputFiles({ name: "conector.qroma", mimeType: "application/zip", buffer: archive });
+  // Importar abre otro borrador. Este lienzo todavía no está en la biblioteca, así que hay que descartarlo para continuar.
+  const leave = page.getByRole("dialog", { name: "Cambios sin guardar" });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Descartar borrador" }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  await page.getByRole("complementary", { name: "Capas" }).getByRole("button", { name: "Conector", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "Inicio del conector", exact: true })).toHaveValue(plate.id);
+  await expect(panel.getByLabel("Final X (px)")).toHaveValue("320");
+  await expect.poll(() => hasStroke(195, 124)).toBe(true);
+
+  // Alt deja el extremo libre aunque se suelte sobre la placa. Deshacer conserva el vínculo inicial.
+  await pointer(320, Number(await panel.getByLabel("Final Y (px)").inputValue()));
+  await page.keyboard.down("Alt");
+  await page.mouse.down();
+  await pointer(165, 150, 10);
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await expect(panel.getByRole("combobox", { name: "Final del conector", exact: true })).toHaveValue("");
+  await expect.poll(async () => Number(await panel.getByLabel("Final X (px)").inputValue())).toBeCloseTo(165, 0);
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(panel.getByLabel("Final X (px)")).toHaveValue("320");
+
+  await page.getByRole("button", { name: "Placa", exact: true }).click();
+  await page.getByRole("button", { name: "Eliminar capa", exact: true }).click();
+  await page.getByRole("button", { name: "Conector", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "Inicio del conector", exact: true })).toHaveValue("");
+  await expect.poll(async () => Number(await panel.getByLabel("Inicio X (px)").inputValue())).toBeCloseTo(180, 0);
+  await expect.poll(() => hasStroke(195, 124)).toBe(true);
+});
+
+/** Mete una capa dentro de otra con margen y aplica un color del Kit de marca desde el inspector. */
+test("ancla una capa por dentro y elige un color del kit de marca", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Margen");
+  await dialog.getByLabel("Ancho (px)").fill("640");
+  await dialog.getByLabel("Alto (px)").fill("400");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const addLayer = layers.getByRole("button", { name: "Añadir capa" });
+
+  await addLayer.click();
+  await layers.getByRole("button", { name: "Distintivo", exact: true }).click();
+  await addLayer.click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  const place = inspector.getByLabel("Lugar del anclaje");
+  await place.scrollIntoViewIfNeeded();
+  await place.selectOption("inside");
+  await inspector.getByLabel("Capa de referencia").selectOption({ label: "Distintivo" });
+  await inspector.getByLabel("Lado del anclaje").selectOption("left");
+  const margin = inspector.getByLabel("Margen");
+  await margin.scrollIntoViewIfNeeded();
+  await margin.fill("16");
+  await margin.press("Enter");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  // La placa y el texto nacen en 64, 60. El margen izquierdo de 16 px mete el texto y lo deja centrado.
+  await expect.poll(() => inspector.getByLabel("X", { exact: true }).inputValue()).toBe("80");
+  await expect.poll(() => inspector.getByLabel("Y", { exact: true }).inputValue()).toBe("60");
+  await inspector.getByRole("group", { name: "Colores del kit de marca" }).first().getByRole("button", { name: "Ámbar" }).click();
+  await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#f59e0b");
+});
+
+/** Comprueba que el deslizador de una placa oscurece el piso y no aparece en el fondo. */
+test("levanta un distintivo con una sombra corta", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Sombra");
+  await dialog.getByLabel("Ancho (px)").fill("400");
+  await dialog.getByLabel("Alto (px)").fill("240");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Distintivo", exact: true }).click();
+  await expect(inspector.getByRole("slider", { name: "Sombra corta" })).toHaveValue("0");
+  await layers.getByRole("button", { name: "Fondo", exact: true }).click();
+  await expect(inspector.getByRole("slider", { name: "Sombra corta" })).toHaveCount(0);
+  await layers.getByRole("button", { name: "Distintivo", exact: true }).click();
+
+  async function exportPng() {
+    return readFile(await downloaded(page, () => page.getByRole("button", { name: "Exportar PNG" }).click()));
+  }
+  const before = await exportPng();
+  const shadow = inspector.getByRole("slider", { name: "Sombra corta" });
+  await shadow.scrollIntoViewIfNeeded();
+  await shadow.fill("80");
+  await expect(shadow).toHaveValue("80");
+  const after = await exportPng();
+  const darker = await page.evaluate(async ([plain, lifted]) => {
+    async function pixels(data: string) {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      // El distintivo nace en y 36 con alto 38. Esta franja es el piso justo debajo.
+      return context.getImageData(80, 76, 140, 14).data;
+    }
+    const start = await pixels(plain);
+    const next = await pixels(lifted);
+    let count = 0;
+    for (let index = 0; index < start.length; index += 4) {
+      const change = (next[index] + next[index + 1] + next[index + 2])
+        - (start[index] + start[index + 1] + start[index + 2]);
+      if (change <= -8) count += 1;
+    }
+    return count;
+  }, [before.toString("base64"), after.toString("base64")]);
+  expect(darker).toBeGreaterThan(20);
+});

@@ -1,0 +1,134 @@
+import { defaultLineHeight } from "./designs";
+import { canvasFont } from "./fonts";
+import type { LayerData } from "./model";
+import { resolveWordStyles } from "./wordStyles";
+import { canvasFontSpec } from "./typography";
+
+type Run = { text: string; index: number; ink: string; bold: boolean; italic: boolean; requestedSize: number };
+type DrawnWord = Run & { x: number; width: number; fontSize: number };
+type Line = { text: string; x: number; y: number; width: number; height: number; baseline: number; words: DrawnWord[] };
+type Widths = { width: number; ascent: number; descent: number };
+
+// Este contexto solo mide. El contexto del lienzo dibuja con los mismos atributos.
+let measuring: CanvasRenderingContext2D | undefined;
+
+/** Distingue el texto con estilos guardados de los documentos que siguen usando el texto de Konva. */
+export function hasWordText(item: LayerData) {
+  return item.kind === "text" && !item.assetId && Boolean(item.wordStyles?.words.length);
+}
+
+/** Divide el texto en palabras, espacios y saltos conservando los índices usados por el inspector. */
+function styledRuns(item: LayerData): Run[] {
+  const formats = resolveWordStyles(item.text, item.wordStyles);
+  let index = 0;
+  const runs = item.text.match(/\r\n|[\r\n\u2028\u2029]|[^\S\r\n\u2028\u2029]+|\S+/gu) ?? [];
+  return runs.map((text) => {
+    // Los espacios heredan la apariencia general y no ocupan un índice de palabra.
+    const word = /\S/u.test(text) ? index++ : -1;
+    const format = formats.get(word);
+    return {
+      text, index: word, ink: format?.ink ?? item.ink,
+      bold: format?.bold ?? item.bold, italic: format?.italic ?? item.italic ?? false,
+      requestedSize: format?.fontSize ?? item.fontSize,
+    };
+  });
+}
+
+/** Calcula los renglones y su altura en píxeles, con ajuste de escala o conservando el tamaño solicitado. */
+export function layoutWordText(item: LayerData, fitToBox = true) {
+  const family = canvasFont(item.font);
+  const tracking = (item.design?.tracking ?? 0) / 100;
+  const leading = item.design?.leading ?? defaultLineHeight;
+  const runs = styledRuns(item);
+  const largest = runs.reduce((size, run) => Math.max(size, run.requestedSize), item.fontSize);
+  measuring ??= document.createElement("canvas").getContext("2d")!;
+  const ctx = measuring;
+  ctx.textBaseline = "alphabetic";
+
+  /** Distribuye todas las palabras a una escala dada, usando su línea base común por renglón. */
+  function arrange(scale: number) {
+    const lines: Line[] = [];
+    let y = 0;
+    let width = 0;
+    let gap = 0;
+    let text = "";
+    let spaces = "";
+    let ascent = 0;
+    let descent = 0;
+    let size = 0;
+    let words: DrawnWord[] = [];
+    const memo = new Map<string, Widths>();
+
+    /** Mide cada combinación de cadena, tamaño y variante una vez en este intento. */
+    function measure(value: string, bold: boolean, italic: boolean, fontSize: number) {
+      const font = canvasFontSpec(family, bold, fontSize, italic);
+      const key = font + "\0" + value;
+      const cached = memo.get(key);
+      if (cached) return cached;
+      ctx.font = font;
+      ctx.letterSpacing = fontSize * tracking + "px";
+      const metrics = ctx.measureText(value);
+      const dimensions = { width: metrics.width, ascent: metrics.actualBoundingBoxAscent, descent: metrics.actualBoundingBoxDescent };
+      memo.set(key, dimensions);
+      return dimensions;
+    }
+
+    /** Alinea el renglón completo y reserva altura para sus palabras más altas. */
+    function finishLine() {
+      const height = Math.max((size || item.fontSize * scale) * leading, ascent + descent);
+      const remaining = Math.max(0, item.width - width);
+      const x = item.align === "center" ? remaining / 2 : item.align === "right" ? remaining : 0;
+      const baseline = y + (height - ascent - descent) / 2 + ascent;
+      lines.push({ text, x, y, width, height, baseline, words });
+      y += height;
+      width = gap = ascent = descent = size = 0;
+      text = spaces = "";
+      words = [];
+    }
+
+    for (const run of runs) {
+      if (/^[\r\n\u2028\u2029]/u.test(run.text)) {
+        finishLine();
+        continue;
+      }
+      const fontSize = run.requestedSize * scale;
+      const metrics = measure(run.text, run.bold, run.italic, fontSize);
+      if (run.index < 0) {
+        gap += metrics.width;
+        spaces += run.text;
+        continue;
+      }
+      // Primero intenta saltar por palabra. Si una sola palabra queda ancha, se reduce la capa completa.
+      if (words.length && width + gap + metrics.width > item.width) finishLine();
+      words.push({ ...run, x: width + gap, width: metrics.width, fontSize });
+      width += gap + metrics.width;
+      text += spaces + run.text;
+      gap = 0;
+      spaces = "";
+      ascent = Math.max(ascent, metrics.ascent);
+      descent = Math.max(descent, metrics.descent);
+      size = Math.max(size, fontSize);
+    }
+    finishLine();
+    const fits = y <= item.height && lines.every((line) => line.width <= item.width);
+    return { lines, fits, scale, height: y };
+  }
+
+  let layout = arrange(1);
+  if (fitToBox && !layout.fits) {
+    // Busca el mayor tamaño que quepa sin cambiar las proporciones de las palabras ni su caja.
+    let low = 0;
+    let high = 1;
+    for (let attempt = 0; attempt < 30 && (!layout.fits || (high - low) * largest > 0.05); attempt++) {
+      const candidate = arrange((low + high) / 2);
+      if (candidate.fits) {
+        layout = candidate;
+        low = candidate.scale;
+      } else {
+        high = candidate.scale;
+      }
+    }
+    if (!layout.fits) layout = arrange(high);
+  }
+  return { ...layout, family, tracking, leading, fontSize: item.fontSize * layout.scale };
+}

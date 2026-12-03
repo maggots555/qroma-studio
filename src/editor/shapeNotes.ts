@@ -1,0 +1,15 @@
+// Estas notas explican lo que el dibujo no deja ver: hacia dónde apunta y si el texto va aparte.
+// El catálogo y la ficha de un recurso leen el mismo texto, para no contradecirse.
+export const shapeNotes: Record<string, string> = {
+  arrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
+  connector: "Línea con extremos libres o fijos a otras capas. Usa connect con end y las coordenadas x e y. Agrega to para fijar el extremo.",
+  curvedArrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
+  chevrons: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
+  ribbon: "Es solo el dibujo. El texto va en otra capa.",
+  seal: "Es solo el dibujo. El texto va en otra capa.",
+  priceTag: "Es solo el dibujo. El texto va en otra capa.",
+  speechBubble: "Es solo el dibujo. El texto va en otra capa.",
+};
+
+export const arcNote = "Arco horario desde arriba. Una apertura de 360° dibuja un anillo cerrado.";
+export const ringNote = "Anillo cerrado con centro transparente. Su grosor se mide como porcentaje del radio.";

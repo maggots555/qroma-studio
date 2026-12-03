@@ -1,0 +1,2160 @@
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { test, expect } from "@playwright/test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { z } from "zod";
+import { missingLayerError } from "../src/editor/missingLayer";
+import { blank, copyTemplate, documentSchema, layer, type TemplateDocument } from "../src/editor/model";
+import { connectorPoints } from "../src/editor/connectors";
+import { captureLayerGroup, createLayerGroup, groupAsTemplate } from "../src/editor/layerGroups";
+import { normalizeRecipe } from "../src/editor/recipeShape";
+import { equipmentSaleRecipe } from "../src/editor/equipmentSale";
+import { archiveChangedDuringRead, measureTextPhrase, writeComposition } from "../scripts/qroma-render.mjs";
+
+const program = fileURLToPath(new URL("../scripts/qroma-arte.mjs", import.meta.url));
+const serverProgram = fileURLToPath(new URL("../scripts/qroma-mcp.mjs", import.meta.url));
+const diagnosticProgram = fileURLToPath(new URL("../scripts/qroma-mcp-diagnostico.mjs", import.meta.url));
+const example = fileURLToPath(new URL("../scripts/ejemplos/audifonos.json", import.meta.url));
+const run = promisify(execFile);
+// Las herramientas de Qroma devuelven un objeto JSON. El cliente MCP recibe contenido estructurado de cualquier tipo.
+const toolDataSchema = z.record(z.string(), z.json());
+
+/** Un edit con un nombre inventado debe devolver el fondo real para que el siguiente intento lo use. */
+test("un edit rechazado nombra las capas que sí existen", () => {
+  const layers = [
+    { id: "fondo", name: "Fondo", kind: "background" as const },
+    { id: "titulo", name: "Titular", kind: "text" as const },
+  ];
+  expect(missingLayerError(layers, "«Fondo crema»")).toBe(
+    "No existe la capa «Fondo crema». Las capas que sí existen son: «Fondo» (background), «Titular» (text). edit no crea capas; para una capa nueva usa add.",
+  );
+  expect(missingLayerError(layers, "con id «no-existe»")).toContain(
+    "No existe la capa con id «no-existe». Las capas que sí existen son: «Fondo» (background), «Titular» (text).",
+  );
+  const many = [
+    { id: "fondo", name: "Fondo", kind: "background" as const },
+    ...Array.from({ length: 24 }, (_, index) => ({ id: `nota-${index}`, name: `Nota ${index + 1}`, kind: "text" as const })),
+  ];
+  const listed = missingLayerError(many, "«Fondo crema»");
+  expect(listed.startsWith("No existe la capa «Fondo crema». Las capas que sí existen son: «Fondo» (background)")).toBe(true);
+  expect(listed).toContain("y 1 más");
+  expect(listed.endsWith("edit no crea capas; para una capa nueva usa add.")).toBe(true);
+  // Dos capas con el mismo nombre se distinguen por el id que la receta ya sabe usar.
+  const repeated = missingLayerError([
+    { id: "foto-a", name: "Foto", kind: "photo" },
+    { id: "foto-b", name: "Foto", kind: "photo" },
+  ], "«Otra»");
+  expect(repeated).toContain("«Foto» (photo {\"id\":\"foto-a\"})");
+  expect(repeated).toContain("«Foto» (photo {\"id\":\"foto-b\"})");
+});
+
+/** El dibujante escribe el origen dentro del paquete que se guarda en el historial y en la biblioteca. */
+test("el dibujante conserva el origen de IA dentro del paquete editable", async () => {
+  const recipe = { name: "Prueba de origen", base: { type: "blank", width: 320, height: 240 }, size: { width: 480, height: 1200 }, changes: [] };
+  const result = await writeComposition(recipe, { generatedWithAi: true });
+  try {
+    const files = unzipSync(await readFile(result.qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    expect(doc.origin).toBe("ai");
+    expect(doc.type).toBe("template");
+    expect(doc).toMatchObject({ width: 480, height: 1200, layers: [expect.objectContaining({ kind: "background", width: 480, height: 1200 })] });
+  } finally {
+    await rm(dirname(result.qroma), { recursive: true, force: true });
+  }
+});
+
+/** Comprueba que la respuesta tenga un objeto JSON para que la prueba pueda consultar sus campos. */
+function toolData(result: Awaited<ReturnType<Client["callTool"]>>) {
+  return toolDataSchema.parse(result.structuredContent);
+}
+
+/** Configura el proceso real. Una prueba puede capturar stderr o darle su propia carpeta temporal. */
+function qromaTransport(options: { stderr?: "pipe"; env?: Record<string, string> } = {}) {
+  return new StdioClientTransport({
+    command: process.execPath,
+    args: [serverProgram],
+    stderr: options.stderr,
+    env: { ...(process.env.QROMA_CHROMIUM ? { QROMA_CHROMIUM: process.env.QROMA_CHROMIUM } : {}), ...options.env },
+  });
+}
+
+/** Abre el MCP real de Qroma para probarlo por el mismo protocolo que usa un cliente. */
+async function connectQroma(transport = qromaTransport()) {
+  const client = new Client({ name: "prueba-qroma", version: "1.0.0" });
+  await client.connect(transport);
+  return client;
+}
+
+/** Verifica que la misma foto local se dibuje al medir, componer y reabrir el paquete por sí solo. */
+test("el MCP importa imágenes locales, conserva su retoque y permite reemplazarlas", async ({ page }, info) => {
+  const dir = info.outputPath("imagenes-locales");
+  await mkdir(dir, { recursive: true });
+  const pngPath = join(dir, "Foto del taller.png");
+  const jpegPath = join(dir, "Producto.jpg");
+  const [pngData, jpegData] = await page.evaluate(() => {
+    // Una foto opaca y otra de color distinto permiten revisar el recorte y el reemplazo.
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#125ca6";
+    ctx.fillRect(0, 0, 32, 32);
+    const png = canvas.toDataURL("image/png").split(",")[1];
+    ctx.fillStyle = "#a02a18";
+    ctx.fillRect(0, 0, 32, 32);
+    return [png, canvas.toDataURL("image/jpeg").split(",")[1]];
+  });
+  const png = Buffer.from(pngData, "base64");
+  const jpeg = Buffer.from(jpegData, "base64");
+  await Promise.all([writeFile(pngPath, png), writeFile(jpegPath, jpeg)]);
+  const client = await connectQroma();
+  try {
+    const imagenes = [{ id: "foto-taller", ruta: relative(process.cwd(), pngPath) }, { id: "producto", ruta: jpegPath }];
+    const receta = {
+      name: "Taller en Qroma", base: { type: "blank", width: 128, height: 128 }, changes: [
+        { op: "add", kind: "photo", name: "Foto del taller", set: {
+          assetId: "foto-taller", width: 128, height: 128, fit: "cover", photoZoom: 1.25,
+        } },
+        { op: "retouch", layer: "Foto del taller", actions: [
+          { op: "brush", mode: "erase", diameter: 12, points: [{ x: 0.5, y: 0.5 }] },
+        ] },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, imagenes, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const preview = measured.content.find(({ type }) => type === "image");
+    expect(preview).toBeDefined();
+    expect((await readdir(dir)).sort()).toEqual(["Foto del taller.png", "Producto.jpg"]);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta, imagenes, directorio: dir } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed);
+    if (typeof qroma !== "string") throw Error("El MCP no devolvió el archivo editable.");
+    const originalFiles = unzipSync(await readFile(qroma));
+    const original = documentSchema.parse(JSON.parse(strFromU8(originalFiles["template.json"])));
+    const photo = original.layers.find(({ name }) => name === "Foto del taller");
+    expect(photo).toMatchObject({ assetId: "foto-taller", photoZoom: 1.25, maskId: expect.any(String) });
+    expect(Buffer.from(originalFiles["assets/foto-taller"])).toEqual(png);
+    expect(originalFiles[`assets/${photo?.maskId}`]).toBeDefined();
+    expect(originalFiles["assets/producto"]).toBeUndefined();
+    expect(strFromU8(originalFiles["template.json"])).not.toContain(pngPath);
+
+    // El ZIP tiene la foto y la máscara, así que la vista coincide después de mover el archivo fuente.
+    await rename(pngPath, join(dir, "Foto movida.png"));
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma, vistaPrevia: true } });
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    expect(opened.content.find(({ type }) => type === "image")).toEqual(preview);
+
+    const expectedBase = toolData(opened).base;
+    const replacement = await client.callTool({ name: "qroma_componer", arguments: {
+      directorio: dir, imagenes: [imagenes[1]], receta: {
+        name: "Taller con otra foto", base: expectedBase,
+        changes: [{ op: "edit", layer: "Foto del taller", set: { assetId: "producto" } }],
+      },
+    } });
+    expect(replacement.isError, JSON.stringify(replacement.content)).not.toBe(true);
+    const revised = toolData(replacement).qroma;
+    if (typeof revised !== "string") throw Error("El MCP no devolvió el archivo revisado.");
+    const revisedFiles = unzipSync(await readFile(revised));
+    const revisedDoc = documentSchema.parse(JSON.parse(strFromU8(revisedFiles["template.json"])));
+    expect(revisedDoc.layers.find(({ name }) => name === "Foto del taller")).toMatchObject({ assetId: "producto", maskId: null });
+    expect(Buffer.from(revisedFiles["assets/producto"])).toEqual(jpeg);
+    expect(revisedFiles["assets/foto-taller"]).toBeUndefined();
+
+    const collision = await client.callTool({ name: "qroma_medir", arguments: {
+      imagenes: [{ id: "foto-taller", ruta: jpegPath }], receta: { ...receta, base: expectedBase },
+    } });
+    expect(collision.isError).toBe(true);
+    expect(JSON.stringify(collision.content)).toContain("La clave de imagen «foto-taller» ya existe");
+  } finally {
+    await client.close();
+  }
+});
+
+/** Rechaza entradas inválidas con un motivo útil y sin dejar una exportación a medias. */
+test("el MCP rechaza imágenes locales ausentes, inválidas o con claves reservadas", async ({}, info) => {
+  const dir = info.outputPath("entradas-invalidas");
+  await mkdir(dir, { recursive: true });
+  const malformed = join(dir, "Archivo roto.png");
+  const oversized = join(dir, "Archivo grande.png");
+  // La firma de PNG es válida. La comprobación compartida con el editor exige que el archivo se pueda abrir.
+  await Promise.all([writeFile(malformed, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), writeFile(oversized, "")]);
+  await truncate(oversized, 24_000_001);
+  const webp = fileURLToPath(new URL("../public/assets/headphones.webp", import.meta.url));
+  const receta = { name: "Foto rechazada", base: { type: "blank", width: 100, height: 100 }, changes: [] };
+  const client = await connectQroma();
+  try {
+    const cases = [
+      { imagenes: [{ id: "ausente", ruta: join(dir, "ausente.png") }], reason: "No se encontró el archivo indicado" },
+      { imagenes: [{ id: "formato", ruta: example }], reason: "Elige un archivo JPG, PNG o WebP válido" },
+      { imagenes: [{ id: "rota", ruta: malformed }], reason: "No se pudo leer la imagen" },
+      { imagenes: [{ id: "grande", ruta: oversized }], reason: "La imagen supera los 24 MB" },
+      { imagenes: [{ id: "studio-laptop", ruta: webp }], reason: "La clave de imagen «studio-laptop» ya existe" },
+      { imagenes: [{ id: "doble", ruta: webp }, { id: "doble", ruta: webp }], reason: "El identificador de imagen «doble» está repetido" },
+    ];
+    for (const { imagenes, reason } of cases) {
+      const result = await client.callTool({ name: "qroma_componer", arguments: { receta, imagenes, directorio: dir } });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(reason);
+    }
+    expect((await readdir(dir)).sort()).toEqual(["Archivo grande.png", "Archivo roto.png"]);
+
+    const phrase = await client.callTool({ name: "qroma_medir", arguments: {
+      frase: { text: "Hola", font: "Arial", fontSize: 20, bold: false }, imagenes: [{ id: "local", ruta: webp }],
+    } });
+    expect(phrase.isError).toBe(true);
+    expect(JSON.stringify(phrase.content)).toContain("Usa imagenes junto con receta");
+  } finally {
+    await client.close();
+  }
+});
+
+/** Reproduce texto y distintivos del banner como capas nativas y verifica sus píxeles y el paquete. */
+test("el MCP mide, exporta y reabre cursiva y degradados editables", async ({ page }, info) => {
+  test.slow();
+  const directory = info.outputPath("apariencia");
+  await mkdir(directory, { recursive: true });
+  const receta = {
+    name: "Mantenimiento con estilos editables",
+    base: { type: "blank", width: 320, height: 280 },
+    changes: [
+      { op: "add", kind: "text", name: "Descuento", set: {
+        x: 22, y: 18, width: 276, height: 58, text: "35% DE DESCUENTO",
+        font: "Inter Variable", fontSize: 25, bold: true, italic: true, ink: "#07114e",
+      } },
+      { op: "style-word", layer: "Descuento", index: 0, set: { italic: false } },
+      { op: "style-word", layer: "Descuento", index: 0, set: { italic: null } },
+      { op: "style-word", layer: "Descuento", index: 1, set: { italic: false } },
+      { op: "style-word", layer: "Descuento", index: 2, set: { italic: false } },
+      { op: "style-word", layer: "Descuento", index: 2, set: null },
+      { op: "style-word", layer: "Descuento", index: 2, set: { italic: true } },
+      { op: "add", kind: "badge", name: "Agenda tu mantenimiento", set: {
+        x: 20, y: 100, width: 280, height: 60, style: "plain", text: "AGENDA TU MANTENIMIENTO",
+        color: "#fb263a", ink: "#ffffff", font: "Arial", fontSize: 14, bold: true, align: "center",
+        colorB: "#951323", design: { angle: 90 },
+      } },
+      { op: "edit", layer: "Agenda tu mantenimiento", set: { colorB: "#851323" } },
+      { op: "add", kind: "badge", name: "Kit de limpieza", set: {
+        x: 20, y: 180, width: 280, height: 70, style: "badgeSquare", text: "GRATIS",
+        color: "#121924", ink: "#ffffff", font: "Barlow Condensed", fontSize: 30, bold: true, italic: true, align: "right",
+        design: { gradientFill: true, endColor: "#eeeeee", angle: 0 },
+      } },
+      { op: "edit", layer: "Kit de limpieza", set: { gradient: { to: "#ffffff" } } },
+    ],
+  };
+  const client = await connectQroma();
+  try {
+    const catalog = toolData(await client.callTool({ name: "qroma_catalogo", arguments: { parte: "fuentes" } }));
+    expect(catalog.italicFonts).toEqual(["Arial", "Inter Variable", "Barlow Condensed"]);
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    expect(report.layers).toEqual(expect.arrayContaining([expect.objectContaining({
+      name: "Descuento", text: expect.objectContaining({
+        italic: true, words: [
+          expect.objectContaining({ text: "35%", italic: true, bold: true }),
+          expect.not.objectContaining({ italic: true }),
+          expect.objectContaining({ text: "DESCUENTO", italic: true }),
+        ],
+      }),
+    })]));
+    // El texto del kit cae sobre el extremo claro. Su color inicial oscuro por sí solo pasaría la prueba.
+    expect(report.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ layer: "Kit de limpieza", code: "LOW_CONTRAST" })]));
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta, directorio: directory } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("El MCP no devolvió las rutas del banner.");
+    const packageBytes = unzipSync(await readFile(qroma));
+    const doc = documentSchema.parse(JSON.parse(strFromU8(packageBytes["template.json"])));
+    expect(doc.layers.find(({ name }) => name === "Descuento")).toMatchObject({
+      italic: true, bold: true, wordStyles: { words: [{ index: 1, italic: false }, { index: 2, italic: true }] },
+    });
+    const badges = doc.layers.filter(({ kind }) => kind === "badge");
+    // Cambiar el color con un alias conserva la forma y el resto de los ajustes del relleno.
+    expect(badges.map(({ style, design, assetId }) => [style, design, assetId])).toEqual([
+      ["plain", { gradientFill: true, endColor: "#851323", angle: 90 }, null],
+      ["badgeSquare", { gradientFill: true, endColor: "#ffffff", angle: 0 }, null],
+    ]);
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma, vistaPrevia: true } });
+    const preview = measured.content.find(({ type }) => type === "image");
+    expect(preview).toBeDefined();
+    expect(opened.content.find(({ type }) => type === "image")).toEqual(preview);
+    expect(composed.content.find(({ type }) => type === "image")).toEqual(preview);
+
+    const pixels = await page.evaluate(async (data) => {
+      const source = new Image();
+      source.src = "data:image/png;base64," + data;
+      await source.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(source, 0, 0);
+      // Muestrea lejos del texto para comprobar los colores y que solo la cápsula recorte su esquina.
+      return [[20, 100], [65, 108], [65, 151], [21, 181], [290, 184]].map(([x, y]) =>
+        Array.from(context.getImageData(x, y, 1, 1).data));
+    }, (await readFile(png)).toString("base64"));
+    expect(pixels[0]).toEqual([255, 255, 255, 255]);
+    expect(pixels[1][0]).toBeGreaterThan(pixels[2][0] + 60);
+    expect(pixels[3][0]).toBeLessThan(40);
+    expect(pixels[4][0]).toBeGreaterThan(220);
+
+    const frase = { text: "¡35% de descuento!", font: "Inter Variable", fontSize: 42, bold: true };
+    const upright = toolData(await client.callTool({ name: "qroma_medir", arguments: { frase } }));
+    const italic = toolData(await client.callTool({ name: "qroma_medir", arguments: { frase: { ...frase, italic: true } } }));
+    expect(italic).toMatchObject({ italic: true, bold: true });
+    expect(italic.width).not.toEqual(upright.width);
+    // El renderizador compartido también recibe la frase sin pasar por el esquema de entrada del MCP.
+    await expect(measureTextPhrase({ ...frase, italic: "false" })).rejects.toThrow("Para italic usa true o false");
+
+    const rejected = await client.callTool({ name: "qroma_medir", arguments: { receta: { ...receta, changes: [
+      ...receta.changes, { op: "edit", layer: "Descuento", set: { font: "Oxanium", italic: true } },
+    ] } } });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("no puede usar cursiva con la fuente «Oxanium»");
+  } finally {
+    await client.close();
+  }
+});
+
+test("el script compone un anuncio que el editor importa y dibuja igual", async ({ page }, info) => {
+  await mkdir(info.outputDir, { recursive: true });
+  const { stdout } = await run(process.execPath, [program, "componer", example, info.outputDir]);
+  const { qroma, png } = JSON.parse(stdout);
+  const [packageBytes, pngBytes] = await Promise.all([readFile(qroma), readFile(png)]);
+  const packed = unzipSync(packageBytes);
+  const doc: TemplateDocument = JSON.parse(strFromU8(packed["template.json"]));
+  // El diseño pertenece a una copia con capas editables y conserva la foto original de la biblioteca.
+  expect(doc.id).not.toBe("frecuencia-studio");
+  expect(doc.layers.find(({ name }) => name === "Llamada a la acción")?.text).toBe("ESCÚCHALOS HOY");
+  expect(packed["assets/studio-headphones"]).toBeDefined();
+  expect([pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)]).toEqual([1080, 1080]);
+
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles(qroma);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Volumen Total");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar PNG" }).click(),
+  ]);
+  expect(pngBytes.equals(await readFile(await download.path()))).toBe(true);
+});
+
+/** Comprueba que el MCP pueda medir y exportar la misma receta de venta que arma el formulario. */
+test("el MCP compone Venta de equipos y conserva la ficha editable", async ({}, info) => {
+  const client = await connectQroma();
+  try {
+    const catalog = toolData(await client.callTool({ name: "qroma_catalogo", arguments: { id: "venta-equipos" } }));
+    expect(catalog).toMatchObject({ width: 323, height: 584 });
+    // Armar una venta requiere una foto indicada, aunque la muestra ya tenga una ilustración.
+    expect(() => equipmentSaleRecipe({ modelo: "Dell Latitude 5420", precio: "$9,366.00", foto: "desconocida" }))
+      .toThrow("Elige una foto para el anuncio.");
+    const receta = equipmentSaleRecipe({
+      modelo: "Dell Latitude 5420", precio: "$9,366.00", procesador: "Intel Core i7-1165G7",
+      pantalla: "Pantalla 14″ FHD", memoria: "16 GB RAM", almacenamiento: "256 GB SSD",
+      sistema: "Windows 11 Pro", color: "Color plata", accesorios: "Incluye cargador", foto: "studio-laptop",
+    });
+    const measured = toolData(await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } }));
+    expect(measured).toMatchObject({ width: 323, height: 584, warnings: [] });
+    const output = info.outputPath("venta-de-equipos");
+    await mkdir(output, { recursive: true });
+    const result = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta, directorio: output } }));
+    const doc = JSON.parse(strFromU8(unzipSync(await readFile(z.string().parse(result.qroma)))["template.json"]));
+    // La ficha y la foto se pueden actualizar desde el editor. Los datos omitidos salen de la ficha.
+    expect(doc.layers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Precio", text: "$9,366.00", editable: ["text"] }),
+      expect.objectContaining({ name: "Foto del equipo", assetId: "studio-laptop", editable: ["asset", "crop"] }),
+      expect.objectContaining({ name: "Sistema operativo", x: 22, text: "Windows 11 Pro" }),
+    ]));
+    expect(doc.layers).not.toContainEqual(expect.objectContaining({ name: "Gráficos" }));
+  } finally {
+    await client.close();
+  }
+});
+
+/** Usa una foto incluida en el origen del trabajo al dibujar la plantilla del catálogo. */
+test("Venta de equipos conserva la foto propia que viaja en el encargo", async ({}, info) => {
+  const photoId = "foto-propia-venta";
+  const source = blank("Origen del trabajo", 323, 584);
+  source.layers.push(layer("photo", "Foto adjunta", { assetId: photoId, visible: false }));
+  const photo = await readFile(new URL("../public/assets/laptop.webp", import.meta.url));
+  const bytes = Buffer.from(zipSync({
+    "template.json": strToU8(JSON.stringify(source)),
+    "assets.json": strToU8(JSON.stringify({ [photoId]: "image/webp" })),
+    ["assets/" + photoId]: photo,
+  }));
+  const output = info.outputPath("venta-con-foto");
+  await mkdir(output, { recursive: true });
+  const result = await writeComposition(equipmentSaleRecipe({ modelo: "Dell Latitude 5420", precio: "$9,366.00" }, photoId), {
+    output, archive: { path: "origen.qroma", bytes }, includePreview: true,
+  });
+  const packed = unzipSync(await readFile(result.qroma));
+  const doc = documentSchema.parse(JSON.parse(strFromU8(packed["template.json"])));
+  expect(doc.layers.find(({ kind }) => kind === "photo")).toMatchObject({ name: "Foto del equipo", assetId: photoId });
+  expect(Buffer.from(packed["assets/" + photoId])).toEqual(photo);
+  expect(packed["assets/studio-laptop"]).toBeUndefined();
+});
+
+/** Prueba que el MCP mida y exporte una foto con el encuadre del catálogo y los retoques. */
+test("el MCP enumera recursos, acerca y retoca una foto y devuelve los archivos y una miniatura", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const { tools } = await client.listTools();
+    expect(tools.map(({ name }) => name).sort()).toEqual(["qroma_abrir", "qroma_catalogo", "qroma_comparar", "qroma_componer", "qroma_medir"]);
+    const catalog = await client.callTool({ name: "qroma_catalogo", arguments: {} });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    expect(toolData(catalog).images).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "studio-laptop", background: "transparent", crop: expect.objectContaining({ photoZoom: expect.any(Number) }) }),
+      expect.objectContaining({ id: "studio-monitor", kind: "photo" }),
+      expect.objectContaining({ id: "studio-headphones", kind: "photo" }),
+    ]));
+
+    // Reproduce los campos que Gemini dejó junto a op. El foco explícito dentro de set gana.
+    const receta = {
+      name: "Retoque desde MCP",
+      base: { type: "blank", width: 760, height: 360 },
+      changes: [
+        { op: "add", kind: "photo", name: "Equipo", set: {
+          assetId: "studio-laptop", width: 500, height: 320, crop: { focusX: 0.5, focusY: 0.4, photoZoom: 2 },
+        } },
+        { op: "edit", layer: "Equipo", crop: { photoZoom: 3.75, focusX: 0.5 }, contactShadow: 0.4,
+          focusX: 0.6, focusY: 0.4, set: { fit: "cover", focusX: 0.25 } },
+        { op: "retouch", layer: "Equipo", actions: [
+          { op: "clear-light", tolerance: 42 },
+          { op: "brush", mode: "erase", diameter: 20, points: [{ x: 0.5, y: 0.5 }, { x: 0.6, y: 0.5 }] },
+        ] },
+        { op: "add", kind: "text", name: "Título", set: { text: "Listo para trabajar", x: 480, y: 80 } },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const result = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    const { qroma, png } = toolData(result);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("El MCP no devolvió las rutas de los archivos.");
+    output = dirname(qroma);
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    const photo = doc.layers.find(({ kind }) => kind === "photo");
+    expect(photo).toMatchObject({ assetId: "studio-laptop", fit: "cover", photoZoom: 3.75, focusX: 0.25, focusY: 0.4, contactShadow: 0.4 });
+    expect(photo).not.toHaveProperty("crop");
+    expect(files[`assets/${photo?.maskId}`]).toBeDefined();
+    const pngBytes = await readFile(png);
+    expect([pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)]).toEqual([760, 360]);
+    const preview = result.content.find((content) => content.type === "image");
+    expect(preview?.mimeType).toBe("image/png");
+    expect(Buffer.from(preview?.data ?? "", "base64").readUInt32BE(16)).toBe(640);
+
+    // Una clave con forma válida sigue requiriendo que Qroma tenga ese recurso instalado.
+    const rejected = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: { ...receta, changes: [
+        { op: "add", kind: "photo", name: "Ajena", set: { assetId: "imagen-externa" } },
+      ] } },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("no pertenece a la biblioteca de Qroma");
+
+    // Retocar cambia la máscara. Un ajuste de encuadre en ese paso debe explicar cómo separarlo.
+    const misplaced = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: { ...receta, changes: [receta.changes[0], {
+        op: "retouch", layer: "Equipo", actions: [{ op: "clear-light", tolerance: 40 }], crop: { focusX: 0.5 },
+      }] } },
+    });
+    expect(misplaced.isError).toBe(true);
+    expect(JSON.stringify(misplaced.content)).toContain("Para retouch usa actions.");
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba el informe de medición por MCP y por consola con una misma receta de banner. */
+test("el MCP y la consola miden el texto, el giro y los márgenes de seguridad sin exportar", async ({}, info) => {
+  const receta = {
+    name: "Diagnóstico general",
+    base: { type: "blank", width: 1360, height: 200 },
+    changes: [
+      { op: "add", kind: "text", name: "Titular", set: {
+        x: 70, y: 30, width: 205, height: 30, fontSize: 48, font: "Montserrat",
+        bold: true, text: "Consulta equipos certificados",
+      }},
+      { op: "add", kind: "text", name: "Texto centrado", set: {
+        x: 20, y: 74, width: 400, height: 28, align: "center", fontSize: 20, text: "Pro\nMax",
+      }},
+      { op: "add", kind: "graphic", name: "Diagonal al borde", set: {
+        x: 0, y: 0, width: 60, height: 20, rotation: 90,
+      }},
+      { op: "add", kind: "badge", name: "Distintivo", set: {
+        x: 1270, y: 92, width: 80, height: 32, style: "badgeTag", fontSize: 13, text: "Revisado",
+      }},
+      { op: "add", kind: "text", name: "Texto girado", set: {
+        x: 60, y: 126, width: 70, height: 24, rotation: 90, fontSize: 20, text: "Pro",
+      }},
+      { op: "add", kind: "logo", name: "Trazo corto", set: {
+        x: 100, y: 134, width: 32, height: 20, style: "wordmark",
+        text: "Centro especializado en equipos certificados",
+      }},
+      { op: "add", kind: "text", name: "Borrador oculto", set: { text: "Oculto", visible: false } },
+    ],
+  };
+  // Usa la misma receta en ambas entradas para detectar diferencias en los campos o las unidades.
+  const recipePath = join(info.outputDir, "medicion.json");
+  await mkdir(info.outputDir, { recursive: true });
+  await writeFile(recipePath, JSON.stringify(receta));
+  const client = await connectQroma();
+  try {
+    const [result, { stdout }] = await Promise.all([
+      client.callTool({ name: "qroma_medir", arguments: { receta } }),
+      run(process.execPath, [program, "medir", recipePath]),
+    ]);
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    // La herramienta entrega solo el informe. Las medidas son independientes de la escala del lienzo de prueba.
+    expect(result.content.map(({ type }) => type)).toEqual(["text"]);
+    const report = toolData(result);
+    expect(JSON.parse(stdout)).toEqual(report);
+    expect(report).toMatchObject({
+      name: "Diagnóstico general", width: 1360, height: 200, units: "px",
+      safeArea: { x: 56, y: 24, width: 1248, height: 152 },
+    });
+    expect(report).not.toHaveProperty("qroma");
+    expect(report).not.toHaveProperty("png");
+    expect(report.layers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Titular", text: expect.objectContaining({
+        fontFamily: "Qroma Montserrat", requestedFontSize: 48, clipped: false,
+      }) }),
+      expect.objectContaining({ name: "Texto centrado", safeAreaClearancePx: expect.objectContaining({
+        left: expect.any(Number),
+      }), text: expect.objectContaining({
+        clipped: false, lines: [expect.objectContaining({ text: "Pro" }), expect.objectContaining({ text: "Max" })],
+      }) }),
+      expect.objectContaining({ name: "Diagonal al borde", bounds: {
+        x: -20, y: 0, width: expect.closeTo(20), height: expect.closeTo(60),
+      } }),
+      expect.objectContaining({ name: "Distintivo", text: expect.objectContaining({
+        bounds: expect.objectContaining({ x: expect.closeTo(1283.76) }),
+      }) }),
+    ]));
+    // El texto centrado queda dentro del margen aunque su caja cruce el borde. El fondo y la diagonal admiten ese cruce.
+    // El texto blanco sobre el lienzo blanco no se lee. Ese aviso se prueba aparte y no cambia estos márgenes.
+    const listed = (report.warnings ?? []) as { code?: string }[];
+    expect(listed.filter((warning) => warning.code !== "LOW_CONTRAST")).toEqual([
+      { layer: "Titular", index: 1, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
+        recommendedBox: { width: 205, height: expect.any(Number) } },
+      { layer: "Texto centrado", index: 2, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
+        recommendedBox: { width: 400, height: 42 } },
+      { layer: "Distintivo", index: 4, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 0, top: 0, right: 46, bottom: 0 } },
+      { layer: "Texto girado", index: 5, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 16.8, top: 0, right: 0, bottom: 0 } },
+      { layer: "Trazo corto", index: 6, code: "TEXT_CLIPPED" },
+    ]);
+    expect(report.layers).not.toEqual(expect.arrayContaining([expect.objectContaining({ name: "Borrador oculto" })]));
+  } finally {
+    await client.close();
+  }
+});
+
+/** Aplica las cajas sugeridas y vuelve a medir para comprobar los tamaños solicitados en la receta. */
+test("el MCP recomienda cajas que conservan la letra normal y los estilos por palabra", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Cajas de texto", base: { type: "blank", width: 640, height: 420 },
+      changes: [
+        { op: "add", kind: "text", name: "Dos renglones", set: {
+          x: 24, y: 30, width: 400, height: 65, fontSize: 48, text: "Primera línea\nSegunda línea", ink: "#14203a",
+        } },
+        { op: "add", kind: "text", name: "Caja angosta", set: {
+          x: 24, y: 170, width: 9, height: 70, fontSize: 28, text: "WW", ink: "#14203a",
+        } },
+        { op: "add", kind: "text", name: "Palabra resaltada", set: {
+          x: 170, y: 170, width: 90, height: 40, fontSize: 28, text: "Hola ancho", ink: "#14203a",
+        } },
+        { op: "style-word", layer: "Palabra resaltada", index: 1, set: { fontSize: 72, bold: true } },
+      ],
+    };
+    const first = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(first.isError, JSON.stringify(first.content)).not.toBe(true);
+    const warnings = z.array(z.object({ code: z.string(), layer: z.string(),
+      recommendedBox: z.object({ width: z.number(), height: z.number() }).optional(),
+    })).parse(toolData(first).warnings).filter(({ code }) => code === "TEXT_SHRUNK");
+    expect(warnings).toMatchObject([
+      { layer: "Dos renglones", recommendedBox: { width: 400, height: 100 } },
+      { layer: "Caja angosta", recommendedBox: { width: expect.any(Number), height: expect.any(Number) } },
+      { layer: "Palabra resaltada", recommendedBox: { width: expect.any(Number), height: expect.any(Number) } },
+    ]);
+    expect(warnings[1]?.recommendedBox?.width).toBeGreaterThan(9);
+    expect(warnings[2]?.recommendedBox?.width).toBeGreaterThan(90);
+    // El mismo cambio que recibiría Gemini comprueba la sugerencia con el renderizador completo.
+    const corrected = { ...receta, changes: [...receta.changes, ...warnings.map(({ layer, recommendedBox }) => ({
+      op: "edit", layer, set: recommendedBox,
+    }))] };
+    const second = await client.callTool({ name: "qroma_medir", arguments: { receta: corrected } });
+    expect(second.isError, JSON.stringify(second.content)).not.toBe(true);
+    const report = toolData(second);
+    expect(report.warnings).not.toEqual(expect.arrayContaining([expect.objectContaining({ code: "TEXT_SHRUNK" })]));
+    expect(report.warnings).not.toEqual(expect.arrayContaining([expect.objectContaining({ code: "TEXT_CLIPPED" })]));
+    expect(report.layers).toMatchObject([
+      { kind: "background" },
+      { name: "Dos renglones", text: { fontSize: 48, clipped: false } },
+      { name: "Caja angosta", text: { fontSize: 28, clipped: false } },
+      { name: "Palabra resaltada", text: { fontSize: 28, clipped: false,
+        words: expect.arrayContaining([expect.objectContaining({ text: "ancho", fontSize: 72 })]) } },
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Revisa que un agente pueda transformar, duplicar e insertar grupos sin perder sus capas. */
+test("el MCP compone y mide grupos editables y reutiliza un grupo del catálogo", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Oferta con grupos",
+      base: { type: "blank", width: 1360, height: 400 },
+      changes: [
+        { op: "add", kind: "text", name: "Título", set: { x: 40, y: 40, width: 280, height: 48, text: "Oferta" } },
+        { op: "add", kind: "text", name: "Subtítulo", set: { x: 40, y: 96, width: 280, height: 32, text: "Detalle" } },
+        { op: "group", name: "Encabezado", layers: ["Título", "Subtítulo"] },
+        { op: "rename-group", group: "Encabezado", name: "Oferta" },
+        { op: "transform-group", group: "Oferta", x: 250, y: 35, scale: 0.5 },
+        { op: "duplicate-group", group: "Oferta", name: "Oferta pequeña", x: 560 },
+        { op: "ungroup", group: "Oferta pequeña" },
+        { op: "insert-group", template: "recursos-servicios", group: "Anticipo",
+          name: "Ficha de servicio", x: 750, y: 60, scale: 0.5 },
+        { op: "group", name: "Reagrupado", layers: ["Título · 2", "Subtítulo · 2"] },
+        { op: "remove", layer: "Subtítulo · 2" },
+        // Un estilo de galería aporta geometría, pero el grupo se refiere al nombre que se pidió en add.
+        { op: "add", kind: "graphic", name: "Sombra · Base difusa", set: { style: "circle" } },
+        { op: "add", kind: "graphic", name: "Órbitas del producto", set: { style: "rings" } },
+        { op: "group", name: "Recursos del producto", layers: ["Sombra · Base difusa", "Órbitas del producto"] },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    expect(toolData(measured).groups).toEqual([
+      { name: "Oferta", layers: ["Título", "Subtítulo"], bounds: expect.objectContaining({ x: 250, y: 35 }) },
+      { name: "Ficha de servicio", layers: expect.arrayContaining(["Anticipo · fondo", "Anticipo · título"]), bounds: expect.objectContaining({ x: 750, y: 60 }) },
+      { name: "Recursos del producto", layers: ["Sombra · Base difusa", "Órbitas del producto"], bounds: expect.any(Object) },
+    ]);
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed);
+    if (typeof qroma !== "string") throw Error("El MCP no devolvió el documento agrupado.");
+    output = dirname(qroma);
+    const doc = JSON.parse(strFromU8(unzipSync(await readFile(qroma))["template.json"])) as TemplateDocument;
+    // Los grupos usan identificadores vigentes de la copia y preservan la capa duplicada al disolverse.
+    for (const group of doc.groups ?? []) {
+      expect(group.layerIds.length).toBeGreaterThanOrEqual(2);
+      expect(group.layerIds.every((id) => doc.layers.some((item) => item.id === id))).toBe(true);
+    }
+    expect(doc.layers.find(({ name }) => name === "Título · 2")?.x).toBe(560);
+    expect(doc.layers.some(({ name }) => name === "Subtítulo · 2")).toBe(false);
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Abre un archivo real con dos capas homónimas, un grupo y una foto con una máscara incrustada. */
+test("el MCP abre un .qroma existente, mide su edición y exporta una copia con sus recursos", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const source = blank("Plantilla compartida", 480, 1200);
+  source.layers.push(
+    layer("text", "Texto", { id: "texto-primero", text: "Mantener texto", x: 36, y: 64, ink: "#07114e" }),
+    layer("text", "Texto", { id: "texto-segundo", text: "Cambiar texto", x: 38, y: 152, ink: "#07114e" }),
+    layer("photo", "Kit", { id: "foto-kit", assetId: "studio-laptop", maskId: "mascara-propia",
+      x: 40, y: 250, width: 250, height: 360 }),
+  );
+  source.groups = [{ id: "producto", name: "Producto", layerIds: ["texto-segundo", "foto-kit"] }];
+  // Recorta una esquina de la máscara. Simula una versión anterior de una foto de catálogo con otros bytes.
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(3, 0, 29, 32);
+    return canvas.toDataURL("image/png");
+  });
+  const mask = Buffer.from(dataUrl.split(",")[1], "base64");
+  const photo = await readFile(new URL("../public/assets/monitor.webp", import.meta.url));
+  const embeddedPhotoId = "archivo-studio-laptop-1";
+  const original = zipSync({
+    "template.json": strToU8(JSON.stringify(source)),
+    "assets.json": strToU8(JSON.stringify({ "studio-laptop": "image/webp", "mascara-propia": "image/png" })),
+    "assets/studio-laptop": photo,
+    "assets/mascara-propia": mask,
+  });
+  const ruta = join(info.outputDir, "Diseño enviado.qroma");
+  await mkdir(info.outputDir, { recursive: true });
+  await writeFile(ruta, original);
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const [opened, { stdout }] = await Promise.all([
+      client.callTool({ name: "qroma_abrir", arguments: { ruta, vistaPrevia: true } }),
+      run(process.execPath, [program, "abrir", ruta]),
+    ]);
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    const openedData = toolData(opened);
+    expect(JSON.parse(stdout)).toEqual(openedData);
+    expect(openedData).toMatchObject({
+      name: source.name, width: 480, height: 1200, groups: source.groups,
+      base: { type: "qroma", path: ruta }, embeddedAssetIds: [embeddedPhotoId, "mascara-propia"],
+    });
+    expect(opened.content.map(({ type }) => type)).toEqual(["text", "image"]);
+    const receta = {
+      name: "Una nueva versión",
+      base: openedData.base,
+      changes: [
+        { op: "edit", layer: { id: "texto-segundo" }, set: { text: "Texto actualizado" } },
+        { op: "transform-group", group: "Producto", x: 56 },
+      ],
+    };
+    const report = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(report.isError, JSON.stringify(report.content)).not.toBe(true);
+    expect(toolData(report).groups).toMatchObject([{ name: "Producto", bounds: { x: 56 } }]);
+    expect(toolData(report).layers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "texto-primero" }),
+      expect.objectContaining({ id: "texto-segundo" }),
+    ]));
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("No se recibió la copia exportada.");
+    output = dirname(qroma);
+    const packed = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(packed["template.json"]));
+    // Las claves internas conservan la selección por id. La plantilla y su archivo de origen son independientes.
+    expect(doc.id).not.toBe(source.id);
+    expect(doc.groups).toEqual(source.groups);
+    expect(doc.layers.find(({ id }) => id === "texto-primero")?.text).toBe("Mantener texto");
+    expect(doc.layers.find(({ id }) => id === "texto-segundo")).toMatchObject({ text: "Texto actualizado", x: 56 });
+    expect(doc.layers.find(({ id }) => id === "foto-kit")?.assetId).toBe(embeddedPhotoId);
+    expect(Buffer.from(packed["assets/" + embeddedPhotoId])).toEqual(photo);
+    expect(Buffer.from(packed["assets/mascara-propia"])).toEqual(mask);
+    expect(await readFile(ruta)).toEqual(Buffer.from(original));
+    // Las rutas ajenas al formato se rechazan antes de intentar interpretar su contenido.
+    const rejected = await client.callTool({ name: "qroma_abrir", arguments: { ruta: example } });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("Indica la ruta local de un archivo .qroma.");
+
+    await page.locator('input[accept=".qroma"]').setInputFiles(qroma);
+    await expect(page.getByLabel("Nombre del documento")).toHaveValue(receta.name);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Exportar PNG" }).click(),
+    ]);
+    expect(await readFile(await download.path())).toEqual(await readFile(png));
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Compara recursos incrustados que comparten una clave y verifica tanto las medidas como el color de la miniatura. */
+test("el MCP compara dos revisiones a escala real y marca sus zonas cambiadas", async ({ page }, info) => {
+  const original = blank("Original", 80, 60);
+  original.layers.push(layer("graphic", "Botón", { x: 10, y: 15, width: 12, height: 8, color: "#123456" }));
+  original.layers.push(layer("photo", "Foto", { x: 2, y: 2, width: 4, height: 3, fit: "cover", assetId: "foto-compartida" }));
+  const revision = structuredClone(original);
+  revision.name = "Revisión";
+  revision.layers[1].x = 40;
+  const expanded = { ...original, width: 82 };
+  // Ambos paquetes usan el mismo ID para fotos distintas. El navegador debe dibujar los bytes de cada uno.
+  const photos = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4;
+    const context = canvas.getContext("2d")!;
+    return ["#ff0000", "#00ff00"].map((color) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 4, 4);
+      return canvas.toDataURL().split(",")[1];
+    });
+  });
+  await mkdir(info.outputDir, { recursive: true });
+
+  /** Guarda un paquete de prueba con la foto incluida y devuelve su ruta. */
+  async function saveArchive(file: string, doc: TemplateDocument, photo?: string) {
+    const path = join(info.outputDir, file);
+    await writeFile(path, zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify(photo ? { "foto-compartida": "image/png" } : {})),
+      ...(photo && { "assets/foto-compartida": Buffer.from(photo, "base64") }),
+    }));
+    return path;
+  }
+
+  const before = await saveArchive("original.qroma", original, photos[0]);
+  const after = await saveArchive("revision.qroma", revision, photos[1]);
+  const larger = await saveArchive("ampliada.qroma", expanded, photos[0]);
+  const beforeBytes = await readFile(before);
+  const afterBytes = await readFile(after);
+  const client = await connectQroma();
+  try {
+    /** Pide comparar el original con un archivo de revisión sin modificar ninguno. */
+    const compare = (path: string) => client.callTool({ name: "qroma_comparar", arguments: { original: before, revision: path } });
+    const result = await compare(after);
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    // Cambian 12 píxeles de la foto y dos rectángulos de 12 × 8 por el movimiento del botón.
+    expect(toolData(result)).toEqual({
+      original: { name: "Original", width: 80, height: 60 },
+      revision: { name: "Revisión", width: 80, height: 60 },
+      width: 80, height: 60, changedPixels: 204,
+      bounds: { x: 2, y: 2, width: 50, height: 21 },
+    });
+    const preview = result.content.find((content) => content.type === "image");
+    if (preview?.type !== "image") throw Error("El MCP no devolvió el mapa visual.");
+    expect(preview.mimeType).toBe("image/png");
+    const pixels = await page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + base64;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return [[3, 3], [11, 16], [41, 16], [40, 10]].map(([x, y]) =>
+        Array.from(context.getImageData(x, y, 1, 1).data),
+      );
+    }, preview.data);
+    const pink = [255, 65, 119, 255];
+    expect(pixels.slice(0, 3)).toEqual([pink, pink, pink]);
+    expect(pixels[3]).not.toEqual(pink);
+    expect(toolData(await compare(before))).toMatchObject({ changedPixels: 0, bounds: null });
+    expect(toolData(await compare(larger))).toMatchObject({
+      width: 82, height: 60, changedPixels: 120, bounds: { x: 80, y: 0, width: 2, height: 60 },
+    });
+
+    // El tamaño máximo queda repartido en franjas. Un solo píxel cerca del borde también se detecta.
+    const large = blank("Original grande", 8192, 8192);
+    const largeRevision = structuredClone(large);
+    largeRevision.layers.push(layer("graphic", "Un píxel", { x: 8179, y: 8181, width: 1, height: 1, color: "#07114e" }));
+    const largeOriginal = await saveArchive("original-grande.qroma", large);
+    const largeAfter = await saveArchive("revision-grande.qroma", largeRevision);
+    const largeResult = await client.callTool({ name: "qroma_comparar", arguments: { original: largeOriginal, revision: largeAfter } });
+    expect(largeResult.isError, JSON.stringify(largeResult.content)).not.toBe(true);
+    expect(toolData(largeResult)).toMatchObject({
+      width: 8192, height: 8192, changedPixels: 1, bounds: { x: 8179, y: 8181, width: 1, height: 1 },
+    });
+
+    const rejected = await compare(join(info.outputDir, "ausente.qroma"));
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content).toEqual([expect.objectContaining({ text: expect.stringContaining("Etapa «leer archivo de revisión»") })]);
+    expect(await readFile(before)).toEqual(beforeBytes);
+    expect(await readFile(after)).toEqual(afterBytes);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Cancela una exportación real tras abrir Chromium y comprueba que otra llamada pueda terminar. */
+test("el MCP limpia una composición cancelada sin interrumpir otra llamada", async () => {
+  // Chromium también usa TMPDIR para sus sockets. Una ruta corta evita exceder el límite del sistema.
+  const temp = await mkdtemp(join(tmpdir(), "qroma-cancel-"));
+  const cancellation = new AbortController();
+  const transport = qromaTransport({ stderr: "pipe", env: { TMPDIR: temp } });
+  let log = "";
+  transport.stderr?.on("data", (bytes: Buffer) => {
+    log += bytes.toString("utf8");
+    // La señal se envía cuando la composición ya tiene navegador y carpeta de salida.
+    if (!cancellation.signal.aborted && log.includes("[qroma_componer] preparar página de Qroma")) {
+      cancellation.abort(new Error("Cancelar exportación de prueba"));
+    }
+  });
+  let client: Client | undefined;
+  try {
+    client = await connectQroma(transport);
+    const exporting = client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: { name: "Exportación cancelada", base: { type: "blank", width: 480, height: 1200 }, changes: [] } },
+    }, { signal: cancellation.signal });
+    const [catalog] = await Promise.all([
+      client.callTool({ name: "qroma_catalogo", arguments: {} }),
+      expect(exporting).rejects.toThrow("Cancelar exportación de prueba"),
+    ]);
+    expect(catalog.isError).not.toBe(true);
+    await expect.poll(() => log).toMatch(/\[qroma_componer\] Solicitud cancelada durante/);
+    expect((await readdir(temp)).filter((name) => name.startsWith("qroma-arte-"))).toEqual([]);
+  } finally {
+    try {
+      await client?.close();
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  }
+});
+
+/** Comprueba un cierre sin saludo y un fallo real de Chromium usando las tuberías del MCP. */
+test("el diagnóstico del MCP distingue la inicialización y un fallo al iniciar Chromium", async ({}, info) => {
+  // Cierra stdin antes de enviar un saludo. El servidor explica el cierre en stderr y conserva stdout limpio.
+  const earlyClose = run(process.execPath, [serverProgram]);
+  earlyClose.child.stdin?.end();
+  const { stdout, stderr } = await earlyClose;
+  expect(stdout).toBe("");
+  expect(stderr).toContain("El transporte se cerró antes de completar la inicialización MCP");
+
+  const failed = run(process.execPath, [diagnosticProgram], {
+    env: { ...process.env, QROMA_CHROMIUM: join(info.outputDir, "chromium-ausente") },
+  });
+  await expect(failed).rejects.toMatchObject({
+    code: 1,
+    stderr: expect.stringMatching(/Cliente MCP inicializado[\s\S]*Etapa «iniciar Chromium»[\s\S]*QROMA_CHROMIUM/),
+  });
+
+  // Node arranca pero rechaza las opciones de Chromium. La causa solo aparece en el stderr del proceso.
+  const crashed = run(process.execPath, [diagnosticProgram], {
+    env: { ...process.env, QROMA_CHROMIUM: process.execPath },
+  });
+  await expect(crashed).rejects.toMatchObject({
+    code: 1,
+    stderr: expect.stringMatching(/Etapa «iniciar Chromium»[\s\S]*bad option:/),
+  });
+});
+
+/** Comprueba que los arcos y anillos del MCP se dibujen y se puedan volver a editar desde la galería. */
+test("el editor y el MCP comparten los arcos y anillos editables", async ({ page }) => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const catalog = await client.callTool({ name: "qroma_catalogo", arguments: {} });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    expect(toolData(catalog).styles).toMatchObject({
+      graphic: expect.arrayContaining([
+        expect.objectContaining({ id: "arc", designDefaults: expect.objectContaining({ arcSweep: 270 }) }),
+        expect.objectContaining({ id: "ring", designDefaults: { arcThickness: 22 } }),
+      ]),
+    });
+    const receta = {
+      name: "Formas circulares",
+      base: { type: "blank", width: 420, height: 240 },
+      changes: [
+        { op: "add", kind: "graphic", name: "Anillo del MCP", set: {
+          style: "ring", x: 20, y: 20, width: 160, height: 120, color: "#0132d4", design: { arcThickness: 35 },
+        }},
+        { op: "add", kind: "graphic", name: "Arco del MCP", set: {
+          style: "arc", x: 220, y: 20, width: 160, height: 160, color: "#f36b0d",
+          design: { arcStart: 0, arcSweep: 90, arcThickness: 25, arcArrowheads: "both" },
+        }},
+      ],
+    };
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("El MCP no devolvió las formas editables.");
+    output = dirname(qroma);
+    const pixels = await readFile(png);
+
+    await page.goto("/");
+    await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+    // Muestrea el hueco, el borde del anillo y los cuadrantes abierto y cerrado del arco.
+    const colors = await page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return [[100, 80], [100, 27], [343, 57], [257, 57]].map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data));
+    }, pixels.toString("base64"));
+    expect(colors).toEqual([
+      [255, 255, 255, 255], [1, 50, 212, 255], [243, 107, 13, 255], [255, 255, 255, 255],
+    ]);
+
+    await page.locator('input[accept=".qroma"]').setInputFiles(qroma);
+    await expect(page.getByLabel("Nombre del documento")).toHaveValue(receta.name);
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Exportar PNG" }).click(),
+    ]);
+    expect(await readFile(await exported.path())).toEqual(pixels);
+
+    const gallery = page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+    const inspector = page.getByRole("complementary", { name: "Propiedades" });
+    const design = inspector.getByRole("combobox", { name: "Diseño", exact: true });
+    const thickness = inspector.getByLabel("Grosor de la forma");
+    await gallery.click();
+    await dialog.getByRole("button", { name: "Anillo editable", exact: true }).click();
+    await expect(design).toHaveValue("ring");
+    await thickness.press("End");
+    await expect(thickness).toHaveValue("80");
+    await expect(inspector.getByLabel("Inicio del arco")).toHaveCount(0);
+
+    await gallery.click();
+    await dialog.getByRole("button", { name: "Arco editable", exact: true }).click();
+    await expect(design).toHaveValue("arc");
+    const sweep = inspector.getByLabel("Apertura del arco");
+    const heads = inspector.getByLabel("Puntas de flecha");
+    await inspector.getByLabel("Inicio del arco").press("Home");
+    await sweep.press("End");
+    await expect(heads).toBeDisabled();
+    await sweep.press("ArrowLeft");
+    await heads.selectOption("both");
+    await thickness.press("Home");
+    // El cambio entre arco y anillo conserva los ajustes de la forma para volver a usarlos.
+    await design.selectOption("ring");
+    await design.selectOption("arc");
+    await expect(sweep).toHaveValue("359");
+    await expect(heads).toHaveValue("both");
+    await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+    const [shared] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+    ]);
+    const doc = JSON.parse(strFromU8(unzipSync(await readFile(await shared.path()))["template.json"])) as TemplateDocument;
+    expect(doc.layers.find(({ name }) => name === "Anillo editable")?.design).toEqual({ arcThickness: 80 });
+    expect(doc.layers.find(({ name }) => name === "Arco editable")?.design).toEqual({
+      arcStart: 0, arcSweep: 359, arcThickness: 2, arcArrowheads: "both",
+    });
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba la composición de un titular completo y el formato de una palabra en ambos puntos de entrada. */
+test("el editor y el MCP miden y reescriben estilos por palabra en una sola capa", async ({ page }) => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Titular con estilos",
+      base: { type: "blank", width: 480, height: 240 },
+      changes: [
+        { op: "add", kind: "text", name: "Titular", set: {
+          text: "Segunda vida.", x: 24, y: 35, width: 360, height: 178,
+          font: "Bricolage Grotesque", fontSize: 48, ink: "#07114e", editable: ["text"],
+        }},
+        { op: "style-word", layer: "Titular", index: 1, set: { ink: "#f36b0d", bold: true, fontSize: 80 } },
+        { op: "edit", layer: "Titular", set: { text: "Una segunda vida." } },
+      ],
+    };
+    const [measured, composed] = await Promise.all([
+      client.callTool({ name: "qroma_medir", arguments: { receta } }),
+      client.callTool({ name: "qroma_componer", arguments: { receta } }),
+    ]);
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    // Inspecciona los dos renglones dentro de una sola capa. La palabra final conserva su formato al insertar otra.
+    expect(toolData(measured).layers).toMatchObject([
+      { kind: "background" },
+      { name: "Titular", text: {
+        clipped: false, fontSize: 48, lines: [{ text: "Una segunda" }, { text: "vida." }],
+        words: [{ text: "Una", fontSize: 48 }, { text: "segunda", fontSize: 48 },
+          { index: 2, line: 1, text: "vida.", ink: "#f36b0d", bold: true, fontSize: 80 }],
+      } },
+    ]);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("El MCP no devolvió el titular editable.");
+    output = dirname(qroma);
+    const pngBytes = await readFile(png);
+    const smaller = { ...receta, changes: [...receta.changes, { op: "edit", layer: "Titular", set: { height: 70 } }] };
+    const reduced = await client.callTool({ name: "qroma_medir", arguments: { receta: smaller } });
+    expect(reduced.isError, JSON.stringify(reduced.content)).not.toBe(true);
+    expect(toolData(reduced).warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ layer: "Titular", code: "TEXT_SHRUNK", reductionPx: expect.any(Number) }),
+    ]));
+
+    await page.goto("/");
+    await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+    // Confirma que ambas tintas están en el PNG, además de leer sus valores en el informe.
+    const inks = await page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+      const colors = new Set<string>();
+      for (let index = 0; index < pixels.length; index += 4) {
+        colors.add([pixels[index], pixels[index + 1], pixels[index + 2]].join(","));
+      }
+      return ["7,17,78", "243,107,13"].every((color) => colors.has(color));
+    }, pngBytes.toString("base64"));
+    expect(inks).toBe(true);
+
+    await page.locator('input[accept=".qroma"]').setInputFiles(qroma);
+    await expect(page.getByLabel("Nombre del documento")).toHaveValue(receta.name);
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Exportar PNG" }).click(),
+    ]);
+    expect(await readFile(await exported.path())).toEqual(pngBytes);
+
+    await page.getByText("Estilo por palabra", { exact: true }).click();
+    await page.getByLabel("Palabra del texto").selectOption("2");
+    await expect(page.getByLabel("Color de la palabra")).toHaveValue("#f36b0d");
+    await page.getByLabel("Color de la palabra").fill("#0132d4");
+    await page.getByLabel("Peso de la palabra").selectOption("regular");
+    const size = page.getByLabel("Tamaño de la palabra");
+    await size.fill("68");
+    await size.press("Enter");
+
+    const canvas = page.locator(".sheet-canvas canvas").first();
+    const box = await canvas.boundingBox();
+    if (!box) throw Error("No se encontró el lienzo del titular.");
+    const scale = box.width / 480;
+    // El doble clic abre un solo campo, y reescribirlo conserva el estilo de la palabra final.
+    await canvas.dblclick({ position: { x: 60 * scale, y: 65 * scale } });
+    const draft = page.getByRole("textbox", { name: "Editar Titular en el lienzo" });
+    await expect(draft).toHaveValue("Una segunda vida.");
+    await draft.fill("Otra gran vida.");
+    await draft.press("Enter");
+    await expect(page.getByLabel("Contenido", { exact: true })).toHaveValue("Otra gran vida.");
+    await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+    const [shared] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+    ]);
+    const doc = JSON.parse(strFromU8(unzipSync(await readFile(await shared.path()))["template.json"])) as TemplateDocument;
+    expect(doc.layers.filter(({ kind }) => kind === "text")).toMatchObject([
+      { text: "Otra gran vida.", wordStyles: {
+        text: "Una segunda vida.", words: [{ index: 2, ink: "#0132d4", bold: false, fontSize: 68 }],
+      } },
+    ]);
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Verifica que dos palabras iguales con formatos distintos conserven su posición relativa al reescribir ambos extremos. */
+test("el MCP conserva el estilo de palabras repetidas al reescribir y cambiar de renglón", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Dos palabras iguales",
+      base: { type: "blank", width: 480, height: 260 },
+      changes: [
+        { op: "add", kind: "text", name: "Titular", set: {
+          text: "Antes vida. vida. para todos", x: 24, y: 20, width: 420, height: 220, fontSize: 32, ink: "#07114e",
+        } },
+        { op: "style-word", layer: "Titular", index: 1, set: { ink: "#0132d4" } },
+        { op: "style-word", layer: "Titular", index: 2, set: { bold: true, fontSize: 60 } },
+        { op: "edit", layer: "Titular", set: { text: "Ahora con vida.\nvida. contigo" } },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    // La palabra insertada conserva el color general. Cada aparición de «vida.» mantiene su propio formato.
+    expect(toolData(measured).layers).toMatchObject([
+      { kind: "background" },
+      { name: "Titular", text: {
+        clipped: false,
+        lines: [{ text: "Ahora con vida." }, { text: "vida. contigo" }],
+        words: [
+          { index: 0, line: 0, text: "Ahora", ink: "#07114e" },
+          { index: 1, line: 0, text: "con", ink: "#07114e" },
+          { index: 2, line: 0, text: "vida.", ink: "#0132d4", fontSize: 32 },
+          { index: 3, line: 1, text: "vida.", ink: "#07114e", bold: true, fontSize: 60 },
+          { index: 4, line: 1, text: "contigo", ink: "#07114e" },
+        ],
+      } },
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Acepta un color en mayúsculas y, si sobra un campo, nombra el campo en vez de decir solo ZodError. */
+test("el MCP explica una receta inválida y acepta un color en mayúsculas", async () => {
+  const client = await connectQroma();
+  try {
+    const accepted = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Color en mayúsculas",
+          base: { type: "blank", width: 480.0, height: 320.0 },
+          changes: [
+            { op: "add", kind: "text", name: "Titular", set: { text: "RAM", x: 24, y: 24, ink: "#F36B0D" } },
+          ],
+        },
+      },
+    });
+    expect(accepted.isError, JSON.stringify(accepted.content)).not.toBe(true);
+
+    const rejected = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Campo de más",
+          base: { type: "blank", width: 480, height: 320 },
+          changes: [
+            { op: "add", kind: "text", name: "Titular", set: { text: "RAM", sombra: true } },
+          ],
+        },
+      },
+    });
+    expect(rejected.isError).toBe(true);
+    const text = JSON.stringify(rejected.content);
+    expect(text).not.toContain("ZodError");
+    expect(text).toContain("sombra");
+  } finally {
+    await client.close();
+  }
+});
+
+/** Reproduce el distintivo del chat con fill dentro de design y comprueba los colores del .qroma. */
+test("el MCP mide y compone distintivos con fill en design", async ({}, info) => {
+  const receta = {
+    name: "Distintivos",
+    base: { type: "blank", width: 480, height: 320 },
+    changes: [
+      {
+        op: "add", kind: "badge", name: "Oferta",
+        set: { text: "OFERTA", x: 24, y: 24, ink: "#ffffff", design: { fill: "#F36B0D" } },
+      },
+      {
+        op: "add", kind: "badge", name: "Vigencia",
+        set: { text: "HOY", x: 24, y: 120, design: { fill: "#163869" } },
+      },
+      {
+        op: "edit", layer: "Vigencia",
+        set: { color: "#205060", design: { fill: "#113355", leading: 1.1 } },
+      },
+    ],
+  };
+  await mkdir(info.outputDir, { recursive: true });
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta, directorio: info.outputDir },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed);
+    if (typeof qroma !== "string") throw Error("El MCP no devolvió el archivo editable.");
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    // El relleno se guarda en color y el texto conserva su tinta. Un color explícito gana al alias.
+    expect(doc.layers.filter(({ kind }) => kind === "badge")).toMatchObject([
+      { name: "Oferta", color: "#f36b0d", ink: "#ffffff" },
+      { name: "Vigencia", color: "#205060", design: { leading: 1.1 } },
+    ]);
+    expect(doc.layers.find(({ name }) => name === "Oferta")?.design ?? {}).not.toHaveProperty("fill");
+    expect(doc.layers.find(({ name }) => name === "Vigencia")?.design).toEqual({ leading: 1.1 });
+  } finally {
+    await client.close();
+  }
+});
+
+/** colorB es el color final del degradado. Un campo inventado que no es un color sigue rechazándose. */
+test("colorB se guarda como el color final del degradado al editar el fondo nuevo", async () => {
+  const recipe = normalizeRecipe({
+    name: "Degradado",
+    base: { type: "blank", width: 480, height: 640 },
+    changes: [
+      { op: "edit", layer: "Fondo", set: { color: "#101c42", colorB: "#5878f2" } },
+      {
+        op: "add", kind: "background", name: "Corte",
+        set: { style: "gradientTrio", color: "#101c42", colorB: "#5878F2", colorC: "#f36b0d" },
+      },
+      {
+        op: "add", kind: "badge", name: "Placa",
+        set: { style: "badgeSquare", color: "#101c42", colorB: "#5878f2" },
+      },
+    ],
+  }) as { changes: Array<{ set: Record<string, unknown> }> };
+  const edited = recipe.changes[0].set;
+  expect(edited.colorB).toBeUndefined();
+  expect(edited.style).toBe("gradientLinear");
+  expect(edited.design).toEqual({ endColor: "#5878f2" });
+  const added = recipe.changes[1].set;
+  expect(added.colorB).toBeUndefined();
+  expect(added.colorC).toBeUndefined();
+  expect(added.style).toBe("gradientTrio");
+  expect(added.design).toEqual({ endColor: "#5878F2", middleColor: "#f36b0d" });
+  expect(recipe.changes[2].set).toMatchObject({
+    style: "badgeSquare", design: { gradientFill: true, endColor: "#5878f2" },
+  });
+
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Degradado",
+          base: { type: "blank", width: 480, height: 640 },
+          changes: [
+            { op: "edit", layer: "Fondo", set: { color: "#101c42", colorB: "#5878f2" } },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Pasa la tipografía que suele pedir Gemini al formato editable y comprueba la composición en Chromium. */
+test("el MCP adapta la tipografía de Gemini en altas y ediciones", async ({}, info) => {
+  const receta = {
+    name: "RAM con tipografía editable",
+    base: { type: "blank", width: 480, height: 720 },
+    changes: [
+      { op: "add", kind: "text", name: "Titular", set: { text: "MÁS RAM", x: 24, y: 24 } },
+      { op: "edit", layer: "Titular", set: { fontFamily: "Montserrat", fontSize: 40, fontWeight: "700", lineHeight: "120%" } },
+      { op: "add", kind: "text", name: "Detalle", set: {
+        text: "Instalación incluida", x: 24, y: 126, fontFamily: "Inter", fontSize: 32, fontWeight: 600,
+        design: { leading: 40, tracking: 1 },
+      } },
+      { op: "add", kind: "text", name: "Vigencia", set: {
+        text: "Hasta agotar existencias", x: 24, y: 228, font: "Arial", fontWeight: "regular", design: { leading: 3 },
+      } },
+      { op: "edit", layer: "Vigencia", set: { font: "Arial", fontFamily: "Georgia", bold: false, fontWeight: 700 } },
+    ],
+  };
+  await mkdir(info.outputDir, { recursive: true });
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta, directorio: info.outputDir } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed);
+    if (typeof qroma !== "string") throw Error("El MCP no devolvió el archivo editable.");
+    const doc: TemplateDocument = JSON.parse(strFromU8(unzipSync(await readFile(qroma))["template.json"]));
+    // 40 px sobre una letra de 32 px son 1.25. Un factor de 3 queda en el máximo del inspector.
+    expect(doc.layers.filter(({ kind }) => kind === "text")).toMatchObject([
+      { name: "Titular", font: "Montserrat", bold: true, design: { leading: 1.2 } },
+      { name: "Detalle", font: "Inter Variable", bold: true, design: { leading: 1.25, tracking: 1 } },
+      { name: "Vigencia", font: "Arial", bold: false, design: { leading: 2.5 } },
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** La lectura puede cambiar ctime. Eso no significa que otro proceso haya reescrito el archivo. */
+test("la fecha de acceso no invalida la lectura del .qroma", () => {
+  const before = { size: 100, ino: 7, mtimeMs: 10 };
+  expect(archiveChangedDuringRead(before, { ...before, ctimeMs: before.mtimeMs + 1 }, 100)).toBe(false);
+  expect(archiveChangedDuringRead(before, { ...before, mtimeMs: 11 }, 100)).toBe(true);
+  expect(archiveChangedDuringRead(before, { ...before, ino: 8 }, 100)).toBe(true);
+  expect(archiveChangedDuringRead(before, before, 101)).toBe(true);
+});
+
+/** kind identifica una capa nueva. En un edit sobra y no debe rechazar el ajuste. */
+test("un edit con kind se acepta sin cambiar el tipo de la capa", () => {
+  const recipe = normalizeRecipe({
+    name: "Ajuste",
+    base: { type: "current" },
+    changes: [
+      { op: "edit", kind: "background", layer: "Fondo", set: { color: "#07114e" } },
+    ],
+  }) as { changes: Array<{ op?: string; kind?: string; layer?: string; set?: { color?: string } }> };
+  const change = recipe.changes[0];
+  expect(change.op).toBe("edit");
+  expect(change.kind).toBeUndefined();
+  expect(change.layer).toBe("Fondo");
+  expect(change.set?.color).toBe("#07114e");
+});
+
+/** Un ajuste usa layer, y el interlineado de CSS se guarda como leading. */
+test("un edit con name y lineHeight se traduce al formato de la capa", () => {
+  const recipe = normalizeRecipe({
+    name: "Ajuste",
+    base: { type: "blank", width: 480, height: 640 },
+    changes: [
+      { op: "edit", name: "Titular", set: { text: "MÁS RAM", lineHeight: 1.05, textAlign: "center" } },
+    ],
+  }) as { changes: Array<{ layer?: string; name?: string; set: Record<string, unknown> }> };
+  const change = recipe.changes[0];
+  expect(change.layer).toBe("Titular");
+  expect(change.name).toBeUndefined();
+  expect(change.set.lineHeight).toBeUndefined();
+  expect(change.set.textAlign).toBeUndefined();
+  expect(change.set.align).toBe("center");
+  expect(change.set.design).toEqual({ leading: 1.05 });
+});
+
+/** photoId no existe en la capa. La foto se guarda con el assetId del catálogo. */
+test("photoId se guarda como assetId", async () => {
+  const recipe = normalizeRecipe({
+    name: "Foto",
+    base: { type: "blank", width: 480, height: 640 },
+    changes: [
+      { op: "add", kind: "photo", name: "Laptop", set: { photoId: "studio-laptop", x: 24, y: 24, width: 200, height: 160 } },
+      { op: "edit", layer: "Laptop", set: { imageId: "studio-monitor" } },
+    ],
+  }) as { changes: Array<{ kind?: string; set: Record<string, unknown> }> };
+  expect(recipe.changes[0].set.photoId).toBeUndefined();
+  expect(recipe.changes[0].set.assetId).toBe("studio-laptop");
+  expect(recipe.changes[0].kind).toBe("photo");
+  expect(recipe.changes[1].set.imageId).toBeUndefined();
+  expect(recipe.changes[1].set.assetId).toBe("studio-monitor");
+
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Foto",
+          base: { type: "blank", width: 480, height: 640 },
+          changes: [
+            { op: "add", kind: "photo", name: "Laptop", set: { photoId: "studio-laptop", x: 24, y: 24, width: 200, height: 160 } },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const layers = toolData(measured).layers as Array<{ name: string; kind: string }>;
+    expect(layers.some((item) => item.kind === "photo" && item.name === "Laptop")).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Acepta el add incompleto que manda el modelo: sin kind, con un estilo por kind y sin nombre. */
+test("el MCP traduce un add incompleto al tipo y nombre de la capa", async () => {
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "RAM traducido",
+          base: { type: "blank", width: 480, height: 640 },
+          changes: [
+            { op: "add", set: { text: "MÁS RAM", x: 24, y: 24, width: 400, height: 80, fontSize: 40, ink: "#ffffff" } },
+            { op: "add", kind: "heading", set: { text: "HOY", x: 24, y: 120, width: 400, height: 60, fontSize: 28 } },
+            { op: "add", kind: "ramIcon", x: 24, y: 200, width: 96, height: 96, ink: "#f36b0d" },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const layers = toolData(measured).layers as Array<{ name: string; kind: string }>;
+    expect(layers.map((item) => `${item.kind}:${item.name}`)).toEqual([
+      "background:Fondo",
+      "text:MÁS RAM",
+      "text:HOY",
+      "graphic:Memoria RAM",
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Varias fichas salen en una llamada y coinciden con la ficha suelta, sin miniatura. */
+test("el MCP agrupa fichas de recurso en una llamada", async () => {
+  const client = await connectQroma();
+  try {
+    const batch = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["studio-monitor", "studio-laptop", "clockIcon"] },
+    });
+    expect(batch.isError, JSON.stringify(batch.content)).not.toBe(true);
+    const packed = toolData(batch);
+    expect(Object.keys(packed)).toEqual(["recursos"]);
+    const cards = packed.recursos as Record<string, { id: string }>;
+    expect(Object.keys(cards)).toEqual(["studio-monitor", "studio-laptop", "clockIcon"]);
+    expect(cards).toMatchObject({
+      "studio-monitor": { id: "studio-monitor", kind: "photo" },
+      "studio-laptop": { id: "studio-laptop", kind: "photo", background: "transparent" },
+      clockIcon: { id: "clockIcon", kind: "style", width: 88, height: 88, paint: "color" },
+    });
+    expect(JSON.stringify(packed)).not.toContain("preview");
+    const missing = await client.callTool({
+      name: "qroma_catalogo", arguments: { recursos: ["studio-monitor", "no-existe"] },
+    });
+    expect(missing.isError).toBe(true);
+    expect(JSON.stringify(missing.content)).toContain("no está en el catálogo");
+    for (const args of [
+      { recursos: ["clockIcon", "clockIcon"] },
+      { recursos: ["studio-monitor", "studio-laptop"], parte: "formas" },
+      { recursos: ["studio-monitor", "studio-laptop"], vistaPrevia: true },
+    ]) {
+      const invalid = await client.callTool({ name: "qroma_catalogo", arguments: args });
+      expect(invalid.isError, JSON.stringify(invalid.content)).toBe(true);
+    }
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba la ficha de foto, la miniatura de medir y la carpeta de salida del MCP. */
+test("el MCP describe el fondo, muestra la medición y exporta en la carpeta pedida", async ({ page }, info) => {
+  test.setTimeout(180000);
+  const client = await connectQroma();
+  await mkdir(info.outputDir, { recursive: true });
+  const output = await mkdtemp(join(info.outputDir, "salida-"));
+  try {
+    const catalog = await client.callTool({ name: "qroma_catalogo", arguments: {} });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const images = toolData(catalog).images;
+    if (!Array.isArray(images)) throw Error("El catálogo no devolvió las fotos.");
+    const photos = images.filter((image) => image && typeof image === "object" && "kind" in image && image.kind === "photo");
+    expect(photos.length).toBeGreaterThan(0);
+    for (const photo of photos) {
+      expect(photo).toEqual(expect.objectContaining({
+        background: expect.stringMatching(/^(dark|light|transparent|mixed)$/),
+        note: expect.any(String),
+        crop: expect.objectContaining({
+          focusX: expect.any(Number),
+          focusY: expect.any(Number),
+          photoZoom: expect.any(Number),
+        }),
+      }));
+    }
+    expect(photos).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "studio-laptop", background: "transparent" }),
+    ]));
+
+    const photo = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-laptop", vistaPrevia: true },
+    });
+    expect(photo.isError, JSON.stringify(photo.content)).not.toBe(true);
+    const card = toolData(photo);
+    expect(card).toMatchObject({ id: "studio-laptop", kind: "photo", background: "transparent" });
+    expect(card).not.toHaveProperty("layers");
+    expect(card).not.toHaveProperty("preview");
+    const thumb = photo.content.find((content) => content.type === "image");
+    expect(thumb?.mimeType).toBe("image/png");
+
+    const monitor = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-monitor", vistaPrevia: true },
+    });
+    expect(monitor.isError, JSON.stringify(monitor.content)).not.toBe(true);
+    const monitorCard = toolData(monitor);
+    expect(monitorCard).toMatchObject({
+      id: "studio-monitor", kind: "photo",
+    });
+    expect(monitorCard).not.toHaveProperty("preview");
+    expect(monitorCard).not.toHaveProperty("layers");
+    expect(monitor.content.find((content) => content.type === "image")?.mimeType).toBe("image/png");
+
+    const icon = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "clockIcon", vistaPrevia: true },
+    });
+    expect(icon.isError, JSON.stringify(icon.content)).not.toBe(true);
+    expect(toolData(icon)).toMatchObject({
+      id: "clockIcon", kind: "style", width: 88, height: 88, paint: "color",
+    });
+    expect(icon.content.find((content) => content.type === "image")?.mimeType).toBe("image/png");
+
+    const pattern = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "techCircuit" },
+    });
+    expect(pattern.isError, JSON.stringify(pattern.content)).not.toBe(true);
+    const patternCard = toolData(pattern);
+    expect(patternCard).toMatchObject({ id: "techCircuit", kind: "style", paint: "ink" });
+    expect(patternCard).not.toHaveProperty("preview");
+
+    const diagonal = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "diagonalWide" },
+    });
+    expect(diagonal.isError, JSON.stringify(diagonal.content)).not.toBe(true);
+    expect(toolData(diagonal)).toMatchObject({
+      id: "diagonalWide", kind: "style",
+    });
+
+    const missing = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "no-existe" },
+    });
+    expect(missing.isError).toBe(true);
+    const missingText = JSON.stringify(missing.content);
+    expect(missingText).toContain("no está en el catálogo");
+    expect(missingText).not.toContain("no es una foto");
+
+    const rejected = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { id: "frecuencia-studio", recurso: "studio-laptop" },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("no las dos");
+
+    // Las fotos de la biblioteca traen el borde transparente. Esta placa es opaca y oscura a propósito.
+    await page.goto("/");
+    const dataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 48;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#111111";
+      ctx.fillRect(0, 0, 48, 48);
+      ctx.fillStyle = "#f4efe6";
+      ctx.fillRect(16, 16, 16, 16);
+      return canvas.toDataURL("image/png");
+    });
+    const darkPlate = Buffer.from(dataUrl.split(",")[1] ?? "", "base64");
+    const source = blank("Placa oscura", 320, 240);
+    source.layers.push(layer("photo", "Placa oscura", {
+      assetId: "placa-oscura", x: 40, y: 30, width: 160, height: 160,
+    }));
+    const ruta = join(info.outputDir, "placa-oscura.qroma");
+    await writeFile(ruta, zipSync({
+      "template.json": strToU8(JSON.stringify(source)),
+      "assets.json": strToU8(JSON.stringify({ "placa-oscura": "image/png" })),
+      "assets/placa-oscura": darkPlate,
+    }));
+    const receta = {
+      name: "Fondo oscuro",
+      base: { type: "qroma", path: ruta },
+      changes: [
+        { op: "retouch", layer: "Placa oscura", actions: [{ op: "clear-light", tolerance: 42 }] },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    expect(report).not.toHaveProperty("png");
+    expect(report).not.toHaveProperty("qroma");
+    expect(report).not.toHaveProperty("preview");
+    expect(report.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "CLEAR_LIGHT_ON_DARK", layer: "Placa oscura" }),
+    ]));
+    expect(measured.content.find((content) => content.type === "image")?.mimeType).toBe("image/png");
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta, directorio: output } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("El MCP no devolvió las rutas de los archivos.");
+    expect(qroma.startsWith(output)).toBe(true);
+    expect(png.startsWith(output)).toBe(true);
+    expect(dirname(qroma)).toBe(dirname(png));
+    expect(await readdir(dirname(qroma))).toEqual(expect.arrayContaining(["arte.qroma", "arte.png"]));
+  } finally {
+    await client.close();
+    await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba que la sombra de apoyo se guarda con la misma fuerza y oscurece el piso bajo el producto. */
+test("el MCP apoya la foto con una sombra y acepta el porcentaje del deslizador", async ({ page }) => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Sombra de apoyo",
+      base: { type: "blank", width: 640, height: 480 },
+      changes: [
+        { op: "add", kind: "photo", name: "Equipo", set: {
+          assetId: "studio-laptop", x: 80, y: 40, width: 480, height: 360, contactShadow: 0.55,
+        }},
+      ],
+    };
+    const plain = {
+      ...receta,
+      changes: receta.changes.map((change) => change.op === "add"
+        ? { ...change, set: { ...change.set, contactShadow: 0 } }
+        : change),
+    };
+    const [grounded, floating, percent] = await Promise.all([
+      client.callTool({ name: "qroma_componer", arguments: { receta } }),
+      client.callTool({ name: "qroma_componer", arguments: { receta: plain } }),
+      client.callTool({ name: "qroma_componer", arguments: { receta: {
+        ...receta,
+        changes: receta.changes.map((change) => change.op === "add"
+          ? { ...change, set: { ...change.set, contactShadow: 55 } }
+          : change),
+      } } }),
+    ]);
+    expect(grounded.isError, JSON.stringify(grounded.content)).not.toBe(true);
+    expect(floating.isError, JSON.stringify(floating.content)).not.toBe(true);
+    expect(percent.isError, JSON.stringify(percent.content)).not.toBe(true);
+    const groundedFiles = toolData(grounded);
+    const floatingFiles = toolData(floating);
+    const percentFiles = toolData(percent);
+    if (typeof groundedFiles.qroma !== "string" || typeof groundedFiles.png !== "string") {
+      throw Error("El MCP no devolvió la foto con sombra.");
+    }
+    if (typeof floatingFiles.png !== "string" || typeof percentFiles.qroma !== "string") {
+      throw Error("El MCP no devolvió la comparación de la sombra.");
+    }
+    output = dirname(groundedFiles.qroma);
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(groundedFiles.qroma))["template.json"])) as TemplateDocument;
+    expect(saved.layers.find((layer) => layer.name === "Equipo")).toMatchObject({ contactShadow: 0.55 });
+    const fromPercent = JSON.parse(strFromU8(unzipSync(await readFile(percentFiles.qroma))["template.json"])) as TemplateDocument;
+    expect(fromPercent.layers.find((layer) => layer.name === "Equipo")).toMatchObject({ contactShadow: 0.55 });
+
+    const [withShadow, withoutShadow] = await Promise.all([
+      readFile(groundedFiles.png), readFile(floatingFiles.png),
+    ]);
+    const delta = await page.evaluate(async ([groundedPng, floatingPng]) => {
+      async function pixels(data: string) {
+        const image = new Image();
+        image.src = "data:image/png;base64," + data;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(80, 40, 480, 360).data;
+      }
+      const after = await pixels(groundedPng);
+      const before = await pixels(floatingPng);
+      let darker = 0;
+      let lighter = 0;
+      for (let index = 0; index < before.length; index += 4) {
+        const change = (after[index] + after[index + 1] + after[index + 2])
+          - (before[index] + before[index + 1] + before[index + 2]);
+        if (change <= -12) darker += 1;
+        else if (change >= 12) lighter += 1;
+      }
+      return { darker, lighter };
+    }, [withShadow.toString("base64"), withoutShadow.toString("base64")]);
+    expect(delta.darker).toBeGreaterThan(200);
+    expect(delta.lighter).toBeLessThan(delta.darker / 10);
+
+    const rejected = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: { ...receta, changes: [
+        ...receta.changes,
+        { op: "add", kind: "text", name: "Precio", set: { text: "$1", contactShadow: 0.4 } },
+      ] } },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("sombra de apoyo");
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba que la sombra corta se guarda en una placa, acepta el porcentaje y no se aplica a un texto. */
+test("el MCP levanta una placa con una sombra corta", async ({ page }) => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Sombra corta",
+      base: { type: "blank", width: 480, height: 280 },
+      changes: [
+        { op: "add", kind: "badge", name: "Placa", set: {
+          x: 40, y: 36, width: 220, height: 72, color: "#0132d4", text: "", shapeShadow: 0.8,
+        }},
+        { op: "add", kind: "graphic", name: "Círculo", set: {
+          style: "circle", x: 300, y: 40, width: 100, height: 100, color: "#f36b0d", shapeShadow: 40,
+        }},
+      ],
+    };
+    const plain = {
+      ...receta,
+      changes: receta.changes.map((change) => (
+        { ...change, set: { ...change.set, shapeShadow: 0 } }
+      )),
+    };
+    const [lifted, flat] = await Promise.all([
+      client.callTool({ name: "qroma_componer", arguments: { receta } }),
+      client.callTool({ name: "qroma_componer", arguments: { receta: plain } }),
+    ]);
+    expect(lifted.isError, JSON.stringify(lifted.content)).not.toBe(true);
+    expect(flat.isError, JSON.stringify(flat.content)).not.toBe(true);
+    const liftedFiles = toolData(lifted);
+    const flatFiles = toolData(flat);
+    if (typeof liftedFiles.qroma !== "string" || typeof liftedFiles.png !== "string" || typeof flatFiles.png !== "string") {
+      throw Error("El MCP no devolvió la placa con sombra.");
+    }
+    output = dirname(liftedFiles.qroma);
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(liftedFiles.qroma))["template.json"])) as TemplateDocument;
+    expect(saved.layers.find((layer) => layer.name === "Placa")).toMatchObject({ shapeShadow: 0.8 });
+    expect(saved.layers.find((layer) => layer.name === "Círculo")).toMatchObject({ shapeShadow: 0.4 });
+
+    const delta = await page.evaluate(async ([withShadow, withoutShadow]) => {
+      async function pixels(data: string) {
+        const image = new Image();
+        image.src = "data:image/png;base64," + data;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        // Franja justo debajo de la placa de 220×72 que empieza en y 36.
+        return context.getImageData(70, 108, 160, 16).data;
+      }
+      const after = await pixels(withShadow);
+      const before = await pixels(withoutShadow);
+      let darker = 0;
+      for (let index = 0; index < before.length; index += 4) {
+        const change = (after[index] + after[index + 1] + after[index + 2])
+          - (before[index] + before[index + 1] + before[index + 2]);
+        if (change <= -8) darker += 1;
+      }
+      return darker;
+    }, [(await readFile(liftedFiles.png)).toString("base64"), (await readFile(flatFiles.png)).toString("base64")]);
+    expect(delta).toBeGreaterThan(20);
+
+    const moved = await client.callTool({ name: "qroma_componer", arguments: { receta: {
+      name: "Patrón sin sombra",
+      base: { type: "blank", width: 320, height: 200 },
+      changes: [
+        { op: "add", kind: "graphic", name: "Forma", set: {
+          style: "circle", x: 20, y: 20, width: 80, height: 80, shapeShadow: 0.4,
+        }},
+        { op: "edit", layer: "Forma", set: { style: "techGrid" } },
+      ],
+    } } });
+    expect(moved.isError, JSON.stringify(moved.content)).not.toBe(true);
+    const movedFile = toolData(moved).qroma;
+    if (typeof movedFile !== "string") throw Error("El MCP no devolvió el patrón.");
+    const pattern = JSON.parse(strFromU8(unzipSync(await readFile(movedFile))["template.json"])) as TemplateDocument;
+    const grid = pattern.layers.find((layer) => layer.name === "Forma");
+    expect(grid?.style).toBe("techGrid");
+    expect(grid).not.toHaveProperty("shapeShadow");
+
+    const rejected = await client.callTool({ name: "qroma_componer", arguments: { receta: {
+      name: "Texto con sombra de placa",
+      base: { type: "blank", width: 320, height: 200 },
+      changes: [
+        { op: "add", kind: "text", name: "Titular", set: { text: "Hola", shapeShadow: 0.4 } },
+      ],
+    } } });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("sombra corta");
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba que la medición nombre la capa cuando el texto no se distingue del fondo. */
+test("el MCP avisa cuando el texto no se lee y respeta un título grande o un contorno", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Contraste",
+      base: { type: "blank", width: 720, height: 420 },
+      changes: [
+        { op: "add", kind: "text", name: "Mixto", set: {
+          text: "Precio nuevo", x: 24, y: 24, width: 360, height: 72,
+          fontSize: 40, bold: true, ink: "#07114e",
+        }},
+        { op: "style-word", layer: "Mixto", index: 1, set: { ink: "#ffffff" } },
+        { op: "add", kind: "text", name: "Claro", set: {
+          text: "No se lee", x: 24, y: 120, width: 240, height: 64,
+          fontSize: 36, bold: true, ink: "#ffffff",
+        }},
+        { op: "add", kind: "text", name: "Oscuro", set: {
+          text: "Sí se lee", x: 300, y: 120, width: 240, height: 64,
+          fontSize: 36, bold: true, ink: "#07114e",
+        }},
+        { op: "add", kind: "text", name: "Título gris", set: {
+          text: "Grande", x: 24, y: 210, width: 220, height: 70,
+          fontSize: 48, bold: true, ink: "#888888",
+        }},
+        { op: "add", kind: "text", name: "Nota gris", set: {
+          text: "Chica", x: 280, y: 230, width: 140, height: 28,
+          fontSize: 14, ink: "#888888",
+        }},
+        { op: "add", kind: "badge", name: "Legible", set: {
+          text: "Listo", x: 24, y: 320, width: 160, height: 48,
+          fontSize: 22, bold: true, ink: "#ffffff", color: "#07114e",
+        }},
+        { op: "add", kind: "badge", name: "Pálido", set: {
+          text: "Suave", x: 210, y: 320, width: 160, height: 48,
+          fontSize: 22, bold: true, ink: "#f4efe6", color: "#f7f1e6",
+        }},
+        { op: "add", kind: "text", name: "Contorno", set: {
+          text: "Borde", x: 430, y: 24, width: 250, height: 72,
+          fontSize: 48, bold: true, ink: "#ffffff",
+          design: { textOutlineWidth: 6, textOutlineColor: "#07114e" },
+        }},
+        { op: "add", kind: "text", name: "Contorno fino", set: {
+          text: "Fino", x: 430, y: 140, width: 250, height: 72,
+          fontSize: 48, bold: true, ink: "#ffffff",
+          design: { textOutlineWidth: 1, textOutlineColor: "#07114e" },
+        }},
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const warnings = (toolData(measured).warnings ?? []) as { code?: string; layer?: string }[];
+    expect(warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ layer: "Mixto", code: "LOW_CONTRAST", word: 1, ratio: 1, minimum: 3 }),
+      expect.objectContaining({ layer: "Claro", code: "LOW_CONTRAST", ratio: 1, minimum: 3 }),
+      expect.objectContaining({ layer: "Nota gris", code: "LOW_CONTRAST", minimum: 4.5 }),
+      expect.objectContaining({ layer: "Pálido", code: "LOW_CONTRAST" }),
+      expect.objectContaining({ layer: "Contorno fino", code: "LOW_CONTRAST", minimum: 3 }),
+    ]));
+    const names = warnings.filter((warning) => warning.code === "LOW_CONTRAST").map((warning) => warning.layer);
+    expect(names).not.toEqual(expect.arrayContaining(["Oscuro", "Título gris", "Legible", "Contorno"]));
+  } finally {
+    await client.close();
+  }
+});
+
+type MeasuredWord = { index: number; text: string; x: number; y: number; width: number; height: number };
+type MeasuredLayer = {
+  name: string;
+  bounds: { x: number; y: number; width: number; height: number };
+  text?: { words: MeasuredWord[] };
+};
+
+/** Lee las capas del informe. El JSON del MCP no trae ese tipo por sí solo. */
+function measuredLayers(report: ReturnType<typeof toolData>) {
+  return report.layers as MeasuredLayer[];
+}
+
+/** Agrupa las tres secciones del catálogo y detecta solo los píxeles del logo que tapa un adorno. */
+test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", async () => {
+  const client = await connectQroma();
+  try {
+    const sections = ["fotos", "formas", "fuentes"];
+    const batch = await client.callTool({ name: "qroma_catalogo", arguments: { partes: sections } });
+    expect(batch.isError, JSON.stringify(batch.content)).not.toBe(true);
+    const bundled = toolData(batch);
+    expect(Object.keys(bundled)).toEqual(["partes"]);
+    expect(bundled.partes).toEqual({
+      fotos: { parte: "fotos", images: expect.arrayContaining([expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) })]) },
+      formas: { parte: "formas", styles: expect.objectContaining({ graphic: expect.any(Array) }) },
+      fuentes: { parte: "fuentes", fonts: expect.arrayContaining(["Arial"]),
+        italicFonts: ["Arial", "Inter Variable", "Barlow Condensed"] },
+    });
+    for (const args of [{ partes: ["fotos", "fotos"] }, { partes: sections, parte: "formas" }]) {
+      const invalid = await client.callTool({ name: "qroma_catalogo", arguments: args });
+      expect(invalid.isError).toBe(true);
+    }
+    const recipe = { name: "Logo y diagonal", base: { type: "blank", width: 480, height: 1200 }, changes: [
+      { op: "add", kind: "logo", name: "Marca cubierta", set: { x: 29, y: 49, width: 125, height: 50, style: "wordmark", text: "QROMA", ink: "#07114e" } },
+      { op: "add", kind: "logo", name: "Marca visible", set: { x: 268, y: 42, width: 125, height: 50, style: "wordmark", text: "QROMA", ink: "#07114e" } },
+      // El bloque cubre el extremo izquierdo del primer logo sin tocar el segundo.
+      { op: "add", kind: "graphic", name: "Adorno superior", set: { x: 20, y: 40, width: 42, height: 68, style: "plain", color: "#0b63e5" } },
+    ] };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta: recipe } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const warnings = (toolData(measured).warnings as { code: string; coveredPercent: number }[])
+      .filter(({ code }) => code === "LOGO_COVERED");
+    expect(warnings).toEqual([expect.objectContaining({ layer: "Marca cubierta", cover: "Adorno superior" })]);
+    expect(warnings[0].coveredPercent).toBeGreaterThan(0);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba las cajas de palabra, el aviso de tapa, el anclaje, la frase suelta y el catálogo por partes. */
+test("el MCP ancla un adorno a una palabra, avisa si la tapa y mide una frase", async () => {
+  const client = await connectQroma();
+  try {
+    const base = { type: "blank", width: 480, height: 320 };
+    const title = { op: "add", kind: "text", name: "Titular", set: {
+      text: "Hola mundo", x: 24, y: 40, width: 400, height: 80,
+      fontSize: 40, font: "Arial", bold: true, ink: "#07114e",
+    } };
+    const covered = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Tapa", base, changes: [
+        title,
+        { op: "add", kind: "graphic", name: "Destello", set: {
+          style: "sparkle", x: 24, y: 40, width: 80, height: 40, color: "#f36b0d",
+        } },
+      ],
+    } } });
+    expect(covered.isError, JSON.stringify(covered.content)).not.toBe(true);
+    const coveredReport = toolData(covered);
+    const coveredWords = measuredLayers(coveredReport).find((layer) => layer.name === "Titular")?.text?.words ?? [];
+    expect(coveredWords[0]).toMatchObject({ index: 0, text: "Hola", x: expect.any(Number), width: expect.any(Number) });
+    expect(coveredReport.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "TEXT_COVERED", layer: "Titular", word: 0, cover: "Destello" }),
+    ]));
+
+    const behind = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Detrás", base, changes: [
+        { op: "add", kind: "graphic", name: "Placa", set: { x: 20, y: 30, width: 220, height: 100, color: "#f6f1ea" } },
+        title,
+      ],
+    } } });
+    expect(behind.isError, JSON.stringify(behind.content)).not.toBe(true);
+    const behindWarnings = ((toolData(behind).warnings ?? []) as { code?: string }[])
+      .filter((warning) => warning.code === "TEXT_COVERED");
+    expect(behindWarnings).toEqual([]);
+
+    const anchored = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Ancla", base, changes: [
+        title,
+        { op: "add", kind: "graphic", name: "Destello", set: {
+          style: "sparkle", x: 0, y: 0, width: 20, height: 20, color: "#f36b0d",
+        } },
+        { op: "anchor", layer: "Destello", to: "Titular", word: 1, side: "right", gap: 8 },
+      ],
+    } } });
+    expect(anchored.isError, JSON.stringify(anchored.content)).not.toBe(true);
+    const report = toolData(anchored);
+    const word = measuredLayers(report).find((layer) => layer.name === "Titular")?.text?.words
+      .find((entry) => entry.index === 1);
+    const spark = measuredLayers(report).find((layer) => layer.name === "Destello");
+    if (!word || !spark) throw Error("Faltan la palabra o el destello en la medición.");
+    expect(spark.bounds.x).toBeCloseTo(word.x + word.width + 8, 0);
+    expect(spark.bounds.y).toBeCloseTo(word.y + (word.height - spark.bounds.height) / 2, 0);
+    expect(((report.warnings ?? []) as { code?: string }[]).filter((warning) => warning.code === "TEXT_COVERED")).toEqual([]);
+
+    const inset = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Dentro", base, changes: [
+        { op: "add", kind: "badge", name: "Placa", set: { x: 40, y: 50, width: 200, height: 100, color: "#07114e", text: "" } },
+        { op: "add", kind: "graphic", name: "Icono", set: { style: "wrenchIcon", x: 0, y: 0, width: 40, height: 40, color: "#f36b0d" } },
+        { op: "anchor", layer: "Icono", to: "Placa", place: "inside", side: "left", gap: 16 },
+      ],
+    } } });
+    expect(inset.isError, JSON.stringify(inset.content)).not.toBe(true);
+    const icon = measuredLayers(toolData(inset)).find((layer) => layer.name === "Icono");
+    if (!icon) throw Error("Falta el ícono dentro de la placa.");
+    expect(icon.bounds.x).toBeCloseTo(56, 0);
+    expect(icon.bounds.y).toBeCloseTo(80, 0);
+
+    const centered = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Centro", base, changes: [
+        { op: "add", kind: "badge", name: "Placa", set: { x: 40, y: 50, width: 200, height: 100, color: "#07114e", text: "" } },
+        { op: "add", kind: "graphic", name: "Icono", set: { style: "wrenchIcon", x: 0, y: 0, width: 40, height: 40, color: "#f36b0d" } },
+        { op: "anchor", layer: "Icono", to: "Placa", place: "inside", side: "center", gap: 0 },
+      ],
+    } } });
+    expect(centered.isError, JSON.stringify(centered.content)).not.toBe(true);
+    const centeredIcon = measuredLayers(toolData(centered)).find((layer) => layer.name === "Icono");
+    expect(centeredIcon?.bounds.x).toBeCloseTo(120, 0);
+    expect(centeredIcon?.bounds.y).toBeCloseTo(80, 0);
+
+    const rejected = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Centro por fuera", base, changes: [
+        { op: "add", kind: "badge", name: "Placa", set: { x: 40, y: 50, width: 200, height: 100, color: "#07114e", text: "" } },
+        { op: "add", kind: "graphic", name: "Icono", set: { style: "circle", x: 0, y: 0, width: 40, height: 40, color: "#f36b0d" } },
+        { op: "anchor", layer: "Icono", to: "Placa", side: "center", gap: 0 },
+      ],
+    } } });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("place inside");
+
+    const phrase = await client.callTool({ name: "qroma_medir", arguments: { frase: {
+      text: "Hola", font: "Arial", fontSize: 20, bold: true,
+    } } });
+    expect(phrase.isError, JSON.stringify(phrase.content)).not.toBe(true);
+    const measuredPhrase = toolData(phrase);
+    expect(measuredPhrase.lines).toEqual([expect.objectContaining({ text: "Hola" })]);
+    expect(measuredPhrase.width).toBeGreaterThan(10);
+    expect(measuredPhrase).not.toHaveProperty("layers");
+
+    const forms = await client.callTool({ name: "qroma_catalogo", arguments: { parte: "formas" } });
+    expect(forms.isError, JSON.stringify(forms.content)).not.toBe(true);
+    const catalog = toolData(forms);
+    expect(catalog.parte).toBe("formas");
+    expect(catalog).not.toHaveProperty("schema");
+    expect(catalog).not.toHaveProperty("images");
+    const graphic = (catalog.styles as { graphic: { id: string; note?: string }[] }).graphic;
+    expect(graphic).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "arrow", note: expect.stringContaining("derecha") }),
+      expect.objectContaining({ id: "seal", note: expect.stringContaining("texto") }),
+    ]));
+    const mixed = await client.callTool({
+      name: "qroma_catalogo", arguments: { parte: "formas", id: "frecuencia-studio" },
+    });
+    expect(mixed.isError).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba que copiar una plantilla remapee el vínculo y que exportar solo el grupo enmarque ambos remates. */
+test("la copia de un conector conserva el vínculo interno y el grupo aislado conserva sus remates", () => {
+  const doc = blank("Detalle", 400, 220);
+  const target = layer("graphic", "Referencia fuera del grupo", { x: 20, y: 90, width: 20, height: 20 });
+  const plate = layer("graphic", "Placa", { x: 80, y: 100, width: 80, height: 60 });
+  const line = layer("graphic", "Conector", {
+    x: 80, y: 99.5, width: 160, height: 1, style: "connector",
+    connector: { start: { x: 0.5, y: 0.5, layerId: target.id }, startCap: "dot", endCap: "arrow", thickness: 8 },
+  });
+  doc.layers.push(target, plate, line);
+  const { document, group } = createLayerGroup(doc, [plate.id, line.id], "Llamada");
+
+  // La copia completa contiene su propia referencia. El grupo separado deja libre el extremo que apuntaba fuera.
+  const copied = documentSchema.parse(copyTemplate(document));
+  const copiedTarget = copied.layers.find(({ name }) => name === target.name)!;
+  expect(copiedTarget.id).not.toBe(target.id);
+  expect(copied.layers.find(({ style }) => style === "connector")?.connector?.start?.layerId).toBe(copiedTarget.id);
+  const exported = documentSchema.parse(groupAsTemplate(captureLayerGroup(document, group)));
+  const connector = exported.layers.find(({ style }) => style === "connector")!;
+  expect(connector.connector?.start?.layerId).toBeUndefined();
+
+  // Antes el punto quedaba en (0, 0) y la punta en el borde derecho del grupo exportado.
+  const { start, end } = connectorPoints(connector, new Map());
+  expect(start.x).toBeCloseTo(10);
+  expect(start.y).toBeGreaterThan(10);
+  expect(end.x - start.x).toBeCloseTo(210);
+  expect(exported.width - end.x).toBeGreaterThan(10);
+});
+
+/** Comprueba que el MCP mida, exporte y reabra los extremos fijos y libres con sus coordenadas efectivas. */
+test("el MCP guarda y mide conectores fijos a capas giradas", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let directory: string | undefined;
+  try {
+    const catalog = await client.callTool({ name: "qroma_catalogo", arguments: { recurso: "connector" } });
+    expect(catalog.isError).not.toBe(true);
+    expect(toolData(catalog)).toMatchObject({ id: "connector", paint: "color", note: expect.stringContaining("connect") });
+    const receta = {
+      name: "Detalle con conector",
+      base: { type: "blank", width: 680, height: 330 },
+      changes: [
+        { op: "add", kind: "graphic", name: "Placa", set: { x: 110, y: 65, width: 80, height: 100 } },
+        { op: "add", kind: "text", name: "Rótulo", set: { x: 245, y: 103, width: 75, height: 40, text: "Detalle", fontSize: 20, ink: "#102440" } },
+        { op: "add", kind: "graphic", name: "Llamada", set: { style: "connector", connector: { thickness: 8, startCap: "dot" } } },
+        { op: "connect", layer: "Llamada", end: "start", to: "Placa", x: 0.25, y: 0.4 },
+        { op: "connect", layer: "Llamada", end: "end", x: 310, y: 260 },
+        { op: "edit", layer: "Placa", set: { x: 130, y: 80, rotation: 90 } },
+        { op: "group", name: "Detalle", layers: ["Placa", "Llamada"] },
+        { op: "duplicate-group", group: "Detalle", x: 350, y: 80 },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const geometry = { start: { x: 90, y: 100 }, end: { x: 310, y: 260 }, thickness: 8 };
+    // El rótulo queda dentro del rectángulo del conector diagonal pero fuera de su trazo.
+    expect(toolData(measured)).toMatchObject({
+      layers: expect.arrayContaining([expect.objectContaining({ name: "Llamada", connector: geometry })]), warnings: [],
+    });
+
+    const exportResult = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(exportResult.isError, JSON.stringify(exportResult.content)).not.toBe(true);
+    const { qroma, png } = toolData(exportResult);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("Faltan los archivos de la composición.");
+    directory = dirname(qroma);
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma, vistaPrevia: true } });
+    expect(opened.isError).not.toBe(true);
+    const saved = toolData(opened) as unknown as TemplateDocument;
+    /** Busca por nombre el gráfico de prueba dentro del documento que devolvió el MCP. */
+    const find = (name: string) => saved.layers.find((item) => item.name === name)!;
+    expect(find("Llamada").connector).toMatchObject({ start: { layerId: find("Placa").id }, startCap: "dot" });
+    expect(find("Llamada · 2").connector).toMatchObject({ start: { layerId: find("Placa · 2").id } });
+    // Volver a abrir conserva el mismo dibujo, incluidos los remates de ambos conectores.
+    expect(opened.content.find(({ type }) => type === "image")).toEqual(exportResult.content.find(({ type }) => type === "image"));
+    expect((await readFile(png)).readUInt32BE(16)).toBe(680);
+
+    const update = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      name: "Extremo liberado", base: { type: "qroma", path: qroma },
+      changes: [{ op: "remove", layer: { id: find("Placa").id } }],
+    } } });
+    expect(update.isError, JSON.stringify(update.content)).not.toBe(true);
+    expect(toolData(update).layers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Llamada", connector: geometry }),
+    ]));
+  } finally {
+    await client.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});

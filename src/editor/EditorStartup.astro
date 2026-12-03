@@ -1,0 +1,593 @@
+---
+---
+
+{/*
+  El registro se entrega en el HTML para verse mientras se descarga el editor.
+  El trazo es el de public/qroma.svg, copiado aquí para no esperar esa descarga.
+  El corte del logo va a 45 grados: la pasada entra por la punta de esa cuchilla.
+*/}
+<div class="startup" data-qroma-startup>
+  <div class="startup-grid" aria-hidden="true"></div>
+  <div class="startup-crops" aria-hidden="true">
+    <div class="startup-crop startup-crop-nw"></div>
+    <div class="startup-crop startup-crop-ne"></div>
+    <div class="startup-crop startup-crop-se"></div>
+    <div class="startup-crop startup-crop-sw"></div>
+  </div>
+  <div class="startup-content">
+    <div class="startup-mark" aria-hidden="true">
+      <svg class="startup-logo startup-logo-ghost" viewBox="2 2 35 35">
+        <path d="M25.17 32.67A15 15 0 1 1 32.67 25.17L28.32 20.82A9.5 9.5 0 1 0 20.82 28.32Z" />
+        <path d="M24 20 35 31 31 35 20 24Z" />
+      </svg>
+      <svg class="startup-logo startup-logo-ink" viewBox="2 2 35 35">
+        <path d="M25.17 32.67A15 15 0 1 1 32.67 25.17L28.32 20.82A9.5 9.5 0 1 0 20.82 28.32Z" />
+        <path d="M24 20 35 31 31 35 20 24Z" />
+      </svg>
+    </div>
+    <h1 class="startup-title">Qroma</h1>
+    <p class="startup-product">Estudio de diseño</p>
+    <div class="startup-inkline" aria-hidden="true"></div>
+    <p class="startup-status" role="status">Registrando la mesa…</p>
+  </div>
+  <div class="startup-flash" aria-hidden="true"></div>
+  <p class="startup-skip">Cuando el estudio esté listo, pulsa Escape o haz clic para entrar.</p>
+</div>
+
+{/* El editor se prepara detrás del registro sin recibir clics ni foco. */}
+<div data-qroma-editor inert><slot /></div>
+
+<script>
+  /**
+   * Tiempo mínimo del registro, en milisegundos.
+   * El CSS termina la tinta a los 3.6 s; este margen deja el cuadro quieto para leerlo.
+   * tests/startup.spec.ts usa el mismo número.
+   */
+  const REGISTRO_MS = 4400;
+
+  /**
+   * Espera cuando el sistema pide menos movimiento, en milisegundos.
+   * Alcanza para leer el nombre. No reproduce la secuencia.
+   */
+  const REDUCIDO_MS = 800;
+
+  /**
+   * Frases que acompañan la tinta. No prometen un porcentaje: nombran el tramo del registro.
+   * La primera ya está en el HTML. La de espera larga la pone el temporizador final.
+   */
+  const frases: Array<{ al: number; texto: string }> = [
+    { al: 2200, texto: "Abriendo las fuentes…" },
+    { al: 3000, texto: "Preparando el lienzo…" },
+  ];
+
+  /**
+   * Coordina la salida entre el registro y el editor.
+   * Si el editor ya está listo, la secuencia se ve entera. Si tarda más, el último cuadro espera
+   * y no vuelve a empezar. Escape o un clic, solo entonces, saltan el resto.
+   */
+  function watchEditorStartup(screen: HTMLElement, editor: HTMLElement) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hold = reduced ? REDUCIDO_MS : REGISTRO_MS;
+    const earliestReveal = performance.now() + hold;
+    const status = screen.querySelector<HTMLElement>(".startup-status");
+    let editorReady = false;
+    let revealed = false;
+    const timers: number[] = [];
+
+    /**
+     * Programa un paso del registro y lo ignora si la persona ya entró.
+     * Así un Escape no deja una frase apareciendo sobre el editor.
+     */
+    function later(ms: number, task: () => void) {
+      timers.push(window.setTimeout(() => {
+        if (revealed) return;
+        task();
+      }, ms));
+    }
+
+    /**
+     * Alinea los puntos de la portada con la esquina de la primera miniatura de la galería.
+     * Ambas retículas usan el mismo mosaico, así basta con mover su origen en píxeles.
+     */
+    function alignGrid() {
+      if (reduced) return;
+      const thumbnail = editor.querySelector("[data-startup-grid-anchor]");
+      if (!thumbnail) return;
+      const { left, top } = thumbnail.getBoundingClientRect();
+      screen.style.setProperty("--startup-grid-origin", `${left}px ${top}px`);
+    }
+
+    /**
+     * Quita la hoja y habilita los controles de la galería que cargó detrás.
+     * Ajusta la retícula por si la ventana cambió de tamaño antes del fundido.
+     */
+    function revealEditor() {
+      if (revealed) return;
+      revealed = true;
+      for (const id of timers) window.clearTimeout(id);
+      screen.removeEventListener("click", skip);
+      window.removeEventListener("keydown", skip);
+      alignGrid();
+      screen.inert = true;
+      screen.dataset.finished = "";
+      editor.inert = false;
+    }
+
+    /**
+     * Entra de inmediato si el editor ya puede usarse.
+     * Antes de eso el clic no hace nada: debajo todavía no hay a dónde ir.
+     */
+    function skip(event: Event) {
+      if (!editorReady || revealed) return;
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      event.preventDefault();
+      // El editor también escucha la ventana. Este corte evita que el mismo Escape le llegue.
+      event.stopImmediatePropagation();
+      revealEditor();
+    }
+
+    /**
+     * Sale cuando el editor terminó y ya pasó la espera mínima.
+     * Una carga lenta no suma otro registro: si el tiempo ya corrió, entra en el siguiente turno.
+     */
+    function armReveal() {
+      later(Math.max(0, earliestReveal - performance.now()), revealEditor);
+    }
+
+    /**
+     * Detecta el aviso del editor, incluso si falló el almacenamiento.
+     * Alinea la retícula cuando React ya montó la galería y programa la salida.
+     */
+    function checkStartup() {
+      if (!editor.querySelector("[data-startup-complete]")) return;
+      observer.disconnect();
+      editorReady = true;
+      alignGrid();
+      armReveal();
+    }
+
+    if (reduced) {
+      // No hay secuencia que narrar. El texto dice lo que de verdad está pasando.
+      if (status) status.textContent = "Preparando el editor…";
+    } else {
+      for (const frase of frases) {
+        later(frase.al, () => {
+          if (status) status.textContent = frase.texto;
+        });
+      }
+      later(REGISTRO_MS, () => {
+        if (editorReady || !status) return;
+        status.textContent = "Preparando el editor…";
+        // La respiración avisa que sigue trabajando, sin repetir el corte.
+        screen.dataset.waiting = "";
+      });
+    }
+
+    screen.addEventListener("click", skip);
+    window.addEventListener("keydown", skip);
+
+    const observer = new MutationObserver(checkStartup);
+    observer.observe(editor, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-startup-complete"],
+    });
+    checkStartup();
+  }
+
+  const screen = document.querySelector<HTMLElement>("[data-qroma-startup]");
+  const editor = document.querySelector<HTMLElement>("[data-qroma-editor]");
+  if (screen && editor) watchEditorStartup(screen, editor);
+</script>
+
+<style>
+  /*
+    Línea de tiempo del registro. El script espera 4400 ms (REGISTRO_MS)
+    para que este recorrido se vea entero y quede un momento quieto.
+    0.00 marcas · 0.42 pasada cian · 0.48 luz de la mesa · 0.50 logo ·
+    0.72 retícula · 0.86 se cierra el encuadre · 1.35 nombre · 1.62 encaje y flash ·
+    1.85 subtítulo · 2.05 placa · 2.20 tinta ·
+    3.60 quietud hasta los 4.40.
+    La salida, otros 640 ms, no entra en esa cuenta.
+  */
+  .startup {
+    --registro-encaje: 1620ms;
+    --registro-deslizamiento: 260ms;
+    --registro-encuadre: 760ms;
+    --marco-ancho: clamp(264px, 34vw, 640px);
+    --marco-alto: clamp(380px, 46dvh, 480px);
+    position: fixed;
+    z-index: 101;
+    isolation: isolate;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: auto;
+    padding: 24px;
+    /* El color fijo evita un flash blanco si las variables de la interfaz llegan un instante después. */
+    background-color: #121316;
+    color: #ffffff;
+    user-select: none;
+    transition: opacity 640ms ease-in, visibility 640ms step-end;
+  }
+
+  .startup[data-finished] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* Los puntos asoman detrás de la Q y coinciden con los de la primera miniatura durante el fundido. */
+  .startup-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: var(--workbench-grid-image);
+    background-size: var(--workbench-grid-size);
+    background-position: var(--startup-grid-origin, 0 0);
+    mask-image: radial-gradient(
+      ellipse min(62vw, 490px) min(43vh, 310px) at 50% 43%,
+      #000 16%,
+      transparent 100%
+    );
+    opacity: 0;
+    animation: registro-reticula 900ms ease-out 720ms both;
+  }
+
+  /* Las cuatro marcas caen dentro del mismo marco. Como grupo pueden abrirse desde donde estén al salir. */
+  .startup-crops {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    transition: transform 640ms ease-in, opacity 640ms ease-in;
+  }
+
+  .startup[data-finished] .startup-crops {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+
+  .startup-crop {
+    --arm: clamp(22px, 4vw, 44px);
+    --gap: clamp(16px, 2.6vw, 36px);
+    /* Cada recorrido va del margen al marco central. En pantallas chicas nunca se va hacia afuera. */
+    --travel-x: max(0px, calc((100vw - var(--marco-ancho)) / 2 - var(--gap)));
+    --travel-y: max(0px, calc((100dvh - var(--marco-alto)) / 2 - var(--gap)));
+    position: absolute;
+    box-sizing: border-box;
+    width: var(--arm);
+    height: var(--arm);
+    opacity: 0;
+    border-color: var(--highlight, #38bdf8);
+    border-style: solid;
+    border-width: 0;
+    animation:
+      registro-crop 550ms cubic-bezier(0.16, 1, 0.3, 1) var(--entrada, 0ms) both,
+      registro-crop-close var(--registro-encuadre) cubic-bezier(0.36, 0, 0.2, 1)
+        calc(var(--registro-encaje) - var(--registro-encuadre)) forwards;
+  }
+
+  .startup-crop-nw {
+    --crop-x: var(--travel-x);
+    --crop-y: var(--travel-y);
+    top: var(--gap);
+    left: var(--gap);
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    transform-origin: top left;
+  }
+
+  .startup-crop-ne {
+    --crop-x: calc(-1 * var(--travel-x));
+    --crop-y: var(--travel-y);
+    --entrada: 70ms;
+    top: var(--gap);
+    right: var(--gap);
+    border-top-width: 1.5px;
+    border-right-width: 1.5px;
+    transform-origin: top right;
+  }
+
+  .startup-crop-se {
+    --crop-x: calc(-1 * var(--travel-x));
+    --crop-y: calc(-1 * var(--travel-y));
+    --entrada: 140ms;
+    right: var(--gap);
+    bottom: var(--gap);
+    border-right-width: 1.5px;
+    border-bottom-width: 1.5px;
+    transform-origin: bottom right;
+  }
+
+  .startup-crop-sw {
+    --crop-x: var(--travel-x);
+    --crop-y: calc(-1 * var(--travel-y));
+    --entrada: 210ms;
+    bottom: var(--gap);
+    left: var(--gap);
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    transform-origin: bottom left;
+  }
+
+  .startup-content {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .startup-mark {
+    position: relative;
+    width: clamp(104px, 16vw, 140px);
+    height: clamp(104px, 16vw, 140px);
+  }
+
+  /* La luz nace con el trazo, detrás del logo. No es un orbe de toda la pantalla. */
+  .startup-mark::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -20% -30%;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse,
+      color-mix(in srgb, var(--accent, #2563eb) 22%, transparent),
+      transparent 68%
+    );
+    opacity: 0;
+    pointer-events: none;
+    animation: registro-aparecer 800ms ease-out 480ms both;
+  }
+
+  /* El flash ilumina el encuadre al cerrarse y pierde intensidad hacia las orillas. */
+  .startup-flash {
+    position: absolute;
+    z-index: 3;
+    top: 50%;
+    left: 50%;
+    width: min(100%, calc(var(--marco-ancho) * 1.4));
+    height: min(100%, calc(var(--marco-alto) * 1.4));
+    translate: -50% -50%;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse closest-side at 50% 42%,
+      rgb(234 250 255 / 92%),
+      rgb(172 221 255 / 68%) 32%,
+      rgb(124 196 255 / 24%) 67%,
+      transparent 100%
+    );
+    opacity: 0;
+    animation: registro-destello 270ms ease-out var(--registro-encaje) forwards;
+  }
+
+  /* Si se salta la portada antes del encaje, el flash no alcanza a entrar en el fundido. */
+  .startup[data-finished] .startup-flash {
+    visibility: hidden;
+  }
+
+  /*
+    La máscara es un corte a 45 grados. 0% 0% esconde el trazo;
+    100% 100% lo descubre desde la punta de la cuchilla hacia el anillo.
+    Solo el logo y el nombre la usan: es un pintado breve, no un efecto de toda la hoja.
+  */
+  .startup-logo,
+  .startup-title {
+    -webkit-mask-image: linear-gradient(135deg, transparent 49%, #000 51%);
+    mask-image: linear-gradient(135deg, transparent 49%, #000 51%);
+    -webkit-mask-size: 320% 320%;
+    mask-size: 320% 320%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: 0% 0%;
+    mask-position: 0% 0%;
+  }
+
+  .startup-logo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* La pasada cian se imprime corrida y se alinea por completo antes de desvanecerse. */
+  .startup-logo-ghost {
+    fill: var(--highlight, #38bdf8);
+    opacity: 0;
+    transform: translate(7%, 7%);
+    animation:
+      registro-ghost 1100ms cubic-bezier(0.7, 0, 0.2, 1) 420ms both,
+      registro-alinear var(--registro-deslizamiento) cubic-bezier(0.25, 0, 0.25, 1)
+        calc(var(--registro-encaje) - var(--registro-deslizamiento)) forwards,
+      registro-ghost-out 270ms ease-out var(--registro-encaje) forwards;
+  }
+
+  .startup-logo-ink {
+    fill: var(--accent, #2563eb);
+    animation: registro-blade 1100ms cubic-bezier(0.7, 0, 0.2, 1) 500ms both;
+  }
+
+  .startup-title {
+    margin: 22px 0 6px;
+    font-size: clamp(2.75rem, 10vw, 4.25rem);
+    font-weight: 720;
+    line-height: 0.95;
+    letter-spacing: -0.06em;
+    opacity: 0;
+    animation: registro-title 800ms cubic-bezier(0.22, 1, 0.36, 1) 1350ms both;
+  }
+
+  .startup-product,
+  .startup-status {
+    margin: 0;
+    color: var(--muted, #94a3b8);
+  }
+
+  .startup-product {
+    font-size: 1rem;
+    opacity: 0;
+    animation: registro-product 550ms ease-out 1850ms both;
+  }
+
+  .startup-inkline {
+    width: min(11rem, 70vw);
+    height: 2px;
+    margin: 28px 0 12px;
+    background: var(--border, #30343b);
+    opacity: 0;
+    animation: registro-aparecer 300ms ease-out 2050ms both;
+  }
+
+  /* La tinta corre una sola vez. No es una barra que promete un avance que no conocemos. */
+  .startup-inkline::after {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--accent, #2563eb);
+    transform: scaleX(0);
+    transform-origin: left center;
+    animation: registro-ink 1400ms cubic-bezier(0.4, 0, 0.2, 1) 2200ms forwards;
+  }
+
+  .startup-status {
+    min-height: 1.25em;
+    font-size: 0.875rem;
+  }
+
+  .startup-skip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Si el editor tarda más que el registro, el logo respira. No se vuelve a cortar. */
+  .startup[data-waiting] .startup-mark {
+    animation: registro-breathe 2800ms ease-in-out infinite;
+  }
+
+  .startup[data-finished] .startup-mark {
+    animation: none;
+  }
+
+  @keyframes registro-crop {
+    from { opacity: 0; transform: scale(0); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes registro-crop-close {
+    from { translate: 0 0; }
+    to { translate: var(--crop-x) var(--crop-y); }
+  }
+
+  @keyframes registro-blade {
+    from { -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
+    to { -webkit-mask-position: 100% 100%; mask-position: 100% 100%; }
+  }
+
+  @keyframes registro-ghost {
+    from { opacity: 0.72; -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
+    to { opacity: 0.72; -webkit-mask-position: 100% 100%; mask-position: 100% 100%; }
+  }
+
+  @keyframes registro-alinear {
+    to { transform: translate(0, 0); }
+  }
+
+  @keyframes registro-ghost-out {
+    from { opacity: .72; }
+    to { opacity: 0; }
+  }
+
+  @keyframes registro-destello {
+    from { opacity: .9; }
+    30% { opacity: .34; }
+    to { opacity: 0; }
+  }
+
+  @keyframes registro-reticula {
+    to { opacity: .85; }
+  }
+
+  @keyframes registro-title {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+      -webkit-mask-position: 0% 0%;
+      mask-position: 0% 0%;
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      -webkit-mask-position: 100% 100%;
+      mask-position: 100% 100%;
+    }
+  }
+
+  @keyframes registro-product {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes registro-aparecer {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes registro-ink {
+    to { transform: scaleX(1); }
+  }
+
+  @keyframes registro-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.78; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .startup { transition: none; }
+
+    .startup,
+    .startup::before,
+    .startup *,
+    .startup *::before,
+    .startup *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    /* El cuadro ya encuadrado muestra el logo, el nombre y la línea llena. */
+    .startup-crop,
+    .startup-logo-ink,
+    .startup-title,
+    .startup-product,
+    .startup-inkline,
+    .startup-inkline::after {
+      opacity: 1;
+      transform: none;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+
+    .startup-crop {
+      translate: var(--crop-x) var(--crop-y);
+    }
+
+    .startup-mark::before {
+      opacity: 1;
+    }
+
+    .startup-grid {
+      opacity: .85;
+    }
+
+    .startup-logo-ghost {
+      opacity: 0;
+    }
+  }
+</style>

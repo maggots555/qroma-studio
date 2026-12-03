@@ -1,0 +1,8 @@
+:root {
+  /* Las ondas, los bordes luminosos y la bienvenida del chat comparten estos colores. */
+  --ai-spectrum-blue: #83a3ff;
+  --ai-spectrum-cyan: #6cf4ff;
+  --ai-spectrum-violet: #bf9dff;
+  --ai-spectrum-pink: #ffa3d7;
+  --ai-spectrum-gold: #ffe0a4;
+}

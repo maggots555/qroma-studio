@@ -1,0 +1,11 @@
+.ai-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.ai-draft-actions button { min-height: 31px; padding: 5px 8px; font-size: 12px; }
+.ai-draft-actions button svg { width: 14px; height: 14px; }
+.ai-draft-conflict { max-width: 360px; }
+.ai-draft-conflict p { flex-basis: 100%; margin: 0 0 2px; font-size: 12px; line-height: 1.35; }

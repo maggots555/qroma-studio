@@ -1,0 +1,145 @@
+import { diagnostic, errorMessage, inPhase, traceTool } from "./qroma-diagnostics.mjs";
+import { readLocalImages } from "./qroma-local-images.mjs";
+
+/** Entrega los datos de una herramienta como JSON para clientes con y sin resultados estructurados. */
+function result(data) {
+  return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
+}
+
+/** Adjunta la miniatura como imagen del MCP y conserva la información de la plantilla en JSON. */
+function resultWithPreview({ preview, ...data }) {
+  const output = result(data);
+  if (preview) output.content.push({ type: "image", mimeType: "image/png", data: preview });
+  return output;
+}
+
+/** Expone por stdio el catálogo, la apertura, la medición y la composición del comando local. */
+async function main() {
+  // Las importaciones dinámicas permiten informar si el servidor falla antes de abrir stdin y stdout.
+  diagnostic("arranque", "Cargando las dependencias de Qroma.");
+  const [{ McpServer }, { StdioServerTransport }, { z }, renderer] = await inPhase("cargar dependencias", () => Promise.all([
+    import("@modelcontextprotocol/server"), import("@modelcontextprotocol/server/stdio"),
+    import("zod"), import("./qroma-render.mjs"),
+  ]), "Si falta un paquete, ejecuta pnpm install --frozen-lockfile en Qroma.");
+  const { compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog, readMeasurement, writeComposition } = renderer;
+  const server = new McpServer({ name: "qroma", version: "1.0.0" });
+  const pending = new Set();
+  // Medir y componer reciben la misma receta para que el cliente pueda corregirla y reenviarla.
+  const receta = z.record(z.string(), z.json()).describe("Objeto con name, base y changes según el esquema de qroma_catalogo.");
+  // Las rutas son argumentos del MCP. La receta sigue usando assetId para referirse a cualquier imagen.
+  const imagenes = z.array(z.strictObject({
+    id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).describe("Clave única para usar como assetId en la receta."),
+    ruta: z.string().min(1).describe("Ruta local absoluta o relativa al directorio de trabajo del MCP."),
+  })).min(1).max(200).optional().describe("Imágenes JPG, PNG o WebP de esta receta. Vuelve a enviar la misma lista al medir y componer.");
+  const recipeInput = z.strictObject({ receta, imagenes });
+
+  /** Registra la última etapa de cada herramienta y le entrega la señal de cancelación del protocolo. */
+  function register(name, options, handler) {
+    server.registerTool(name, options, (input, { mcpReq }) =>
+      traceTool(pending, name, mcpReq.signal, () => handler(input)),
+    );
+  }
+
+  // Los selectores simples y agrupados consultan las mismas secciones del catálogo.
+  const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
+  register("qroma_catalogo", {
+    description: "Consulta plantillas, imágenes, fuentes, estilos y el esquema de composición instalado en Qroma. Cada foto trae background, note y crop. Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas, sin miniatura. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
+    inputSchema: z.strictObject({
+      id: z.string().optional().describe("Identificador de una plantilla del catálogo."),
+      recurso: z.string().optional().describe("Identificador de una foto, un logo, un gráfico o una forma. No es una plantilla."),
+      recursos: z.array(z.string().min(1)).min(2).max(8).optional()
+        .describe("De dos a ocho id distintos. No lo combines con recurso, parte, partes ni id. No adjunta miniaturas."),
+      parte: catalogSection.optional()
+        .describe("Trozo del catálogo. No lo combines con id ni con recurso."),
+      partes: z.array(catalogSection).min(2).max(5).optional().describe("Dos a cinco secciones distintas, sin otro selector."),
+      vistaPrevia: z.boolean().optional().describe("Con recurso, adjunta la miniatura. No escribe archivos."),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async ({ id, recurso, recursos, parte, partes, vistaPrevia }) => {
+    if (recursos && vistaPrevia) throw Error("La vista previa solo acompaña a un recurso.");
+    // El mismo dibujante arma las secciones y conserva la miniatura de un recurso suelto.
+    const data = await readCatalog({
+      id, resource: recurso, resources: recursos, part: parte, parts: partes, includePreview: vistaPrevia,
+    });
+    return recurso && vistaPrevia ? resultWithPreview(data) : result(data);
+  });
+
+  register("qroma_abrir", {
+    description: "Abre un archivo .qroma local y devuelve sus capas, grupos, márgenes y una base reutilizable. Pasa la base del resultado a qroma_medir o qroma_componer para trabajar en una copia. Usa el id de la capa si el nombre está repetido. Pide vistaPrevia para ver el diseño.",
+    inputSchema: z.strictObject({ ruta: z.string().min(1), vistaPrevia: z.boolean().optional() }),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async ({ ruta, vistaPrevia }) => resultWithPreview(await inspectQromaFile(ruta, { includePreview: vistaPrevia })));
+
+  register("qroma_comparar", {
+    description: "Compara el original y la revisión de dos archivos .qroma locales. Devuelve el número de píxeles cambiados, su caja en píxeles y una miniatura que los marca en rosa sobre la revisión. Si el tamaño cambia, alinea ambas versiones por la esquina superior izquierda. No escribe archivos.",
+    inputSchema: z.strictObject({
+      original: z.string().min(1).describe("Ruta local del .qroma original."),
+      revision: z.string().min(1).describe("Ruta local del .qroma revisado."),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
+
+  register("qroma_medir", {
+    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox, con el ancho y alto sugeridos para conservar la letra. Avisa si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el anuncio sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    inputSchema: recipeInput.extend({
+      receta: receta.optional(),
+      frase: z.strictObject({
+        text: z.string().min(1),
+        font: z.string().min(1).describe("Nombre de una fuente del catálogo."),
+        fontSize: z.number().positive().max(8192),
+        bold: z.boolean(),
+        italic: z.boolean().optional().describe("Cursiva auténtica. Consulta italicFonts en el catálogo de fuentes."),
+        width: z.number().positive().max(8192).optional().describe("Ancho en píxeles. Si se omite, solo parten los saltos escritos."),
+        tracking: z.number().min(0).max(30).optional(),
+        leading: z.number().min(0.8).max(2.5).optional(),
+      }).optional().describe("Mide una frase sin anuncio. No la combines con receta."),
+      vistaPrevia: z.boolean().optional().describe("Con receta, adjunta la miniatura del anuncio. No escribe archivos."),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async ({ receta, frase, vistaPrevia, imagenes }) => {
+    if (frase && receta) throw Error("Indica receta o frase, no las dos.");
+    if (!frase && !receta) throw Error("Indica receta o frase.");
+    if (frase) {
+      if (imagenes) throw Error("Usa imagenes junto con receta.");
+      if (vistaPrevia) throw Error("La frase no tiene vista previa.");
+      return result(await measureTextPhrase(frase));
+    }
+    const images = await readLocalImages(imagenes);
+    const data = await readMeasurement(receta, { includePreview: vistaPrevia, images });
+    return vistaPrevia ? resultWithPreview(data) : result(data);
+  });
+
+  register("qroma_componer", {
+    description: "Dibuja una receta con Qroma y devuelve su PNG, su archivo .qroma editable y una miniatura. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente.",
+    inputSchema: recipeInput.extend({
+      directorio: z.string().min(1).optional().describe("Carpeta existente. Cada ejecución crea dentro una subcarpeta nueva."),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: false },
+  }, async ({ receta, directorio, imagenes }) => {
+    const images = await readLocalImages(imagenes);
+    return resultWithPreview(await writeComposition(receta, {
+      output: directorio, includePreview: true, images,
+    }));
+  });
+
+  let initialized = false;
+  // El proceso puede quedarse sin cliente antes de enviar una respuesta. Los diagnósticos quedan en stderr.
+  server.server.oninitialized = () => {
+    initialized = true;
+    diagnostic("conexión", "Cliente MCP inicializado.");
+  };
+  server.server.onerror = (error) => diagnostic("transporte stdio", errorMessage(error));
+  server.server.onclose = () => {
+    if (!initialized) diagnostic("conexión", "El transporte se cerró antes de completar la inicialización MCP.");
+    for (const { name, phase } of pending) diagnostic(name, `El transporte se cerró durante «${phase}».`);
+  };
+  diagnostic("conexión", "Esperando la inicialización MCP por stdin y stdout.");
+  await inPhase("abrir transporte stdio", () => server.connect(new StdioServerTransport()));
+}
+
+try {
+  await main();
+} catch (error) {
+  diagnostic("arranque", errorMessage(error));
+  process.exitCode = 1;
+}

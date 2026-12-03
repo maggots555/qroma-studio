@@ -1,0 +1,91 @@
+.ai-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+/* El tirador queda arriba para ajustar el cuadro completo con el puntero o el teclado. */
+.ai-composer-size {
+  flex: none;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(var(--highlight), var(--highlight)) center / 28px 3px no-repeat;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.ai-composer-size:focus-visible { outline: 2px solid var(--highlight); outline-offset: 1px; }
+
+/* La fila de texto puede desplazarse sin cubrir la Q, que tiene su propia fila. */
+.ai-composer-field {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  gap: 5px;
+  padding: 8px 8px 7px;
+  border: 1px solid var(--control-border);
+  border-radius: 16px;
+  background: var(--field);
+  /* El hueco junto a la Q y el relleno también son para escribir. */
+  cursor: text;
+}
+
+.ai-composer-field:has(textarea:disabled) { cursor: default; }
+
+/* El brillo acompaña el foco de texto o del botón. Al salir, se pausa y se desvanece. */
+.ai-composer-field:focus-within {
+  --ai-glow-opacity: 1;
+  --ai-glow-motion: running;
+  border-color: var(--highlight);
+}
+
+@media (forced-colors: active) {
+  .ai-composer-field:focus-within { outline: 2px solid Highlight; }
+}
+
+.ai-composer-text {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  /* Cada renglón mide 22 px. El cuadro crece con ellos hasta el tope; después se desplaza aquí. */
+  line-height: 22px;
+  resize: none;
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+}
+
+.ai-composer-text::placeholder { color: var(--muted); }
+
+/* El círculo usa el halo y el reflejo que ya define ai-action para la marca. */
+.ai-composer-send {
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ai-composer-send .ai-button-mark { width: 21px; height: 21px; }
+.ai-composer-send:focus-visible { outline-color: var(--highlight); outline-offset: 2px; }
+.ai-composer-send:is(:hover, :focus-visible):not(:disabled) { background: var(--accent-hover); }
+.ai-composer-send:disabled { opacity: 0.65; border-color: var(--control-border); background: var(--selection); }
+
+@media (max-width: 680px) {
+  /* La fila de texto cede espacio al historial cuando el panel del teléfono es bajo. */
+  .ai-composer { flex: 0 1 auto; min-height: 0; padding: 4px 10px 8px; }
+}

@@ -1,0 +1,204 @@
+import { compose, compositionCatalog } from "./agentComposition";
+import type { TemplateDocument } from "./model";
+import { measurePhrase, type PhraseMeasure } from "./textMeasure";
+import { openAgentArchive } from "./agentArchive";
+import { stageAgentImages, type AgentImageSource } from "./agentImages";
+import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
+import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
+import { describeResource } from "./resourcePreview";
+import { renderPNG, surface } from "./Scene";
+import { safeAreaForDocument } from "./safeArea";
+import { download, pack } from "./storage";
+export { compositionCatalog } from "./agentComposition";
+export { compareArchives } from "./agentComparison";
+
+/** Aplica una receta con sus imágenes y devuelve las medidas junto con las claves que conserva el origen. */
+export async function measureComposition(
+  input: unknown, archiveUrl?: string, includePreview = false, imageSources: readonly AgentImageSource[] = [],
+) {
+  const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
+  // Se toman las claves antes de componer porque las capas nuevas reciben un id distinto por llamada.
+  const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
+  const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
+  const report = await measureDocument(doc, originalLayerIds);
+  // El aviso nombra la capa ya compuesta. No impide exportar: informa, como el texto recortado.
+  const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
+  const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
+  return { ...report, warnings, ...(preview && { preview }) };
+}
+
+// Son las secciones consultables por Gemini y el MCP. Todas salen del catálogo del editor.
+const catalogParts = ["plantillas", "fotos", "formas", "fuentes", "esquema"] as const;
+export type CatalogPart = (typeof catalogParts)[number];
+// Un anuncio pide logo, fotos e iconos. Ocho fichas caben en una llamada y siguen siendo un JSON corto.
+const minResourceBatch = 2;
+const maxResourceBatch = 8;
+
+/**
+ * Entrega secciones del catálogo, una plantilla, una ficha o varias fichas.
+ * Reutiliza las fichas de foto que el dibujante ya calculó. El lote no adjunta miniaturas.
+ */
+export async function agentCatalog({
+  id, resource, resources, part, parts, includePreview = false, cards,
+}: {
+  id?: string;
+  resource?: string;
+  resources?: string[];
+  part?: CatalogPart;
+  parts?: CatalogPart[];
+  includePreview?: boolean;
+  cards?: Record<string, PhotoCard> | null;
+}) {
+  if (resources !== undefined && (resource !== undefined || part !== undefined || parts !== undefined || id !== undefined)) {
+    throw Error("Usa recursos por separado de recurso, parte, partes e id.");
+  }
+  // El lote exige ids distintos. Una sola ficha sigue el camino de recurso, que sí puede traer miniatura.
+  if (resources !== undefined && (!Array.isArray(resources) || resources.length < minResourceBatch || resources.length > maxResourceBatch
+    || new Set(resources).size !== resources.length || resources.some((item) => typeof item !== "string" || !item))) {
+    throw Error("Elige de dos a ocho recursos distintos.");
+  }
+  if (part && (id || resource)) throw Error("No combines parte con id o recurso.");
+  if (parts !== undefined && (part !== undefined || id !== undefined || resource !== undefined)) {
+    throw Error("Usa partes por separado de parte, id y recurso.");
+  }
+  // Pide secciones distintas y reconocidas para que el resultado tenga exactamente las entradas solicitadas.
+  if (parts !== undefined && (!Array.isArray(parts) || parts.length < 2 || parts.length > catalogParts.length ||
+    new Set(parts).size !== parts.length || parts.some((section) => !catalogParts.includes(section)))) {
+    throw Error("Elige de dos a cinco secciones distintas del catálogo.");
+  }
+  if (part && !catalogParts.includes(part)) throw Error("La parte del catálogo no existe.");
+  if (resources) {
+    const fichas: Record<string, unknown> = {};
+    const nextCards = { ...cards };
+    for (const item of resources) {
+      const photo = libraryPhoto(item);
+      if (!photo) {
+        // Logo, gráfico y forma usan la misma ficha que una consulta suelta, sin miniatura.
+        fichas[item] = await describeResource(item, false);
+        continue;
+      }
+      const card = await photoCard(item);
+      nextCards[item] = card;
+      fichas[item] = { id: item, label: photo.label, kind: "photo" as const, ...card };
+    }
+    return { recursos: fichas, cards: nextCards };
+  }
+  if (resource) {
+    const photo = libraryPhoto(resource);
+    // La foto conserva su ficha de fondo y encuadre. Logo, gráfico y forma salen del mismo catálogo, no de un segundo dibujo.
+    if (!photo) return describeResource(resource, includePreview);
+    const card = await photoCard(resource);
+    const preview = includePreview ? await photoThumbnail(resource) : undefined;
+    return {
+      id: resource, label: photo.label, kind: "photo" as const, ...card,
+      ...(preview && { preview }),
+      cards: { ...cards, [resource]: card },
+    };
+  }
+  if (id !== undefined) return compositionCatalog(id);
+  const catalog = compositionCatalog();
+  if (!catalog.images) throw Error("El catálogo no devolvió las secciones pedidas.");
+  const requested = parts ?? (part ? [part] : []);
+  // Abrir las fotos del catálogo instalado es el paso caro. Las fotos del Brand Kit ya traen dimensiones
+  // y viven en IndexedDB, por lo que solo se analizan las instaladas para que una imagen local ausente no bloquee el catálogo.
+  const nextCards = !requested.length || requested.includes("fotos")
+    ? await photoCardMap(
+      catalog.images.flatMap((image) => image.kind === "photo" && libraryPhoto(image.id) ? [image.id] : []),
+      cards ?? {},
+    )
+    : undefined;
+  const images = nextCards
+    ? catalog.images.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
+    : catalog.images;
+  // Cada sección conserva la estructura que tenía al pedirse por separado.
+  const sections = {
+    plantillas: { parte: "plantillas", templates: catalog.templates },
+    fuentes: { parte: "fuentes", fonts: catalog.fonts, italicFonts: catalog.italicFonts },
+    formas: { parte: "formas", styles: catalog.styles },
+    esquema: { parte: "esquema", schema: catalog.schema },
+    fotos: { parte: "fotos", images },
+  };
+  const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
+    : part ? sections[part] : { ...catalog, images };
+  return nextCards ? { ...payload, cards: nextCards } : payload;
+}
+
+/** Mide una frase sin crear un anuncio ni escribir archivos. */
+export async function measureTextPhrase(input: PhraseMeasure) {
+  return measurePhrase(input);
+}
+
+/** Devuelve una miniatura PNG de hasta 640 píxeles por lado para que el agente revise la composición. */
+async function previewOf(png: Blob) {
+  const image = await createImageBitmap(png);
+  try {
+    // Solo la miniatura cambia de tamaño. La descarga conserva las medidas de la receta.
+    const ratio = Math.min(1, 640 / Math.max(image.width, image.height));
+    const canvas = surface(
+      Math.max(1, Math.round(image.width * ratio)),
+      Math.max(1, Math.round(image.height * ratio)),
+    );
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+  } finally {
+    image.close();
+  }
+}
+
+/** Inspecciona el archivo tal como llegó y solo prepara imágenes para el lienzo si se pide miniatura. */
+export async function inspectArchive(url: string, includePreview: boolean) {
+  const { doc, embeddedIds } = await openAgentArchive(url, includePreview);
+  const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
+  return { ...doc, safeArea: safeAreaForDocument(doc) ?? null, embeddedAssetIds: [...embeddedIds], preview };
+}
+
+/** Dibuja con las imágenes de la llamada y empaqueta la copia para abrirla en otro editor. */
+export async function renderComposition(
+  input: unknown, includePreview: boolean, archiveUrl?: string, generatedWithAi = false,
+  imageSources: readonly AgentImageSource[] = [],
+) {
+  const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
+  const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
+  // El servicio que aplica la receta conoce su origen. La marca viaja junto con el documento en el ZIP.
+  if (generatedWithAi) doc.origin = "ai";
+  // Prepara ambos archivos antes de iniciar descargas para que una receta inválida no entregue un diseño a medias.
+  const qroma = await pack(doc);
+  const png = await renderPNG(doc);
+  const preview = includePreview ? await previewOf(png) : undefined;
+  download("arte.qroma", qroma);
+  download("arte.png", png);
+  return { name: doc.name, width: doc.width, height: doc.height, preview };
+}
+
+/**
+ * Evalúa una receta directamente en el navegador sobre el documento abierto y el Brand Kit local.
+ * Devuelve las cajas, renglones, avisos y, si se solicita, una miniatura PNG en base64.
+ */
+export async function measureInBrowser(
+  input: unknown,
+  currentDoc?: TemplateDocument,
+  includePreview = false,
+) {
+  const originalLayerIds = currentDoc && new Set(currentDoc.layers.map(({ id }) => id));
+  const doc = await compose(input, undefined, undefined, currentDoc);
+  const report = await measureDocument(doc, originalLayerIds);
+  const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
+  const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
+  return { ...report, warnings, ...(preview && { preview }) };
+}
+
+/**
+ * Compone la receta final directamente en el navegador sin descargar archivos ni usar servidor.
+ * Devuelve el documento editable, el paquete .qroma en bytes y la miniatura PNG en base64.
+ */
+export async function composeInBrowser(
+  input: unknown,
+  currentDoc?: TemplateDocument,
+) {
+  const doc = await compose(input, undefined, undefined, currentDoc);
+  doc.origin = "ai";
+  const png = await renderPNG(doc);
+  const preview = await previewOf(png);
+  const archive = await pack(doc);
+  return { doc, preview, archive };
+}

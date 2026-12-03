@@ -1,0 +1,20 @@
+.brand-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 3px;
+}
+
+.brand-colors button {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.brand-colors button[aria-pressed="true"] {
+  outline: 2px solid var(--highlight);
+  outline-offset: 1px;
+}

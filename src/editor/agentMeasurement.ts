@@ -1,0 +1,355 @@
+import Konva from "konva";
+import { photoCard } from "./assetCard";
+import { connectorCoversWord } from "./connectorCoverage";
+import { connectorBounds, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
+import { groupLayers } from "./layerGroups";
+import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
+import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
+import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
+import type { LayerData, TemplateDocument } from "./model";
+import { artworkNodeName, withRenderedScene } from "./Scene";
+import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./readability";
+import { safeAreaForDocument } from "./safeArea";
+import { canvasTextNodeName } from "./TextArtwork";
+import { defaultTextOutlineColor } from "./textEffects";
+import { recommendTextBox, type TextBoxRecommendation } from "./textFit";
+import { wordTextNodeName } from "./WordTextArtwork";
+import { layoutWordText } from "./wordTextLayout";
+
+type Clearance = { left: number; top: number; right: number; bottom: number };
+type LayerReference = { layer: string; index: number };
+type MeasurementWarning = LogoCoverageWarning | (LayerReference & (
+  | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation }
+  | { code: "TEXT_CLIPPED" }
+  | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
+  | { code: "CLEAR_LIGHT_ON_DARK" }
+  | { code: "LOW_CONTRAST"; ratio: number; minimum: number; word?: number }
+  | { code: "TEXT_COVERED"; word: number; cover: string; coverIndex: number }
+));
+type MeasuredLayer = {
+  id?: string;
+  index: number;
+  name: string;
+  kind: LayerData["kind"];
+  bounds: Bounds;
+  text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText>;
+  connector?: { start: ConnectorPoint; end: ConnectorPoint; thickness: number };
+  safeAreaClearancePx?: Clearance;
+};
+
+/** Lleva las cajas de los renglones a las coordenadas del anuncio, incluido el giro de la capa. */
+function textBounds(node: Konva.Node, art: Konva.Group, lines: Bounds[]) {
+  const transform = node.getAbsoluteTransform(art);
+  const { rotation } = transform.decompose();
+  return selectionBounds(lines.filter(({ width }) => width > 0).map(({ x, y, width, height }) => ({
+    ...transform.point({ x, y }), width, height, rotation,
+  })));
+}
+
+/** Redondea una posición a centésimas de píxel para que el informe no arrastre ruido del giro. */
+function roundPoint({ x, y }: ConnectorPoint): ConnectorPoint {
+  return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+}
+
+/** Redondea una caja a la misma precisión que los puntos del informe. */
+function roundBox(box: Bounds): Bounds {
+  return {
+    ...roundPoint(box),
+    width: Number(box.width.toFixed(2)),
+    height: Number(box.height.toFixed(2)),
+  };
+}
+
+/**
+ * Lleva una caja local del nodo de texto a píxeles del anuncio.
+ * Incluye el giro y el desplazamiento de un distintivo o un logo.
+ */
+function documentWordBox(node: Konva.Node, art: Konva.Group, local: Bounds) {
+  const transform = node.getAbsoluteTransform(art);
+  const { rotation } = transform.decompose();
+  const origin = transform.point({ x: local.x, y: local.y });
+  return roundBox(layerBounds({ ...origin, width: local.width, height: local.height, rotation }));
+}
+
+/** Lee el tamaño, los renglones y la caja tipográfica que Konva usó para dibujar la capa. */
+function measureText(node: Konva.Text, item: LayerData, art: Konva.Group) {
+  // Usa las líneas calculadas por Konva para conservar sus saltos y anchos, incluidos los espacios entre letras.
+  const lines = node.textArr.map(({ text, width }) => ({ text, width }));
+  const fontSize = node.fontSize();
+  // La transformación incluye el giro y el espacio para el símbolo o la placa, sin el zoom del lienzo.
+  const lineBoxesOfNode = konvaLineBoxes(node);
+  // Cada palabra trae su caja en píxeles del anuncio para poder anclar un adorno sin adivinar el ancho.
+  const words = wordsOnTextNode(node).map((word) => ({
+    index: word.index, text: word.text, line: word.line, ...documentWordBox(node, art, word),
+  }));
+
+  return {
+    fontFamily: node.fontFamily(),
+    ...(item.italic && { italic: true }),
+    // En Trazo de señal la fuente se calcula a partir del tamaño del símbolo.
+    requestedFontSize: item.style === "wordmark" && item.kind === "logo" ? null : item.fontSize,
+    fontSize,
+    lines,
+    words,
+    // Las líneas vacías sí desplazan las siguientes, pero no ocupan espacio visible por sí mismas.
+    bounds: textBounds(node, art, lineBoxesOfNode),
+    // Los saltos automáticos pueden quitar espacios sin perder el contenido del anuncio.
+    clipped: lines.map(({ text }) => text).join("").replace(/\s/g, "") !== item.text.replace(/\s/g, ""),
+  };
+}
+
+/** Devuelve el titular con estilos como un solo bloque y reporta el estilo dibujado de cada palabra. */
+function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
+  const layout = layoutWordText(item);
+  // Lee el mismo cálculo que usa el dibujo, antes del zoom aplicado al lienzo.
+  return {
+    fontFamily: layout.family,
+    ...(item.italic && { italic: true }),
+    requestedFontSize: item.fontSize,
+    fontSize: layout.fontSize,
+    lines: layout.lines.map(({ text, width }) => ({ text, width })),
+    bounds: textBounds(node, art, layout.lines),
+    clipped: !layout.fits,
+    words: layout.lines.flatMap((line, lineIndex) => line.words.map((word) => ({
+      index: word.index, text: word.text, ink: word.ink, bold: word.bold,
+      ...(word.italic && { italic: true }),
+      fontSize: word.fontSize, requestedFontSize: word.requestedSize, line: lineIndex,
+      ...documentWordBox(node, art, {
+        x: line.x + word.x, y: line.y, width: word.width, height: line.height,
+      }),
+    }))),
+  };
+}
+
+/** Devuelve el espacio libre por borde en píxeles. Una cifra negativa indica cuánto cruza el margen. */
+function clearanceOf(bounds: Bounds, safe: Bounds): Clearance {
+  // Las centésimas evitan avisos falsos cuando la trigonometría deja un residuo en un borde exacto.
+  return {
+    left: Number((bounds.x - safe.x).toFixed(2)),
+    top: Number((bounds.y - safe.y).toFixed(2)),
+    right: Number((safe.x + safe.width - (bounds.x + bounds.width)).toFixed(2)),
+    bottom: Number((safe.y + safe.height - (bounds.y + bounds.height)).toFixed(2)),
+  };
+}
+
+/** Pasa los puntos locales del texto a píxeles del lienzo, donde se lee el fondo. */
+function canvasPoints(node: Konva.Node, boxes: { x: number; y: number; width: number; height: number }[]) {
+  const transform = node.getAbsoluteTransform();
+  return boxes.flatMap((box) => glyphSamplePoints(box).map((point) => transform.point(point)));
+}
+
+/** Arma una sonda con la tinta, el contorno y la opacidad que realmente se dibujaron. */
+function contrastProbe(
+  item: LayerData,
+  index: number,
+  node: Konva.Node,
+  boxes: { x: number; y: number; width: number; height: number }[],
+  ink: string,
+  fontSize: number,
+  bold: boolean,
+  word?: number,
+): ContrastProbe | null {
+  const points = canvasPoints(node, boxes);
+  if (!points.length) return null;
+  return {
+    layer: item.name,
+    index,
+    ink,
+    fontSize,
+    bold,
+    opacity: item.opacity,
+    outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
+    outlineWidth: item.design?.textOutlineWidth ?? 0,
+    ...(word !== undefined && { word }),
+    points,
+  };
+}
+
+/**
+ * Prepara las zonas de texto que hay que comparar con el fondo.
+ * Cada palabra con estilo propio se mide aparte, porque puede tener otra tinta o otro tamaño.
+ */
+function contrastProbes(item: LayerData, index: number, styled: Konva.Shape | undefined, textNode: Konva.Text | undefined) {
+  if (!item.text.trim()) return [];
+  if (styled) {
+    return layoutWordText(item).lines.flatMap((line) => line.words.flatMap((word) => {
+      const probe = contrastProbe(item, index, styled, [{
+        x: line.x + word.x, y: line.y, width: word.width, height: line.height,
+      }], word.ink, word.fontSize, word.bold, word.index);
+      return probe ? [probe] : [];
+    }));
+  }
+  if (!textNode) return [];
+  const probe = contrastProbe(item, index, textNode, konvaLineBoxes(textNode), item.ink, textNode.fontSize(), item.bold);
+  return probe ? [probe] : [];
+}
+
+// Un filete o un subrayado que apenas roza la caja no es una tapa. Ocho píxeles en cada eje sí lo son.
+const coverMinimumPx = 8;
+
+/** Cruce de dos cajas. Un valor negativo significa que no se tocan. */
+function overlapSize(a: Bounds, b: Bounds) {
+  return {
+    width: Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x),
+    height: Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y),
+  };
+}
+
+/**
+ * Avisa cuando una capa dibujada encima tapa una palabra.
+ * Una placa o una retícula que quedó detrás no avisa: el texto se pinta después y se lee.
+ */
+function coveredTextWarnings(layers: readonly MeasuredLayer[], connectors: ReadonlyMap<number, Konva.Node>): MeasurementWarning[] {
+  const warnings: MeasurementWarning[] = [];
+  for (const textLayer of layers) {
+    const words = textLayer.text?.words;
+    if (!words?.length) continue;
+    for (const word of words) {
+      const box = { x: word.x, y: word.y, width: word.width, height: word.height };
+      for (const cover of layers) {
+        if (cover.index <= textLayer.index) continue;
+        const overlap = overlapSize(box, cover.bounds);
+        if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
+        const connector = connectors.get(cover.index);
+        if (connector && !connectorCoversWord(connector, box, coverMinimumPx)) continue;
+        warnings.push({
+          layer: textLayer.name, index: textLayer.index, code: "TEXT_COVERED",
+          word: word.index, cover: cover.name, coverIndex: cover.index,
+        });
+      }
+    }
+  }
+  return warnings;
+}
+
+/**
+ * Reúne las medidas en píxeles e identifica las capas cuya clave ya existía antes de la receta.
+ * También revisa el contraste, los logos cubiertos y qué caja conservaría el tamaño del texto.
+ */
+export function measureDocument(doc: TemplateDocument, originalLayerIds?: ReadonlySet<string>) {
+  const { name, width, height } = doc;
+  const safeArea = safeAreaForDocument(doc) ?? null;
+  // La superficie solo sirve para montar los nodos. Las medidas se leen antes de aplicar esta escala.
+  const scale = Math.min(1, 640 / Math.max(width, height));
+  return withRenderedScene(doc, (stage) => {
+    const art = stage.findOne<Konva.Group>(`.${artworkNodeName}`);
+    if (!art) throw Error("No se encontraron las capas del anuncio.");
+    const drawnLayers = new Map(art.getChildren().map((node) => [node.id(), node]));
+    const layers: MeasuredLayer[] = [];
+    const frames = new Map(doc.layers.map((item) => [item.id, item]));
+    const connectorNodes = new Map<number, Konva.Node>();
+    const warnings: MeasurementWarning[] = [];
+    const probes: ContrastProbe[] = [];
+
+    for (const [index, item] of doc.layers.entries()) {
+      // El índice sigue la pila final de capas, incluso cuando hay capas ocultas o nombres repetidos.
+      if (!item.visible || item.opacity === 0) continue;
+      // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
+      const layer: MeasuredLayer = { index, name: item.name, kind: item.kind, bounds: layerBounds(item) };
+      if (originalLayerIds?.has(item.id)) layer.id = item.id;
+      layers.push(layer);
+      const reference = { layer: item.name, index };
+      // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
+      const layerNode = drawnLayers.get(item.id);
+      if (layerNode && isConnector(item)) {
+        // La caja guardada permite editar los puntos libres. El informe usa el tramo y los remates dibujados.
+        const points = connectorPoints(item, frames);
+        const { start, end } = points;
+        layer.bounds = roundBox(connectorBounds(item, points));
+        layer.connector = { start: roundPoint(start), end: roundPoint(end), thickness: connectorSettings(item).thickness };
+        connectorNodes.set(index, layerNode);
+      }
+      if (layerNode instanceof Konva.Group && item.text.trim()) {
+        const styled = layerNode.findOne<Konva.Shape>(`.${wordTextNodeName}`);
+        const textNode = layerNode.findOne<Konva.Text>(`.${canvasTextNodeName}`);
+        layer.text = styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
+        probes.push(...contrastProbes(item, index, styled, textNode));
+      }
+      if (layer.text) {
+        const text = layer.text;
+        if (text.requestedFontSize !== null && text.fontSize < text.requestedFontSize) {
+          // La sugerencia usa la caja de la capa, en sus propios ejes incluso si está girada.
+          const recommendedBox = recommendTextBox(item, text.fontSize);
+          warnings.push({ ...reference, code: "TEXT_SHRUNK", reductionPx: text.requestedFontSize - text.fontSize,
+            ...(recommendedBox && { recommendedBox }) });
+        }
+        if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
+      }
+
+      // El texto usa sus renglones. En logos y distintivos importa toda la caja, incluido su gráfico.
+      // Otros recursos pueden llegar al borde del anuncio como parte del diseño.
+      const marginBounds = item.kind === "text" ? layer.text?.bounds
+        : item.kind === "logo" || item.kind === "badge" ? layer.bounds : null;
+      if (safeArea && marginBounds) {
+        const clearance = clearanceOf(marginBounds, safeArea);
+        layer.safeAreaClearancePx = clearance;
+        if (Object.values(clearance).some((value) => value < 0)) {
+          warnings.push({
+            ...reference,
+            code: "OUTSIDE_SAFE_AREA",
+            overflowPx: {
+              left: Math.max(0, -clearance.left), top: Math.max(0, -clearance.top),
+              right: Math.max(0, -clearance.right), bottom: Math.max(0, -clearance.bottom),
+            },
+          });
+        }
+      }
+    }
+    // Mide el logo completo antes de ocultar letras para leer el contraste.
+    warnings.push(...logoCoverageWarnings(doc, art));
+    // Oculta las letras para leer el fondo real. El lienzo se descarta al terminar, así que no hace falta restaurarlas.
+    if (probes.length) {
+      for (const node of [...art.find(`.${canvasTextNodeName}`), ...art.find(`.${wordTextNodeName}`)]) node.hide();
+      const pixels = stage.toCanvas({ pixelRatio: 1 });
+      warnings.push(...contrastWarnings(pixels, probes));
+    }
+    warnings.push(...coveredTextWarnings(layers, connectorNodes));
+    // El grupo reporta la caja de todos sus miembros, que es la esquina que usa transform-group.
+    const groups = doc.groups?.map((group) => {
+      const members = groupLayers(doc, group);
+      return { name: group.name, layers: members.map((item) => item.name), bounds: layerSelectionBounds(members, doc.layers) };
+    });
+    return { name, width, height, units: "px" as const, safeArea, layers, warnings, ...(groups?.length && { groups }) };
+  }, scale);
+}
+
+/** Localiza la capa que la receta retocó, por nombre único o por la clave que ya traía el documento. */
+function retouchTarget(doc: TemplateDocument, reference: unknown) {
+  if (reference && typeof reference === "object" && "id" in reference && typeof reference.id === "string") {
+    return doc.layers.find((item) => item.id === reference.id);
+  }
+  if (typeof reference !== "string") return undefined;
+  const found = doc.layers.filter((item) => item.name === reference);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * Avisa si clear-light se aplicó a una foto de fondo oscuro.
+ * No detiene la exportación: el retoque ya quedó en la máscara y la persona puede revisarlo.
+ */
+export async function clearLightOnDarkWarnings(input: unknown, doc: TemplateDocument) {
+  const changes = input && typeof input === "object" && "changes" in input && Array.isArray(input.changes)
+    ? input.changes : [];
+  const warnings: MeasurementWarning[] = [];
+  const reported = new Set<number>();
+  for (const change of changes) {
+    if (!change || typeof change !== "object" || !("op" in change) || change.op !== "retouch") continue;
+    if (!("actions" in change) || !Array.isArray(change.actions)) continue;
+    if (!change.actions.some((action: unknown) => action && typeof action === "object" && "op" in action && action.op === "clear-light")) continue;
+    const item = retouchTarget(doc, "layer" in change ? change.layer : undefined);
+    if (!item?.assetId || item.kind !== "photo") continue;
+    const index = doc.layers.indexOf(item);
+    if (reported.has(index)) continue;
+    let background: string;
+    try {
+      background = (await photoCard(item.assetId)).background;
+    } catch {
+      // Una foto que no se pudo abrir no debe ocultar el resto del informe.
+      continue;
+    }
+    if (background !== "dark") continue;
+    reported.add(index);
+    warnings.push({ layer: item.name, index, code: "CLEAR_LIGHT_ON_DARK" });
+  }
+  return warnings;
+}

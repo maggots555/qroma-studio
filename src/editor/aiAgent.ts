@@ -1,0 +1,373 @@
+import { agentCatalog, composeInBrowser, measureInBrowser, measureTextPhrase, type CatalogPart } from "./agentRender";
+import { readBrandKit } from "./brandKit";
+import type { ChatMessage, RevisionSuggestion } from "./aiApi";
+import type { TemplateDocument } from "./model";
+import { encodeAiDesign, describeCanvas } from "./aiWork";
+import {
+  requestJsonCompletion,
+  requestProviderStep,
+  type AgentToolCall,
+  type AgentToolResult,
+  type AgentToolSpec,
+  type AgentTurn,
+} from "./aiProviders";
+import type { AiSettings } from "./aiSettings";
+
+// Límite de rondas de herramientas por encargo para evitar bucles largos que consuman créditos de la API Key.
+const maxAgentTurns = 12;
+
+/** Resultado completo de una ejecución del agente local en el navegador. */
+export type LocalAiDesignResult = {
+  text: string;
+  doc: TemplateDocument | null;
+  qroma: string | null;
+  preview: string | null;
+};
+
+// Herramientas expuestas al LLM en modo BYOK. Ejecutan directamente los módulos locales del editor.
+const agentTools: readonly AgentToolSpec[] = [
+  {
+    name: "qroma_catalogo",
+    description:
+      "Consulta el catálogo instalado y el Kit de marca local del usuario (plantillas, fotos, logos propios, paleta de colores, formas, fuentes y esquema de receta). Agrupa varias secciones independientes con partes.",
+    parameters: {
+      type: "object",
+      properties: {
+        partes: {
+          type: "array",
+          items: { type: "string", enum: ["plantillas", "fotos", "formas", "fuentes", "esquema"] },
+          description: "Lista de 2 a 5 secciones a consultar en una sola llamada.",
+        },
+        parte: {
+          type: "string",
+          enum: ["plantillas", "fotos", "formas", "fuentes", "esquema"],
+          description: "Una sola sección del catálogo.",
+        },
+        id: {
+          type: "string",
+          description: "ID exacto de una plantilla para ver todas sus capas, grupos y márgenes.",
+        },
+        recurso: {
+          type: "string",
+          description: "ID de una foto, logo del Brand Kit o forma para leer su ficha de dimensiones y encuadre.",
+        },
+      },
+    },
+  },
+  {
+    name: "qroma_frase",
+    description: "Mide el ancho y alto de una frase suelta en píxeles antes de colocarla en el anuncio.",
+    parameters: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Texto exacto a medir." },
+        font: { type: "string", description: "Familia tipográfica del catálogo." },
+        fontSize: { type: "number", description: "Tamaño en píxeles." },
+        bold: { type: "boolean", description: "true para negrita." },
+        italic: { type: "boolean", description: "true para cursiva (solo familias compatibles)." },
+        width: { type: "number", description: "Ancho máximo de la caja en píxeles (opcional)." },
+      },
+      required: ["text", "font", "fontSize"],
+    },
+  },
+  {
+    name: "qroma_medir",
+    description:
+      "Aplica una receta en memoria y devuelve cajas, renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK) y opcionalmente una miniatura PNG para revisión visual.",
+    parameters: {
+      type: "object",
+      properties: {
+        receta: {
+          type: "object",
+          description:
+            "Objeto receta con name, base ({ type: 'blank', width, height }, { type: 'template', id } o { type: 'current' }) y changes (arreglo de operaciones add, edit, remove, move, style-word, align, distribute, anchor, connect, retouch, group, etc.).",
+        },
+        vistaPrevia: {
+          type: "boolean",
+          description: "true para adjuntar una miniatura PNG y revisar el resultado visualmente antes de componer.",
+        },
+      },
+      required: ["receta"],
+    },
+  },
+  {
+    name: "qroma_componer",
+    description:
+      "Genera el diseño editable final (.qroma y vista previa) a partir de la receta validada y lo entrega al lienzo del usuario.",
+    parameters: {
+      type: "object",
+      properties: {
+        receta: {
+          type: "object",
+          description: "La misma receta ya medida y corregida con qroma_medir.",
+        },
+      },
+      required: ["receta"],
+    },
+  },
+];
+
+// Instrucciones del agente local en español: orden de trabajo, unidades de model.ts y criterio de medición.
+const systemInstructions = `Eres el diseñador asistido de Qroma Studio, un editor gráfico que corre 100 % en el navegador.
+
+ORDEN DE TRABAJO
+1. Consulta primero qroma_catalogo (agrupando secciones en partes, por ejemplo ["plantillas", "fotos", "formas", "fuentes"]) para conocer las plantillas, fotos, formas, fuentes y el Kit de marca local del usuario (brandKit: logos, fotos, colores y textos propios).
+2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ... } o parte de una plantilla del catálogo con base: { "type": "template", "id": "..." }.
+3. Antes de entregar, llama SIEMPRE a qroma_medir con vistaPrevia: true.
+4. Revisa todos los avisos de qroma_medir y la vista previa PNG:
+   - TEXT_SHRUNK / TEXT_CLIPPED: agranda la caja (usa recommendedBox si aparece) o ajusta fontSize/texto.
+   - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
+   - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
+   - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
+   - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
+5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y explica brevemente en español qué creaste o ajustaste.
+
+UNIDADES Y REGLAS DE LA RECETA
+- x, y, width, height y fontSize son píxeles del anuncio.
+- opacity, focusX, focusY, contactShadow y shapeShadow van de 0 a 1.
+- rotation y design.angle van en grados.
+- photoZoom va de 1 a 8.
+- Usa ink para el color del texto o trazos de patrón, y color para rellenos sólidos o iniciales de degradado.
+- En add indica kind, name y set. En edit indica layer (nombre exacto o { "id": "..." }) y set (sin kind).
+- Si el usuario tiene logos o colores en su Kit de marca local (brandKit), úsalos cuando el encargo mencione su marca o no especifique otra paleta.
+- No inventes assetId que no existan en el catálogo, el Brand Kit o el lienzo actual.`;
+
+/** Describe la etapa actual en español para la animación del lienzo y el indicador del chat. */
+function phaseForTool(name: string): { phase: string; detail: string } {
+  if (name === "qroma_catalogo") return { phase: "viendo el catálogo", detail: "Consultando catálogo y Kit de marca" };
+  if (name === "qroma_frase") return { phase: "midiendo", detail: "Midiendo tipografía del titular" };
+  if (name === "qroma_medir") return { phase: "midiendo", detail: "Midiendo cajas, contraste y vista previa" };
+  if (name === "qroma_componer") return { phase: "dibujando", detail: "Componiendo el anuncio final en el lienzo" };
+  return { phase: "pensando", detail: `Ejecutando ${name}` };
+}
+
+/**
+ * Ejecuta el bucle completo de diseño asistido directamente en el navegador usando la API Key del usuario.
+ * No requiere servidor: las herramientas llaman al mismo motor de composición y medición del editor.
+ */
+export async function runLocalAiDesign({
+  settings,
+  prompt,
+  history,
+  source,
+  continueFromCanvas,
+  signal,
+  onPhase,
+}: {
+  settings: AiSettings;
+  prompt: string;
+  history: readonly ChatMessage[];
+  source: TemplateDocument;
+  continueFromCanvas: boolean;
+  signal: AbortSignal;
+  onPhase: (phase: string, detail?: string) => void;
+}): Promise<LocalAiDesignResult> {
+  onPhase("preparando el diseño", "Preparando lienzo y Kit de marca");
+  const kit = await readBrandKit();
+  signal.throwIfAborted();
+
+  // Conserva los últimos turnos de la conversación para mantener contexto sin inflar tokens.
+  const turns: AgentTurn[] = history
+    .slice(-8)
+    .filter((entry) => entry.text.trim())
+    .map((entry) => entry.role === "user"
+      ? { role: "user", text: entry.text }
+      : { role: "assistant", text: entry.text, toolCalls: [] });
+
+  const canvasSummary = describeCanvas(source);
+  const brandSummary = {
+    name: kit.name,
+    colors: kit.colors.map(({ label, hex }) => ({ label, hex })),
+    logos: kit.logos.map(({ id, label, width, height }) => ({ id, label, width, height })),
+    photos: kit.photos.map(({ id, label, width, height }) => ({ id, label, width, height })),
+    snippets: kit.snippets.map(({ label, text }) => ({ label, text })),
+  };
+  const contextNote = [
+    `Encargo del usuario:\n${prompt}`,
+    `Lienzo actual (${source.width}×${source.height} px, ${continueFromCanvas ? "el usuario pidió continuar sobre este lienzo" : "puedes continuar con base.type='current' o crear uno nuevo según el encargo"}):`,
+    JSON.stringify(canvasSummary),
+    `Kit de marca local disponible:\n${JSON.stringify(brandSummary)}`,
+  ].join("\n\n");
+
+  turns.push({ role: "user", text: contextNote });
+
+  let composed: { doc: TemplateDocument; qroma: string; preview: string } | null = null;
+  let finalText = "";
+
+  for (let stepIndex = 0; stepIndex < maxAgentTurns; stepIndex++) {
+    signal.throwIfAborted();
+    onPhase("pensando", stepIndex === 0 ? "Analizando el encargo" : "Revisando resultados y ajustando diseño");
+    const step = await requestProviderStep(settings, systemInstructions, turns, agentTools, signal);
+    signal.throwIfAborted();
+
+    if (step.text) finalText = step.text;
+    turns.push({ role: "assistant", text: step.text, toolCalls: step.toolCalls });
+
+    if (!step.toolCalls.length) break;
+
+    const results: AgentToolResult[] = [];
+    for (const call of step.toolCalls) {
+      signal.throwIfAborted();
+      const info = phaseForTool(call.name);
+      onPhase(info.phase, info.detail);
+      const executed = await executeToolCall(call, source, signal);
+      if (executed.composed) composed = executed.composed;
+      results.push(executed.result);
+    }
+    turns.push({ role: "tool", results });
+  }
+
+  onPhase("listo", composed ? "Diseño listo" : "Respuesta lista");
+  return {
+    text: finalText || (composed ? "Listo, apliqué el diseño al lienzo." : "No se generó ningún cambio en el lienzo."),
+    doc: composed?.doc ?? null,
+    qroma: composed?.qroma ?? null,
+    preview: composed?.preview ?? null,
+  };
+}
+
+/** Ejecuta una llamada de herramienta solicitada por el modelo usando los módulos locales de Qroma. */
+async function executeToolCall(
+  call: AgentToolCall,
+  currentDoc: TemplateDocument,
+  signal: AbortSignal,
+): Promise<{
+  result: AgentToolResult;
+  composed?: { doc: TemplateDocument; qroma: string; preview: string };
+}> {
+  if (call.parseError) {
+    return {
+      result: { callId: call.id, name: call.name, output: { error: call.parseError } },
+    };
+  }
+  try {
+    if (call.name === "qroma_catalogo") {
+      const args = call.args;
+      const data = await agentCatalog({
+        id: typeof args.id === "string" ? args.id : undefined,
+        resource: typeof args.recurso === "string" ? args.recurso : undefined,
+        part: typeof args.parte === "string" ? args.parte as CatalogPart : undefined,
+        parts: Array.isArray(args.partes) ? args.partes.filter((item): item is CatalogPart => typeof item === "string") : undefined,
+      });
+      return { result: { callId: call.id, name: call.name, output: data } };
+    }
+    if (call.name === "qroma_frase") {
+      const args = call.args;
+      const measured = await measureTextPhrase({
+        text: String(args.text ?? ""),
+        font: String(args.font ?? "Inter Variable") as Parameters<typeof measureTextPhrase>[0]["font"],
+        fontSize: Number(args.fontSize ?? 48),
+        bold: Boolean(args.bold),
+        italic: Boolean(args.italic),
+        ...(typeof args.width === "number" ? { width: args.width } : {}),
+      });
+      return { result: { callId: call.id, name: call.name, output: measured } };
+    }
+    if (call.name === "qroma_medir") {
+      const report = await measureInBrowser(call.args.receta, currentDoc, Boolean(call.args.vistaPrevia));
+      const { preview, ...metrics } = report;
+      return {
+        result: {
+          callId: call.id,
+          name: call.name,
+          output: metrics,
+          ...(preview ? { previewBase64: preview } : {}),
+        },
+      };
+    }
+    if (call.name === "qroma_componer") {
+      const built = await composeInBrowser(call.args.receta, currentDoc);
+      signal.throwIfAborted();
+      const qroma = await encodeAiDesign(built.doc, signal);
+      return {
+        result: {
+          callId: call.id,
+          name: call.name,
+          output: { ok: true, name: built.doc.name, width: built.doc.width, height: built.doc.height },
+          previewBase64: built.preview,
+        },
+        composed: { doc: built.doc, qroma, preview: built.preview },
+      };
+    }
+    return {
+      result: { callId: call.id, name: call.name, output: { error: `Herramienta desconocida: ${call.name}` } },
+    };
+  } catch (error) {
+    // Si la persona canceló la generación, propaga la cancelación para detener el bucle de inmediato.
+    if (signal.aborted) throw error;
+    // Devuelve el error estructurado al modelo para que corrija su receta en el siguiente turno.
+    return {
+      result: {
+        callId: call.id,
+        name: call.name,
+        output: { error: error instanceof Error ? error.message : String(error) },
+      },
+    };
+  }
+}
+
+/**
+ * Solicita al proveedor BYOK una idea completa para rellenar el formulario de anuncio genérico.
+ * Garantiza que los campos elegidos manualmente por la persona se conserven.
+ */
+export async function suggestLocalRevision(
+  settings: AiSettings,
+  photos: { id: string; label: string }[],
+  choice: {
+    tipo?: RevisionSuggestion["tipo"];
+    diseno?: RevisionSuggestion["diseno"];
+    formato?: RevisionSuggestion["formato"];
+  },
+  signal: AbortSignal,
+): Promise<RevisionSuggestion> {
+  const photoList = photos.slice(0, 40).map((item) => item.label).join(", ");
+  const prompt = [
+    "Propón una idea concreta y profesional en español para un anuncio promocional o informativo.",
+    `Fotos disponibles en el catálogo (elige nombres descriptivos de esta lista): ${photoList}.`,
+    `Preferencias fijadas por el usuario (respétalas si tienen valor): ${JSON.stringify(choice)}.`,
+    "Devuelve un JSON con exactamente estas claves de texto (y zoom booleano):",
+    'diseno ("revision"|"panel"|"franja"|"cartel"|"comparacion"), formato ("skyscraper"|"cabecera"|"medio"|"footer"), tipo ("servicio"|"producto"|"recomendación"|"tip"), categoria, titular, apoyo, impacto, frase, foto, zoom (boolean), etiqueta, decision, explicacion, destaque, boton, antesFoto, antesNombre, antesDetalle, ahoraNombre, ahoraDetalle, beneficio1, beneficio2, beneficio3.',
+  ].join("\n\n");
+
+  const parsed = await requestJsonCompletion(
+    settings,
+    "Eres un redactor publicitario en español (es-MX). Responde solo JSON válido con textos breves y claros.",
+    prompt,
+    signal,
+  ) as Partial<RevisionSuggestion>;
+
+  const validDisenos = new Set<RevisionSuggestion["diseno"]>(["revision", "panel", "franja", "cartel", "comparacion"]);
+  const validFormatos = new Set<RevisionSuggestion["formato"]>(["skyscraper", "cabecera", "medio", "footer"]);
+  const validTipos = new Set<RevisionSuggestion["tipo"]>(["servicio", "producto", "recomendación", "tip"]);
+
+  const diseno = choice.diseno ?? (parsed.diseno && validDisenos.has(parsed.diseno) ? parsed.diseno : "revision");
+  const formato = choice.formato ?? (parsed.formato && validFormatos.has(parsed.formato) ? parsed.formato : "skyscraper");
+  const tipo = choice.tipo ?? (parsed.tipo && validTipos.has(parsed.tipo) ? parsed.tipo : "producto");
+  const str = (value: unknown, fallback = "") => typeof value === "string" ? value.trim() : fallback;
+
+  return {
+    diseno,
+    formato,
+    tipo,
+    categoria: str(parsed.categoria, "DESTACADO"),
+    titular: str(parsed.titular, "Diseño que comunica"),
+    apoyo: str(parsed.apoyo, "Solución práctica para"),
+    impacto: str(parsed.impacto, "TU DÍA"),
+    frase: str(parsed.frase, "Calidad y desempeño listos cuando los necesitas."),
+    foto: str(parsed.foto, photos[0]?.label ?? "Laptop"),
+    zoom: diseno === "cartel" || diseno === "comparacion" ? false : Boolean(parsed.zoom),
+    etiqueta: str(parsed.etiqueta, "DETALLE CLAVE"),
+    decision: str(parsed.decision, "¿Listo para dar el siguiente paso?"),
+    explicacion: str(parsed.explicacion, "Compara opciones claras y elige la alternativa que mejor se adapta a tu proyecto."),
+    destaque: str(parsed.destaque, ""),
+    boton: str(parsed.boton, "Conocer más"),
+    antesFoto: str(parsed.antesFoto, photos[1]?.label ?? photos[0]?.label ?? ""),
+    antesNombre: str(parsed.antesNombre, "Antes"),
+    antesDetalle: str(parsed.antesDetalle, "Proceso manual lento y sin orden."),
+    ahoraNombre: str(parsed.ahoraNombre, "Ahora"),
+    ahoraDetalle: str(parsed.ahoraDetalle, "Flujo ágil con resultados consistentes."),
+    beneficio1: str(parsed.beneficio1, "Ahorra tiempo desde el primer día"),
+    beneficio2: str(parsed.beneficio2, "Resultados profesionales y editables"),
+    beneficio3: str(parsed.beneficio3, "Listo para publicar en cualquier formato"),
+  };
+}

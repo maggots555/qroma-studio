@@ -1,0 +1,135 @@
+/* Las capas de noche cambian de opacidad. Las formas de los cerros y la costa mantienen su contorno. */
+.about-beach-night-sky {
+  position: absolute;
+  inset: 0 0 calc(100% - var(--beach-horizon));
+  overflow: hidden;
+}
+
+.about-beach-night-sky::before,
+.about-beach-headland::after,
+.about-beach-water::before,
+.about-beach-sand::after,
+.about-beach-foam::after {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  content: "";
+  animation: about-beach-night-color var(--beach-dusk-span) linear var(--beach-dusk-start) forwards;
+}
+
+.about-beach-night-sky::before {
+  background:
+    radial-gradient(ellipse at var(--beach-moon-x) 95%, #617a9a91, transparent 66%),
+    linear-gradient(#0a1532, #18264b 58%, #32415f);
+}
+
+.about-beach-headland::after {
+  --night-opacity: .95;
+  background: linear-gradient(#283552, #18273f);
+}
+
+.about-beach-water::before {
+  --night-opacity: .94;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 15px, #99cee41f 15px 16px, transparent 16px 25px),
+    radial-gradient(ellipse at var(--beach-moon-x) 3%, #57738c, transparent 68%),
+    linear-gradient(180deg, #213650, #112a44 70%, #1a3b51);
+}
+
+.about-beach-sand::after {
+  --night-opacity: .95;
+  background:
+    repeating-linear-gradient(158deg, transparent 0 29px, #bed3ea15 29px 30px, transparent 30px 57px),
+    linear-gradient(168deg, #5a667d, #45536f 63%, #343e59);
+}
+
+.about-beach-foam::after {
+  --night-opacity: .84;
+  background: linear-gradient(134deg, #385e72, #728fa2 78%, #a0c0c9);
+}
+
+.about-beach-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: about-beach-night-color
+    calc(var(--beach-night-start) - var(--beach-stars-start)) ease-out var(--beach-stars-start) forwards;
+}
+
+.about-beach-star {
+  position: absolute;
+  width: var(--star-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f4f7ee;
+  box-shadow: 0 0 5px #afd6ff;
+  animation: about-beach-twinkle calc(6s + var(--star-rhythm)) ease-in-out
+    calc(var(--beach-stars-start) + var(--star-rhythm)) infinite alternate;
+}
+
+.about-beach-star--bright {
+  color: #e3f1ff;
+  box-shadow: 0 0 8px 2px #a9d8ffa0;
+}
+
+.about-beach-star--bright::before,
+.about-beach-star--bright::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 9px;
+  translate: -50% -50%;
+  background: linear-gradient(transparent, currentColor, transparent);
+  content: "";
+}
+
+.about-beach-star--bright::after { rotate: 90deg; }
+
+/* La luna comienza en la línea del agua. El marco del cielo oculta la parte que aún no sale. */
+.about-beach-moon {
+  position: absolute;
+  top: 60%;
+  left: var(--beach-moon-x);
+  width: clamp(45px, 8cqw, 78px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  opacity: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 62% 28%, #a7bdcb82, transparent 22%),
+    radial-gradient(ellipse at 44% 57%, #a6bec98a, transparent 24%),
+    radial-gradient(circle at 29% 38%, #becad39e, transparent 19%),
+    linear-gradient(160deg, #f8f6de, #d1e3e9 78%, #bacfea);
+  box-shadow: 0 0 27px 5px #c2e0f552, 0 0 76px 19px #a6d6ff45;
+  animation: about-beach-moonrise var(--beach-moon-span) ease-out var(--beach-moon-start) forwards;
+}
+
+@keyframes about-beach-night-color {
+  to { opacity: var(--night-opacity, 1); }
+}
+
+@keyframes about-beach-moonrise {
+  from { opacity: 0; transform: translateY(18cqh); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes about-beach-twinkle {
+  0%, 28% { opacity: .48; transform: scale(.88); }
+  75%, 100% { opacity: 1; transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Los horarios se conservan. La luz cambia por etapas y la luna aparece sin desplazarse. */
+  .about-beach-night-sky::before,
+  .about-beach-headland::after,
+  .about-beach-water::before,
+  .about-beach-sand::after,
+  .about-beach-foam::after,
+  .about-beach-stars {
+    animation-timing-function: steps(4, end);
+  }
+
+  .about-beach-star { animation: none; }
+  .about-beach-moon { animation: about-beach-night-color 0s var(--beach-moon-start) forwards; }
+}

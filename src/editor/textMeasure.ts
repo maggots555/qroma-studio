@@ -1,0 +1,171 @@
+import Konva from "konva";
+import { defaultLineHeight } from "./designs";
+import { canvasFont, loadCanvasFonts } from "./fonts";
+import { layerBounds, localBoxOnLayer, type Bounds } from "./layerLayout";
+import { fontNames, type LayerData } from "./model";
+import { fitTextSize, textFitSettings } from "./textFit";
+import { canvasFontSpec, hasItalicFace, konvaFontStyle } from "./typography";
+import { hasWordText, layoutWordText } from "./wordTextLayout";
+
+export type LocalWord = {
+  index: number;
+  text: string;
+  line: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+/** Caja de cada renglón en el espacio local del nodo, con la misma alineación que usa Konva. */
+export function konvaLineBoxes(node: Konva.Text) {
+  const lines = node.textArr;
+  const fontSize = node.fontSize();
+  const lineHeightPx = fontSize * node.lineHeight();
+  const padding = node.padding();
+  const availableWidth = node.width() - padding * 2;
+  const freeHeight = node.height() - padding * 2 - lines.length * lineHeightPx;
+  const top = padding + (node.verticalAlign() === "middle" ? freeHeight / 2 : 0);
+  const alignment = node.align() === "right" ? 1 : node.align() === "center" ? 0.5 : 0;
+  return lines.map(({ width }, index) => ({
+    x: padding + (availableWidth - width) * alignment,
+    y: top + index * lineHeightPx,
+    width,
+    height: lineHeightPx,
+  }));
+}
+
+/**
+ * Reparte un renglón de Konva en palabras.
+ * Los espacios no tienen índice y la puntuación se queda con la palabra, igual que style-word.
+ */
+export function wordsOnTextNode(node: Konva.Text): LocalWord[] {
+  const lines = konvaLineBoxes(node);
+  const spacing = node.letterSpacing();
+  let index = 0;
+  const words: LocalWord[] = [];
+  node.textArr.forEach((line, lineIndex) => {
+    const box = lines[lineIndex];
+    if (!box) return;
+    const parts = line.text.match(/\s+|\S+/gu) ?? [];
+    let cursor = box.x;
+    for (const part of parts) {
+      // Konva suma el espaciado una vez por carácter. La misma cuenta mantiene el cursor sobre el renglón.
+      const glyphs = Array.from(part).length;
+      const width = node.measureSize(part).width + (spacing ? spacing * glyphs : 0);
+      if (/\S/u.test(part)) {
+        words.push({
+          index: index++, text: part, line: lineIndex,
+          x: cursor, y: box.y, width, height: box.height,
+        });
+      }
+      cursor += width;
+    }
+  });
+  return words;
+}
+
+/** Arma el nodo con el que se dibuja un texto sin estilos por palabra, para medir sus palabras. */
+function openPlainText(item: LayerData, verticalAlign: "top" | "middle") {
+  const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
+  const fontSize = fitTextSize(
+    item.text, item.width, item.height, item.fontSize, fontFamily, fontStyle, lineHeight, tracking,
+  );
+  return new Konva.Text({
+    text: item.text, width: item.width, height: item.height, fontSize, fontFamily, fontStyle,
+    align: item.align, verticalAlign, lineHeight, letterSpacing: fontSize * tracking,
+  });
+}
+
+/** Devuelve las palabras en coordenadas locales de una capa de texto. */
+export function localWordBoxes(item: LayerData): LocalWord[] {
+  if (!item.text.trim() || item.kind !== "text") return [];
+  if (hasWordText(item)) {
+    return layoutWordText(item).lines.flatMap((line, lineIndex) => line.words.map((word) => ({
+      index: word.index, text: word.text, line: lineIndex,
+      x: line.x + word.x, y: line.y, width: word.width, height: line.height,
+    })));
+  }
+  const node = openPlainText(item, "top");
+  try {
+    return wordsOnTextNode(node);
+  } finally {
+    node.destroy();
+  }
+}
+
+/**
+ * Caja de la capa completa o de una de sus palabras, en píxeles del anuncio.
+ * Sirve para anclar otra capa sin volver a dibujar el lienzo.
+ */
+export function referenceBox(item: LayerData, word?: number): Bounds {
+  if (word === undefined) return layerBounds(item);
+  if (item.kind !== "text") throw Error("La palabra solo se usa cuando la referencia es texto.");
+  const local = localWordBoxes(item).find((entry) => entry.index === word);
+  if (!local) throw Error(`La capa «${item.name}» no tiene la palabra ${word}.`);
+  return localBoxOnLayer(item, local);
+}
+
+export type PhraseMeasure = {
+  text: string;
+  font: LayerData["font"];
+  fontSize: number;
+  bold: boolean;
+  italic?: boolean;
+  width?: number;
+  tracking?: number;
+  leading?: number;
+};
+
+/**
+ * Mide una frase suelta, sin anuncio ni archivos.
+ * Si llega width, el texto salta de renglón dentro de ese ancho. Si no, cada salto escrito es un renglón.
+ */
+export async function measurePhrase(input: PhraseMeasure) {
+  if (!input.text.trim()) throw Error("La frase está vacía.");
+  if (!fontNames.includes(input.font)) throw Error(`La fuente «${input.font}» no está en el catálogo.`);
+  // La medición de Gemini también llega por HTTP. Una cadena "false" no debe activar la cursiva.
+  if (input.italic !== undefined && typeof input.italic !== "boolean") throw Error("Para italic usa true o false.");
+  if (input.italic && !hasItalicFace(input.font)) throw Error(`La fuente «${input.font}» no tiene cursiva.`);
+  if (!(input.fontSize > 0) || input.fontSize > 8192) throw Error("El tamaño de la frase debe estar entre 0 y 8192 px.");
+  const family = canvasFont(input.font);
+  await loadCanvasFonts();
+  // Carga y mide la misma variante para conservar el ancho real de la frase.
+  const loaded = await document.fonts.load(canvasFontSpec(family, input.bold, input.fontSize, input.italic), input.text);
+  if (!loaded.length) throw Error(`La fuente ${family} no está lista.`);
+  const leading = input.leading ?? defaultLineHeight;
+  const tracking = input.tracking ?? 0;
+  // Sin ancho pedido, una caja muy ancha deja cada salto de línea escrito en su propio renglón.
+  const boxWidth = input.width ?? 100000;
+  const node = new Konva.Text({
+    text: input.text,
+    width: boxWidth,
+    height: 100000,
+    fontSize: input.fontSize,
+    fontFamily: family,
+    fontStyle: konvaFontStyle(input.bold, input.italic),
+    align: "left",
+    verticalAlign: "top",
+    lineHeight: leading,
+    letterSpacing: input.fontSize * (tracking / 100),
+  });
+  try {
+    const lines = node.textArr.map(({ text, width }) => ({
+      text,
+      width: Number(width.toFixed(2)),
+    }));
+    const width = lines.reduce((wide, line) => Math.max(wide, line.width), 0);
+    return {
+      units: "px" as const,
+      font: input.font,
+      fontSize: input.fontSize,
+      bold: input.bold,
+      ...(input.italic !== undefined && { italic: input.italic }),
+      width: Number(width.toFixed(2)),
+      height: Number((lines.length * input.fontSize * leading).toFixed(2)),
+      lines,
+    };
+  } finally {
+    node.destroy();
+  }
+}

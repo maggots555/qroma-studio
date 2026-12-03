@@ -1,0 +1,52 @@
+import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
+import { TextDesignFields } from "./DesignFields";
+import { NumberField } from "./NumberField";
+import { TextBoxSuggestion } from "./TextBoxSuggestion";
+import { fontNames, type LayerData } from "./model";
+import { acceptsItalic, changeLayerFont } from "./typography";
+
+/** Ajusta fuente, tamaño y estilo desde la misma sección de texto del inspector. */
+export function TypographyFields({ item, fontsReady, change }: {
+  item: LayerData;
+  fontsReady: boolean;
+  change: (patch: Partial<LayerData>) => void;
+}) {
+  // Las opciones de alineación guardan los mismos valores que acepta la receta.
+  const alignments = [
+    { value: "left", label: "izquierda", icon: AlignLeft },
+    { value: "center", label: "centro", icon: AlignCenter },
+    { value: "right", label: "derecha", icon: AlignRight },
+  ] as const;
+  const italicAvailable = acceptsItalic(item);
+  return <>
+    <label>
+      Tipografía
+      <select value={item.font} onChange={(event) => change(changeLayerFont(item, event.target.value as LayerData["font"]))}>
+        {fontNames.map((font) => <option key={font}>{font}</option>)}
+      </select>
+    </label>
+    <NumberField label="Tamaño" value={item.fontSize} min={1} max={8192} onChange={(fontSize) => change({ fontSize })} />
+    {item.kind === "text" && !item.assetId && <TextBoxSuggestion item={item} fontsReady={fontsReady} />}
+    <div className="segments">
+      <button type="button" aria-label="Negrita" aria-pressed={item.bold} onClick={() => change({ bold: !item.bold })}>
+        <b>B</b>
+      </button>
+      {(item.kind === "text" || item.kind === "badge") && !item.assetId && (
+        <button type="button" aria-label="Cursiva" aria-pressed={Boolean(item.italic)} disabled={!italicAvailable}
+          title={italicAvailable ? "Cursiva" : "Esta fuente no tiene cursiva"} onClick={() => change({ italic: !item.italic })}>
+          <i>I</i>
+        </button>
+      )}
+      {alignments.map(({ value, label, icon: Icon }) => (
+        <button type="button" key={value} aria-label={`Alinear ${label}`} aria-pressed={item.align === value} onClick={() => change({ align: value })}>
+          <Icon size={16} />
+        </button>
+      ))}
+    </div>
+    <TextDesignFields item={item} change={change} />
+    <details className="font-note">
+      <summary>Fuentes del anuncio</summary>
+      Qroma dibuja con sus propios archivos de fuentes para conservar los renglones al abrir o exportar en otro equipo.
+    </details>
+  </>;
+}

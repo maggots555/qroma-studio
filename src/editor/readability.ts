@@ -1,0 +1,159 @@
+// El texto grande usa el mínimo de títulos. El resto usa el de texto corrido. Son los umbrales de WCAG para poder leer.
+export const contrastMinimums = { large: 3, body: 4.5 } as const;
+const largeTextPx = 24;
+const boldLargeTextPx = 18.66;
+
+type RGB = { r: number; g: number; b: number };
+
+export type ContrastProbe = {
+  layer: string;
+  index: number;
+  ink: string;
+  fontSize: number;
+  bold: boolean;
+  opacity: number;
+  outlineColor?: string;
+  outlineWidth?: number;
+  word?: number;
+  points: { x: number; y: number }[];
+};
+
+export type ContrastWarning = {
+  layer: string;
+  index: number;
+  code: "LOW_CONTRAST";
+  ratio: number;
+  minimum: number;
+  word?: number;
+};
+
+/** Elige el contraste mínimo según el tamaño dibujado. Un título grande se lee con menos diferencia que una nota chica. */
+export function minimumReadableContrast(fontSize: number, bold: boolean) {
+  const large = fontSize >= largeTextPx || (bold && fontSize >= boldLargeTextPx);
+  return large ? contrastMinimums.large : contrastMinimums.body;
+}
+
+/** Un contorno fino no salva un relleno que se confunde con el fondo. Solo cuenta si forma un borde visible. */
+export function outlineHelps(width: number, fontSize: number) {
+  return width >= Math.max(2, fontSize * 0.08);
+}
+
+/** Reparte puntos por el centro del renglón, donde están las letras y no el aire del interlineado. */
+export function glyphSamplePoints(box: { x: number; y: number; width: number; height: number }) {
+  if (box.width < 1 || box.height < 1) return [];
+  const columns = Math.min(10, Math.max(3, Math.ceil(box.width / 14)));
+  const rows = box.height >= 22 ? 2 : 1;
+  const points: { x: number; y: number }[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    const y = box.y + box.height * (rows === 1 ? 0.5 : 0.35 + row * 0.3);
+    for (let column = 0; column < columns; column += 1) {
+      // Deja un margen a los lados para no medir el hueco que queda antes de la primera letra.
+      const x = box.x + box.width * (0.12 + 0.76 * ((column + 0.5) / columns));
+      points.push({ x, y });
+    }
+  }
+  return points;
+}
+
+/** Convierte un canal de 0 a 255 a la luz que usa el cálculo de contraste. */
+function channel(value: number) {
+  const unit = value / 255;
+  return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+}
+
+/** Lee #rrggbb. Un color ilegible no participa en el aviso. */
+function rgbOf(hex: string): RGB | null {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return null;
+  return {
+    r: Number.parseInt(hex.slice(1, 3), 16),
+    g: Number.parseInt(hex.slice(3, 5), 16),
+    b: Number.parseInt(hex.slice(5, 7), 16),
+  };
+}
+
+/** Mezcla la tinta con el fondo según la opacidad de la capa. Una capa translúcida se lee peor. */
+function blend(ink: RGB, background: RGB, opacity: number): RGB {
+  const cover = Math.min(1, Math.max(0, opacity));
+  return {
+    r: ink.r * cover + background.r * (1 - cover),
+    g: ink.g * cover + background.g * (1 - cover),
+    b: ink.b * cover + background.b * (1 - cover),
+  };
+}
+
+/** Devuelve la relación de contraste entre dos colores. 1 significa que son iguales. */
+export function contrastRatio(foreground: RGB, background: RGB) {
+  const first = 0.2126 * channel(foreground.r) + 0.7152 * channel(foreground.g) + 0.0722 * channel(foreground.b);
+  const second = 0.2126 * channel(background.r) + 0.7152 * channel(background.g) + 0.0722 * channel(background.b);
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Compone un píxel transparente sobre blanco, que es como se ve el PNG si el anuncio no cubre esa zona. */
+function overWhite(r: number, g: number, b: number, alpha: number): RGB {
+  const cover = alpha / 255;
+  return {
+    r: r * cover + 255 * (1 - cover),
+    g: g * cover + 255 * (1 - cover),
+    b: b * cover + 255 * (1 - cover),
+  };
+}
+
+/**
+ * Avisa si una parte importante del texto no se separa del fondo.
+ * Usa la mediana y también el tramo más débil, para no ignorar un renglón que cruza una zona clara.
+ * Devuelve null si hay pocas muestras o si el texto sí se lee.
+ */
+function unreadRatio(ratios: number[], minimum: number) {
+  if (ratios.length < 3) return null;
+  const sorted = [...ratios].sort((left, right) => left - right);
+  const median = sorted[Math.floor((sorted.length - 1) / 2)];
+  // El percentil 35 representa una franja del texto, no un solo píxel suelto.
+  const weak = sorted[Math.floor((sorted.length - 1) * 0.35)];
+  if (median >= minimum && weak >= minimum) return null;
+  return Number(Math.min(median, weak).toFixed(2));
+}
+
+/** Compara cada sonda con los píxeles que quedaron detrás de las letras y deja un aviso por capa. */
+export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProbe[]): ContrastWarning[] {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context || !probes.length) return [];
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const worst = new Map<number, ContrastWarning>();
+
+  for (const probe of probes) {
+    const ink = rgbOf(probe.ink);
+    if (!ink) continue;
+    const minimum = minimumReadableContrast(probe.fontSize, probe.bold);
+    const outline = probe.outlineColor ? rgbOf(probe.outlineColor) : null;
+    const useOutline = outline !== null && outlineHelps(probe.outlineWidth ?? 0, probe.fontSize);
+    const ratios: number[] = [];
+    for (const point of probe.points) {
+      const x = Math.round(point.x);
+      const y = Math.round(point.y);
+      if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) continue;
+      const offset = (y * canvas.width + x) * 4;
+      const background = overWhite(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+      const fill = contrastRatio(blend(ink, background, probe.opacity), background);
+      const edge = useOutline && outline
+        ? contrastRatio(blend(outline, background, probe.opacity), background)
+        : 0;
+      // Si el contorno es grueso, basta con que el borde o el relleno se distingan del fondo.
+      ratios.push(Math.max(fill, edge));
+    }
+    const ratio = unreadRatio(ratios, minimum);
+    if (ratio === null) continue;
+    const current = worst.get(probe.index);
+    if (current && current.ratio <= ratio) continue;
+    worst.set(probe.index, {
+      layer: probe.layer,
+      index: probe.index,
+      code: "LOW_CONTRAST",
+      ratio,
+      minimum,
+      ...(probe.word !== undefined && { word: probe.word }),
+    });
+  }
+  return [...worst.values()].sort((left, right) => left.index - right.index);
+}
