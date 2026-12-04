@@ -1,0 +1,33 @@
+.github-repo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  flex: none;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--muted);
+  text-decoration: none;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.github-repo-link:hover,
+.github-repo-link:focus-visible {
+  border-color: var(--highlight);
+  background: var(--panel);
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .github-repo-link {
+    width: 30px;
+    height: 30px;
+  }
+
+  .github-repo-link svg {
+    width: 15px;
+    height: 15px;
+  }
+}

@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import {
-  LayoutGrid,
-  Download,
-  Eye,
-  SlidersHorizontal,
-  X,
-  MessagesSquare,
-} from "lucide-react";
+import { Download, Eye, LayoutGrid, MessagesSquare, SlidersHorizontal, X } from "lucide-react";
+import { GithubRepoLink } from "./GithubRepoLink";
 import { LocalSaveBadge } from "./LocalSaveBadge";
 import {
   blank,
@@ -1180,6 +1174,7 @@ export default function Editor() {
               </button>
             </>
           )}
+          <GithubRepoLink />
         </div>
       </header>
       {showingLibrary && (

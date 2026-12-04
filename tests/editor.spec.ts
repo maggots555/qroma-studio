@@ -2589,6 +2589,12 @@ test("avisa que todo se guarda solo en el navegador en Biblioteca, barra superio
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
 
+  // El botón de GitHub en la barra superior abre el repositorio open source en otra pestaña.
+  const github = page.getByRole("link", { name: "Ver código en GitHub", exact: true });
+  await expect(github).toBeVisible();
+  await expect(github).toHaveAttribute("href", "https://github.com/maggots555/qroma-studio");
+  await expect(github).toHaveAttribute("target", "_blank");
+
   // En Ayuda también queda documentado el guardado local y el respaldo en .qroma.
   await openCurrentEditor(page);
   await page.getByRole("button", { name: "Ayuda", exact: true }).click();
