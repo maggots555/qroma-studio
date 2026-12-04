@@ -111,6 +111,20 @@ Activa el modo **IA** desde la barra superior del editor para conversar sobre el
 2. Introduce tu API Key. Qroma consulta automáticamente los modelos compatibles disponibles con tu clave y los muestra en un desplegable (con opción para escribir otro manualmente). La clave se guarda únicamente en tu navegador (`localStorage`, o en `sessionStorage` si activas guardar solo en esta pestaña) y se envía directamente al proveedor elegido, sin backend intermedio.
 3. Al recibir un encargo, el agente local consulta el catálogo y tu **Kit de marca**, mide el contraste, las cajas tipográficas y los márgenes de seguridad con una vista previa PNG, corrige avisos y entrega el anuncio editable directamente en el lienzo.
 
+**Ollama local desde el sitio publicado.** El botón **Ollama local** usa `http://127.0.0.1:11434/v1` y no pide clave. Por defecto, Ollama solo acepta llamadas del navegador desde `localhost`. Si abres Qroma en otro origen, como GitHub Pages, listar modelos y el chat fallan con un error de conexión o CORS hasta que permitas ese origen. En Linux, agrega este drop-in y reinicia Ollama:
+
+```bash
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+sudo tee /etc/systemd/system/ollama.service.d/origins.conf >/dev/null <<'EOF'
+[Service]
+Environment="OLLAMA_ORIGINS=https://maggots555.github.io"
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart ollama
+```
+
+El origen va **sin ruta** (cambia `https://maggots555.github.io` por tu dominio si lo alojas aparte). `OLLAMA_ORIGINS=*` también funciona, pero cualquier sitio que abras podría usar tus modelos locales.
+
 ## Crear arte con Codex o CLI
 
 Abre el repositorio en Codex e invoca `$qroma-diseno`. La skill arma una receta a partir de una plantilla del catálogo, un lienzo en blanco o un archivo `.qroma` y revisa el resultado. El script usa el mismo lienzo, retoque y empaquetado que Qroma. Deja un PNG y una plantilla `.qroma` independiente que puedes importar en la biblioteca. Usa los recursos incluidos en la instalación o en el archivo de origen y funciona en local.

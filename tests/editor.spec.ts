@@ -27,7 +27,7 @@ test("exporta una plantilla a escala real e intercambia un archivo con otro nave
 }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await expect(page.locator(".asset-card img")).toBeVisible();
@@ -55,7 +55,7 @@ test("exporta una plantilla a escala real e intercambia un archivo con otro nave
   );
   const other = await browser.newContext({ baseURL });
   const dest = await other.newPage();
-  await dest.goto("/");
+  await dest.goto("/editor/");
   await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
   await dest.locator('input[accept=".qroma"]').setInputFiles({
     name: "intercambio.qroma",
@@ -82,7 +82,7 @@ test("la vista previa avisa si una forma cubre el logo", async ({ page }) => {
     "template.json": strToU8(JSON.stringify(doc)),
     "assets.json": strToU8("{}"),
   }));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({ name: "logo.qroma", mimeType: "application/zip", buffer });
   await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
@@ -104,7 +104,7 @@ test("el inspector sugiere el alto para conservar el tamaño de letra", async ({
   doc.layers.push(layer("text", "Titular de dos renglones", {
     x: 24, y: 30, width: 400, height: 65, fontSize: 48, text: "Primera línea\nSegunda línea",
   }));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({
     name: "caja.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
@@ -127,7 +127,7 @@ test("el inspector sugiere el alto para conservar el tamaño de letra", async ({
 test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño importado", async ({ page }, info) => {
   // Las muestras comparten fecha para comprobar su orden alfabético cuando hay empate.
   await page.clock.setFixedTime(new Date("2026-01-01T00:00:00Z"));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const library = page.getByRole("navigation").getByRole("button", { name: "Biblioteca" });
   const sizes = page.getByRole("heading", { level: 2 });
@@ -203,7 +203,7 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   ];
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   for (const item of extras) {
     await page.locator('input[accept=".qroma"]').setInputFiles({
@@ -339,7 +339,7 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
 test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", async ({ page }, info) => {
   // Todas las plantillas nacen en el mismo instante para partir del mismo orden en cada ejecución.
   await page.clock.setFixedTime(new Date("2026-01-01T00:00:00Z"));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const laptop = "Campaña · Laptops";
   const monitor = "Campaña · Monitores";
@@ -406,7 +406,7 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
 });
 
 test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la composición", async ({ page, browser, baseURL }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -449,7 +449,7 @@ test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la 
   const other = await browser.newContext({ baseURL });
   try {
     const dest = await other.newPage();
-    await dest.goto("/");
+    await dest.goto("/editor/");
     await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
     await dest.locator('input[accept=".qroma"]').setInputFiles({
       name: "graficos.qroma", mimeType: "application/zip", buffer: await readFile(pack),
@@ -463,7 +463,7 @@ test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la 
 
 /** Comprueba que las fotos instaladas cargan en el editor y que la composición se conserva al compartirla. */
 test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compartir", async ({ page, browser, baseURL }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -565,7 +565,7 @@ test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compar
   const other = await browser.newContext({ baseURL });
   try {
     const dest = await other.newPage();
-    await dest.goto("/");
+    await dest.goto("/editor/");
     await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
     await dest.locator('input[accept=".qroma"]').setInputFiles({
       name: "equipo.qroma", mimeType: "application/zip", buffer: archive,
@@ -579,7 +579,7 @@ test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compar
 
 /** Comprueba que un anuncio con una foto del catálogo y estilos editables conserva su aspecto al compartirlo. */
 test("amplía un anuncio con equipos, colores separados y estilos de texto", async ({ page, browser, baseURL }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -672,7 +672,7 @@ test("amplía un anuncio con equipos, colores separados y estilos de texto", asy
   const other = await browser.newContext({ baseURL });
   try {
     const dest = await other.newPage();
-    await dest.goto("/");
+    await dest.goto("/editor/");
     await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
     await dest.locator('input[accept=".qroma"]').setInputFiles({
       name: "catalogo.qroma", mimeType: "application/zip", buffer: archive,
@@ -686,7 +686,7 @@ test("amplía un anuncio con equipos, colores separados y estilos de texto", asy
 });
 
 test("abre plantillas de venta y servicio, exporta sus tamaños y aplica una paleta", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
   // Ambos anuncios deben aparecer en la Biblioteca con su composición completa y medidas originales.
@@ -724,7 +724,7 @@ test("abre plantillas de venta y servicio, exporta sus tamaños y aplica una pal
 
 /** Comprueba que el Brand Kit local guarde logos, fotos, colores y textos propios en IndexedDB y los exporte en .qroma. */
 test("administra logos, fotos, colores y textos desde el Kit de marca local", async ({ page, browser, baseURL }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   const saved = page.getByText("Guardado local", { exact: true });
   await expect(saved).toBeVisible();
   await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
@@ -790,7 +790,7 @@ test("administra logos, fotos, colores y textos desde el Kit de marca local", as
   const context = await browser.newContext({ baseURL });
   try {
     const imported = await context.newPage();
-    await imported.goto("/");
+    await imported.goto("/editor/");
     await expect(imported.getByText("Guardado local", { exact: true })).toBeVisible();
     await imported.locator('input[accept=".qroma"]').setInputFiles({
       name: "brand-kit.qroma", mimeType: "application/zip", buffer: pack,
@@ -802,7 +802,7 @@ test("administra logos, fotos, colores y textos desde el Kit de marca local", as
 });
 
 test("recorta una foto con cada marco sin cambiar el archivo original", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -865,7 +865,7 @@ test("recorta una foto con cada marco sin cambiar el archivo original", async ({
 
 /** Comprueba el zoom y el desplazamiento con píxeles reconocibles y conserva la foto original al compartir. */
 test("acerca y desplaza una foto dentro del marco sin cambiar su archivo", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   // Una imagen ancha con tres zonas permite distinguir qué región entra en un marco cuadrado.
   const stripes = await page.evaluate(() => {
@@ -943,7 +943,7 @@ test("acerca y desplaza una foto dentro del marco sin cambiar su archivo", async
 
 /** Prueba el encuadre directo, su vista temporal y el historial con la foto seleccionada en el lienzo. */
 test("encuadra la foto seleccionada con Mayús, rueda y movimiento sin clic", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const layers = page.getByRole("complementary", { name: "Capas" });
@@ -1010,7 +1010,7 @@ test("encuadra la foto seleccionada con Mayús, rueda y movimiento sin clic", as
 });
 
 test("agrega diagonales en una plantilla en blanco y guarda el diseño al compartir", async ({ page, browser, baseURL }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -1052,7 +1052,7 @@ test("agrega diagonales en una plantilla en blanco y guarda el diseño al compar
   const other = await browser.newContext({ baseURL });
   try {
     const dest = await other.newPage();
-    await dest.goto("/");
+    await dest.goto("/editor/");
     await expect(dest.getByText("Guardado local", { exact: true })).toBeVisible();
     await dest.locator('input[accept=".qroma"]').setInputFiles({
       name: "diagonales.qroma", mimeType: "application/zip", buffer: await readFile(pack),
@@ -1088,7 +1088,7 @@ test("duplica una plantilla con la misma composición y guarda sus cambios por s
     ));
   }
 
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(saved).toBeVisible();
   await page.getByRole("button", { name: "Auriculares", exact: true }).click();
@@ -1141,7 +1141,7 @@ test("duplica una plantilla con la misma composición y guarda sus cambios por s
 test("dos piezas conservan la maestra, el precio y las fotos independientes", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.locator(".asset-card img")).toBeVisible();
   for (const [i, price] of ["$799", "$899"].entries()) {
@@ -1189,7 +1189,7 @@ test("el inspector edita cursiva y degradados de distintivo y conserva su PNG al
     layer("badge", "Botón", { x: 20, y: 125, width: 280, height: 54, text: "AGENDA TU MANTENIMIENTO", fontSize: 16, align: "center" }),
   );
   const archive = zipSync({ "template.json": strToU8(JSON.stringify(legacy)), "assets.json": strToU8("{}") });
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({
     name: "plantilla-anterior.qroma", mimeType: "application/zip", buffer: Buffer.from(archive),
@@ -1256,7 +1256,7 @@ test("el inspector edita cursiva y degradados de distintivo y conserva su PNG al
   const context = await browser.newContext({ baseURL });
   try {
     const reopened = await context.newPage();
-    await reopened.goto("/");
+    await reopened.goto("/editor/");
     await expect(reopened.getByText("Guardado local", { exact: true })).toBeVisible();
     await reopened.locator('input[accept=".qroma"]').setInputFiles(saved);
     await expect(reopened.getByLabel("Nombre del documento")).toHaveValue(legacy.name);
@@ -1287,7 +1287,7 @@ test("reabre y exporta un diseño con las fuentes añadidas al catálogo", async
   const positions = fonts.map((_, index) => 22 + index * 72);
   const sample = "¡Qué año! $1,299";
 
-  await page.goto("/");
+  await page.goto("/editor/");
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   const dialog = page.getByRole("dialog");
@@ -1355,7 +1355,7 @@ test("reabre y exporta un diseño con las fuentes añadidas al catálogo", async
   const other = await browser.newContext({ baseURL });
   try {
     const imported = await other.newPage();
-    await imported.goto("/");
+    await imported.goto("/editor/");
     await expect(imported.getByText("Guardado local", { exact: true })).toBeVisible();
     await imported.locator('input[accept=".qroma"]').setInputFiles({
       name: "tipografias.qroma",
@@ -1370,7 +1370,7 @@ test("reabre y exporta un diseño con las fuentes añadidas al catálogo", async
 });
 
 test("exporta texto visible y ajusta los renglones de la pieza dentro de la caja de la plantilla", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -1443,7 +1443,7 @@ test("exporta texto visible y ajusta los renglones de la pieza dentro de la caja
 
 /** Verifica el dibujo, el guardado y la herencia del contorno y la sombra en un precio. */
 test("conserva el contorno y la sombra del texto en la vista previa y el PNG", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await page.getByRole("button", { name: "Precio", exact: true }).click();
   await page.getByText("Contorno y sombra", { exact: true }).click();
@@ -1512,7 +1512,7 @@ test("conserva el contorno y la sombra del texto en la vista previa y el PNG", a
 
 /** Comprueba que se puede acercar, arrastrar y retocar una foto autorizada debajo de un precio editable. */
 test("retoca, mueve y redimensiona la foto autorizada de una pieza", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   // Coloca el precio sobre el centro del anuncio, encima de la foto que se va a mover en la pieza.
@@ -1606,7 +1606,7 @@ test("crea una plantilla, deshace movimientos y conserva un retoque reversible",
   browser,
   baseURL,
 }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.locator(".asset-card img")).toBeVisible();
   await page
@@ -1705,7 +1705,7 @@ test("crea una plantilla, deshace movimientos y conserva un retoque reversible",
   const other = await browser.newContext({ baseURL });
   try {
     const dest = await other.newPage();
-    await dest.goto("/");
+    await dest.goto("/editor/");
     await expect(
       dest.getByText("Guardado local", { exact: true }),
     ).toBeVisible();
@@ -1730,7 +1730,7 @@ test("crea una plantilla, deshace movimientos y conserva un retoque reversible",
 
 /** Verifica los márgenes de seguridad genéricos en formatos estándar y que no alteren el PNG exportado. */
 test("muestra márgenes de seguridad genéricos y exporta el PNG limpio", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
@@ -1755,7 +1755,7 @@ test("muestra márgenes de seguridad genéricos y exporta el PNG limpio", async 
 });
 
 test("archiva, restaura y elimina una muestra solo al escribir ELIMINAR", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const nav = page.getByRole("navigation");
   const archived = page.getByRole("button", { name: "Archivadas", exact: true });
@@ -1807,7 +1807,7 @@ test("archiva, restaura y elimina una muestra solo al escribir ELIMINAR", async 
 });
 
 test("archiva, restaura y elimina una pieza sin perder los cambios al restaurarla", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const template = page.locator("article").filter({ has: page.getByRole("heading", { name: "Frecuencia Studio", exact: true }) });
   const piece = page.locator("article").filter({ has: page.getByRole("heading", { name: "Frecuencia Studio · Pieza", exact: true }) });
@@ -1882,7 +1882,7 @@ test("conserva las piezas de una instalación local anterior al archivar su plan
     };
   }));
 
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await showAllDocuments(page);
   const template = page.locator("article").filter({ hasText: "Plantilla anterior" });
@@ -1912,7 +1912,7 @@ test("exporta la composición del momento del clic mientras se carga una foto", 
     await gate;
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const exportButton = page.getByRole("button", { name: "Exportar PNG" });
@@ -1941,14 +1941,14 @@ test("avisa de ediciones simultáneas y conserva una copia exportable", async ({
   page,
   context,
 }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Precio", exact: true }).click();
   await page.getByLabel("Contenido").fill("$500");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const second = await context.newPage();
-  await second.goto("/");
+  await second.goto("/editor/");
   await openCurrentEditor(second);
   await expect(
     second.getByText("Guardado local", { exact: true }),
@@ -1984,7 +1984,7 @@ test("avisa de ediciones simultáneas y conserva una copia exportable", async ({
 test("un paquete incompleto deja intacto el documento actual", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({
@@ -2002,7 +2002,7 @@ test("un paquete incompleto deja intacto el documento actual", async ({
 /** Comprueba que el ajuste recupera el encuadre tanto en móvil como en escritorio. */
 test("ajusta y centra el lienzo después de cambiar el zoom", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
@@ -2051,7 +2051,7 @@ test("ajusta y centra el lienzo después de cambiar el zoom", async ({ page }) =
 
 /** Comprueba el ajuste al centro y a los bordes, el zoom y el historial de un arrastre. */
 test("alinea capas al centro y a los bordes con guías magnéticas", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   const dialog = page.getByRole("dialog");
@@ -2149,7 +2149,7 @@ test("alinea capas al centro y a los bordes con guías magnéticas", async ({ pa
 
 /** Comprueba la selección múltiple y las operaciones que cambian varias posiciones a la vez. */
 test("mueve, alinea y distribuye las capas seleccionadas con Mayús", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   const dialog = page.getByRole("dialog");
@@ -2265,7 +2265,7 @@ test("agrupa, transforma y reutiliza capas en otra plantilla y en un archivo .qr
     "assets/studio-laptop": await readFile(new URL("../public/assets/laptop.webp", import.meta.url)),
   });
 
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({ name: "kit.qroma", mimeType: "application/zip", buffer: Buffer.from(bytes) });
   await expect(page.getByLabel("Nombre del documento")).toHaveValue(source.name);
@@ -2354,7 +2354,7 @@ test("agrupa, transforma y reutiliza capas en otra plantilla y en un archivo .qr
 });
 
 test("edita títulos y precios con doble clic en el lienzo", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   const dialog = page.getByRole("dialog");
@@ -2459,7 +2459,7 @@ test("edita títulos y precios con doble clic en el lienzo", async ({ page }, in
 /** Verifica los gestos y atajos de zoom con el lienzo abierto y mientras se escribe en un campo. */
 test("acerca y aleja el lienzo con la rueda y el teclado numérico", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
@@ -2523,7 +2523,7 @@ test("acerca y aleja el lienzo con la rueda y el teclado numérico", async ({ pa
 /** Recorre Ayuda en escritorio y móvil para comprobar que la guía cabe y la Q respeta la preferencia de movimiento. */
 test("Ayuda agrupa los atajos y anima la Q al abrir", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   const trigger = page.getByRole("button", { name: "Ayuda", exact: true });
   const help = page.getByRole("dialog", { name: "Atajos del editor" });
@@ -2565,7 +2565,7 @@ test("Ayuda agrupa los atajos y anima la Q al abrir", async ({ page }, info) => 
 
 /** Comprueba los avisos de guardado local en Biblioteca, barra superior y Ayuda. */
 test("avisa que todo se guarda solo en el navegador en Biblioteca, barra superior y Ayuda", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
   // En la primera visita aparece el aviso discreto en la Biblioteca y desaparece al confirmarlo.
@@ -2606,7 +2606,7 @@ test("avisa que todo se guarda solo en el navegador en Biblioteca, barra superio
 /** Comprueba la ficha de Qroma, la animación decorativa y su alternativa para pantallas con movimiento reducido. */
 test("Acerca de identifica al desarrollador y muestra la playa con aves en Q", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   const help = page.getByRole("button", { name: "Ayuda", exact: true });
   const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
@@ -2664,7 +2664,7 @@ test("Acerca de identifica al desarrollador y muestra la playa con aves en Q", a
 /** Comprueba el minuto de espera, el recorrido por la orilla y la pose final del visitante. */
 test("Acerca de muestra al visitante al cumplir un minuto", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
   await trigger.click();
@@ -2713,7 +2713,7 @@ test("Acerca de muestra al visitante al cumplir un minuto", async ({ page }, inf
 /** Recorre la noche y el regreso al mar usando la línea de tiempo que usa el diálogo. */
 test("Acerca de deja caer la noche y lleva al visitante de vuelta al mar", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 920 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   const trigger = page.getByRole("button", { name: "Acerca de", exact: true });
   await trigger.click();
@@ -2774,7 +2774,7 @@ test("Acerca de deja caer la noche y lleva al visitante de vuelta al mar", async
 
 test("en móvil el inspector edita la capa elegida con el anuncio a la vista", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeInViewport();
   await page.getByRole("button", { name: "Capas", exact: true }).click();
@@ -2798,7 +2798,7 @@ test("en móvil el inspector edita la capa elegida con el anuncio a la vista", a
 });
 
 test("la miniatura abre una vista previa de una plantilla sin editarla", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await showAllDocuments(page);
   const card = page.locator("article").filter({ hasText: "Servicio · Diagnóstico" });
   const thumbnail = await card.locator("canvas").first().boundingBox();
@@ -2860,7 +2860,7 @@ async function seedChats(page: Page) {
 
 /** Sin clave configurada el chat avisa que hace falta configurar BYOK y no crea un lienzo desde Biblioteca. */
 test("el chat pide configurar API Key y recuerda su conversación local", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "IA", exact: true }).click();
   await expect(page.getByText("Abre un anuncio para conversar. El chat no crea un lienzo nuevo.")).toBeVisible();
@@ -2873,7 +2873,7 @@ test("el chat pide configurar API Key y recuerda su conversación local", async 
 /** Comprueba que cada formato llena los campos y que el lienzo usa las medidas finales. */
 test("crear plantilla ofrece tamaños predefinidos y permite ajustar las medidas", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
 
@@ -2927,7 +2927,7 @@ test("crear plantilla ofrece tamaños predefinidos y permite ajustar las medidas
 
 /** Descartar cierra el Editor. Si no se descarta, el recargo vuelve a abrir ese borrador. */
 test("descartar un borrador cierra el editor y el recargo conserva el que no se descartó", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
@@ -2951,7 +2951,7 @@ test("descartar un borrador cierra el editor y el recargo conserva el que no se 
 
 /** Salir del lienzo pregunta solo cuando el cambio todavía no está en la biblioteca. */
 test("salir con un borrador pregunta guardar o descartar y una plantilla guardada no", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
   const creation = page.getByRole("dialog", { name: "Crear plantilla" });
@@ -2992,7 +2992,7 @@ test("salir con un borrador pregunta guardar o descartar y una plantilla guardad
 
 /** Un chat viejo sin plantilla ligada no abre otro lienzo ni cambia el anuncio abierto. */
 test("abrir un chat sin plantilla no crea un lienzo", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await seedChats(page);
   await openCurrentEditor(page);
@@ -3007,7 +3007,7 @@ test("abrir un chat sin plantilla no crea un lienzo", async ({ page }) => {
 
 /** Borrar un chat lo quita de la lista y no vacía el lienzo. */
 test("borrar un chat no quita el anuncio del lienzo", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await seedChats(page);
   await openCurrentEditor(page);
@@ -3029,7 +3029,7 @@ test("borrar un chat no quita el anuncio del lienzo", async ({ page }) => {
 
 /** Abre el chat, recibe un diseño simulado y vuelve a los controles sin perderlo. */
 test("el modo IA muestra el chat y deja el diseño listo para ajustarlo a mano", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await openCurrentEditor(page);
   await page.getByRole("button", { name: "IA", exact: true }).click();
@@ -3086,7 +3086,7 @@ test("el modo IA muestra el chat y deja el diseño listo para ajustarlo a mano",
 
 /** Comprueba que el deslizador de la foto guarda la misma fuerza y oscurece el piso del producto. */
 test("apoya la foto con una sombra y la conserva al compartir", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await openCurrentEditor(page);
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Auriculares", exact: true }).click();
@@ -3143,7 +3143,7 @@ test("apoya la foto con una sombra y la conserva al compartir", async ({ page })
 
 /** Comprueba que anclar escribe X e Y junto a la capa de referencia y no guarda una relación. */
 test("ancla una capa al lado de otra desde el inspector", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   const dialog = page.getByRole("dialog");
@@ -3192,7 +3192,7 @@ test("fija y arrastra un conector desde el lienzo", async ({ page }) => {
   const buffer = Buffer.from(zipSync({
     "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
   }));
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles({ name: "placa.qroma", mimeType: "application/zip", buffer });
   await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
@@ -3291,7 +3291,7 @@ test("fija y arrastra un conector desde el lienzo", async ({ page }) => {
 
 /** Mete una capa dentro de otra con margen y aplica un color del Kit de marca desde el inspector. */
 test("ancla una capa por dentro y elige un color del kit de marca", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();
@@ -3331,7 +3331,7 @@ test("ancla una capa por dentro y elige un color del kit de marca", async ({ pag
 
 /** Comprueba que el deslizador de una placa oscurece el piso y no aparece en el fondo. */
 test("levanta un distintivo con una sombra corta", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
   await page.getByRole("button", { name: "Crear plantilla" }).click();

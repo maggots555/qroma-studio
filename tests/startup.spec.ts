@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
  * 4400 ms es REGISTRO_MS en EditorStartup.astro: la tinta termina a los 3.6 s y el resto es quietud.
  */
 test("mantiene visible el registro al menos 4.4 segundos", async ({ page }, info) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   const screen = page.locator("[data-qroma-startup]");
   const editor = page.locator("[data-qroma-editor]");
   await expect(editor.locator("[data-startup-complete]")).toBeAttached();
@@ -52,7 +52,7 @@ test("mantiene visible el registro al menos 4.4 segundos", async ({ page }, info
 /** Comprueba el encuadre, el flash y la alineación de la retícula con la primera miniatura. */
 test("cierra el encuadre al disparar el flash y alinea la retícula", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 920 });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   const screen = page.locator("[data-qroma-startup]");
   const editor = page.locator("[data-qroma-editor]");
   const thumbnail = editor.locator("[data-startup-grid-anchor]").first();
@@ -132,7 +132,7 @@ test("espera una carga lenta y respeta el movimiento reducido", async ({ page },
     await route.continue();
   });
   const fontRequested = page.waitForRequest(fontUrl);
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   await fontRequested;
   // 2500 ms ya superan los 800 ms del movimiento reducido. La fuente retenida es lo que mantiene la hoja.
   await page.clock.runFor(2500);
@@ -163,7 +163,7 @@ test("muestra el aviso si falla el almacenamiento al abrir", async ({ page }) =>
       throw new Error("Almacenamiento bloqueado para la prueba");
     };
   });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-startup-complete]")).toBeAttached();
   await page.clock.runFor(4400);
   await expect(page.locator("[data-qroma-startup]")).toBeHidden();
@@ -172,7 +172,7 @@ test("muestra el aviso si falla el almacenamiento al abrir", async ({ page }) =>
 
 /** Escape entra en cuanto el editor está listo, sin esperar los 4.4 segundos del registro. */
 test("entra con Escape cuando el editor ya está listo", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   const screen = page.locator("[data-qroma-startup]");
   const editor = page.locator("[data-qroma-editor]");
   await expect(editor.locator("[data-startup-complete]")).toBeAttached();
@@ -191,7 +191,7 @@ test("un clic no entra mientras el editor sigue cargando", async ({ page }) => {
     await holdFont.promise;
     await route.continue();
   });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/editor/", { waitUntil: "domcontentloaded" });
   const screen = page.locator("[data-qroma-startup]");
   await screen.click();
   await page.clock.runFor(4400);

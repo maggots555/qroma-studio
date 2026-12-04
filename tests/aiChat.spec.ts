@@ -3,7 +3,7 @@ import { openCurrentEditor } from "./navigation";
 
 /** Abre el editor local y activa el panel de Diseño asistido (IA). */
 async function openAiPanel(page: Page) {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await openCurrentEditor(page);
   await page.getByRole("button", { name: /^IA$/ }).click();

@@ -92,7 +92,10 @@ pnpm test:rapido  # cálculos puros y planes sin navegador ni compilación
 
 ```
 qroma-studio/
-├── src/pages/index.astro        # única página; monta el editor
+├── src/pages/
+│   ├── index.astro              # portada estática (landing page); monta Landing.astro sin React
+│   └── editor.astro             # aplicación del editor; monta EditorStartup + Editor
+├── src/landing/                 # Landing.astro y Landing.css de la portada interactiva
 ├── src/editor/
 │   ├── Editor.tsx               # pantalla principal; ya pasó el tope, no recibe bloques nuevos
 │   ├── EditorWorkspace.tsx      # nombre, desplazamiento, zoom y controles del lienzo
@@ -153,7 +156,7 @@ El relleno degradado de distintivos se activa con `design.gradientFill` en las c
 
 ### Dónde nace cada cosa
 
-Astro no es el lugar de la lógica. `src/pages/index.astro` solo monta `<Editor>` y carga el estilo. El orden en `src/editor/` sigue cuatro cajones claros:
+Astro no es el lugar de la lógica. `src/pages/index.astro` sirve la portada estática (`src/landing/Landing.astro`) y `src/pages/editor.astro` solo monta `<Editor>` con su bienvenida y estilo. El orden en `src/editor/` sigue cuatro cajones claros:
 
 | Qué es | Dónde nace | Archivos de ejemplo |
 | --- | --- | --- |

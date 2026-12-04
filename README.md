@@ -100,6 +100,20 @@ Switch to **IA** in the top bar to generate or iterate on editable designs direc
 2. Enter your API key — Qroma automatically queries available chat-compatible models into a dropdown (with manual entry fallback). Your key is stored only in `localStorage` (or `sessionStorage` for tab-only persistence) and sent directly to your chosen provider.
 3. The in-browser agent runs the exact same local engine (`qroma_catalogo`, `qroma_frase`, `qroma_medir`, `qroma_componer`), inspects your Brand Kit, renders a PNG preview to verify layout, contrast, safe areas, and logo coverage, fixes warnings, and delivers a 100 % editable document to your canvas.
 
+**Using local Ollama from the published site.** The **Ollama local** preset points to `http://127.0.0.1:11434/v1` and does not require an API key. By default, Ollama only allows browser requests from `localhost`. If you open Qroma Studio from another origin (such as GitHub Pages), listing models and chatting will fail with a connection/CORS error until you allow that origin. On Linux, add a systemd drop-in and restart Ollama:
+
+```bash
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+sudo tee /etc/systemd/system/ollama.service.d/origins.conf >/dev/null <<'EOF'
+[Service]
+Environment="OLLAMA_ORIGINS=https://maggots555.github.io"
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart ollama
+```
+
+Use the origin **without a path** (replace `https://maggots555.github.io` with your own domain if self-hosting). `OLLAMA_ORIGINS=*` also works, but any website you visit would be able to reach your local models.
+
 ### Local CLI & MCP Server (for coding agents)
 Qroma Studio ships with a local CLI (`scripts/qroma-arte.mjs`) and a **Model Context Protocol (MCP)** server (`scripts/qroma-mcp.mjs`) that expose the same Chromium-rendered composition, measurement, and pixel-diff comparison engine:
 

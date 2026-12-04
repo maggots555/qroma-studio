@@ -1,0 +1,431 @@
+/* Hero con malla de puntos interactiva (ola y cascada), spotlight difuso y escenario del editor */
+.landing-hero {
+  position: relative;
+  isolation: isolate;
+  padding: 64px 0 72px;
+  overflow: hidden;
+  /* Cubre la retícula estática del shell en el hero para que domine la malla interactiva y se funda abajo. */
+  background: linear-gradient(
+    to bottom,
+    rgba(18, 19, 22, 0.96) 0%,
+    rgba(18, 19, 22, 0.92) 72%,
+    rgba(18, 19, 22, 0) 100%
+  );
+}
+
+.landing-hero > .landing-wrap {
+  position: relative;
+  z-index: 2;
+}
+
+.landing-spotlight {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  top: 0;
+  width: 920px;
+  height: 920px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  filter: blur(58px);
+  mix-blend-mode: screen;
+  /* Gradiente muy abierto y de baja opacidad para fundirse con el fondo sin bordes circulares visibles. */
+  background:
+    radial-gradient(
+      circle at 46% 44%,
+      rgba(56, 189, 248, 0.085) 0%,
+      rgba(56, 189, 248, 0.036) 24%,
+      rgba(37, 99, 235, 0.014) 45%,
+      transparent 66%
+    ),
+    radial-gradient(
+      circle at 56% 54%,
+      rgba(139, 92, 246, 0.085) 0%,
+      rgba(139, 92, 246, 0.03) 30%,
+      transparent 68%
+    );
+  transform: translate3d(var(--spot-x, 50vw), var(--spot-y, 240px), 0) translate(-50%, -50%);
+  transition: opacity 620ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing-hero:hover .landing-spotlight {
+    opacity: 0.85;
+  }
+}
+
+.landing-dot-mesh {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* Funde la malla interactiva hacia los bordes laterales e inferior para enlazar con el resto de la página. */
+  -webkit-mask-image:
+    radial-gradient(ellipse 94% 86% at 50% 40%, #000 56%, transparent 100%),
+    linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 94% 86% at 50% 40%, #000 56%, transparent 100%),
+    linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.landing-hero-copy {
+  max-width: 740px;
+  margin-inline: auto;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+
+.landing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 999px;
+  background: rgba(24, 26, 31, 0.86);
+  color: var(--landing-muted);
+  font-size: 13px;
+}
+
+.landing-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--landing-cyan);
+  box-shadow: 0 0 10px var(--landing-cyan);
+  animation: landing-pulse 2.6s ease-in-out infinite;
+}
+
+.landing-hero h1 {
+  margin: 0;
+  font-size: clamp(2.15rem, 5.2vw, 3.6rem);
+  font-weight: 740;
+  line-height: 1.07;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.landing-hero-lead {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--landing-muted);
+  font-size: clamp(1rem, 1.5vw, 1.125rem);
+  line-height: 1.6;
+}
+
+.landing-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.landing-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--landing-muted);
+  font-size: 13px;
+}
+
+.landing-hero-meta li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.landing-hero-meta svg {
+  color: var(--landing-cyan);
+}
+
+/* Escenario interactivo del editor (única captura principal) */
+.landing-stage-section {
+  margin-top: 46px;
+  display: grid;
+  gap: 14px;
+}
+
+.landing-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--landing-border);
+  border-radius: 12px;
+  background: rgba(24, 26, 31, 0.88);
+}
+
+.landing-stage-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.landing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 8px;
+  background: var(--landing-field);
+  color: var(--landing-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 520;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease, transform 140ms ease;
+}
+
+.landing-toggle:hover {
+  color: var(--landing-text);
+  border-color: var(--landing-cyan);
+}
+
+.landing-toggle[aria-pressed="true"] {
+  border-color: var(--landing-cyan);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--landing-text);
+}
+
+.landing-toggle[data-layer="safe"][aria-pressed="true"] {
+  border-color: var(--landing-amber);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.landing-toggle[data-layer="ai"][aria-pressed="true"] {
+  border-color: var(--landing-violet);
+  background: rgba(139, 92, 246, 0.16);
+}
+
+.landing-coords {
+  font-size: 12px;
+  color: var(--landing-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.landing-stage-perspective {
+  perspective: 1400px;
+}
+
+.landing-stage {
+  position: relative;
+  border-radius: 16px;
+  padding: 12px;
+  border: 1px solid var(--landing-border-strong);
+  background: linear-gradient(180deg, rgba(30, 33, 40, 0.92), rgba(18, 19, 22, 0.96));
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.56);
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 260ms ease;
+  will-change: transform;
+}
+
+.landing-stage[data-ai="on"] {
+  border-color: rgba(139, 92, 246, 0.72);
+  box-shadow: 0 28px 90px rgba(139, 92, 246, 0.25), 0 0 0 1px rgba(56, 189, 248, 0.28);
+}
+
+/* Marcas de registro en las 4 esquinas (coherentes con EditorStartup.astro) */
+.landing-crop {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: var(--landing-cyan);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.78;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+.landing-stage:hover .landing-crop {
+  opacity: 1;
+}
+
+.landing-crop-nw { top: -5px; left: -5px; border-top-width: 2px; border-left-width: 2px; }
+.landing-crop-ne { top: -5px; right: -5px; border-top-width: 2px; border-right-width: 2px; }
+.landing-crop-se { right: -5px; bottom: -5px; border-right-width: 2px; border-bottom-width: 2px; }
+.landing-crop-sw { bottom: -5px; left: -5px; border-bottom-width: 2px; border-left-width: 2px; }
+
+.landing-stage:hover .landing-crop-nw { transform: translate(-2px, -2px); }
+.landing-stage:hover .landing-crop-ne { transform: translate(2px, -2px); }
+.landing-stage:hover .landing-crop-se { transform: translate(2px, 2px); }
+.landing-stage:hover .landing-crop-sw { transform: translate(-2px, 2px); }
+
+.landing-frame {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--landing-border);
+  background: #14161a;
+}
+
+.landing-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Capas interactivas superpuestas sobre el lienzo central de la captura */
+.landing-canvas-overlay {
+  position: absolute;
+  left: 26.8%;
+  top: 19.2%;
+  width: 46%;
+  height: 73.5%;
+  pointer-events: none;
+}
+
+.landing-safe-guide {
+  position: absolute;
+  inset: 4.5%;
+  border: 2px dashed var(--landing-amber);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.25);
+  opacity: 0;
+  transform: scale(0.985);
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-stage[data-safe="on"] .landing-safe-guide {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.landing-safe-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(18, 19, 22, 0.88);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.landing-snap-guides {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.landing-stage[data-guides="on"] .landing-snap-guides {
+  opacity: 1;
+}
+
+.landing-snap-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1.5px;
+  background: rgba(56, 189, 248, 0.92);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+.landing-snap-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: rgba(56, 189, 248, 0.92);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+.landing-snap-tag {
+  position: absolute;
+  left: calc(50% + 8px);
+  top: calc(50% - 26px);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(18, 19, 22, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.landing-ai-badge {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(139, 92, 246, 0.65);
+  background: rgba(18, 19, 22, 0.92);
+  backdrop-filter: blur(8px);
+  color: var(--landing-text);
+  font-size: 12px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-stage[data-ai="on"] .landing-ai-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.landing-ai-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--landing-cyan), var(--landing-violet), var(--landing-pink));
+  animation: landing-pulse 1.8s ease-in-out infinite;
+}
+
+@media (max-width: 600px) {
+  .landing-hero {
+    padding: 40px 0 48px;
+  }
+
+  .landing-stage {
+    padding: 7px;
+  }
+
+  .landing-coords,
+  .landing-ai-badge {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-spotlight,
+  .landing-pill-dot,
+  .landing-ai-dot,
+  .landing-stage,
+  .landing-crop {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .landing-spotlight {
+    display: none;
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Download, Eye, LayoutGrid, MessagesSquare, SlidersHorizontal, X } from "lucide-react";
-import { GithubRepoLink } from "./GithubRepoLink";
+import { TopBarLinks } from "./TopBarLinks";
 import { LocalSaveBadge } from "./LocalSaveBadge";
 import {
   blank,
@@ -1117,7 +1117,7 @@ export default function Editor() {
       <header className="top" inert={aiWorking}>
         <a
           className="brand"
-          href={publicUrl("/")}
+          href={publicUrl("/editor/")}
           onClick={goHome}
         >
           <img src={publicUrl("/qroma.svg")} alt="" />
@@ -1174,7 +1174,7 @@ export default function Editor() {
               </button>
             </>
           )}
-          <GithubRepoLink />
+          <TopBarLinks onLeave={requestLeave} />
         </div>
       </header>
       {showingLibrary && (

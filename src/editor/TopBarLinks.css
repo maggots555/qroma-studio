@@ -1,0 +1,51 @@
+/* Enlace «Inicio» en la barra superior del editor para volver a la portada */
+.home-landing-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 35px;
+  padding: 0 11px;
+  flex: none;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.home-landing-link:hover,
+.home-landing-link:focus-visible {
+  border-color: var(--highlight);
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* En ventanas angostas se compacta a icono cuadrado (igual que GitHub) para no apretar la barra. */
+@media (max-width: 960px) {
+  .home-landing-link {
+    width: 35px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .home-landing-label {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .home-landing-link {
+    width: 30px;
+    height: 30px;
+  }
+
+  .home-landing-link svg {
+    width: 15px;
+    height: 15px;
+  }
+}

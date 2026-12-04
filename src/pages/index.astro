@@ -1,13 +1,32 @@
 ---
-import Editor from '../editor/Editor';
-import EditorStartup from '../editor/EditorStartup.astro';
 import '@fontsource-variable/inter';
-import '../editor/studio.css';
+import Landing from '../landing/Landing.astro';
 import { publicUrl } from '../editor/publicUrl';
+
 const icono = publicUrl('/qroma.svg');
+const preview = publicUrl('/assets/landing/editor.png');
+const titulo = 'Qroma Studio · Editor de plantillas y diseño gráfico en el navegador';
+const descripcion = 'Editor gráfico open source y 100 % local en el navegador con Konva, Kit de marca en IndexedDB, exportación PNG/.qroma e IA con tu propia API Key (BYOK).';
 ---
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#1a1c20"/><title>Qroma · Estudio de diseño</title><link rel="icon" href={icono}/></head>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#121316" />
+  <title>{titulo}</title>
+  <meta name="description" content={descripcion} />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={titulo} />
+  <meta property="og:description" content={descripcion} />
+  <meta property="og:image" content={preview} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={titulo} />
+  <meta name="twitter:description" content={descripcion} />
+  <meta name="twitter:image" content={preview} />
+  <link rel="icon" href={icono} />
+</head>
 <body>
-  <EditorStartup><Editor client:only="react" /></EditorStartup>
-</body></html>
+  <Landing />
+</body>
+</html>

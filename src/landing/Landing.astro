@@ -1,0 +1,427 @@
+---
+import { publicUrl } from "../editor/publicUrl";
+import "./Landing.css";
+import "./LandingHero.css";
+import "./LandingSections.css";
+
+const editorHref = publicUrl("/editor/");
+const logoHref = publicUrl("/qroma.svg");
+const previewHref = publicUrl("/assets/landing/editor.png");
+const repoHref = "https://github.com/maggots555/qroma-studio";
+---
+
+<div class="landing-shell">
+  <header class="landing-nav">
+    <div class="landing-wrap landing-nav-inner">
+      <a class="landing-brand" href={publicUrl("/")}>
+        <img src={logoHref} alt="" width="24" height="24" />
+        <span>Qroma Studio</span>
+      </a>
+      <nav class="landing-links" aria-label="Secciones de presentación">
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#privacidad">Guardado local</a>
+      </nav>
+      <div class="landing-nav-actions">
+        <a
+          class="landing-icon-link"
+          href={repoHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Ver código en GitHub"
+          title="Ver código fuente en GitHub"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+          </svg>
+        </a>
+        <a class="landing-btn landing-btn-primary" href={editorHref}>Entrar al estudio</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="landing-hero" data-landing-hero>
+      <canvas class="landing-dot-mesh" data-landing-mesh aria-hidden="true"></canvas>
+      <span class="landing-spotlight" data-landing-spotlight aria-hidden="true"></span>
+      <div class="landing-wrap">
+        <div class="landing-hero-copy">
+          <span class="landing-pill">
+            <span class="landing-pill-dot" aria-hidden="true"></span>
+            Open source (MIT) · 100 % en tu navegador
+          </span>
+          <h1>Diseña plantillas y anuncios editables, sin cuenta ni servidor.</h1>
+          <p class="landing-hero-lead">
+            Qroma Studio corre por completo en tu navegador: edita capas a mano en Konva, arma tu Kit de marca local en IndexedDB y diseña con tu propia API Key de IA sobre el mismo documento editable.
+          </p>
+          <div class="landing-hero-cta">
+            <a class="landing-btn landing-btn-primary landing-btn-lg" href={editorHref}>
+              Entrar al estudio
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" /><path d="m13 5 7 7-7 7" />
+              </svg>
+            </a>
+            <a class="landing-btn landing-btn-secondary landing-btn-lg" href={repoHref} target="_blank" rel="noopener noreferrer">
+              Ver código en GitHub
+            </a>
+          </div>
+          <ul class="landing-hero-meta" aria-label="Características principales">
+            <li>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              PNG a resolución completa y paquetes .qroma
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              Gemini, OpenAI, OpenRouter, Ollama y LM Studio
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              Sin registros ni costos de servidor
+            </li>
+          </ul>
+        </div>
+
+        {/* Escenario interactivo con la única captura principal del editor */}
+        <div class="landing-stage-section" data-reveal>
+          <div class="landing-stage-bar">
+            <div class="landing-stage-toggles" role="group" aria-label="Probar guías del estudio sobre la vista previa">
+              <button type="button" class="landing-toggle" data-layer="safe" aria-pressed="true">
+                Márgenes de seguridad
+              </button>
+              <button type="button" class="landing-toggle" data-layer="guides" aria-pressed="false">
+                Guías magnéticas
+              </button>
+              <button type="button" class="landing-toggle" data-layer="ai" aria-pressed="false">
+                Revisión IA BYOK
+              </button>
+            </div>
+            <span class="landing-coords" data-landing-coords aria-hidden="true">Lienzo 1080 × 1080 px</span>
+          </div>
+
+          <div class="landing-stage-perspective">
+            <div class="landing-stage" data-landing-stage data-safe="on" data-guides="off" data-ai="off">
+              <span class="landing-crop landing-crop-nw" aria-hidden="true"></span>
+              <span class="landing-crop landing-crop-ne" aria-hidden="true"></span>
+              <span class="landing-crop landing-crop-se" aria-hidden="true"></span>
+              <span class="landing-crop landing-crop-sw" aria-hidden="true"></span>
+              <div class="landing-frame">
+                <img
+                  src={previewHref}
+                  alt="Vista principal del editor de Qroma Studio con capas, lienzo interactivo e inspector de propiedades"
+                  width="1440"
+                  height="900"
+                  loading="eager"
+                />
+                <div class="landing-canvas-overlay" aria-hidden="true">
+                  <div class="landing-safe-guide">
+                    <span class="landing-safe-tag">Área segura · 48 px</span>
+                  </div>
+                  <div class="landing-snap-guides">
+                    <span class="landing-snap-v"></span>
+                    <span class="landing-snap-h"></span>
+                    <span class="landing-snap-tag">Centro 540 × 540</span>
+                  </div>
+                </div>
+                <div class="landing-ai-badge" aria-hidden="true">
+                  <span class="landing-ai-dot"></span>
+                  <span>qroma_medir · contraste y márgenes OK</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="como-funciona" class="landing-section">
+      <div class="landing-wrap" data-reveal>
+        <div class="landing-section-head">
+          <h2>Un solo motor, tres formas de trabajar</h2>
+          <p>
+            Lo que construyes a mano, lo que guardas en tu Kit de marca y lo que compone la IA usan el mismo documento por capas. Nada queda congelado en una imagen plana.
+          </p>
+        </div>
+
+        <div class="landing-tabs" role="tablist" aria-label="Modos de trabajo en Qroma Studio">
+          <button type="button" class="landing-tab" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="true">
+            A mano en el lienzo
+          </button>
+          <button type="button" class="landing-tab" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false">
+            IA con tu propia clave
+          </button>
+          <button type="button" class="landing-tab" role="tab" id="tab-brand" aria-controls="panel-brand" aria-selected="false">
+            Kit de marca local
+          </button>
+        </div>
+
+        <div class="landing-tab-panel" role="tabpanel" id="panel-manual" aria-labelledby="tab-manual">
+          <div>
+            <h3>Control preciso de cada capa y cada palabra</h3>
+            <p>
+              Crea plantillas con medidas propias o elige un formato estándar. Marca qué textos o fotos se pueden editar en una pieza derivada y exporta PNG a tamaño real sin perder alineación.
+            </p>
+            <ul class="landing-checklist">
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Guías magnéticas, selección múltiple, alineación y grupos reutilizables.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Estilo por palabra (color, tamaño, negrita y cursiva) dentro de un mismo titular.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Retoque reversible con pincel de máscara y eliminación de fondo claro.
+              </li>
+            </ul>
+          </div>
+          <div class="landing-flow-box" aria-hidden="true">
+            <div class="landing-flow-step"><strong>1. Plantilla maestra</strong><span>Bloquea el diseño base</span></div>
+            <div class="landing-flow-step"><strong>2. Crea una pieza</strong><span>Edita solo texto o foto</span></div>
+            <div class="landing-flow-step"><strong>3. Exporta PNG / .qroma</strong><span>Resolución 1:1 y respaldo</span></div>
+          </div>
+        </div>
+
+        <div class="landing-tab-panel" role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" hidden>
+          <div>
+            <h3>La IA mide, corrige y te entrega capas editables</h3>
+            <p>
+              Conecta tu API Key de Google Gemini, OpenAI, OpenRouter, Ollama local o LM Studio. Qroma detecta los modelos compatibles en un desplegable y ejecuta el agente directo en tu navegador.
+            </p>
+            <ul class="landing-checklist">
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Consulta el catálogo instalado y tu Kit de marca antes de componer.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Mide contraste, desbordes de texto, logos cubiertos y márgenes de seguridad.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Cuando termina, puedes mover cualquier capa o cambiar el texto a mano.
+              </li>
+            </ul>
+          </div>
+          <div class="landing-flow-box" aria-hidden="true">
+            <div class="landing-flow-step"><strong>qroma_catalogo</strong><span>Lee plantillas, fotos y tu marca</span></div>
+            <div class="landing-flow-step"><strong>qroma_medir</strong><span>Revisa contraste, cajas y PNG</span></div>
+            <div class="landing-flow-step"><strong>qroma_componer</strong><span>Entrega el anuncio editable</span></div>
+          </div>
+        </div>
+
+        <div class="landing-tab-panel" role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" hidden>
+          <div>
+            <h3>Tu identidad siempre a un clic</h3>
+            <p>
+              Guarda tus propios logos y fotografías (PNG, WebP o JPG), tu paleta hexadecimal y frases frecuentes en IndexedDB. Los colores se sincronizan en el inspector y con el asistente de IA.
+            </p>
+            <ul class="landing-checklist">
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Logos con vista previa sobre fondo claro u oscuro y proporción respetada.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Muestras rápidas de tu paleta listas en cada campo de color.
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                Al exportar .qroma, cada imagen usada viaja incrustada automáticamente.
+              </li>
+            </ul>
+          </div>
+          <div class="landing-flow-box" aria-hidden="true">
+            <div class="landing-flow-step"><strong>Logos y fotos</strong><span>PNG, WebP o JPG en IndexedDB</span></div>
+            <div class="landing-flow-step"><strong>Paleta propia</strong><span>Sincronizada con el inspector</span></div>
+            <div class="landing-flow-step"><strong>Textos rápidos</strong><span>Placas editables reutilizables</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="funciones" class="landing-section">
+      <div class="landing-wrap" data-reveal>
+        <div class="landing-section-head">
+          <h2>Pensado para publicar sin sorpresas</h2>
+          <p>
+            Detalles de producción integrados en el lienzo para que el archivo exportado coincida píxel a píxel con lo que ves.
+          </p>
+        </div>
+
+        <div class="landing-grid">
+          <article class="landing-card">
+            <span class="landing-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M7 7h10v10H7z" stroke-dasharray="2 2" /></svg>
+            </span>
+            <h3>Márgenes de seguridad y formatos listos</h3>
+            <p>
+              Guías opcionales para banners web y redes sociales (1080×1080, 1080×1350, 1080×1920, 1200×628 y más) que se ocultan automáticamente en el PNG final.
+            </p>
+          </article>
+
+          <article class="landing-card">
+            <span class="landing-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3" /><path d="M9 20h6" /><path d="M12 4v16" /></svg>
+            </span>
+            <h3>Fuentes empaquetadas (WOFF2)</h3>
+            <p>
+              El catálogo tipográfico incluye sus archivos en regular, negrita y cursivas reales para que tu diseño se dibuje igual en cualquier sistema operativo.
+            </p>
+          </article>
+
+          <article class="landing-card">
+            <span class="landing-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="3" /><circle cx="18" cy="6" r="3" /><path d="M8.5 15.5 15.5 8.5" /></svg>
+            </span>
+            <h3>Conectores, arcos y distintivos</h3>
+            <p>
+              Fija conectores a capas que siguen su movimiento y giro, dibuja arcos y anillos editables y aplica degradados y sombras cortas en distintivos.
+            </p>
+          </article>
+
+          <article class="landing-card">
+            <span class="landing-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>
+            </span>
+            <h3>CLI y servidor MCP local</h3>
+            <p>
+              Si clonas el repositorio, puedes componer, medir y comparar diseños por terminal o conectar el servidor MCP a tu agente de código usando el mismo motor.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacidad" class="landing-section">
+      <div class="landing-wrap" data-reveal>
+        <div class="landing-local-box">
+          <div>
+            <h2>Todo se guarda solo en este navegador</h2>
+            <p>
+              Qroma Studio no usa servidor intermedio ni recopila tus diseños. Tus plantillas, Kit de marca, historial de chat y clave BYOK viven localmente en tu navegador (<code>IndexedDB</code> y <code>localStorage</code> / <code>sessionStorage</code>). Usa <strong>Compartir archivo .qroma</strong> cuando quieras respaldar o mover un proyecto a otro equipo.
+            </p>
+          </div>
+          <a class="landing-btn landing-btn-primary landing-btn-lg" href={editorHref}>
+            Entrar al estudio
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    <div class="landing-wrap landing-footer-inner">
+      <span>Qroma Studio · Open source bajo licencia MIT</span>
+      <div class="landing-footer-links">
+        <a href={editorHref}>Abrir editor</a>
+        <a href={repoHref} target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href={`${repoHref}/blob/master/README.es.md`} target="_blank" rel="noopener noreferrer">Documentación (ES)</a>
+        <a href={`${repoHref}/blob/master/LICENSE`} target="_blank" rel="noopener noreferrer">Licencia MIT</a>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+  import { initHeroMesh } from "./heroMesh";
+
+  /**
+   * Activa la interactividad de la portada sin cargar React ni Konva:
+   * - Malla de puntos interactiva (cascada + ola) y spotlight difuso en el hero.
+   * - Inclinación 3D sutil y conmutadores de guías sobre la captura del editor.
+   * - Pestañas de modos de trabajo con soporte de teclado.
+   * - Revelado suave al hacer scroll respetando prefers-reduced-motion.
+   */
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  // 1. Malla de puntos interactiva (ola + cascada) y spotlight difuso en el hero.
+  const hero = document.querySelector<HTMLElement>("[data-landing-hero]");
+  const meshCanvas = document.querySelector<HTMLCanvasElement>("[data-landing-mesh]");
+  const spotlight = document.querySelector<HTMLElement>("[data-landing-spotlight]");
+  if (hero && meshCanvas) {
+    initHeroMesh(hero, meshCanvas, spotlight, { reducedMotion, finePointer });
+  }
+
+  // 2. Escenario interactivo del editor: botones de guías e inclinación 3D sutil.
+  const stage = document.querySelector<HTMLElement>("[data-landing-stage]");
+  const coords = document.querySelector<HTMLElement>("[data-landing-coords]");
+  const toggles = document.querySelectorAll<HTMLButtonElement>(".landing-toggle");
+
+  for (const button of toggles) {
+    button.addEventListener("click", () => {
+      const layer = button.dataset.layer;
+      if (!stage || !layer) return;
+      const next = button.getAttribute("aria-pressed") !== "true";
+      button.setAttribute("aria-pressed", String(next));
+      stage.dataset[layer] = next ? "on" : "off";
+    });
+  }
+
+  if (stage && finePointer && !reducedMotion) {
+    stage.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse") return;
+      const rect = stage.getBoundingClientRect();
+      const nx = (event.clientX - rect.left) / rect.width;
+      const ny = (event.clientY - rect.top) / rect.height;
+      // Inclinación contenida (máx. ±3°) para dar profundidad sin marear.
+      const tiltY = (nx - 0.5) * 6;
+      const tiltX = (0.5 - ny) * 4.5;
+      stage.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
+      stage.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
+      if (coords) {
+        const pxX = Math.max(0, Math.min(1080, Math.round(nx * 1080)));
+        const pxY = Math.max(0, Math.min(1080, Math.round(ny * 1080)));
+        coords.textContent = `X ${pxX} px · Y ${pxY} px`;
+      }
+    });
+    stage.addEventListener("pointerleave", () => {
+      stage.style.setProperty("--tilt-x", "0deg");
+      stage.style.setProperty("--tilt-y", "0deg");
+      if (coords) coords.textContent = "Lienzo 1080 × 1080 px";
+    });
+  }
+
+  // 3. Pestañas interactivas con soporte de flechas de teclado.
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(".landing-tab"));
+  /** Activa la pestaña elegida y oculta el resto de paneles. */
+  function selectTab(target: HTMLButtonElement) {
+    for (const tab of tabs) {
+      const active = tab === target;
+      tab.setAttribute("aria-selected", String(active));
+      const panelId = tab.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (panel) panel.hidden = !active;
+    }
+  }
+
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      const nextTab = tabs[nextIndex];
+      selectTab(nextTab);
+      nextTab.focus();
+    });
+  }
+
+  // 4. Revelado progresivo una sola vez al entrar en el viewport.
+  const revealNodes = document.querySelectorAll<HTMLElement>("[data-reveal]");
+  if (!reducedMotion && "IntersectionObserver" in window && revealNodes.length) {
+    document.documentElement.classList.add("has-reveal");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.setAttribute("data-reveal", "visible");
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -30px 0px" },
+    );
+    for (const node of revealNodes) observer.observe(node);
+  }
+</script>

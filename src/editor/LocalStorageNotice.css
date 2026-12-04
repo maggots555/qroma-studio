@@ -9,7 +9,7 @@
   background: var(--field);
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 20px;
 }
 
 .local-storage-notice svg {

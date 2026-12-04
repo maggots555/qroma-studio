@@ -337,7 +337,7 @@ test("el script compone un anuncio que el editor importa y dibuja igual", async 
   expect(packed["assets/studio-headphones"]).toBeDefined();
   expect([pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)]).toEqual([1080, 1080]);
 
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.locator('input[accept=".qroma"]').setInputFiles(qroma);
   await expect(page.getByLabel("Nombre del documento")).toHaveValue("Volumen Total");
@@ -670,7 +670,7 @@ test("el MCP compone y mide grupos editables y reutiliza un grupo del catálogo"
 
 /** Abre un archivo real con dos capas homónimas, un grupo y una foto con una máscara incrustada. */
 test("el MCP abre un .qroma existente, mide su edición y exporta una copia con sus recursos", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const source = blank("Plantilla compartida", 480, 1200);
   source.layers.push(
@@ -958,7 +958,7 @@ test("el editor y el MCP comparten los arcos y anillos editables", async ({ page
     output = dirname(qroma);
     const pixels = await readFile(png);
 
-    await page.goto("/");
+    await page.goto("/editor/");
     await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
     // Muestrea el hueco, el borde del anillo y los cuadrantes abierto y cerrado del arco.
     const colors = await page.evaluate(async (data) => {
@@ -1069,7 +1069,7 @@ test("el editor y el MCP miden y reescriben estilos por palabra en una sola capa
       expect.objectContaining({ layer: "Titular", code: "TEXT_SHRUNK", reductionPx: expect.any(Number) }),
     ]));
 
-    await page.goto("/");
+    await page.goto("/editor/");
     await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
     // Confirma que ambas tintas están en el PNG, además de leer sus valores en el informe.
     const inks = await page.evaluate(async (data) => {
@@ -1592,7 +1592,7 @@ test("el MCP describe el fondo, muestra la medición y exporta en la carpeta ped
     expect(JSON.stringify(rejected.content)).toContain("no las dos");
 
     // Las fotos de la biblioteca traen el borde transparente. Esta placa es opaca y oscura a propósito.
-    await page.goto("/");
+    await page.goto("/editor/");
     const dataUrl = await page.evaluate(() => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 48;
