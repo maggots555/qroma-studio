@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import Konva from "konva";
@@ -7,12 +7,10 @@ import {
   Layer,
   Group,
   Rect,
-  Text,
   Line,
-  Image as CanvasImage,
   Transformer,
 } from "react-konva";
-import { canvasFont, ensureDocumentFonts } from "./fonts";
+import { ensureDocumentFonts } from "./fonts";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
@@ -20,11 +18,9 @@ import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { acceptsShapeShadow, shapeShadowProps } from "./shapeShadow";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
-import { ContactShadow } from "./ContactShadow";
+import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
 import { ConnectorArtwork, ConnectorHandles } from "./ConnectorArtwork";
 import { connectorIsAttached, isConnector } from "./connectors";
-import { photoCropBox } from "./photoCrop";
-import { photoFrameClip } from "./photoFrame";
 import { assets, decode, download } from "./storage";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { CanvasGuides } from "./CanvasGuides";
@@ -32,7 +28,7 @@ import { canvasTextLayout, canvasWordTextLayout, CanvasTextEditor } from "./Canv
 import { wordTextNodeName } from "./WordTextArtwork";
 import { useLayerDrag } from "./useLayerDrag";
 import { useConnectorPreview } from "./useConnectorPreview";
-import { photoBitmapNodeName, usePhotoCropGesture } from "./usePhotoCropGesture";
+import { usePhotoCropGesture } from "./usePhotoCropGesture";
 import type { LayerPosition } from "./layerLayout";
 import type { SafeArea } from "./safeArea";
 
@@ -123,112 +119,6 @@ export async function renderPhoto(
   }
   return c;
 }
-/** Carga la combinación de foto, máscara y mejora de esta capa y muestra su estado mientras espera. */
-function Photo({ item: l }: { item: LayerData }) {
-  const key = [l.assetId, l.maskId, l.enhanced].join("|");
-  const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
-    null,
-  );
-  useEffect(() => {
-    let alive = true;
-    if (l.assetId)
-      renderPhoto(l.assetId, l.maskId, l.enhanced)
-        .then((image) => {
-          if (alive) set({ key, image });
-        })
-        .catch(() => {
-          if (alive) set({ key, image: null });
-        });
-    return () => {
-      alive = false;
-    };
-  }, [key, l.assetId, l.maskId, l.enhanced]);
-  const image = loaded?.key === key ? loaded.image : null;
-  return (
-    <PhotoArtwork
-      item={l}
-      image={image}
-      failed={loaded?.key === key && !image}
-    />
-  );
-}
-
-/**
- * Ajusta la foto a su caja y aplica el zoom sobre esa escala base. La posición decide qué zona
- * queda visible. La sombra de apoyo se dibuja detrás del producto, en el mismo marco.
- * El reflejo usa la parte inferior de la caja para dibujar una copia invertida.
- * El marco recorta la caja final, incluido el reflejo, tanto en el lienzo como al exportar.
- */
-function PhotoArtwork({
-  item: l,
-  image,
-  failed = false,
-}: {
-  item: LayerData;
-  image: Bitmap | null;
-  failed?: boolean;
-}) {
-  const clipFunc = photoFrameClip(l);
-  // La caja temporal usa grises neutros y texto oscuro para distinguirse de una foto cargada.
-  if (!image)
-    return (
-      <Group clipFunc={clipFunc}>
-        <Rect
-          width={l.width}
-          height={l.height}
-          fill="#e2e8f0"
-          dash={[7, 6]}
-          stroke="#64748b"
-        />
-        <Text
-          width={l.width}
-          height={l.height}
-          align="center"
-          verticalAlign="middle"
-          text={
-            failed
-              ? "Imagen no disponible"
-              : l.assetId
-                ? "Cargando imagen…"
-                : "Agregar imagen"
-          }
-          fill="#334155"
-          fontFamily={canvasFont("Arial")}
-          fontSize={Math.max(12, Math.min(28, l.width / 12))}
-        />
-      </Group>
-    );
-  // Usa el mismo cálculo que el gesto directo para que el píxel bajo el puntero siga en su lugar.
-  const { width: w, imageHeight: dh, height: h, x, y } = photoCropBox(l, image);
-  return (
-    <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
-      <Group clipWidth={l.width} clipHeight={h}>
-        <ContactShadow item={l} image={image} />
-        <CanvasImage
-          name={photoBitmapNodeName}
-          image={image}
-          x={x}
-          y={y}
-          width={w}
-          height={dh}
-        />
-      </Group>
-      {l.reflection && (
-        <Group y={h} clipWidth={l.width} clipHeight={l.height - h}>
-          <CanvasImage
-            image={image}
-            x={x}
-            y={h - y}
-            width={w}
-            height={dh}
-            scaleY={-1}
-            opacity={0.22}
-          />
-        </Group>
-      )}
-    </Group>
-  );
-}
 /** Dibuja diagonales de color. La caja fija los límites y «Voltear» intercambia las esquinas. */
 function DiagonalBands({ item }: { item: LayerData }) {
   const { width, height, style, color, design } = item;
@@ -281,7 +171,7 @@ function Artwork({
     h = l.height;
   // Las fotos y logos con imagen usan el recurso guardado. Un logo de texto se dibuja en el lienzo.
   if (l.assetId || l.kind === "photo" || (l.kind === "logo" && !hasBrandArtwork(l)))
-    return image ? <PhotoArtwork item={l} image={image} /> : <Photo item={l} />;
+    return image ? <PhotoArtwork item={l} image={image} /> : <PhotoLayer item={l} load={renderPhoto} />;
   if (diagonalDesignOf(l)) {
     return <DiagonalBands item={l} />;
   }

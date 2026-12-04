@@ -9,6 +9,7 @@ import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
 import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
+import { acceptsReflectionSettings, reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -137,6 +138,11 @@ export const layerSchema = z.object({
     textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
     textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
     frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max).optional(),
+    // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
+    reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
+      .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),
+    reflectionHeight: number.min(reflectionHeightLimits.min).max(reflectionHeightLimits.max)
+      .describe("Fracción del alto de caja reservada al reflejo de una foto, de 0.1 a 0.5 (defecto 0.22).").optional(),
     // El arco se guarda en grados horarios desde arriba y el grosor como porcentaje del radio.
     arcStart: number.min(arcLimits.arcStart.min).max(arcLimits.arcStart.max).describe("Inicio en grados. 0 apunta hacia arriba.").optional(),
     arcSweep: number.min(arcLimits.arcSweep.min).max(arcLimits.arcSweep.max).describe("Apertura en grados en sentido horario. 360 cierra el arco.").optional(),
@@ -239,6 +245,17 @@ export const documentSchema = z
           code: "custom",
           path: ["layers", index, "shapeShadow"],
           message: "Usa la sombra corta en un distintivo o una forma",
+        });
+      }
+      // Los ajustes de reflejo solo tienen efecto en capas de imagen.
+      if (
+        (item.design?.reflectionOpacity !== undefined || item.design?.reflectionHeight !== undefined)
+        && !acceptsReflectionSettings(item)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["layers", index, "design", item.design?.reflectionOpacity !== undefined ? "reflectionOpacity" : "reflectionHeight"],
+          message: "Usa los ajustes de reflejo en una capa de foto o logo con imagen",
         });
       }
     }

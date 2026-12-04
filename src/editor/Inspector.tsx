@@ -3,17 +3,16 @@ import {
   ChevronDown,
   Scan,
   RefreshCw,
-  WandSparkles,
   Image as ImageIcon,
   Layers,
   LockKeyhole,
   LockKeyholeOpen,
 } from "lucide-react";
-import { DesignFields, DesignRange, TextEffectFields } from "./DesignFields";
+import { DesignFields, TextEffectFields } from "./DesignFields";
 import { ShapeShadowField } from "./ShapeShadowField";
 import { acceptsShapeShadow } from "./shapeShadow";
 import { hasBrandArtwork, techDesignOf } from "./designs";
-import { canAdjustPiecePhoto, contactShadowLimits, kindNames, layerTextLimit, type LayerData } from "./model";
+import { canAdjustPiecePhoto, kindNames, layerTextLimit, type LayerData } from "./model";
 import { photoSampleGroups, photoSamples } from "./photoCatalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadImage } from "./Scene";
@@ -24,6 +23,7 @@ import { isConnector } from "./connectors";
 import { SelectionLayout } from "./SelectionLayout";
 import { NumberField } from "./NumberField";
 import { PhotoCropFields } from "./PhotoCropFields";
+import { PhotoRetouchFields } from "./PhotoRetouchFields";
 import { TypographyFields } from "./TypographyFields";
 import { BadgeFillFields } from "./BadgeFillFields";
 import { WordStyleFields } from "./WordStyleFields";
@@ -135,49 +135,6 @@ export function ContentFields({
       )}
       {photo && (design || l.editable.includes("crop")) && (
         <PhotoCropFields item={l} patch={patch} />
-      )}
-    </>
-  );
-}
-
-/** Abre el retoque por máscara y permite mejorar la foto, reflejarla o apoyarla con una sombra. */
-function PhotoRetouchFields({ item, patch, retouch }: {
-  item: LayerData;
-  patch: (change: Partial<LayerData>) => void;
-  retouch: () => void;
-}) {
-  return (
-    <>
-      <button className="full" onClick={retouch}>
-        <WandSparkles size={15} />
-        Retocar foto
-      </button>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={item.enhanced}
-          onChange={(e) => patch({ enhanced: e.target.checked })}
-        />
-        Mejorar imagen
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={item.reflection}
-          onChange={(e) => patch({ reflection: e.target.checked })}
-        />
-        Reflejo
-      </label>
-      {item.kind === "photo" && (
-        // El deslizador muestra un porcentaje. El documento guarda la misma fuerza de 0 a 1 que usa la receta.
-        <DesignRange
-          label="Sombra de apoyo"
-          value={Math.round((item.contactShadow ?? 0) * 100)}
-          min={contactShadowLimits.min * 100}
-          max={contactShadowLimits.max * 100}
-          unit=" %"
-          onChange={(percent) => patch({ contactShadow: percent / 100 })}
-        />
       )}
     </>
   );

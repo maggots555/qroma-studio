@@ -1196,6 +1196,103 @@
           }
         ]
       }
+    },
+    {
+      "name": "acepta ajustes de reflejo en una capa de foto",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "reflejo-foto-valido",
+        "revision": 1,
+        "name": "Foto con reflejo ajustable",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "foto-ref-1",
+            "name": "Producto",
+            "kind": "photo",
+            "x": 100,
+            "y": 100,
+            "width": 500,
+            "height": 400,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-laptop",
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": true,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "reflectionOpacity": 0.3,
+              "reflectionHeight": 0.25
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza ajustes de reflejo en una capa de texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "reflejo-texto-invalido",
+        "revision": 1,
+        "name": "Reflejo en texto",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "texto-ref-1",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 500,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 60,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "reflectionOpacity": 0.3
+            }
+          }
+        ]
+      }
     }
   ]
 }

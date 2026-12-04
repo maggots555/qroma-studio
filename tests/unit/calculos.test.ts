@@ -43,6 +43,11 @@ test("el encuadre de la foto no se sale del marco", () => {
   assert.equal(moved.focusY, 0.5);
   const reflected = photoCropBox({ ...frame, reflection: true, fit: "cover" }, { width: 100, height: 100 });
   assert.equal(reflected.height, 78);
+  const customReflected = photoCropBox(
+    { ...frame, reflection: true, fit: "cover", design: { reflectionHeight: 0.35 } },
+    { width: 100, height: 100 },
+  );
+  assert.equal(customReflected.height, 65);
 });
 
 test("un extremo fijo sigue la caja de su capa, no la del conector", () => {

@@ -1,14 +1,16 @@
 import type { LayerData } from "./model";
+import { reflectionSettings } from "./photoReflection";
 
 export type PhotoCrop = Pick<LayerData, "photoZoom" | "focusX" | "focusY">;
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
-type Frame = PhotoCrop & Size & Pick<LayerData, "fit" | "reflection">;
+type Frame = PhotoCrop & Size & Pick<LayerData, "fit" | "reflection" | "design">;
 
 /** Calcula la caja de la imagen en píxeles del marco, antes del recorte y del reflejo. */
 export function photoCropBox(frame: Frame, image: Size) {
-  // El reflejo ocupa la franja inferior. La escala base usa solo el área de la foto.
-  const height = frame.reflection ? frame.height * 0.78 : frame.height;
+  // El reflejo ocupa la franja inferior según reflectionHeight (0.22 por defecto, dejando 0.78 para la foto).
+  const { enabled, heightFraction } = reflectionSettings(frame);
+  const height = enabled ? frame.height * (1 - heightFraction) : frame.height;
   const base = (frame.fit === "cover" ? Math.max : Math.min)(
     frame.width / image.width, height / image.height,
   );
