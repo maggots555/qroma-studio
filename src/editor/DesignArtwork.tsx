@@ -10,6 +10,7 @@ import { shapeShadowProps } from "./shapeShadow";
 import { textEffects } from "./textEffects";
 import { TechTexture } from "./TechTextures";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
+import { badgeBorderProps } from "./badgeBorder";
 
 /** Dibuja el degradado en la caja de la capa. Los fondos Espectro anteriores conservan su paleta original. */
 export function GradientArtwork({ item }: { item: LayerData }) {
@@ -186,11 +187,14 @@ function BadgePlate({ item }: { item: LayerData }) {
   const shortest = Math.min(width, height);
   // La sombra sigue el contorno de la placa y no el texto que va encima.
   const shadow = shapeShadowProps(item.shapeShadow ?? 0, width, height);
+  // El borde opcional dibuja un contorno fino sobre cualquier placa rellena sin romper su silueta.
+  const border = badgeBorderProps(item);
+  const inset = border.strokeWidth ? border.strokeWidth / 2 : 0;
   if (style === "badgeCut") {
     // El corte depende del lado más corto para que las esquinas nunca se crucen.
     const cut = shortest * 0.22;
-    return <Line points={[cut, 0, width - cut, 0, width, cut, width, height - cut,
-      width - cut, height, cut, height, 0, height - cut, 0, cut]} closed fill={color} {...shadow} />;
+    return <Line points={[cut, inset, width - cut, inset, width - inset, cut, width - inset, height - cut,
+      width - cut, height - inset, cut, height - inset, inset, height - cut, inset, cut]} closed fill={color} {...border} {...shadow} />;
   }
   if (style === "badgeOutline") {
     const edge = shortest * 0.045;
@@ -200,32 +204,32 @@ function BadgePlate({ item }: { item: LayerData }) {
   if (style === "badgeTag") {
     const tip = shortest * 0.39, hole = shortest * 0.066, y = height / 2;
     // El círculo recorre el sentido contrario del contorno para recortar la perforación.
-    return <Path fill={color} {...shadow} data={`M${tip} 0H${width}V${height}H${tip}L0 ${y}Z M${tip * 0.62 - hole} ${y}a${hole} ${hole} 0 1 0 ${hole * 2} 0a${hole} ${hole} 0 1 0 ${-hole * 2} 0Z`} />;
+    return <Path fill={color} {...border} {...shadow} data={`M${tip} 0H${width}V${height}H${tip}L0 ${y}Z M${tip * 0.62 - hole} ${y}a${hole} ${hole} 0 1 0 ${hole * 2} 0a${hole} ${hole} 0 1 0 ${-hole * 2} 0Z`} />;
   }
   if (style === "badgeTicket") {
     const notch = shortest * 0.13, y = height / 2;
-    return <Path fill={color} {...shadow} data={`M0 0H${width}V${y - notch}Q${width - notch * 2} ${y} ${width} ${y + notch}V${height}H0V${y + notch}Q${notch * 2} ${y} 0 ${y - notch}Z`} />;
+    return <Path fill={color} {...border} {...shadow} data={`M0 0H${width}V${y - notch}Q${width - notch * 2} ${y} ${width} ${y + notch}V${height}H0V${y + notch}Q${notch * 2} ${y} 0 ${y - notch}Z`} />;
   }
   if (style === "badgeTab") {
     const cut = shortest * 0.3;
-    return <Line points={[0, 0, width - cut, 0, width, height / 2, width - cut, height, 0, height]}
-      closed fill={color} {...shadow} />;
+    return <Line points={[inset, inset, width - cut, inset, width - inset, height / 2, width - cut, height - inset, inset, height - inset]}
+      closed fill={color} {...border} {...shadow} />;
   }
   if (style === "badgeDouble") {
-    const inset = shortest * 0.09;
+    const doubleInset = shortest * 0.09;
     // Deja pasar el color del anuncio entre la placa central y el borde exterior.
     return <>
-      <Rect x={inset / 4} y={inset / 4} width={width - inset / 2} height={height - inset / 2}
-        stroke={color} strokeWidth={inset / 2} cornerRadius={inset * 1.4} {...shadow} />
-      <Rect x={inset} y={inset} width={width - inset * 2} height={height - inset * 2}
-        fill={color} cornerRadius={inset} {...shadow} />
+      <Rect x={doubleInset / 4} y={doubleInset / 4} width={width - doubleInset / 2} height={height - doubleInset / 2}
+        stroke={color} strokeWidth={doubleInset / 2} cornerRadius={doubleInset * 1.4} {...shadow} />
+      <Rect x={doubleInset} y={doubleInset} width={width - doubleInset * 2} height={height - doubleInset * 2}
+        fill={color} cornerRadius={doubleInset} {...shadow} />
     </>;
   }
   if (style === "badgePennant") {
     // El corte en V va en el extremo derecho para liberar el inicio del texto o el precio.
     const tail = shortest * 0.27;
-    return <Line points={[0, 0, width, 0, width - tail, height / 2, width, height, 0, height]}
-      closed fill={color} {...shadow} />;
+    return <Line points={[inset, inset, width - inset, inset, width - tail, height / 2, width - inset, height - inset, inset, height - inset]}
+      closed fill={color} {...border} {...shadow} />;
   }
   if (style === "badgeStamp") {
     // Alterna radios en cada diente. Las X y las Y se escalan por separado para banners y cuadrados.
@@ -234,18 +238,20 @@ function BadgePlate({ item }: { item: LayerData }) {
       const radius = index % 2 === 0 ? 0.5 : 0.435;
       return [(0.5 + Math.cos(angle) * radius) * width, (0.5 + Math.sin(angle) * radius) * height];
     }).flat();
-    return <Line points={points} closed fill={color} {...shadow} />;
+    return <Line points={points} closed fill={color} {...border} {...shadow} />;
   }
   if (style === "badgeFold") {
     // Una sombra pegada al bisel muestra el doblez sin requerir un segundo color.
     const fold = shortest * 0.29;
     return <>
-      <Line points={[0, 0, width - fold, 0, width, fold, width, height, 0, height]} closed fill={color} {...shadow} />
-      <Line points={[width - fold, 0, width, fold, width - fold, fold]} closed fill="#000000" opacity={0.2} />
+      <Line points={[inset, inset, width - fold, inset, width - inset, fold, width - inset, height - inset, inset, height - inset]}
+        closed fill={color} {...border} {...shadow} />
+      <Line points={[width - fold, inset, width - inset, fold, width - fold, fold]} closed fill="#000000" opacity={0.2} />
     </>;
   }
-  // La misma figura contiene tanto el relleno sólido como el degradado y la sombra.
-  return <Rect width={width} height={height} {...badgeFillProps(item)} {...shadow}
+  // La misma figura contiene tanto el relleno sólido como el degradado, el borde y la sombra.
+  return <Rect x={inset} y={inset} width={Math.max(1, width - inset * 2)} height={Math.max(1, height - inset * 2)}
+    {...badgeFillProps(item)} {...border} {...shadow}
     cornerRadius={style === "badgeSquare" ? 0 : Math.min(height / 2, 35)} />;
 }
 

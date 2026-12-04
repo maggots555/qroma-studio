@@ -3,7 +3,7 @@ import type { LayerData } from "./model";
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
-  "endColor", "gradientFill", "middleColor", "symbolColor", "textOutlineColor",
+  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading",
   "textOutlineWidth", "textShadowOpacity", "frameCut",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",

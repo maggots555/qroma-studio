@@ -8,6 +8,7 @@ import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaled
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
 import { acceptsBadgeGradient } from "./gradientFill";
+import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -120,6 +121,9 @@ export const layerSchema = z.object({
   design: z.strictObject({
     endColor: hex.optional(),
     gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula o placa rectangular."),
+    badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
+      .describe("Grosor del borde exterior de un distintivo relleno en píxeles del anuncio. 0 lo apaga.").optional(),
+    badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno.").optional(),
     middleColor: hex.optional(),
     symbolColor: hex.optional(),
     textOutlineColor: hex.optional(),
@@ -211,6 +215,11 @@ export const documentSchema = z
       if (item.design?.gradientFill && !acceptsBadgeGradient(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula o placa rectangular sin imagen" });
+      }
+      // El borde exterior se aplica solo a distintivos con placa rellena.
+      if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
+        ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
+          message: "Usa el borde del distintivo en una placa rellena sin imagen" });
       }
       // Los logos y adornos con imagen conservan los controles de encuadre propios de su tipo.
       if (item.photoZoom !== undefined && item.kind !== "photo") {

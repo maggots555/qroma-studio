@@ -2,6 +2,7 @@ import { DesignRange } from "./DesignFields";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
+import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import type { LayerData } from "./model";
 
 /** Edita el borde, el color sólido o los dos colores y el ángulo del distintivo seleccionado. */
@@ -14,6 +15,9 @@ export function BadgeFillFields({ item, change }: {
   const gradient = available && design?.gradientFill === true;
   const endColor = design?.endColor ?? defaultGradientEnd;
   const colorLabel = item.style === "badgeOutline" ? "Borde" : gradient ? "Color inicial" : "Fondo";
+  const borderAvailable = acceptsBadgeBorder(item);
+  const borderWidth = design?.badgeBorderWidth ?? 0;
+  const borderColor = design?.badgeBorderColor ?? item.ink;
   return <>
     {available && <label>
       Relleno del distintivo
@@ -36,6 +40,18 @@ export function BadgeFillFields({ item, change }: {
       <BrandColorChoices value={endColor} onPick={(endColor) => change({ design: { ...design, endColor } })} />
       <DesignRange label="Ángulo del degradado" {...designLimits.angle} value={Math.round(gradientAngleOf(item))} unit="°"
         onChange={(angle) => change({ design: { ...design, angle } })} />
+    </>}
+    {borderAvailable && <>
+      <DesignRange label="Grosor del borde" {...badgeBorderLimits} step={0.5} value={borderWidth} unit=" px"
+        onChange={(badgeBorderWidth) => change({ design: { ...design, badgeBorderWidth } })} />
+      {borderWidth > 0 && <>
+        <label className="color-line">
+          Color del borde
+          <input type="color" value={borderColor}
+            onChange={(event) => change({ design: { ...design, badgeBorderColor: event.target.value } })} />
+        </label>
+        <BrandColorChoices value={borderColor} onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+      </>}
     </>}
   </>;
 }

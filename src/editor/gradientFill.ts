@@ -1,4 +1,5 @@
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
+import { acceptsBadgeBorder } from "./badgeBorder";
 import type { LayerData } from "./model";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
@@ -31,12 +32,16 @@ export function badgeFillProps(item: LayerData) {
   ]);
 }
 
-/** Combina los ajustes y apaga el degradado al cambiar a una forma que no lo puede pintar. */
+/** Combina los ajustes y apaga el degradado o el borde al cambiar a una forma que no los admite. */
 export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
-  const design = patch.design && { ...item.design, ...patch.design };
+  let design = patch.design && { ...item.design, ...patch.design };
+  const target = { ...item, ...patch };
   // Una solicitud explícita se valida contra la forma elegida. Solo se apaga el efecto que ya estaba puesto.
-  if (item.design?.gradientFill && patch.design?.gradientFill === undefined && !acceptsBadgeGradient({ ...item, ...patch })) {
-    return { ...item.design, ...design, gradientFill: false };
+  if (item.design?.gradientFill && patch.design?.gradientFill === undefined && !acceptsBadgeGradient(target)) {
+    design = { ...item.design, ...design, gradientFill: false };
+  }
+  if ((item.design?.badgeBorderWidth ?? 0) > 0 && patch.design?.badgeBorderWidth === undefined && !acceptsBadgeBorder(target)) {
+    design = { ...item.design, ...design, badgeBorderWidth: 0 };
   }
   return design;
 }

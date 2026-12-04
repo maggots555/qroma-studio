@@ -11,6 +11,8 @@ import {
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import { acceptsBadgeBorder, badgeBorderProps } from "../../src/editor/badgeBorder";
+import { patchBadgeDesign } from "../../src/editor/gradientFill";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -114,4 +116,20 @@ test("un alias cae en un campo del documento y una clave ajena no se traduce", (
   assert.equal(added.to, "Placa");
   assert.equal(added.layer, undefined);
   assert.equal("x" in added, false);
+});
+
+test("el borde configurable solo se dibuja en distintivos rellenos y se apaga al pasar a marco", () => {
+  const plate = layer("badge", "Precio", {
+    style: "badgeCut",
+    ink: "#f8fafc",
+    design: { badgeBorderWidth: 2, badgeBorderColor: "#38d9c0" },
+  });
+  assert.equal(acceptsBadgeBorder(plate), true);
+  assert.deepEqual(badgeBorderProps(plate), { stroke: "#38d9c0", strokeWidth: 2, lineJoin: "round" });
+  // Si no se especifica color propio, el borde hereda la tinta del distintivo.
+  assert.equal(badgeBorderProps({ ...plate, design: { badgeBorderWidth: 1.5 } }).stroke, "#f8fafc");
+  const outline = { ...plate, style: "badgeOutline" as const };
+  assert.equal(acceptsBadgeBorder(outline), false);
+  assert.deepEqual(badgeBorderProps(outline), {});
+  assert.equal(patchBadgeDesign(plate, { style: "badgeOutline" })?.badgeBorderWidth, 0);
 });

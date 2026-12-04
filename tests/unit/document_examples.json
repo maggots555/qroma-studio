@@ -1005,6 +1005,103 @@
           }
         ]
       }
+    },
+    {
+      "name": "acepta un borde fino configurable en un distintivo con placa rellena",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "borde-distintivo",
+        "revision": 1,
+        "name": "Distintivo con borde",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "placa-1",
+            "name": "Precio",
+            "kind": "badge",
+            "x": 40,
+            "y": 40,
+            "width": 220,
+            "height": 60,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#162336",
+            "ink": "#f8fafc",
+            "text": "$2,890",
+            "fontSize": 22,
+            "font": "Inter Variable",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "badgeCut",
+            "design": {
+              "badgeBorderWidth": 2,
+              "badgeBorderColor": "#38d9c0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza borde extra en un distintivo marco sin relleno",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "borde-distintivo-invalido",
+        "revision": 1,
+        "name": "Borde en marco sin relleno",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "placa-2",
+            "name": "Marco",
+            "kind": "badge",
+            "x": 40,
+            "y": 40,
+            "width": 220,
+            "height": 60,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#38d9c0",
+            "ink": "#38d9c0",
+            "text": "Serie M1",
+            "fontSize": 18,
+            "font": "Inter Variable",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "badgeOutline",
+            "design": {
+              "badgeBorderWidth": 2
+            }
+          }
+        ]
+      }
     }
   ]
 }
