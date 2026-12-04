@@ -1102,6 +1102,100 @@
           }
         ]
       }
+    },
+    {
+      "name": "acepta un halo radial superponible sin sombra corta",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "halo-radial-valido",
+        "revision": 1,
+        "name": "Halo radial",
+        "width": 1600,
+        "height": 900,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "halo-1",
+            "name": "Halo de luz",
+            "kind": "graphic",
+            "x": 700,
+            "y": 100,
+            "width": 520,
+            "height": 420,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 0.4,
+            "color": "#38d9c0",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "spotlight",
+            "design": {
+              "balance": 45
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza sombra corta en un halo de luz radial",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "halo-radial-con-sombra",
+        "revision": 1,
+        "name": "Halo con sombra",
+        "width": 1600,
+        "height": 900,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "halo-2",
+            "name": "Halo con sombra",
+            "kind": "graphic",
+            "x": 700,
+            "y": 100,
+            "width": 520,
+            "height": 420,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 0.4,
+            "color": "#38d9c0",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "shapeShadow": 0.4,
+            "editable": [],
+            "style": "spotlight"
+          }
+        ]
+      }
     }
   ]
 }

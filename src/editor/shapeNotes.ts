@@ -9,6 +9,10 @@ export const shapeNotes: Record<string, string> = {
   seal: "Es solo el dibujo. El texto va en otra capa.",
   priceTag: "Es solo el dibujo. El texto va en otra capa.",
   speechBubble: "Es solo el dibujo. El texto va en otra capa.",
+  spotlight: "Halo radial suave que se funde a transparente hacia los bordes. Usa color, opacity y design.balance (10 a 90) para iluminar detrás de un producto.",
+  frame: "Marco rectangular hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
+  ovalFrame: "Marco ovalado hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
+  photoCorners: "Cuatro escuadras de encuadre con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
 };
 
 export const arcNote = "Arco horario desde arriba. Una apertura de 360° dibuja un anillo cerrado.";

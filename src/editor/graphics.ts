@@ -5,7 +5,7 @@ export const graphicStyles = [
   "plain", "arrow", "connector", "curvedArrow", "chevrons", "ribbon", "seal", "priceTag",
   "ticket", "speechBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
   "underline", "marker", "dryBrush", "doubleStroke", "waveStroke",
-  "chalk", "inkSwipe", "paintRoller", "circle", ...arcStyles, "diamond", "divider", "shield",
+  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", ...arcStyles, "diamond", "divider", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
@@ -120,6 +120,11 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   circle: {
     name: "Círculo", group: "Gráficos", width: 80, height: 80,
     path: "M40 0A40 40 0 1 1 40 80A40 40 0 1 1 40 0Z",
+  },
+  // El halo radial se dibuja con degradado transparente en el lienzo; el círculo sirve como caja base.
+  spotlight: {
+    name: "Halo de luz", group: "Gráficos", width: 100, height: 100,
+    path: "M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z",
   },
   // La galería muestra la geometría inicial de las mismas formas que se pueden ajustar en el lienzo.
   arc: {

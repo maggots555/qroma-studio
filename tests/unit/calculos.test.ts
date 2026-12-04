@@ -13,6 +13,8 @@ import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps } from "../../src/editor/badgeBorder";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
+import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
+import { acceptsShapeShadow } from "../../src/editor/shapeShadow";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -132,4 +134,19 @@ test("el borde configurable solo se dibuja en distintivos rellenos y se apaga al
   assert.equal(acceptsBadgeBorder(outline), false);
   assert.deepEqual(badgeBorderProps(outline), {});
   assert.equal(patchBadgeDesign(plate, { style: "badgeOutline" })?.badgeBorderWidth, 0);
+});
+
+test("los marcos vectoriales respetan design.stroke y el halo radial no admite sombra corta", () => {
+  assert.equal(isFrameStrokeStyle("photoCorners"), true);
+  assert.equal(isFrameStrokeStyle("frame"), true);
+  assert.equal(isFrameStrokeStyle("ovalFrame"), true);
+  assert.equal(isFrameStrokeStyle("spotlight"), false);
+  const thin = frameThickness(300, 200, 30);
+  const thick = frameThickness(300, 200, 200);
+  assert.ok(thin < frameThickness(300, 200, 100));
+  assert.ok(thick > frameThickness(300, 200, 100));
+  assert.notEqual(framePath("photoCorners", 300, 200, { stroke: 30 }), framePath("photoCorners", 300, 200, { stroke: 150 }));
+  assert.ok(framePath("frame", 300, 200, { stroke: 50 }).includes("M0 0H300V200H0Z"));
+  assert.equal(acceptsShapeShadow({ kind: "graphic", style: "spotlight" }), false);
+  assert.equal(acceptsShapeShadow({ kind: "graphic", style: "photoCorners" }), true);
 });

@@ -1,0 +1,65 @@
+import { Path, Rect } from "react-konva";
+import { arcPath, isArcStyle } from "./arcGeometry";
+import { framePath, isFrameStrokeStyle } from "./frameGeometry";
+import { graphics, type GraphicStyle } from "./graphics";
+import type { LayerData } from "./model";
+import { shapeShadowProps } from "./shapeShadow";
+
+/** Convierte un color hexadecimal #rrggbb y una opacidad de 0 a 1 en una cadena rgba para Konva. */
+function hexToRgba(hex: string, alpha: number) {
+  const clean = hex.replace("#", "");
+  const r = Number.parseInt(clean.slice(0, 2), 16) || 0;
+  const g = Number.parseInt(clean.slice(2, 4), 16) || 0;
+  const b = Number.parseInt(clean.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Dibuja un halo radial suave que se funde a transparente en los bordes de la caja.
+ * Escala un cuadrado base de 100×100 para adaptarse de forma elíptica a cualquier ancho y alto.
+ */
+function SpotlightArtwork({ item }: { item: LayerData }) {
+  const { width, height, color, design } = item;
+  // design.balance (10 a 90 %) controla qué tan amplio y suave es el núcleo del foco de luz.
+  const softness = (design?.balance ?? 40) / 100;
+  const midStop = Math.min(0.82, Math.max(0.12, softness * 0.65));
+  const outerStop = Math.min(0.95, Math.max(midStop + 0.08, softness + (1 - softness) * 0.45));
+  return <Rect
+    width={100}
+    height={100}
+    scaleX={width / 100}
+    scaleY={height / 100}
+    fillRadialGradientStartPoint={{ x: 50, y: 50 }}
+    fillRadialGradientEndPoint={{ x: 50, y: 50 }}
+    fillRadialGradientStartRadius={0}
+    fillRadialGradientEndRadius={50}
+    fillRadialGradientColorStops={[
+      0, hexToRgba(color, 1),
+      midStop, hexToRgba(color, 0.55),
+      outerStop, hexToRgba(color, 0.16),
+      1, hexToRgba(color, 0),
+    ]}
+  />;
+}
+
+/**
+ * Dibuja las formas vectoriales del catálogo, los marcos con grosor real y el halo de luz radial.
+ * Comparte el mismo renderizado entre el lienzo interactivo, la medición y la exportación PNG.
+ */
+export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicStyle } }) {
+  const { width: w, height: h, style } = item;
+  if (style === "spotlight") return <SpotlightArtwork item={item} />;
+  if (isFrameStrokeStyle(style)) {
+    // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
+    return <Path data={framePath(style, w, h, item.design)} fill={item.color}
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h)} />;
+  }
+  const graphic = graphics[style];
+  // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
+  const path = isArcStyle(style) ? arcPath(style, item.design) : graphic.path;
+  const scaleX = w / graphic.width;
+  const scaleY = h / graphic.height;
+  // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
+  return <Path data={path} fill={item.color} scaleX={scaleX} scaleY={scaleY}
+    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY })} />;
+}

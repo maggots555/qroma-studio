@@ -65,6 +65,23 @@ export function GraphicGallery({ onPick, onClose }: {
             {option.label}
           </button>;
           const item = graphics[option.id];
+          if (option.id === "spotlight") {
+            return (
+              <button key={option.id} onClick={() => onPick(option.id)}>
+                <svg aria-hidden="true" viewBox="0 0 100 100">
+                  <defs>
+                    <radialGradient id="gallery-spotlight-preview" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="currentColor" stopOpacity="0.95" />
+                      <stop offset="45%" stopColor="currentColor" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                    </radialGradient>
+                  </defs>
+                  <circle cx="50" cy="50" r="50" fill="url(#gallery-spotlight-preview)" />
+                </svg>
+                {option.label}
+              </button>
+            );
+          }
           return (
             <button key={option.id} onClick={() => onPick(option.id)}>
               <svg aria-hidden="true" viewBox={`0 0 ${item.width} ${item.height}`}>

@@ -1,5 +1,6 @@
 import { diagonalDesignOf, diagonalDesignPatch, diagonalDesigns } from "./diagonals";
 import { arcArrowheads, arcLimits, arcSettings, isArcStyle } from "./arcGeometry";
+import { isFrameStrokeStyle } from "./frameGeometry";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, defaultGradientEnd, defaultGradientMiddle, defaultLineHeight,
   designLimits, gradientAngleOf, hasBrandArtwork, hasBrandSymbol, isBrandStyle, isGradientStyle, isRadialStyle,
@@ -222,6 +223,14 @@ function GraphicFields({ item, change }: FieldProps) {
         onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
     </>}
     {isArcStyle(item.style) && <ArcFields item={item} change={change} />}
+    {isFrameStrokeStyle(item.style) && (
+      <DesignRange label="Grosor del marco" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
+        onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
+    )}
+    {item.style === "spotlight" && (
+      <DesignRange label="Suavidad del foco" {...designLimits.balance} value={item.design?.balance ?? 40} unit=" %"
+        onChange={(balance) => change({ design: { ...item.design, balance } })} />
+    )}
   </>;
 }
 

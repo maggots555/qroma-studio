@@ -9,16 +9,15 @@ import {
   Rect,
   Text,
   Line,
-  Path,
   Image as CanvasImage,
   Transformer,
 } from "react-konva";
 import { canvasFont, ensureDocumentFonts } from "./fonts";
-import { arcPath, isArcStyle } from "./arcGeometry";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
-import { graphics, isGraphicStyle } from "./graphics";
+import { GraphicArtwork } from "./GraphicArtwork";
+import { isGraphicStyle } from "./graphics";
 import { acceptsShapeShadow, shapeShadowProps } from "./shapeShadow";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { ContactShadow } from "./ContactShadow";
@@ -287,14 +286,7 @@ function Artwork({
     return <DiagonalBands item={l} />;
   }
   if (l.kind === "graphic" && l.style !== "plain" && isGraphicStyle(l.style)) {
-    const graphic = graphics[l.style];
-    // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
-    const path = isArcStyle(l.style) ? arcPath(l.style, l.design) : graphic.path;
-    const scaleX = w / graphic.width;
-    const scaleY = h / graphic.height;
-    // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
-    return <Path data={path} fill={l.color} scaleX={scaleX} scaleY={scaleY}
-      {...shapeShadowProps(l.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY })} />;
+    return <GraphicArtwork item={{ ...l, style: l.style }} />;
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
