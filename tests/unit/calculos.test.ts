@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { documentContract } from "../../src/editor/documentContract";
 import { kinds, layer, layerSchema, type LayerData } from "../../src/editor/model";
 import {
-  connectorFraction, connectorPoints, connectorStroke,
+  connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
 } from "../../src/editor/connectors";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
 import {
@@ -154,4 +154,21 @@ test("los marcos vectoriales respetan design.stroke y el halo radial no admite s
   assert.ok(framePath("frame", 300, 200, { stroke: 50 }).includes("M0 0H300V200H0Z"));
   assert.equal(acceptsShapeShadow({ kind: "graphic", style: "spotlight" }), false);
   assert.equal(acceptsShapeShadow({ kind: "graphic", style: "photoCorners" }), true);
+});
+
+test("los conectores con codo calculan vértices a 90° y 45° y su caja los incluye", () => {
+  const endpoints = { start: { x: 0, y: 0 }, end: { x: 200, y: 100 } };
+  const straight = connectorPathPoints({ connector: { route: "straight" } } as LayerData, endpoints);
+  assert.deepEqual(straight, [{ x: 0, y: 0 }, { x: 200, y: 100 }]);
+
+  const elbow = connectorPathPoints({ connector: { route: "elbow", bend: 0.5 } } as LayerData, endpoints);
+  assert.deepEqual(elbow, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 200, y: 100 }]);
+
+  // Con dx=200 y dy=100, el tramo a 45° avanza 100 en X y 100 en Y; con bend=0.2, el tramo inicial mide 20 px.
+  const chamfer = connectorPathPoints({ connector: { route: "chamfer", bend: 0.2 } } as LayerData, endpoints);
+  assert.deepEqual(chamfer, [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 120, y: 100 }, { x: 200, y: 100 }]);
+
+  const bounds = connectorBounds({ connector: { route: "elbow", thickness: 4, startCap: "dot", endCap: "none" } } as LayerData, endpoints);
+  assert.ok(bounds.x <= -5 && bounds.width >= 207);
+  assert.ok(bounds.y <= -5 && bounds.height >= 107);
 });

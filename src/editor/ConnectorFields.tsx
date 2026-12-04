@@ -1,13 +1,16 @@
 import {
-  connectorCaps, connectorEndpointPatch, connectorPoints, connectorSettings, connectorThickness, isConnectorTarget,
+  connectorBendLimits, connectorCaps, connectorEndpointPatch, connectorPoints, connectorRoutes,
+  connectorSettings, connectorThickness, isConnectorTarget,
   type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
+import { DesignRange } from "./DesignFields";
 import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
 import "./ConnectorFields.css";
 
-// Las etiquetas nombran los remates que el lienzo y el MCP guardan como none, dot o arrow.
+// Las etiquetas nombran los remates y trazados que el lienzo y el MCP guardan en el documento v1.
 const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha" };
+const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°" };
 const endLabels = { start: "Inicio", end: "Final" };
 
 /** Da acceso por teclado a los dos extremos y a la apariencia del conector. */
@@ -27,6 +30,25 @@ export function ConnectorFields({ item, layers, change }: {
   }
 
   return <>
+    <label>
+      Trazado del conector
+      <select value={settings.route} onChange={(event) => {
+        const chosen = connectorRoutes.find((value) => value === event.target.value);
+        if (chosen) change({ connector: { route: chosen } });
+      }}>
+        {connectorRoutes.map((value) => <option key={value} value={value}>{routeLabels[value]}</option>)}
+      </select>
+    </label>
+    {settings.route !== "straight" && (
+      <DesignRange
+        label="Posición del quiebre"
+        value={Math.round(settings.bend * 100)}
+        min={Math.round(connectorBendLimits.min * 100)}
+        max={Math.round(connectorBendLimits.max * 100)}
+        unit=" %"
+        onChange={(percent) => change({ connector: { bend: percent / 100 } })}
+      />
+    )}
     <NumberField label="Grosor del conector (px)" value={settings.thickness} {...connectorThickness}
       onChange={(thickness) => change({ connector: { thickness } })} />
     {(["start", "end"] as const).map((end) => {

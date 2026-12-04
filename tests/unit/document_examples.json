@@ -1293,6 +1293,111 @@
           }
         ]
       }
+    },
+    {
+      "name": "acepta un conector con trazado en codo a 45° y bend válido",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-codo-valido",
+        "revision": 1,
+        "name": "Conector codo",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "conn-1",
+            "name": "Línea técnica",
+            "kind": "graphic",
+            "x": 100,
+            "y": 100,
+            "width": 240,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#38d9c0",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "connector": {
+              "start": { "x": 0, "y": 0 },
+              "end": { "x": 1, "y": 1 },
+              "thickness": 3,
+              "startCap": "dot",
+              "endCap": "dot",
+              "route": "chamfer",
+              "bend": 0.25
+            },
+            "editable": [],
+            "style": "connector"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza un conector con bend fuera de rango",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-codo-invalido",
+        "revision": 1,
+        "name": "Conector codo inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "conn-2",
+            "name": "Línea inválida",
+            "kind": "graphic",
+            "x": 100,
+            "y": 100,
+            "width": 240,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#38d9c0",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "connector": {
+              "start": { "x": 0, "y": 0 },
+              "end": { "x": 1, "y": 1 },
+              "route": "elbow",
+              "bend": 1.5
+            },
+            "editable": [],
+            "style": "connector"
+          }
+        ]
+      }
     }
   ]
 }

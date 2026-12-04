@@ -12,7 +12,9 @@ const endpointSchema = z.strictObject({
 });
 
 export const connectorCaps = ["none", "dot", "arrow"] as const;
+export const connectorRoutes = ["straight", "elbow", "chamfer"] as const;
 export const connectorThickness = { min: 0.25, max: 100 };
+export const connectorBendLimits = { min: 0.1, max: 0.9 } as const;
 export const connectorSchema = z.strictObject({
   start: endpointSchema.optional(),
   end: endpointSchema.optional(),
@@ -20,6 +22,10 @@ export const connectorSchema = z.strictObject({
     .describe("Grosor del trazo en píxeles del anuncio.").optional(),
   startCap: z.enum(connectorCaps).optional(),
   endCap: z.enum(connectorCaps).optional(),
+  route: z.enum(connectorRoutes)
+    .describe("Trazado del conector: straight (recto), elbow (codo a 90°) o chamfer (codo técnico a 45°).").optional(),
+  bend: z.number().min(connectorBendLimits.min).max(connectorBendLimits.max)
+    .describe("Posición relativa del quiebre de 0.1 a 0.9 (0.5 por defecto) cuando route es elbow o chamfer.").optional(),
 });
 
 export type ConnectorEnd = "start" | "end";
@@ -42,7 +48,7 @@ export function isConnectorTarget(item: LayerData) {
   return item.kind !== "background" && !isConnector(item);
 }
 
-/** Devuelve los dos extremos, el grosor en píxeles y sus remates, incluso si el archivo omite los valores iniciales. */
+/** Devuelve los dos extremos, el grosor, los remates y el trazado, incluso si el archivo omite los valores iniciales. */
 export function connectorSettings(item: LayerData): Required<z.infer<typeof connectorSchema>> {
   const options = item.connector;
   return {
@@ -51,6 +57,8 @@ export function connectorSettings(item: LayerData): Required<z.infer<typeof conn
     thickness: options?.thickness ?? 4,
     startCap: options?.startCap ?? "none",
     endCap: options?.endCap ?? "arrow",
+    route: options?.route ?? "straight",
+    bend: options?.bend ?? 0.5,
   };
 }
 
@@ -89,10 +97,58 @@ export function connectorPoints(item: LayerData, layers: ReadonlyMap<string, Fra
   return { start: resolve(start), end: resolve(end) };
 }
 
+/**
+ * Calcula la secuencia completa de vértices del conector en píxeles del anuncio.
+ * straight une ambos extremos directo; elbow quiebra en ángulo recto; chamfer usa un tramo a 45° más tramos rectos.
+ */
+export function connectorPathPoints(item: LayerData, { start, end }: ConnectorPoints): ConnectorPoint[] {
+  const { route, bend } = connectorSettings(item);
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  // Si el trazo es recto o los extremos ya están alineados en un eje, no hace falta agregar vértices intermedios.
+  if (route === "straight" || adx < 0.5 || ady < 0.5) return [start, end];
+
+  let raw: ConnectorPoint[];
+  if (route === "elbow") {
+    if (adx >= ady) {
+      const midX = start.x + dx * bend;
+      raw = [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
+    } else {
+      const midY = start.y + dy * bend;
+      raw = [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
+    }
+  } else if (adx >= ady) {
+    // Recorre primero una fracción del tramo horizontal sobrante y luego gira exactamente 45° hacia end.y.
+    const diagX = Math.sign(dx) * ady;
+    const leadX = Math.sign(dx) * (adx - ady) * bend;
+    raw = [start, { x: start.x + leadX, y: start.y }, { x: start.x + leadX + diagX, y: end.y }, end];
+  } else {
+    const diagY = Math.sign(dy) * adx;
+    const leadY = Math.sign(dy) * (ady - adx) * bend;
+    raw = [start, { x: start.x, y: start.y + leadY }, { x: end.x, y: start.y + leadY + diagY }, end];
+  }
+
+  // Elimina vértices superpuestos cuando bend está muy cerca de un extremo para no deformar la orientación de flechas.
+  const deduped: ConnectorPoint[] = [raw[0]];
+  for (let i = 1; i < raw.length; i++) {
+    const prev = deduped[deduped.length - 1];
+    if (Math.hypot(raw[i].x - prev.x, raw[i].y - prev.y) >= 0.5 || i === raw.length - 1) {
+      deduped.push(raw[i]);
+    }
+  }
+  return deduped;
+}
+
 /** Calcula el grosor y el tamaño de los remates, en píxeles del anuncio. */
-export function connectorStroke(item: LayerData, { start, end }: ConnectorPoints) {
+export function connectorStroke(item: LayerData, points: ConnectorPoints) {
   const { thickness, startCap, endCap } = connectorSettings(item);
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  const path = connectorPathPoints(item, points);
+  let length = 0;
+  for (let i = 1; i < path.length; i++) {
+    length += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+  }
   const arrows = Number(startCap === "arrow") + Number(endCap === "arrow");
   // Si el tramo es corto, las puntas se achican para caber entre los extremos.
   const pointerLength = Math.min(thickness * 3.5, length / Math.max(1, arrows));
@@ -100,34 +156,41 @@ export function connectorStroke(item: LayerData, { start, end }: ConnectorPoints
     dotRadius: thickness * 1.25 };
 }
 
-/** Mide el trazo completo, incluidos los círculos y las puntas con su contorno. */
+/** Mide el trazo completo, incluidos los quiebres, los círculos y las puntas con su contorno. */
 export function connectorBounds(item: LayerData, points: ConnectorPoints) {
-  const { start, end } = points;
-  const { thickness, startCap, endCap, length, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
+  const path = connectorPathPoints(item, points);
+  const start = path[0];
+  const end = path[path.length - 1];
+  const { thickness, startCap, endCap, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
   const strokeRadius = thickness / 2;
-  // El cuerpo tiene extremos redondos. Un punto decorativo usa su propio radio.
-  const extents: { point: ConnectorPoint; radius: number }[] = [
-    { point: start, radius: startCap === "dot" ? dotRadius : strokeRadius },
-    { point: end, radius: endCap === "dot" ? dotRadius : strokeRadius },
-  ];
-  if (length > 0) {
-    const ux = (end.x - start.x) / length, uy = (end.y - start.y) / length;
-    // La punta usa uniones en inglete. El contorno exterior se obtiene al desplazar cada lado medio grosor.
-    const hypotenuse = Math.hypot(1, pointerSlope);
-    const tipReach = strokeRadius * hypotenuse / pointerSlope;
-    const baseReach = pointerLength + strokeRadius;
-    const halfWidth = pointerWidth / 2 + strokeRadius * (hypotenuse + pointerSlope);
-    for (const [point, cap, inward] of [[start, startCap, 1], [end, endCap, -1]] as const) {
-      if (cap !== "arrow") continue;
-      // La punta exterior se aleja de la línea. Las dos esquinas de su base se acercan al otro extremo.
-      const x = point.x + inward * baseReach * ux;
-      const y = point.y + inward * baseReach * uy;
-      extents.push(
-        { point: { x: point.x - inward * tipReach * ux, y: point.y - inward * tipReach * uy }, radius: 0 },
-        { point: { x: x - halfWidth * uy, y: y + halfWidth * ux }, radius: 0 },
-        { point: { x: x + halfWidth * uy, y: y - halfWidth * ux }, radius: 0 },
-      );
-    }
+  // Todos los vértices intermedios aportan el radio del trazo a la caja envolvente.
+  const extents: { point: ConnectorPoint; radius: number }[] = path.map((point, index) => ({
+    point,
+    radius: index === 0 && startCap === "dot" ? dotRadius
+      : index === path.length - 1 && endCap === "dot" ? dotRadius : strokeRadius,
+  }));
+  const hypotenuse = Math.hypot(1, pointerSlope);
+  const tipReach = strokeRadius * hypotenuse / pointerSlope;
+  const baseReach = pointerLength + strokeRadius;
+  const halfWidth = pointerWidth / 2 + strokeRadius * (hypotenuse + pointerSlope);
+  const arrowEnds = [
+    { tip: start, next: path[1], cap: startCap },
+    { tip: end, next: path[path.length - 2], cap: endCap },
+  ] as const;
+  for (const { tip, next, cap } of arrowEnds) {
+    if (cap !== "arrow" || !next) continue;
+    const segLen = Math.hypot(next.x - tip.x, next.y - tip.y);
+    if (!(segLen > 0)) continue;
+    // El vector unitario (ux, uy) apunta desde la punta hacia adentro del segmento conectado.
+    const ux = (next.x - tip.x) / segLen;
+    const uy = (next.y - tip.y) / segLen;
+    const x = tip.x + baseReach * ux;
+    const y = tip.y + baseReach * uy;
+    extents.push(
+      { point: { x: tip.x - tipReach * ux, y: tip.y - tipReach * uy }, radius: 0 },
+      { point: { x: x - halfWidth * uy, y: y + halfWidth * ux }, radius: 0 },
+      { point: { x: x + halfWidth * uy, y: y - halfWidth * ux }, radius: 0 },
+    );
   }
   const x = Math.min(...extents.map(({ point, radius }) => point.x - radius));
   const y = Math.min(...extents.map(({ point, radius }) => point.y - radius));

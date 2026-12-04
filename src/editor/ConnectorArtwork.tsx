@@ -1,16 +1,22 @@
 import { Arrow, Circle } from "react-konva";
 import type Konva from "konva";
-import { connectorSettings, connectorStroke, type ConnectorEnd, type ConnectorPoint, type ConnectorPoints } from "./connectors";
+import {
+  connectorPathPoints, connectorSettings, connectorStroke,
+  type ConnectorEnd, type ConnectorPoint, type ConnectorPoints,
+} from "./connectors";
 import type { LayerData } from "./model";
 
-/** Dibuja el mismo tramo y los mismos remates en el editor, la medición y el PNG. */
+/** Dibuja el mismo tramo (recto o con codos) y los mismos remates en el editor, la medición y el PNG. */
 export function ConnectorArtwork({ item, points }: { item: LayerData; points: ConnectorPoints }) {
   const { start, end } = points;
   const { thickness, startCap, endCap, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
-  // La punta conserva su unión en inglete. La geometría del motor incluye ese contorno al medirla.
+  const path = connectorPathPoints(item, points);
+  const flatPoints = path.flatMap((point) => [point.x, point.y]);
+  // En trazos con codo redondeamos las esquinas intermedias para mantener un acabado técnico limpio.
+  const lineJoin = path.length > 2 ? "round" : "miter";
   return <>
-    <Arrow points={[start.x, start.y, end.x, end.y]}
-      stroke={item.color} fill={item.color} strokeWidth={thickness} lineCap="round" lineJoin="miter"
+    <Arrow points={flatPoints}
+      stroke={item.color} fill={item.color} strokeWidth={thickness} lineCap="round" lineJoin={lineJoin}
       pointerAtBeginning={startCap === "arrow" && pointerLength > 0}
       pointerAtEnding={endCap === "arrow" && pointerLength > 0}
       pointerLength={pointerLength} pointerWidth={pointerWidth}

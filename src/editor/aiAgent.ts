@@ -136,6 +136,7 @@ UNIDADES Y REGLAS DE LA RECETA
 - rotation y design.angle van en grados.
 - photoZoom va de 1 a 8.
 - Usa ink para el color del texto o trazos de patrón, y color para rellenos sólidos o iniciales de degradado.
+- Recursos y acabados avanzados: gráfico spotlight (halo de luz radial con design.balance 10..90), borde en distintivos rellenos (design.badgeBorderWidth 0..16 y design.badgeBorderColor), grosor de marcos photoCorners/frame/ovalFrame (design.stroke 1..300), reflejo ajustable (reflection: true + design.reflectionOpacity 0.05..0.8 y design.reflectionHeight 0.1..0.5), y conectores con codo (connector.route: "straight" | "elbow" | "chamfer" y connector.bend 0.1..0.9).
 - En add indica kind, name y set. En edit indica layer (nombre exacto o { "id": "..." }) y set (sin kind).
 - Si el usuario tiene logos o colores en su Kit de marca local (brandKit), úsalos cuando el encargo mencione su marca o no especifique otra paleta.
 - No inventes assetId que no existan en el catálogo, el Brand Kit o el lienzo actual.`;

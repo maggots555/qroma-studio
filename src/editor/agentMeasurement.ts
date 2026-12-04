@@ -1,7 +1,7 @@
 import Konva from "konva";
 import { photoCard } from "./assetCard";
 import { connectorCoversWord } from "./connectorCoverage";
-import { connectorBounds, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
+import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
@@ -33,7 +33,13 @@ type MeasuredLayer = {
   kind: LayerData["kind"];
   bounds: Bounds;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText>;
-  connector?: { start: ConnectorPoint; end: ConnectorPoint; thickness: number };
+  connector?: {
+    start: ConnectorPoint;
+    end: ConnectorPoint;
+    thickness: number;
+    route?: "straight" | "elbow" | "chamfer";
+    points?: ConnectorPoint[];
+  };
   safeAreaClearancePx?: Clearance;
 };
 
@@ -252,11 +258,18 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
       const layerNode = drawnLayers.get(item.id);
       if (layerNode && isConnector(item)) {
-        // La caja guardada permite editar los puntos libres. El informe usa el tramo y los remates dibujados.
+        // La caja guardada permite editar los puntos libres. El informe usa el tramo, sus quiebres y los remates dibujados.
         const points = connectorPoints(item, frames);
         const { start, end } = points;
+        const settings = connectorSettings(item);
+        const path = connectorPathPoints(item, points);
         layer.bounds = roundBox(connectorBounds(item, points));
-        layer.connector = { start: roundPoint(start), end: roundPoint(end), thickness: connectorSettings(item).thickness };
+        layer.connector = {
+          start: roundPoint(start),
+          end: roundPoint(end),
+          thickness: settings.thickness,
+          ...(settings.route !== "straight" && { route: settings.route, points: path.map(roundPoint) }),
+        };
         connectorNodes.set(index, layerNode);
       }
       if (layerNode instanceof Konva.Group && item.text.trim()) {

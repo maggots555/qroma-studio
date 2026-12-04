@@ -2,7 +2,7 @@
 // El catálogo y la ficha de un recurso leen el mismo texto, para no contradecirse.
 export const shapeNotes: Record<string, string> = {
   arrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
-  connector: "Línea con extremos libres o fijos a otras capas. Usa connect con end y las coordenadas x e y. Agrega to para fijar el extremo.",
+  connector: "Línea con extremos libres o fijos a otras capas. Usa connect con end y las coordenadas x e y. Agrega to para fijar el extremo. Acepta connector.route (straight, elbow o chamfer) y connector.bend (0.1 a 0.9).",
   curvedArrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   chevrons: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   ribbon: "Es solo el dibujo. El texto va en otra capa.",
