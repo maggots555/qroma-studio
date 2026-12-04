@@ -1,7 +1,7 @@
 /** Caja interior recomendada en píxeles del anuncio para texto, precios y logos. */
 export type SafeArea = { x: number; y: number; width: number; height: number };
 
-// Márgenes recomendados por Qroma, en píxeles del anuncio, para los formatos web y sociales más comunes.
+// Márgenes recomendados por Qroma, en píxeles del anuncio, para los formatos web, sociales, correo y panorámicos.
 // Cada par se aplica a los dos bordes laterales y a los dos bordes verticales del tamaño indicado.
 const marginsBySize = new Map([
   ["480x1200", { horizontal: 20, vertical: 48 }],
@@ -12,12 +12,37 @@ const marginsBySize = new Map([
   ["1080x1350", { horizontal: 48, vertical: 60 }],
   ["1080x1920", { horizontal: 54, vertical: 96 }],
   ["1200x628", { horizontal: 48, vertical: 32 }],
+  ["1200x800", { horizontal: 48, vertical: 40 }],
+  ["1200x450", { horizontal: 48, vertical: 28 }],
+  ["1280x720", { horizontal: 56, vertical: 36 }],
+  ["1600x900", { horizontal: 64, vertical: 48 }],
+  ["1920x1080", { horizontal: 80, vertical: 54 }],
+  ["600x200", { horizontal: 24, vertical: 16 }],
+  ["400x120", { horizontal: 16, vertical: 12 }],
+  ["300x250", { horizontal: 16, vertical: 16 }],
+  ["728x90", { horizontal: 24, vertical: 12 }],
 ]);
 
-/** Devuelve la zona segura interior en píxeles para un formato reconocido, o undefined para otro tamaño. */
+// Debajo de este tamaño (miniaturas o sellos) un margen automático dejaría muy poco espacio útil para el arte.
+const minProportionalWidth = 200;
+const minProportionalHeight = 100;
+const minProportionalMargin = 12;
+const maxProportionalMargin = 80;
+
+/** Calcula un margen proporcional (~5 % por eje) para lienzos personalizados fuera del catálogo de tamaños. */
+function proportionalMargins(width: number, height: number) {
+  if (width < minProportionalWidth || height < minProportionalHeight) return undefined;
+  const clamp = (value: number) => Math.min(maxProportionalMargin, Math.max(minProportionalMargin, Math.round(value)));
+  return { horizontal: clamp(width * 0.05), vertical: clamp(height * 0.05) };
+}
+
+/**
+ * Devuelve la zona segura interior en píxeles para un formato reconocido o un margen proporcional
+ * en tamaños personalizados de al menos 200×100 px. Devuelve undefined en lienzos muy pequeños.
+ */
 export function safeAreaForDocument({ width, height }: { width: number; height: number }): SafeArea | undefined {
   // Las piezas y archivos importados conservan las dimensiones aunque cambien de nombre o identificador.
-  const margins = marginsBySize.get(`${width}x${height}`);
+  const margins = marginsBySize.get(`${width}x${height}`) ?? proportionalMargins(width, height);
   if (!margins) return undefined;
   return {
     x: margins.horizontal,

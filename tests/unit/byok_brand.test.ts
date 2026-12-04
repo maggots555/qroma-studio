@@ -14,10 +14,15 @@ import { parseGeminiModels, parseOpenAiModels } from "../../src/editor/aiModels"
 import { parseOpenAiSseText } from "../../src/editor/aiStream";
 import { blank, layer } from "../../src/editor/model";
 
-test("safeAreaForDocument calcula márgenes genéricos en banners y redes sociales", () => {
+test("safeAreaForDocument calcula márgenes en formatos estándar y personalizados", () => {
   assert.deepEqual(safeAreaForDocument({ width: 480, height: 1200 }), { x: 20, y: 48, width: 440, height: 1104 });
   assert.deepEqual(safeAreaForDocument({ width: 1080, height: 1080 }), { x: 48, y: 48, width: 984, height: 984 });
-  assert.equal(safeAreaForDocument({ width: 777, height: 555 }), undefined);
+  assert.deepEqual(safeAreaForDocument({ width: 1600, height: 900 }), { x: 64, y: 48, width: 1472, height: 804 });
+  assert.deepEqual(safeAreaForDocument({ width: 1920, height: 1080 }), { x: 80, y: 54, width: 1760, height: 972 });
+  // Tamaños personalizados de al menos 200x100 reciben un margen proporcional de ~5 % por eje.
+  assert.deepEqual(safeAreaForDocument({ width: 777, height: 555 }), { x: 39, y: 28, width: 699, height: 499 });
+  // Lienzos diminutos (miniaturas o sellos) no imponen zona segura.
+  assert.equal(safeAreaForDocument({ width: 160, height: 160 }), undefined);
 });
 
 test("brandKit normaliza colores hex y genera capas proporcionales dentro del área segura", () => {
