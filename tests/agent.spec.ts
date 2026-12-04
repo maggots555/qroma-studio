@@ -2158,3 +2158,64 @@ test("el MCP guarda y mide conectores fijos a capas giradas", async () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   }
 });
+
+/** Comprueba por MCP el halo radial, borde en distintivo, grosor de marcos, reflejo, codo y zona segura 1600x900. */
+test("el MCP compone y mide halo radial, borde, marco con grosor, reflejo ajustable, codo y zona segura", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let directory: string | undefined;
+  try {
+    const spotlightCard = await client.callTool({ name: "qroma_catalogo", arguments: { recurso: "spotlight" } });
+    expect(spotlightCard.isError).not.toBe(true);
+    expect(toolData(spotlightCard)).toMatchObject({ id: "spotlight", paint: "color", note: expect.stringContaining("balance") });
+
+    const receta = {
+      name: "Showcase completo",
+      base: { type: "blank", width: 1600, height: 900 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#0b1220" } },
+        { op: "add", kind: "graphic", name: "Halo", set: { style: "spotlight", color: "#38d9c0", opacity: 0.35, x: 760, y: 120, width: 540, height: 420, design: { balance: 45 } } },
+        { op: "add", kind: "badge", name: "Precio", set: { style: "badgeCut", color: "#162336", ink: "#f8fafc", text: "$2,890 USD", fontSize: 18, bold: true, align: "center", x: 100, y: 700, width: 200, height: 58, design: { badgeBorderWidth: 2, badgeBorderColor: "#38d9c0" } } },
+        { op: "add", kind: "photo", name: "Equipo", set: { assetId: "studio-laptop", x: 800, y: 160, width: 480, height: 340, reflection: true, design: { reflectionOpacity: 0.3, reflectionHeight: 0.2 } } },
+        { op: "add", kind: "graphic", name: "Marco", set: { style: "photoCorners", color: "#38d9c0", x: 786, y: 146, width: 508, height: 368, design: { stroke: 35 } } },
+        { op: "add", kind: "graphic", name: "Ruta", set: { style: "connector", color: "#38d9c0", connector: { thickness: 3, startCap: "dot", endCap: "dot", route: "chamfer", bend: 0.25 } } },
+        { op: "connect", layer: "Ruta", end: "start", to: "Equipo", x: 0.4, y: 0.5 },
+        { op: "connect", layer: "Ruta", end: "end", to: "Precio", x: 1, y: 0.5 },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    expect(report).toMatchObject({
+      safeArea: { x: 64, y: 48, width: 1472, height: 804 },
+      warnings: [],
+      layers: expect.arrayContaining([
+        expect.objectContaining({
+          name: "Ruta",
+          connector: expect.objectContaining({ route: "chamfer", points: expect.any(Array) }),
+        }),
+      ]),
+    });
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("Faltan los archivos generados.");
+    directory = dirname(qroma);
+
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma } });
+    expect(opened.isError).not.toBe(true);
+    const saved = toolData(opened) as unknown as TemplateDocument;
+    expect(saved.layers.find((l) => l.name === "Halo")?.style).toBe("spotlight");
+    expect(saved.layers.find((l) => l.name === "Precio")?.design).toMatchObject({ badgeBorderWidth: 2, badgeBorderColor: "#38d9c0" });
+    expect(saved.layers.find((l) => l.name === "Equipo")?.design).toMatchObject({ reflectionOpacity: 0.3, reflectionHeight: 0.2 });
+    expect(saved.layers.find((l) => l.name === "Marco")?.design).toMatchObject({ stroke: 35 });
+    expect(saved.layers.find((l) => l.name === "Ruta")?.connector).toMatchObject({ route: "chamfer", bend: 0.25 });
+    expect((await readFile(png)).readUInt32BE(16)).toBe(1600);
+  } finally {
+    await client.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});
+

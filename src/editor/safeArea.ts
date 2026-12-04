@@ -23,13 +23,13 @@ const marginsBySize = new Map([
   ["728x90", { horizontal: 24, vertical: 12 }],
 ]);
 
-// Debajo de este tamaño (miniaturas o sellos) un margen automático dejaría muy poco espacio útil para el arte.
-const minProportionalWidth = 200;
-const minProportionalHeight = 100;
-const minProportionalMargin = 12;
+// Debajo de este tamaño (miniaturas o piezas compactas sin formato estándar) no se impone un margen automático.
+const minProportionalWidth = 640;
+const minProportionalHeight = 450;
+const minProportionalMargin = 16;
 const maxProportionalMargin = 80;
 
-/** Calcula un margen proporcional (~5 % por eje) para lienzos personalizados fuera del catálogo de tamaños. */
+/** Calcula un margen proporcional (~5 % por eje) para lienzos personalizados de al menos 640×450 px. */
 function proportionalMargins(width: number, height: number) {
   if (width < minProportionalWidth || height < minProportionalHeight) return undefined;
   const clamp = (value: number) => Math.min(maxProportionalMargin, Math.max(minProportionalMargin, Math.round(value)));
@@ -38,7 +38,7 @@ function proportionalMargins(width: number, height: number) {
 
 /**
  * Devuelve la zona segura interior en píxeles para un formato reconocido o un margen proporcional
- * en tamaños personalizados de al menos 200×100 px. Devuelve undefined en lienzos muy pequeños.
+ * en tamaños personalizados de al menos 640×450 px. Devuelve undefined en lienzos compactos fuera de catálogo.
  */
 export function safeAreaForDocument({ width, height }: { width: number; height: number }): SafeArea | undefined {
   // Las piezas y archivos importados conservan las dimensiones aunque cambien de nombre o identificador.

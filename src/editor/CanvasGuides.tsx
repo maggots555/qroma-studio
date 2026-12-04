@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+import type Konva from "konva";
 import { Layer, Line, Rect } from "react-konva";
 import type { SafeArea } from "./safeArea";
 
@@ -13,6 +15,12 @@ export function CanvasGuides({ positions, safeArea, width, height }: {
   width: number;
   height: number;
 }) {
+  const layerRef = useRef<Konva.Layer>(null);
+  useLayoutEffect(() => {
+    // El canvas auxiliar de las guías nunca debe interceptar clics ni dobles clics dirigidos al lienzo principal.
+    const canvas = layerRef.current?.getCanvas()._canvas;
+    if (canvas) canvas.style.pointerEvents = "none";
+  }, []);
   // Los extremos llevan cada guía de lado a lado del anuncio, incluso si la capa es pequeña.
   const x = positions?.x;
   const y = positions?.y;
@@ -21,7 +29,7 @@ export function CanvasGuides({ positions, safeArea, width, height }: {
     { axis: "y", points: y == null ? null : [0, y, width, y] },
   ];
   return (
-    <Layer listening={false}>
+    <Layer ref={layerRef} listening={false}>
       {safeArea && (
         <>
           {/* Dos trazos superpuestos mantienen el recuadro visible sobre fondos claros y oscuros. */}

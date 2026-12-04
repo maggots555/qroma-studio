@@ -3385,3 +3385,70 @@ test("levanta un distintivo con una sombra corta", async ({ page }) => {
   }, [before.toString("base64"), after.toString("base64")]);
   expect(darker).toBeGreaterThan(20);
 });
+
+/** Recorre en el inspector las seis capacidades nuevas del motor: zona segura, borde, halo, marco, reflejo y codo. */
+test("edita borde en distintivos, halo radial, grosor de marcos, reflejo ajustable y conector con codo", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Motor creativo");
+  await dialog.getByLabel("Ancho (px)").fill("800");
+  await dialog.getByLabel("Alto (px)").fill("500");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  // El tamaño personalizado 800x500 ya ofrece el control de márgenes de seguridad.
+  await expect(page.getByRole("button", { name: "Márgenes de seguridad", exact: true })).toBeVisible();
+
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Borde fino en distintivo relleno (y se oculta al pasar a marco sin relleno).
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Distintivo", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("badgeCut");
+  const borderWidth = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await borderWidth.scrollIntoViewIfNeeded();
+  await borderWidth.fill("3");
+  await expect(borderWidth).toHaveValue("3");
+  await expect(inspector.getByLabel("Color del borde")).toBeVisible();
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("badgeOutline");
+  await expect(inspector.getByRole("slider", { name: "Grosor del borde" })).toHaveCount(0);
+
+  // 2. Halo de luz radial (sin sombra corta) y cambio a Esquinas de foto con grosor del marco.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Halo de luz", exact: true }).click();
+  await expect(inspector.getByRole("slider", { name: "Suavidad del foco" })).toHaveValue("40");
+  await expect(inspector.getByRole("slider", { name: "Sombra corta" })).toHaveCount(0);
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("photoCorners");
+  const frameStroke = inspector.getByRole("slider", { name: "Grosor del marco" });
+  await frameStroke.fill("40");
+  await expect(frameStroke).toHaveValue("40");
+
+  // 3. Conector con trazado en codo a 45° y posición del quiebre.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Conector", exact: true }).click();
+  const route = inspector.getByRole("combobox", { name: "Trazado del conector" });
+  await route.scrollIntoViewIfNeeded();
+  await expect(route).toHaveValue("straight");
+  await route.selectOption("chamfer");
+  const bend = inspector.getByRole("slider", { name: "Posición del quiebre" });
+  await bend.fill("30");
+  await expect(bend).toHaveValue("30");
+
+  // 4. Foto con reflejo ajustable (intensidad y altura).
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Foto", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Imagen de muestra" }).selectOption("studio-laptop");
+  await inspector.getByLabel("Reflejo", { exact: true }).check();
+  const reflOpacity = inspector.getByRole("slider", { name: "Intensidad del reflejo" });
+  const reflHeight = inspector.getByRole("slider", { name: "Altura del reflejo" });
+  await reflOpacity.fill("35");
+  await reflHeight.fill("28");
+  await expect(reflOpacity).toHaveValue("35");
+  await expect(reflHeight).toHaveValue("28");
+});
+
