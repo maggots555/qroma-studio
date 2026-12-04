@@ -4,6 +4,8 @@ import Landing from '../landing/Landing.astro';
 import { publicUrl } from '../editor/publicUrl';
 
 const icono = publicUrl('/qroma.svg');
+const appleIcon = publicUrl('/icons/apple-touch-icon.png');
+const manifestHref = publicUrl('/manifest.webmanifest');
 const preview = publicUrl('/assets/landing/editor.png');
 const titulo = 'Qroma Studio · Editor de plantillas y diseño gráfico en el navegador';
 const descripcion = 'Editor gráfico open source y 100 % local en el navegador con Konva, Kit de marca en IndexedDB, exportación PNG/.qroma e IA con tu propia API Key (BYOK).';
@@ -12,8 +14,11 @@ const descripcion = 'Editor gráfico open source y 100 % local en el navegador c
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#121316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Qroma" />
   <title>{titulo}</title>
   <meta name="description" content={descripcion} />
   <meta property="og:type" content="website" />
@@ -25,6 +30,8 @@ const descripcion = 'Editor gráfico open source y 100 % local en el navegador c
   <meta name="twitter:description" content={descripcion} />
   <meta name="twitter:image" content={preview} />
   <link rel="icon" href={icono} />
+  <link rel="apple-touch-icon" href={appleIcon} />
+  <link rel="manifest" href={manifestHref} />
 </head>
 <body>
   <Landing />

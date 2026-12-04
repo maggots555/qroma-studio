@@ -62,6 +62,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
+  padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid rgba(42, 46, 55, 0.85);
   background: rgba(18, 19, 22, 0.82);
   backdrop-filter: blur(12px);
@@ -79,11 +80,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  flex: none;
   color: var(--landing-text);
   text-decoration: none;
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .landing-brand img {
@@ -112,6 +115,7 @@ body {
 .landing-nav-actions {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 8px;
 }
 
@@ -151,9 +155,14 @@ body {
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   overflow: hidden;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+}
+
+.landing-btn[hidden] {
+  display: none;
 }
 
 .landing-btn:active {
@@ -295,8 +304,54 @@ body {
 }
 
 @media (max-width: 600px) {
+  .landing-wrap {
+    width: min(1140px, 100% - 24px);
+  }
+
+  /* Mantiene marca, botón GitHub y CTA en una sola línea limpia en teléfonos. */
+  .landing-nav-inner {
+    min-height: 54px;
+    gap: 8px;
+  }
+
+  .landing-brand {
+    font-size: 14.5px;
+    gap: 7px;
+  }
+
+  .landing-brand img {
+    width: 22px;
+    height: 22px;
+  }
+
+  .landing-nav-actions {
+    gap: 6px;
+  }
+
+  .landing-icon-link {
+    width: 34px;
+    height: 34px;
+  }
+
+  .landing-nav .landing-btn {
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+
   .landing-section {
     padding: 46px 0;
+  }
+
+  .landing-footer {
+    padding-bottom: max(32px, calc(20px + env(safe-area-inset-bottom)));
+  }
+}
+
+@media (max-width: 370px) {
+  /* En pantallas muy estrechas oculta «Studio» para que el CTA nunca se comprima ni salte de línea. */
+  .landing-brand-sub {
+    display: none;
   }
 }
 

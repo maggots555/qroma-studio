@@ -400,7 +400,28 @@
 
 @media (max-width: 600px) {
   .landing-hero {
-    padding: 40px 0 48px;
+    padding: 36px 0 46px;
+  }
+
+  .landing-hero-cta {
+    width: 100%;
+  }
+
+  .landing-hero-cta .landing-btn-lg {
+    flex: 1 1 170px;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  .landing-stage-bar {
+    padding: 8px 10px;
+  }
+
+  .landing-toggle {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 12.5px;
   }
 
   .landing-stage {

@@ -15,7 +15,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
     <div class="landing-wrap landing-nav-inner">
       <a class="landing-brand" href={publicUrl("/")}>
         <img src={logoHref} alt="" width="24" height="24" />
-        <span>Qroma Studio</span>
+        <span>Qroma<span class="landing-brand-sub"> Studio</span></span>
       </a>
       <nav class="landing-links" aria-label="Secciones de presentación">
         <a href="#como-funciona">Cómo funciona</a>
@@ -64,6 +64,17 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
             <a class="landing-btn landing-btn-secondary landing-btn-lg" href={repoHref} target="_blank" rel="noopener noreferrer">
               Ver código en GitHub
             </a>
+            <button
+              type="button"
+              class="landing-btn landing-btn-secondary landing-btn-lg"
+              data-landing-install
+              hidden
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Instalar app
+            </button>
           </div>
           <ul class="landing-hero-meta" aria-label="Características principales">
             <li>
@@ -324,15 +335,19 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
 </div>
 
 <script>
+  import { bindInstallAppButton, registerPwaServiceWorker } from "../editor/pwa";
   import { initHeroMesh } from "./heroMesh";
 
   /**
    * Activa la interactividad de la portada sin cargar React ni Konva:
+   * - Registro del Service Worker PWA y botón opcional «Instalar app».
    * - Malla de puntos interactiva (cascada + ola) y spotlight difuso en el hero.
    * - Inclinación 3D sutil y conmutadores de guías sobre la captura del editor.
    * - Pestañas de modos de trabajo con soporte de teclado.
    * - Revelado suave al hacer scroll respetando prefers-reduced-motion.
    */
+  registerPwaServiceWorker();
+  bindInstallAppButton(document.querySelector<HTMLButtonElement>("[data-landing-install]"));
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 

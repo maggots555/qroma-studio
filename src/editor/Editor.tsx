@@ -1155,7 +1155,7 @@ export default function Editor() {
         <LocalSaveBadge status={status} />
         <div className="top-actions">
           {inEditor && (
-            <>
+            <div className="top-doc-actions">
               <button
                 aria-label="Vista previa"
                 className="preview-btn"
@@ -1172,7 +1172,7 @@ export default function Editor() {
                 <Download />
                 Exportar PNG
               </button>
-            </>
+            </div>
           )}
           <TopBarLinks onLeave={requestLeave} />
         </div>

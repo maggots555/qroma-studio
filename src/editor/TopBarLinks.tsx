@@ -34,7 +34,7 @@ export function TopBarLinks({ onLeave }: TopBarLinksProps) {
   }
 
   return (
-    <>
+    <div className="top-external-links">
       <a
         className="home-landing-link"
         href={homeHref}
@@ -46,6 +46,6 @@ export function TopBarLinks({ onLeave }: TopBarLinksProps) {
         <span className="home-landing-label">Inicio</span>
       </a>
       <GithubRepoLink />
-    </>
+    </div>
   );
 }

@@ -3,11 +3,18 @@ import Editor from '../editor/Editor';
 import EditorStartup from '../editor/EditorStartup.astro';
 import '@fontsource-variable/inter';
 import '../editor/studio.css';
+import '../editor/EditorMobile.css';
 import { publicUrl } from '../editor/publicUrl';
 const icono = publicUrl('/qroma.svg');
+const appleIcon = publicUrl('/icons/apple-touch-icon.png');
+const manifestHref = publicUrl('/manifest.webmanifest');
 ---
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#1a1c20"/><title>Qroma · Estudio de diseño</title><link rel="icon" href={icono}/></head>
+<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><meta name="theme-color" content="#121316"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="Qroma"/><title>Qroma · Estudio de diseño</title><link rel="icon" href={icono}/><link rel="apple-touch-icon" href={appleIcon}/><link rel="manifest" href={manifestHref}/></head>
 <body>
   <EditorStartup><Editor client:only="react" /></EditorStartup>
+  <script>
+    import { registerPwaServiceWorker } from "../editor/pwa";
+    registerPwaServiceWorker();
+  </script>
 </body></html>

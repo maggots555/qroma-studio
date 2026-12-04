@@ -1,3 +1,11 @@
+/* Contenedor de enlaces globales (Inicio y GitHub) en la barra superior del editor */
+.top-external-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
 /* Enlace «Inicio» en la barra superior del editor para volver a la portada */
 .home-landing-link {
   display: inline-flex;

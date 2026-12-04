@@ -1,0 +1,129 @@
+/**
+ * Service Worker estático de Qroma Studio.
+ *
+ * Permite instalar la aplicación como PWA y trabajar sin conexión a internet
+ * sin necesidad de servidor propio. Todas las rutas se resuelven respecto a
+ * self.registration.scope para funcionar tanto en "/" como en "/qroma-studio/".
+ */
+
+const CACHE_VERSION = "qroma-studio-v1";
+
+/**
+ * Devuelve la URL absoluta dentro del alcance actual del Service Worker.
+ *
+ * @param {string} relativePath Ruta relativa al alcance del sitio (por ejemplo "./editor/").
+ * @returns {string} URL resuelta dentro del mismo origen.
+ */
+function scopedUrl(relativePath) {
+  return new URL(relativePath, self.registration.scope).toString();
+}
+
+/**
+ * Núcleo liviano precacheado al instalar: portada, entrada del editor, manifiesto e iconos.
+ * Las fotos del catálogo (~29 MB) se guardan bajo demanda al abrirse para no saturar datos móviles.
+ */
+function coreShellUrls() {
+  return [
+    scopedUrl("./"),
+    scopedUrl("./editor/"),
+    scopedUrl("./manifest.webmanifest"),
+    scopedUrl("./qroma.svg"),
+    scopedUrl("./icons/icon-192.png"),
+    scopedUrl("./icons/icon-512.png"),
+  ];
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_VERSION)
+      .then((cache) => cache.addAll(coreShellUrls()))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_VERSION)
+            .map((key) => caches.delete(key)),
+        ),
+      ),
+  );
+});
+
+/**
+ * Determina si una petición del mismo origen es un recurso estático cacheable bajo demanda.
+ *
+ * @param {URL} url URL completa de la petición entrante.
+ * @returns {boolean} Verdadero para bundles de Astro, fuentes, imágenes y diseños del sitio.
+ */
+function isCacheableAsset(url) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  const rel = url.pathname.startsWith(scopePath)
+    ? url.pathname.slice(scopePath.length)
+    : "";
+  return (
+    rel.startsWith("_astro/") ||
+    rel.startsWith("assets/") ||
+    rel.startsWith("designs/") ||
+    rel.startsWith("icons/") ||
+    rel === "qroma.svg" ||
+    rel === "manifest.webmanifest"
+  );
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  // Nunca intercepta envíos (POST/PUT/etc.) ni llamadas a APIs externas BYOK (Gemini, OpenAI, Ollama).
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // 1. Navegaciones de página: red primero para recibir mejoras rápido, con respaldo offline en caché.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cache = await caches.open(CACHE_VERSION);
+          const cached = await cache.match(request);
+          if (cached) return cached;
+          // Si se pidió /editor/ sin red, cae a la copia en caché del editor o de la portada.
+          const wantsEditor = url.pathname.includes("/editor");
+          return (
+            (await cache.match(scopedUrl(wantsEditor ? "./editor/" : "./"))) ||
+            (await cache.match(scopedUrl("./")))
+          );
+        }),
+    );
+    return;
+  }
+
+  // 2. Recursos estáticos del estudio: responde rápido desde caché y actualiza en segundo plano.
+  if (isCacheableAsset(url)) {
+    event.respondWith(
+      caches.open(CACHE_VERSION).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response.ok) void cache.put(request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
+      }),
+    );
+  }
+});
