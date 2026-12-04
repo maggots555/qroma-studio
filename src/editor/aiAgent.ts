@@ -11,7 +11,7 @@ import {
   type AgentToolSpec,
   type AgentTurn,
 } from "./aiProviders";
-import type { AiSettings } from "./aiSettings";
+import { isLocalEndpoint, type AiSettings } from "./aiSettings";
 
 // Límite de rondas de herramientas por encargo para evitar bucles largos que consuman créditos de la API Key.
 const maxAgentTurns = 12;
@@ -110,17 +110,25 @@ const agentTools: readonly AgentToolSpec[] = [
 // Instrucciones del agente local en español: orden de trabajo, unidades de model.ts y criterio de medición.
 const systemInstructions = `Eres el diseñador asistido de Qroma Studio, un editor gráfico que corre 100 % en el navegador.
 
+REGLAS DE RESPUESTA
+- Responde SIEMPRE en español (es-MX).
+- NUNCA expliques el esquema JSON, no analices la API ni describas en texto cómo sería un diseño sin aplicarlo primero.
+- Tu objetivo es EJECUTAR las herramientas (qroma_medir y qroma_componer) para entregar el anuncio real en el lienzo y, solo al terminar, explicar brevemente qué creaste o ajustaste.
+
 ORDEN DE TRABAJO
-1. Consulta primero qroma_catalogo (agrupando secciones en partes, por ejemplo ["plantillas", "fotos", "formas", "fuentes"]) para conocer las plantillas, fotos, formas, fuentes y el Kit de marca local del usuario (brandKit: logos, fotos, colores y textos propios).
-2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ... } o parte de una plantilla del catálogo con base: { "type": "template", "id": "..." }.
+1. Si necesitas ver plantillas, fotos, formas o fuentes disponibles, consulta qroma_catalogo agrupando secciones en partes (por ejemplo ["plantillas", "fuentes"]). No pidas "esquema" salvo que necesites una operación avanzada que no aparezca abajo.
+2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ... } o parte de una plantilla con base: { "type": "template", "id": "..." }.
 3. Antes de entregar, llama SIEMPRE a qroma_medir con vistaPrevia: true.
-4. Revisa todos los avisos de qroma_medir y la vista previa PNG:
+4. Revisa todos los avisos de qroma_medir (y la vista previa PNG si tu modelo soporta visión):
    - TEXT_SHRUNK / TEXT_CLIPPED: agranda la caja (usa recommendedBox si aparece) o ajusta fontSize/texto.
    - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
    - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
-5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y explica brevemente en español qué creaste o ajustaste.
+5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y responde en 1 o 2 frases en español.
+
+EJEMPLO MÍNIMO DE RECETA
+{"name":"Promo","base":{"type":"blank","width":1080,"height":1080},"changes":[{"op":"edit","layer":"Fondo","set":{"color":"#0f172a"}},{"op":"add","kind":"text","name":"Titular","set":{"text":"OFERTA","x":80,"y":120,"width":920,"height":140,"fontSize":96,"ink":"#ffffff","bold":true}}]}
 
 UNIDADES Y REGLAS DE LA RECETA
 - x, y, width, height y fontSize son píxeles del anuncio.
@@ -193,18 +201,53 @@ export async function runLocalAiDesign({
 
   let composed: { doc: TemplateDocument; qroma: string; preview: string } | null = null;
   let finalText = "";
+  let usedAnyTool = false;
+  let nudgedForCompose = false;
+
+  const localServer = settings.provider === "openai-compatible" && isLocalEndpoint(settings.baseUrl);
+  // En servidores locales evita pedir "esquema" o secciones pesadas innecesarias para no desbordar ventanas de 4k-8k tokens.
+  const activeInstructions = localServer
+    ? `${systemInstructions}\n\nOPTIMIZACIÓN PARA MODELO LOCAL\n- NO pidas "esquema" en qroma_catalogo: usa el ejemplo de receta de arriba para no llenar tu ventana de contexto.\n- Solo pide "fotos" si el encargo requiere una foto del catálogo; si ya conoces los datos o trabajas sobre el lienzo actual, pasa directo a qroma_medir.\n- Si qroma_medir devuelve cero avisos críticos, llama de inmediato a qroma_componer y responde en 1 o 2 frases en español.`
+    : systemInstructions;
 
   for (let stepIndex = 0; stepIndex < maxAgentTurns; stepIndex++) {
     signal.throwIfAborted();
     onPhase("pensando", stepIndex === 0 ? "Analizando el encargo" : "Revisando resultados y ajustando diseño");
-    const step = await requestProviderStep(settings, systemInstructions, turns, agentTools, signal);
+    const step = await requestProviderStep(
+      settings,
+      activeInstructions,
+      turns,
+      agentTools,
+      signal,
+      (progress) => {
+        if (progress.activeTool) {
+          onPhase("pensando", `Preparando ${progress.activeTool}…`);
+        } else if (progress.thinking) {
+          onPhase("pensando", `Razonando… (${progress.chunks} fragmentos)`);
+        } else {
+          onPhase("pensando", `Generando respuesta… (${progress.chunks} fragmentos)`);
+        }
+      },
+    );
     signal.throwIfAborted();
 
     if (step.text) finalText = step.text;
     turns.push({ role: "assistant", text: step.text, toolCalls: step.toolCalls });
 
-    if (!step.toolCalls.length) break;
+    if (!step.toolCalls.length) {
+      // Si el modelo ya consultó herramientas pero contestó solo teoría/análisis sin componer, le da 1 recordatorio concreto.
+      if (usedAnyTool && !composed && !nudgedForCompose && stepIndex < maxAgentTurns - 2) {
+        nudgedForCompose = true;
+        turns.push({
+          role: "user",
+          text: `No analices el esquema ni describas el plan en texto. Ejecuta ahora qroma_medir y qroma_componer para aplicar el diseño real al lienzo según el encargo: "${prompt}"`,
+        });
+        continue;
+      }
+      break;
+    }
 
+    usedAnyTool = true;
     const results: AgentToolResult[] = [];
     for (const call of step.toolCalls) {
       signal.throwIfAborted();

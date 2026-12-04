@@ -33,7 +33,7 @@ export const providerModelPresets: Record<AiProviderKind, readonly string[]> = {
 export const openAiEndpointPresets = [
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
   { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash" },
-  { label: "Ollama local", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:14b" },
+  { label: "Ollama local", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
   { label: "LM Studio local", baseUrl: "http://127.0.0.1:1234/v1", model: "local-model" },
 ] as const;
 

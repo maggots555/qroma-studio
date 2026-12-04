@@ -1,4 +1,5 @@
-import type { AiSettings } from "./aiSettings";
+import { isLocalEndpoint, type AiSettings } from "./aiSettings";
+import { readOpenAiStream, type RawOpenAiToolCall, type StreamProgress } from "./aiStream";
 
 /** Definición neutral de una herramienta que el bucle agéntico expone al modelo. */
 export type AgentToolSpec = {
@@ -178,13 +179,23 @@ export function buildGeminiRequest(
   return { url, body };
 }
 
+/** Opciones de serialización para APIs compatibles con OpenAI (/chat/completions). */
+export type OpenAiRequestOptions = {
+  /** Activa streaming SSE para mantener viva la conexión en modelos locales lentos. */
+  stream?: boolean;
+  /** Permite omitir miniaturas PNG si un modelo local solo acepta texto. */
+  includeImages?: boolean;
+};
+
 /** Construye la URL y el cuerpo de petición para APIs compatibles con OpenAI (/chat/completions). */
 export function buildOpenAiRequest(
   settings: AiSettings,
   systemPrompt: string,
   turns: readonly AgentTurn[],
   tools: readonly AgentToolSpec[],
+  options: OpenAiRequestOptions = {},
 ) {
+  const includeImages = options.includeImages !== false;
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: systemPrompt },
   ];
@@ -220,16 +231,25 @@ export function buildOpenAiRequest(
     }
     // Las APIs OpenAI-compatible reciben imágenes en un mensaje user posterior al bloque tool.
     if (previews.length) {
-      messages.push({
-        role: "user",
-        content: [
-          { type: "text", text: "Vista previa PNG del anuncio recién medido. Revisa legibilidad, márgenes y solapamientos." },
-          ...previews.map((preview) => ({
-            type: "image_url",
-            image_url: { url: `data:image/png;base64,${preview.data}` },
-          })),
-        ],
-      });
+      if (includeImages) {
+        messages.push({
+          role: "user",
+          content: [
+            { type: "text", text: "Vista previa PNG del anuncio recién medido. Revisa legibilidad, márgenes y solapamientos." },
+            ...previews.map((preview) => ({
+              type: "image_url",
+              image_url: { url: `data:image/png;base64,${preview.data}` },
+            })),
+          ],
+        });
+      } else {
+        // Respaldo de texto cuando un modelo local no soporta visión (image_url).
+        messages.push({
+          role: "user",
+          content:
+            "Este modelo local no acepta imágenes en el chat. Revisa cuidadosamente las cajas, renglones y avisos numéricos devueltos por qroma_medir antes de llamar a qroma_componer.",
+        });
+      }
     }
   }
 
@@ -238,6 +258,7 @@ export function buildOpenAiRequest(
   const body: Record<string, unknown> = {
     model: settings.model,
     messages,
+    ...(options.stream ? { stream: true } : {}),
     ...(tools.length
       ? {
           tools: tools.map((tool) => ({
@@ -285,6 +306,101 @@ async function postJson(
   }
 }
 
+/** Convierte llamadas de herramienta crudas de OpenAI/SSE en AgentToolCall validando su JSON. */
+function parseOpenAiToolCalls(rawCalls: readonly RawOpenAiToolCall[]): AgentToolCall[] {
+  const toolCalls: AgentToolCall[] = [];
+  for (const [index, call] of rawCalls.entries()) {
+    const name = call.function?.name;
+    if (!name) continue;
+    let args: Record<string, unknown> = {};
+    let parseError: string | undefined;
+    if (typeof call.function?.arguments === "string" && call.function.arguments.trim()) {
+      try {
+        const parsed = JSON.parse(call.function.arguments) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          args = parsed as Record<string, unknown>;
+        } else {
+          parseError = `Los argumentos para «${name}» deben ser un objeto JSON.`;
+        }
+      } catch {
+        // Guarda el error para devolvérselo al modelo en el turno de herramienta y permitir que corrija el JSON.
+        parseError = `Los argumentos JSON enviados para «${name}» no son válidos. Corrige el JSON y vuelve a llamar la herramienta.`;
+      }
+    }
+    toolCalls.push({
+      id: call.id || `call-${Date.now()}-${index}`,
+      name,
+      args,
+      ...(parseError ? { parseError } : {}),
+    });
+  }
+  return toolCalls;
+}
+
+/** Envía una petición OpenAI-compatible aceptando tanto SSE (stream: true) como JSON clásico. */
+async function postOpenAiStep(
+  url: string,
+  headers: Record<string, string>,
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  onProgress?: (progress: StreamProgress) => void,
+): Promise<{ status: number; rawError?: string; result?: ProviderStepResult }> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw Error(
+      "No se pudo conectar con el proveedor desde el navegador. Comprueba tu conexión, la URL o si el servidor permite CORS (Gemini, OpenRouter y Ollama local lo admiten).",
+    );
+  }
+
+  if (!response.ok) {
+    return { status: response.status, rawError: await response.text() };
+  }
+
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (contentType.includes("text/event-stream")) {
+    const streamed = await readOpenAiStream(response, signal, onProgress);
+    return {
+      status: response.status,
+      result: {
+        text: streamed.content.trim(),
+        toolCalls: parseOpenAiToolCalls(streamed.toolCalls),
+      },
+    };
+  }
+
+  // Respaldo automático si el servidor/proxy devolvió JSON completo en lugar de SSE.
+  const raw = await response.text();
+  let data: {
+    choices?: Array<{
+      message?: {
+        content?: string | null;
+        tool_calls?: RawOpenAiToolCall[];
+      };
+    }>;
+  };
+  try {
+    data = JSON.parse(raw) as typeof data;
+  } catch {
+    throw Error("El proveedor devolvió una respuesta que no es JSON válido.");
+  }
+  const message = data.choices?.[0]?.message;
+  return {
+    status: response.status,
+    result: {
+      text: typeof message?.content === "string" ? message.content.trim() : "",
+      toolCalls: parseOpenAiToolCalls(message?.tool_calls ?? []),
+    },
+  };
+}
+
 /** Envía un turno al proveedor configurado y extrae tanto el texto como las llamadas a herramientas. */
 export async function requestProviderStep(
   settings: AiSettings,
@@ -292,6 +408,7 @@ export async function requestProviderStep(
   turns: readonly AgentTurn[],
   tools: readonly AgentToolSpec[],
   signal: AbortSignal,
+  onProgress?: (progress: StreamProgress) => void,
 ): Promise<ProviderStepResult> {
   if (settings.provider === "gemini") {
     const { url, body } = buildGeminiRequest(settings, systemPrompt, turns, tools);
@@ -332,50 +449,27 @@ export async function requestProviderStep(
     return { text: textChunks.join("\n").trim(), toolCalls };
   }
 
-  const { url, body } = buildOpenAiRequest(settings, systemPrompt, turns, tools);
   const headers: Record<string, string> = settings.apiKey
     ? { Authorization: `Bearer ${settings.apiKey}` }
     : {};
-  const data = await postJson(url, headers, body, settings, signal) as {
-    choices?: Array<{
-      message?: {
-        content?: string | null;
-        tool_calls?: Array<{
-          id?: string;
-          function?: { name?: string; arguments?: string };
-        }>;
-      };
-    }>;
-  };
-  const message = data.choices?.[0]?.message;
-  const text = typeof message?.content === "string" ? message.content.trim() : "";
-  const toolCalls: AgentToolCall[] = [];
-  for (const [index, call] of (message?.tool_calls ?? []).entries()) {
-    const name = call.function?.name;
-    if (!name) continue;
-    let args: Record<string, unknown> = {};
-    let parseError: string | undefined;
-    if (typeof call.function?.arguments === "string" && call.function.arguments.trim()) {
-      try {
-        const parsed = JSON.parse(call.function.arguments) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          args = parsed as Record<string, unknown>;
-        } else {
-          parseError = `Los argumentos para «${name}» deben ser un objeto JSON.`;
-        }
-      } catch {
-        // Guarda el error para devolvérselo al modelo en el turno de herramienta y permitir que corrija el JSON.
-        parseError = `Los argumentos JSON enviados para «${name}» no son válidos. Corrige el JSON y vuelve a llamar la herramienta.`;
-      }
-    }
-    toolCalls.push({
-      id: call.id || `call-${Date.now()}-${index}`,
-      name,
-      args,
-      ...(parseError ? { parseError } : {}),
-    });
+  const hasPreviewImages = turns.some((turn) => turn.role === "tool" && turn.results.some((item) => Boolean(item.previewBase64)));
+  const first = buildOpenAiRequest(settings, systemPrompt, turns, tools, { stream: true, includeImages: true });
+  const attempt = await postOpenAiStep(first.url, headers, first.body, signal, onProgress);
+  if (attempt.result) return attempt.result;
+
+  // Si un servidor local (Ollama/LM Studio) rechaza la miniatura PNG con HTTP 400/422, reintenta en modo solo texto.
+  if (
+    hasPreviewImages &&
+    isLocalEndpoint(settings.baseUrl) &&
+    (attempt.status === 400 || attempt.status === 422)
+  ) {
+    const textOnly = buildOpenAiRequest(settings, systemPrompt, turns, tools, { stream: true, includeImages: false });
+    const retry = await postOpenAiStep(textOnly.url, headers, textOnly.body, signal, onProgress);
+    if (retry.result) return retry.result;
+    throw Error(providerErrorMessage(retry.status, retry.rawError ?? "", settings));
   }
-  return { text, toolCalls };
+
+  throw Error(providerErrorMessage(attempt.status, attempt.rawError ?? "", settings));
 }
 
 /** Pide una respuesta JSON directa (sin herramientas) para generar sugerencias de ideas en formularios. */

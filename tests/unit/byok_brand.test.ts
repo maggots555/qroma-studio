@@ -11,6 +11,7 @@ import {
   buildGeminiRequest, buildOpenAiRequest, sanitizeSchemaForGemini,
 } from "../../src/editor/aiProviders";
 import { parseGeminiModels, parseOpenAiModels } from "../../src/editor/aiModels";
+import { parseOpenAiSseText } from "../../src/editor/aiStream";
 import { blank, layer } from "../../src/editor/model";
 
 test("safeAreaForDocument calcula márgenes genéricos en banners y redes sociales", () => {
@@ -155,4 +156,40 @@ test("aiModels filtra y ordena modelos compatibles de Gemini y servidores OpenAI
     ],
   });
   assert.deepEqual(openAi.map((m) => m.id), ["gpt-4.1-mini", "qwen2.5:14b"]);
+});
+
+test("aiStream ensambla respuestas SSE con texto, razonamiento y tool_calls fragmentados", () => {
+  const sse = [
+    'data: {"choices":[{"delta":{"reasoning_content":"pensando"}}]}',
+    'data: {"choices":[{"delta":{"content":"Voy a "}}]}',
+    'data: {"choices":[{"delta":{"content":"medir el anuncio."}}]}',
+    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_local_1","function":{"name":"qroma_"}}]}}]}',
+    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"medir","arguments":"{\\"receta\\":"}}]}}]}',
+    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"name\\":\\"Demo\\"}}"}}]}}]}',
+    "data: [DONE]",
+  ].join("\n");
+
+  const parsed = parseOpenAiSseText(sse);
+  assert.equal(parsed.content, "Voy a medir el anuncio.");
+  assert.equal(parsed.toolCalls.length, 1);
+  assert.equal(parsed.toolCalls[0].id, "call_local_1");
+  assert.equal(parsed.toolCalls[0].function?.name, "qroma_medir");
+  assert.equal(parsed.toolCalls[0].function?.arguments, '{"receta":{"name":"Demo"}}');
+
+  // Modo solo texto sustituye image_url por guía textual para modelos locales sin visión.
+  const localReq = buildOpenAiRequest(
+    { provider: "openai-compatible", apiKey: "", model: "qwen2.5:7b", baseUrl: "http://127.0.0.1:11434/v1", sessionOnly: false },
+    "Instrucciones",
+    [
+      { role: "user", text: "Crea un banner" },
+      { role: "assistant", text: "", toolCalls: [{ id: "call_1", name: "qroma_medir", args: {} }] },
+      { role: "tool", results: [{ callId: "call_1", name: "qroma_medir", output: { ok: true }, previewBase64: "iVBORw==" }] },
+    ],
+    [],
+    { stream: true, includeImages: false },
+  );
+  assert.equal(localReq.body.stream, true);
+  const lastMsg = (localReq.body.messages as Array<{ role: string; content: unknown }>).at(-1);
+  assert.equal(lastMsg?.role, "user");
+  assert.equal(typeof lastMsg?.content, "string");
 });

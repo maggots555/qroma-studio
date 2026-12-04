@@ -164,3 +164,117 @@ test("carga y selecciona automáticamente los modelos disponibles al ingresar la
   await expect(welcome.locator(".ai-welcome-light")).toBeAttached();
   await expect(welcome.getByRole("button")).toHaveCount(0);
 });
+
+test("usa streaming SSE en Ollama local y reintenta sin imagen si el modelo no soporta visión", async ({ page }) => {
+  let sawStreamFlag = false;
+  let rejectedVisionOnce = false;
+  let step = 0;
+
+  await page.route("http://127.0.0.1:11434/v1/models", async (route) =>
+    route.fulfill({ json: { data: [{ id: "qwen2.5:7b" }] } }),
+  );
+
+  await page.route("http://127.0.0.1:11434/v1/chat/completions", async (route) => {
+    const body = route.request().postDataJSON() as {
+      stream?: boolean;
+      messages?: Array<{ content?: unknown }>;
+    };
+    if (body.stream) sawStreamFlag = true;
+
+    const hasImage = body.messages?.some(
+      (msg) => Array.isArray(msg.content) && msg.content.some((part: { type?: string }) => part.type === "image_url"),
+    );
+
+    // Simula un modelo local solo-texto (ej. qwen2.5:7b) que devuelve HTTP 400 al recibir image_url.
+    if (hasImage) {
+      rejectedVisionOnce = true;
+      return route.fulfill({
+        status: 400,
+        json: { error: { message: "model does not support vision" } },
+      });
+    }
+
+    step += 1;
+    const recipe = {
+      name: "Promo Ollama",
+      base: { type: "blank", width: 1080, height: 1080 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#111827" } },
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular Local",
+          set: { text: "LISTO EN LOCAL", x: 90, y: 120, width: 900, height: 140, fontSize: 92, ink: "#ffffff", bold: true },
+        },
+      ],
+    };
+
+    const sse = (chunks: unknown[]) =>
+      chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+
+    if (step === 1) {
+      return route.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+        body: sse([
+          { choices: [{ delta: { reasoning_content: "analizando" } }] },
+          {
+            choices: [{
+              delta: {
+                tool_calls: [{
+                  index: 0,
+                  id: "ol_1",
+                  function: { name: "qroma_medir", arguments: JSON.stringify({ receta: recipe, vistaPrevia: true }) },
+                }],
+              },
+            }],
+          },
+        ]),
+      });
+    }
+
+    if (step === 2) {
+      return route.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+        body: sse([
+          {
+            choices: [{
+              delta: {
+                tool_calls: [{
+                  index: 0,
+                  id: "ol_2",
+                  function: { name: "qroma_componer", arguments: JSON.stringify({ receta: recipe }) },
+                }],
+              },
+            }],
+          },
+        ]),
+      });
+    }
+
+    return route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream; charset=utf-8" },
+      body: sse([
+        { choices: [{ delta: { content: "Listo con " } }] },
+        { choices: [{ delta: { content: "Ollama local en streaming." } }] },
+      ]),
+    });
+  });
+
+  await openAiPanel(page);
+  await page.getByRole("button", { name: "Configurar API Key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar IA (BYOK)" });
+  await dialog.getByRole("button", { name: "OpenAI-compatible" }).click();
+  await dialog.getByRole("button", { name: "Ollama local" }).click();
+  await dialog.getByRole("button", { name: "Guardar configuración" }).click();
+
+  await page.getByRole("textbox", { name: "Encargo" }).fill("Crea una promo local de prueba");
+  await page.getByRole("button", { name: /Enviar/i }).click();
+
+  await expect(page.getByText("Listo con Ollama local en streaming.")).toBeVisible({ timeout: 20000 });
+  expect(sawStreamFlag).toBe(true);
+  expect(rejectedVisionOnce).toBe(true);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Promo Ollama");
+});
