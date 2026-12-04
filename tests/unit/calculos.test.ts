@@ -15,6 +15,7 @@ import { acceptsBadgeBorder, badgeBorderProps } from "../../src/editor/badgeBord
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
 import { acceptsShapeShadow } from "../../src/editor/shapeShadow";
+import { stripReflectionDesign } from "../../src/editor/photoReflection";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -171,4 +172,17 @@ test("los conectores con codo calculan vértices a 90° y 45° y su caja los inc
   const bounds = connectorBounds({ connector: { route: "elbow", thickness: 4, startCap: "dot", endCap: "none" } } as LayerData, endpoints);
   assert.ok(bounds.x <= -5 && bounds.width >= 207);
   assert.ok(bounds.y <= -5 && bounds.height >= 107);
+
+  // En un codo con tramo inicial corto (bend=0.1 en chamfer de 120x100 -> tramo inicial de 2 px), la flecha no rebasa el primer quiebre.
+  const tightArrow = connectorStroke(
+    { connector: { route: "chamfer", bend: 0.1, thickness: 10, startCap: "arrow", endCap: "none" } } as LayerData,
+    { start: { x: 0, y: 0 }, end: { x: 120, y: 100 } },
+  );
+  assert.ok(tightArrow.pointerLength <= 2.01);
+
+  // En cajas diminutas y stroke al máximo, los marcos nunca invierten su hueco interior.
+  assert.ok(frameThickness(4, 4, 300) < 2);
+  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer"]);
+  assert.deepEqual(stripReflectionDesign({ reflectionOpacity: 0.3, reflectionHeight: 0.2, symbolColor: "#ffffff" }), { symbolColor: "#ffffff" });
+  assert.equal(stripReflectionDesign({ reflectionOpacity: 0.3 }), undefined);
 });

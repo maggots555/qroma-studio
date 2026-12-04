@@ -187,9 +187,11 @@ function BadgePlate({ item }: { item: LayerData }) {
   const shortest = Math.min(width, height);
   // La sombra sigue el contorno de la placa y no el texto que va encima.
   const shadow = shapeShadowProps(item.shapeShadow ?? 0, width, height);
-  // El borde opcional dibuja un contorno fino sobre cualquier placa rellena sin romper su silueta.
-  const border = badgeBorderProps(item);
-  const inset = border.strokeWidth ? border.strokeWidth / 2 : 0;
+  // El borde opcional dibuja un contorno fino sobre cualquier placa rellena sin invertir polígonos en cajas chicas.
+  const rawBorder = badgeBorderProps(item);
+  const safeStrokeWidth = rawBorder.strokeWidth ? Math.min(rawBorder.strokeWidth, shortest * 0.4) : 0;
+  const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
+  const inset = safeStrokeWidth / 2;
   if (style === "badgeCut") {
     // El corte depende del lado más corto para que las esquinas nunca se crucen.
     const cut = shortest * 0.22;

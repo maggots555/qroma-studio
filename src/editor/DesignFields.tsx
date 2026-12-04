@@ -13,6 +13,7 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsShapeShadow } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
+import { stripReflectionDesign } from "./photoReflection";
 
 type FieldProps = { item: LayerData; change: (patch: Partial<LayerData>) => void };
 type Option = { id: LayerData["style"]; label: string; group?: (typeof graphicGroups)[number] };
@@ -158,7 +159,11 @@ function BrandFields({ item, change }: FieldProps) {
       change({
         style, assetId: null, maskId: null, enhanced: false, reflection: false,
         editable: [],
-        ...(nextIsBrand && { text: item.text || "Tu marca", bold: true }),
+        ...(nextIsBrand && {
+          text: item.text || "Tu marca",
+          bold: true,
+          design: stripReflectionDesign(item.design),
+        }),
       });
     }} />
     {isBrand && hasBrandSymbol(item.style) && <label className="color-line">

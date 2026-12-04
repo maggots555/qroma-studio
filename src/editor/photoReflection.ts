@@ -15,6 +15,15 @@ export function acceptsReflectionSettings(item: ReflectionLayer) {
   return item.kind === "photo" || (item.kind === "logo" && !hasBrandArtwork(item as LayerData));
 }
 
+/** Retira los ajustes de reflejo de design cuando un logo deja de ser imagen para pasar a marca dibujada. */
+export function stripReflectionDesign(design: LayerData["design"]): LayerData["design"] {
+  if (!design || (design.reflectionOpacity === undefined && design.reflectionHeight === undefined)) return design;
+  const next = { ...design };
+  delete next.reflectionOpacity;
+  delete next.reflectionHeight;
+  return Object.keys(next).length ? next : undefined;
+}
+
 /**
  * Devuelve la configuración efectiva del reflejo a partir de los campos opcionales de design.
  * Cuando design omite un parámetro, conserva el 22 % de opacidad y el 22 % de altura originales.

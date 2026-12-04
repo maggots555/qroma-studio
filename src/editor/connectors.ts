@@ -145,13 +145,21 @@ export function connectorPathPoints(item: LayerData, { start, end }: ConnectorPo
 export function connectorStroke(item: LayerData, points: ConnectorPoints) {
   const { thickness, startCap, endCap } = connectorSettings(item);
   const path = connectorPathPoints(item, points);
+  const segmentLengths: number[] = [];
   let length = 0;
   for (let i = 1; i < path.length; i++) {
-    length += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    const seg = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    segmentLengths.push(seg);
+    length += seg;
   }
   const arrows = Number(startCap === "arrow") + Number(endCap === "arrow");
-  // Si el tramo es corto, las puntas se achican para caber entre los extremos.
-  const pointerLength = Math.min(thickness * 3.5, length / Math.max(1, arrows));
+  // En trazos con codo, las puntas tampoco deben rebasar el primer o último segmento conectado a su extremo.
+  let maxEndReach = length / Math.max(1, arrows);
+  if (path.length > 2) {
+    if (startCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[0] ?? 0);
+    if (endCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[segmentLengths.length - 1] ?? 0);
+  }
+  const pointerLength = Math.min(thickness * 3.5, maxEndReach);
   return { thickness, startCap, endCap, length, pointerLength, pointerWidth: pointerLength * 2 * pointerSlope,
     dotRadius: thickness * 1.25 };
 }

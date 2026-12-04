@@ -20,7 +20,7 @@ export function ContactShadow({ item, image }: { item: LayerData; image: PhotoBi
     return { layout, bitmap: paintContactShadow(layout) };
   }, [
     image, strength, item.width, item.height, item.fit, item.photoZoom,
-    item.focusX, item.focusY, item.reflection,
+    item.focusX, item.focusY, item.reflection, item.design?.reflectionHeight,
   ]);
   if (!shadow) return null;
   return (

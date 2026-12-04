@@ -30,8 +30,8 @@ export function usePhotoCropGesture(
   const previous = useRef<Point | null>(null);
   // Un guardado puede reconstruir la capa con los mismos datos. Reinicia solo si cambia su encuadre o su origen.
   const scope = photo && [photo.id, photo.assetId, photo.maskId, photo.enhanced, photo.x, photo.y,
-    photo.rotation, photo.width, photo.height, photo.fit, photo.reflection, photo.style,
-    photo.photoZoom, photo.focusX, photo.focusY].join("/");
+    photo.rotation, photo.width, photo.height, photo.fit, photo.reflection, photo.design?.reflectionHeight,
+    photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
   const photoId = photo?.id;
 
   useLayoutEffect(() => {

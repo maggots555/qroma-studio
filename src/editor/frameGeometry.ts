@@ -15,8 +15,9 @@ export function isFrameStrokeStyle(style: string): style is FrameStrokeStyle {
  */
 export function frameThickness(width: number, height: number, strokePercent = 100) {
   const short = Math.min(width, height);
-  // Mantiene el trazo visible y evita que los bordes opuestos se crucen en cajas pequeñas.
-  return Math.max(Math.min(1, short / 2), Math.min(short * 0.28, short * 0.05 * (strokePercent / 100)));
+  // Mantiene el trazo visible y garantiza que nunca alcance la mitad del lado corto ni invierta el hueco interior.
+  const cap = Math.max(0.25, short * 0.24);
+  return Math.max(Math.min(1, cap), Math.min(cap, short * 0.05 * (strokePercent / 100)));
 }
 
 /**
@@ -34,25 +35,26 @@ export function framePath(
   const t = frameThickness(w, h, design?.stroke ?? 100);
   if (style === "frame") {
     // El rectángulo interior recorre sentido contrario para recortar el centro y mostrar la foto debajo.
-    const iw = Math.max(0.5, w - t * 2);
-    const ih = Math.max(0.5, h - t * 2);
+    const iw = Math.max(0.25, w - t * 2);
+    const ih = Math.max(0.25, h - t * 2);
     return `M0 0H${w}V${h}H0Z M${t} ${t}V${t + ih}H${t + iw}V${t}Z`;
   }
   if (style === "ovalFrame") {
     const rx = w / 2;
     const ry = h / 2;
-    const irx = Math.max(0.5, rx - t);
-    const iry = Math.max(0.5, ry - t);
+    const irx = Math.max(0.25, rx - t);
+    const iry = Math.max(0.25, ry - t);
     return `M${w} ${ry}A${rx} ${ry} 0 1 1 0 ${ry}A${rx} ${ry} 0 1 1 ${w} ${ry}Z `
       + `M${rx + irx} ${ry}A${irx} ${iry} 0 1 0 ${rx - irx} ${ry}A${irx} ${iry} 0 1 0 ${rx + irx} ${ry}Z`;
   }
-  // photoCorners: cuatro escuadras con brazos proporcionales y grosor uniforme en horizontal y vertical.
+  // photoCorners: cuatro escuadras con brazos proporcionales que nunca se cruzan en el centro.
   const short = Math.min(w, h);
-  const arm = Math.max(t * 2, Math.min(short * 0.28, w * 0.45, h * 0.45));
+  const arm = Math.min(short * 0.45, Math.max(t * 2, short * 0.28));
+  const cornerStroke = Math.min(t, arm * 0.48);
   return [
-    `M0 0H${arm}V${t}H${t}V${arm}H0Z`,
-    `M${w} 0V${arm}H${w - t}V${t}H${w - arm}V0Z`,
-    `M${w} ${h}H${w - arm}V${h - t}H${w - t}V${h - arm}H${w}Z`,
-    `M0 ${h}V${h - arm}H${t}V${h - t}H${arm}V${h}Z`,
+    `M0 0H${arm}V${cornerStroke}H${cornerStroke}V${arm}H0Z`,
+    `M${w} 0V${arm}H${w - cornerStroke}V${cornerStroke}H${w - arm}V0Z`,
+    `M${w} ${h}H${w - arm}V${h - cornerStroke}H${w - cornerStroke}V${h - arm}H${w}Z`,
+    `M0 ${h}V${h - arm}H${cornerStroke}V${h - cornerStroke}H${arm}V${h}Z`,
   ].join(" ");
 }

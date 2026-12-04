@@ -28,7 +28,7 @@ export type ContactShadowLayout = {
   opacity: number;
 };
 
-type PhotoFrame = Pick<LayerData, "width" | "height" | "fit" | "photoZoom" | "focusX" | "focusY" | "reflection" | "contactShadow">;
+type PhotoFrame = Pick<LayerData, "width" | "height" | "fit" | "photoZoom" | "focusX" | "focusY" | "reflection" | "contactShadow" | "design">;
 type ImageSize = { width: number; height: number };
 
 const boundsCache = new WeakMap<CanvasImageSource, OpaqueBounds | null>();

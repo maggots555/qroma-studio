@@ -156,7 +156,7 @@ function designContract(shape: Record<string, Readable>) {
   return { colors, density, intervals, arcArrowheads, booleans, fields: Object.keys(shape) };
 }
 
-/** Lee el grosor y los remates. Los dos extremos tienen que ofrecer la misma lista. */
+/** Lee el grosor, los remates y el trazado. Los dos extremos tienen que ofrecer la misma lista. */
 function connectorContract(shape: Record<string, Readable>) {
   const caps = enumOptions(shape.startCap, "connector.startCap");
   const endCaps = enumOptions(shape.endCap, "connector.endCap");
@@ -166,6 +166,8 @@ function connectorContract(shape: Record<string, Readable>) {
   return {
     thickness: bounds(shape.thickness, "connector.thickness"),
     caps,
+    routes: enumOptions(shape.route, "connector.route"),
+    bend: bounds(shape.bend, "connector.bend"),
     fields: Object.keys(shape),
   };
 }
