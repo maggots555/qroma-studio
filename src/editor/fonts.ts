@@ -52,7 +52,42 @@ function faceOf(layer: LayerData): string {
   return canvasFontSpec(canvasFont(layer.font), layer.bold, layer.fontSize, layer.italic);
 }
 
+// Limita las descargas paralelas al tope habitual de HTTP/1.1 para evitar saturar dev/preview o el Service Worker.
+const maxParallelFaces = 6;
+// Pausas en milisegundos antes de reintentar una fuente que falló por un corte breve de red.
+const retryDelaysMs = [150, 350] as const;
+
 let loading: Promise<void> | null = null;
+// Recuerda cada variante ya registrada en document.fonts para no volver a descargarla en reintentos.
+const loadedFaces = new Set<string>();
+const pendingFaces = new Map<string, Promise<void>>();
+
+/** Espera un breve intervalo antes de reintentar la carga de una fuente que falló transitoriamente. */
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Devuelve la lista de variantes (peso y estilo) disponibles para una familia del catálogo. */
+function facesForFont(font: LayerData["font"]) {
+  const styles = hasItalicFace(font) ? (["normal", "italic"] as const) : (["normal"] as const);
+  return styles.flatMap((style) => (["400", "700"] as const).map((weight) => ({ font, weight, style })));
+}
+
+/**
+ * Ejecuta una lista de cargas respetando un máximo de peticiones simultáneas.
+ * Evita disparar 30 descargas WOFF2 de golpe sobre la misma conexión local.
+ */
+async function loadInBatches(tasks: readonly (() => Promise<void>)[]) {
+  let cursor = 0;
+  async function worker() {
+    while (cursor < tasks.length) {
+      const next = tasks[cursor++];
+      await next();
+    }
+  }
+  const workers = Array.from({ length: Math.min(maxParallelFaces, tasks.length) }, () => worker());
+  await Promise.all(workers);
+}
 
 /** Comparte la carga del catálogo entre el editor y la exportación. Si falla, permite reintentar. */
 export function loadCanvasFonts(): Promise<void> {
@@ -67,38 +102,64 @@ export function loadCanvasFonts(): Promise<void> {
 
 /** Registra cada variante desde los archivos del proyecto antes de que Qroma dibuje o mida texto. */
 async function register() {
-  await Promise.all(
-    (Object.keys(canvasFamilies) as LayerData["font"][]).flatMap((font) => {
-      // Las familias sin archivos de cursiva solo registran sus dos variantes rectas.
-      const styles = hasItalicFace(font) ? ["normal", "italic"] : ["normal"];
-      return styles.flatMap((style) => ["400", "700"].map((weight) => registerFace(font, weight, style)));
-    }),
-  );
-}
-
-/** Carga el archivo correspondiente al peso y al estilo. Un error evita que el navegador cambie la tipografía. */
-async function registerFace(font: LayerData["font"], weight: string, style: string) {
-  const { family, filePrefix } = canvasFamilies[font];
-  // publicUrl conserva la ruta cuando Qroma se publica bajo /diseno/.
-  const suffix = style === "italic" ? "-italic" : "";
-  const url = publicUrl(`/assets/fonts/${filePrefix}-${weight}${suffix}.woff2`);
-  const face = new FontFace(family, `url(${url})`, { weight, style });
-  try {
-    await face.load();
-  } catch {
-    throw Error(`No se pudo cargar ${family} (${weight}, ${style}). El texto no se dibuja con una fuente del sistema, para no cambiar los renglones.`);
-  }
-  document.fonts.add(face);
+  const entries = (Object.keys(canvasFamilies) as LayerData["font"][]).flatMap(facesForFont);
+  await loadInBatches(entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)));
 }
 
 /**
- * Espera a que el navegador tenga lista la fuente de cada texto visible.
- * Si falta alguna, lanza un error y quien exporta no genera el PNG.
+ * Carga una variante WOFF2 con reintentos breves y la registra en `document.fonts`.
+ * Si ya está cargada o en curso, reutiliza el resultado. Un error definitivo evita sustituir por una fuente del sistema.
+ */
+function registerFace(font: LayerData["font"], weight: string, style: string): Promise<void> {
+  const key = `${font}|${weight}|${style}`;
+  if (loadedFaces.has(key)) return Promise.resolve();
+  const existing = pendingFaces.get(key);
+  if (existing) return existing;
+
+  const task = (async () => {
+    const { family, filePrefix } = canvasFamilies[font];
+    // publicUrl conserva la ruta cuando Qroma se publica bajo /diseno/.
+    const suffix = style === "italic" ? "-italic" : "";
+    const url = publicUrl(`/assets/fonts/${filePrefix}-${weight}${suffix}.woff2`);
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+      if (attempt > 0) await pause(retryDelaysMs[attempt - 1]);
+      const face = new FontFace(family, `url(${url})`, { weight, style });
+      try {
+        await face.load();
+        document.fonts.add(face);
+        loadedFaces.add(key);
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    void lastError;
+    throw Error(`No se pudo cargar ${family} (${weight}, ${style}). El texto no se dibuja con una fuente del sistema, para no cambiar los renglones.`);
+  })().finally(() => {
+    pendingFaces.delete(key);
+  });
+
+  pendingFaces.set(key, task);
+  return task;
+}
+
+/**
+ * Espera a que el navegador tenga lista la fuente de cada texto visible del documento.
+ * Carga únicamente las familias usadas por esas capas (más Arial si hay wordmark) para que una familia
+ * ajena no bloquee el diseño. Si falta alguna fuente usada, lanza error y no se genera el PNG.
  */
 export async function ensureDocumentFonts(doc: TemplateDocument) {
-  await loadCanvasFonts();
+  const textLayers = doc.layers.filter(drawsText);
+  if (!textLayers.length) return;
+  const requiredFonts = new Set<LayerData["font"]>();
+  for (const layer of textLayers) {
+    requiredFonts.add(layer.style === "wordmark" ? "Arial" : layer.font);
+  }
+  const entries = [...requiredFonts].flatMap(facesForFont);
+  await loadInBatches(entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)));
   await Promise.all(
-    doc.layers.filter(drawsText).map(async (layer) => {
+    textLayers.map(async (layer) => {
       const loaded = await document.fonts.load(faceOf(layer), layer.text);
       if (!loaded.length) {
         throw Error(

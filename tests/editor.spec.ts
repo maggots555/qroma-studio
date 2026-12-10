@@ -3640,3 +3640,21 @@ test("edita acabado y velo en foto, alineación vertical, rectángulo redondeado
   expect(webpBytes.subarray(8, 12).toString("ascii")).toBe("WEBP");
 });
 
+/** Comprueba que la carga de fuentes se recupere ante un fallo transitorio de red en una variante WOFF2. */
+test("reintenta la carga de una fuente WOFF2 si falla el primer intento", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/assets/fonts/ibm-plex-mono-400.woff2", async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await expect(page.getByText(/No se pudo cargar Qroma IBM Plex Mono/)).toHaveCount(0);
+  expect(attempts).toBeGreaterThanOrEqual(2);
+});
+

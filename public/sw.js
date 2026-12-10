@@ -6,7 +6,7 @@
  * self.registration.scope para funcionar tanto en "/" como en "/qroma-studio/".
  */
 
-const CACHE_VERSION = "qroma-studio-v1";
+const CACHE_VERSION = "qroma-studio-v2";
 
 /**
  * Devuelve la URL absoluta dentro del alcance actual del Service Worker.
@@ -121,7 +121,10 @@ self.addEventListener("fetch", (event) => {
             if (response.ok) void cache.put(request, response.clone());
             return response;
           })
-          .catch(() => cached);
+          .catch((error) => {
+            if (cached) return cached;
+            throw error;
+          });
         return cached || networkPromise;
       }),
     );
