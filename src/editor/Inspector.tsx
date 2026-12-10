@@ -9,6 +9,8 @@ import {
   LockKeyholeOpen,
 } from "lucide-react";
 import { DesignFields, TextEffectFields } from "./DesignFields";
+import { PaletteFields } from "./PaletteFields";
+import type { PaletteAgreement, TemplateDocument } from "./model";
 import { BlendField } from "./BlendField";
 import { acceptsLayerBlend } from "./layerBlend";
 import { ShapeShadowField } from "./ShapeShadowField";
@@ -203,8 +205,12 @@ export function Inspector({
   unlock,
   upload,
   retouch,
+  document,
+  onPalette,
 }: {
   item?: LayerData;
+  document?: TemplateDocument;
+  onPalette?: (palette: PaletteAgreement | null) => void;
   fontsReady: boolean;
   layers?: readonly LayerData[];
   group?: { count: number; arrange: (action: LayerLayoutAction) => void };
@@ -236,6 +242,7 @@ export function Inspector({
         </h2>
         <SlidersHorizontal size={16} />
       </div>
+      {document && onPalette && <PaletteFields doc={document} onChange={onPalette} />}
       {savedGroup ? savedGroup.content : group ? (
         <SelectionLayout count={group.count} onArrange={group.arrange} />
       ) : !l ? (

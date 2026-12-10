@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { documentContract } from "../../src/editor/documentContract";
-import { kinds, layer, layerSchema, type LayerData } from "../../src/editor/model";
+import { documentSchema, kinds, layer, layerSchema, type LayerData } from "../../src/editor/model";
 import {
   connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
 } from "../../src/editor/connectors";
@@ -19,6 +19,8 @@ import { stripReflectionDesign } from "../../src/editor/photoReflection";
 import { designLimits } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
+import { paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
+import { memePoster, quotePoster } from "../../src/editor/posterPresets";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -218,4 +220,27 @@ test("la mezcla y la sombra de color no cambian el dibujo si no se eligen", () =
   assert.equal(recipe.changes[0].set.design?.textShadowColor, "#ff00aa");
   assert.equal(recipe.changes[0].set.design?.shapeShadowColor, "#112233");
   assert.equal(recipe.changes[0].set.design?.textOutlineWidth, 64);
+});
+
+test("el acuerdo avisa el color o la fuente que se sale y no regaña si no existe", () => {
+  const quiet = quotePoster();
+  assert.equal(documentSchema.safeParse(quiet).success, true);
+  assert.equal(documentSchema.safeParse(memePoster()).success, true);
+  assert.deepEqual(paletteWarnings(quiet), []);
+  assert.deepEqual(paletteWarnings(memePoster()), []);
+  const stray = {
+    ...quiet,
+    layers: quiet.layers.map((item) => item.kind === "text" && item.name === "Firma"
+      ? { ...item, font: "Georgia" as const, ink: "#00ff00" }
+      : item),
+  };
+  const warnings = paletteWarnings(stray);
+  assert.ok(warnings.some((warning) => warning.code === "PALETTE_COLOR" && warning.layer === "Firma" && warning.value === "#00ff00"));
+  assert.ok(warnings.some((warning) => warning.code === "PALETTE_FONT" && warning.layer === "Firma" && warning.value === "Georgia"));
+  const open = { ...quiet, palette: undefined };
+  assert.deepEqual(paletteWarnings(open), []);
+  const suggested = suggestPalette(memePoster());
+  assert.ok(suggested.colors.length >= 2 && suggested.colors.length <= 5);
+  assert.ok(suggested.fonts.length >= 1 && suggested.fonts.length <= 2);
+  assert.deepEqual(paletteWarnings({ ...memePoster(), palette: suggested }), []);
 });

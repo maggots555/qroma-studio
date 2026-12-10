@@ -1,0 +1,126 @@
+import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
+import { diagonalDesignOf } from "./diagonals";
+import {
+  paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
+} from "./model";
+import { defaultTextOutlineColor } from "./textEffects";
+
+export type PaletteWarning = {
+  code: "PALETTE_COLOR" | "PALETTE_FONT";
+  layer: string;
+  index: number;
+  value: string;
+};
+
+/**
+ * Deja el acuerdo en el documento o lo quita.
+ * null borra el campo para que un archivo viejo y uno sin acuerdo se vean igual.
+ */
+export function documentWithPalette(doc: TemplateDocument, palette: PaletteAgreement | null): TemplateDocument {
+  const next = { ...doc };
+  if (palette) next.palette = palette;
+  else delete next.palette;
+  return next;
+}
+
+/**
+ * Aplica el acuerdo que llegó en la receta.
+ * Si se omite, conserva el que ya tenía el lienzo. null lo quita.
+ */
+export function rememberPalette(doc: TemplateDocument, palette: PaletteAgreement | null | undefined) {
+  if (palette === undefined) return;
+  if (palette) doc.palette = palette;
+  else delete doc.palette;
+}
+
+/** Compara colores sin distinguir mayúsculas. El documento acepta las dos formas. */
+function sameColor(left: string, right: string) {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+/**
+ * Reúne los colores que la capa realmente pinta.
+ * Una foto no cuenta: su imagen no es un color del acuerdo. La sombra negra implícita tampoco,
+ * porque no se eligió; si la persona guardó un color de sombra o de contorno, sí entra.
+ */
+export function paintedColors(item: LayerData): string[] {
+  if (!item.visible || item.opacity === 0) return [];
+  if (item.kind === "photo" || (item.kind === "logo" && item.assetId)) return [];
+  const colors: string[] = [];
+  const add = (value?: string) => {
+    if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
+  };
+  if (item.kind === "background") {
+    add(item.color);
+    if (isGradientStyle(item.style)) {
+      add(item.design?.endColor);
+      if (item.style === "gradientTrio") add(item.design?.middleColor);
+    }
+  } else if (item.kind === "text" || hasBrandArtwork(item)) {
+    add(item.ink);
+  } else if (item.kind === "badge") {
+    add(item.color);
+    if (item.text.trim()) add(item.ink);
+  } else {
+    // Un patrón o una diagonal pintan con tinta. El resto de las formas usa el relleno.
+    add(techDesignOf(item.style) || diagonalDesignOf(item) ? item.ink : item.color);
+  }
+  const drawsLetters = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
+  if (drawsLetters && (item.design?.textOutlineWidth ?? 0) > 0) {
+    add(item.design?.textOutlineColor ?? defaultTextOutlineColor);
+  }
+  if ((item.design?.textShadowOpacity ?? 0) > 0) add(item.design?.textShadowColor);
+  if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
+  return colors;
+}
+
+/** Devuelve la fuente solo si la capa dibuja letras. Una forma vacía no gasta una de las dos fuentes. */
+export function paintedFont(item: LayerData) {
+  if (!item.visible || !item.text.trim()) return undefined;
+  if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item)) return item.font;
+  return undefined;
+}
+
+/**
+ * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de cinco colores ni de dos fuentes.
+ * Si falta un segundo color, agrega negro o blanco para que el acuerdo se pueda guardar.
+ */
+export function suggestPalette(doc: TemplateDocument): PaletteAgreement {
+  const colors: string[] = [];
+  const fonts: PaletteAgreement["fonts"] = [];
+  for (const item of doc.layers) {
+    for (const color of paintedColors(item)) {
+      if (colors.length < paletteColorLimits.max && !colors.some((known) => sameColor(known, color))) colors.push(color);
+    }
+    const font = paintedFont(item);
+    if (font && fonts.length < paletteFontLimits.max && !fonts.includes(font)) fonts.push(font);
+  }
+  if (colors.length < paletteColorLimits.min) {
+    const spare = colors.some((color) => sameColor(color, "#111111")) ? "#ffffff" : "#111111";
+    colors.push(spare);
+  }
+  if (!fonts.length) fonts.push("Arial");
+  return { colors, fonts };
+}
+
+/**
+ * Avisa qué capa se salió del acuerdo.
+ * Sin acuerdo no hay aviso: los documentos anteriores siguen siendo válidos y no se regañan.
+ */
+export function paletteWarnings(doc: TemplateDocument): PaletteWarning[] {
+  const palette = doc.palette;
+  if (!palette) return [];
+  const warnings: PaletteWarning[] = [];
+  doc.layers.forEach((item, index) => {
+    for (const color of paintedColors(item)) {
+      if (!palette.colors.some((allowed) => sameColor(allowed, color))) {
+        warnings.push({ code: "PALETTE_COLOR", layer: item.name, index, value: color });
+      }
+    }
+    const font = paintedFont(item);
+    if (font && !palette.fonts.includes(font)) {
+      warnings.push({ code: "PALETTE_FONT", layer: item.name, index, value: font });
+    }
+  });
+  return warnings;
+}

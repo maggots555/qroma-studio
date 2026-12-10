@@ -6,6 +6,7 @@ import { announcementSource, encodeAiDesign, prepareAiDesign, type AiAnnouncemen
 import { newConversationId, readChat, rememberOpen, rememberedOpen, saveChat } from "./chatHistory";
 import { AiChatHeader } from "./AiChatHeader";
 import { AiChatWelcome } from "./AiChatWelcome";
+import { PosterIdeas } from "./PosterIdeas";
 import { AiComposer } from "./AiComposer";
 import { AiPhaseMark } from "./AiPhaseMark";
 import { baseWaitingConfirm, canSendNow, composerSendBlocked, planBoundOpen } from "./pendingResultPlan";
@@ -46,6 +47,7 @@ export function AiChat({
   onWorking,
   onPhase,
   onManual,
+  onBlank,
   hasHandEdits,
   getCanvasSnapshot,
   retainedCanvas,
@@ -447,7 +449,12 @@ export function AiChat({
         {busy && <AiPhaseMark phase={phase} detail={phaseDetail} />}
         {showWelcome && (
           configured ? (
-            <AiChatWelcome />
+            <AiChatWelcome>
+              <PosterIdeas onPrepare={(prompt, width, height) => {
+                onBlank(width, height);
+                setDraft({ text: prompt });
+              }} />
+            </AiChatWelcome>
           ) : (
             <AiChatWelcome subtitle="Conecta tu propia API Key (Google Gemini o cualquier API OpenAI-compatible) para diseñar directo desde tu navegador.">
               <div className="ai-welcome-action">

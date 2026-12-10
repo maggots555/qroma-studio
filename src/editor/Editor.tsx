@@ -26,7 +26,8 @@ import {
 import { loadCanvasFonts } from "./fonts";
 import { publicUrl } from "./publicUrl";
 import { exportPNG } from "./Scene";
-import { Inspector, PieceInspector, pieceFieldId } from "./Inspector";
+import { PieceInspector, pieceFieldId } from "./Inspector";
+import { DesignInspectorSlot } from "./DesignInspectorSlot";
 import { AiChat } from "./AiChat";
 import { AiDraftActions } from "./AiDraftActions";
 import { EditorMode } from "./EditorMode";
@@ -63,7 +64,7 @@ import {
   removeLayerFromDocument, renameLayerGroup, selectedLayerGroup, transformLayerGroup, ungroupLayers,
   type GroupBlock, type GroupPlacement,
 } from "./layerGroups";
-import { GroupInspector, GroupList } from "./GroupPanels";
+import { GroupList } from "./GroupPanels";
 import { safeAreaForDocument } from "./safeArea";
 import { brandColorTargets, brandKitLayer, type BrandKitPick } from "./brandKit";
 
@@ -1303,26 +1304,10 @@ export default function Editor() {
                 retouch={openRetouch}
               />
             ) : (
-              <Inspector
-                item={selected}
-                fontsReady={fontsReady}
-                layers={doc.layers}
-                group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection } : undefined}
-                savedGroup={savedGroup && groupBounds ? {
-                  id: savedGroup.id,
-                  content: <GroupInspector key={savedGroup.id} group={savedGroup} bounds={groupBounds}
-                    locked={selectedLayers.some((item) => item.locked)}
-                    onRename={(name) => void groupAction({ kind: "rename", name })}
-                    onTransform={(placement) => void groupAction({ kind: "transform", placement })}
-                    onCopy={() => void groupAction({ kind: "copy" })}
-                    onExport={() => void groupAction({ kind: "export" })}
-                    onUngroup={() => void groupAction({ kind: "ungroup" })} />,
-                } : undefined}
-                change={(p) => selected && !selected.locked && patch(selected.id, p)}
-                unlock={() => selected && patch(selected.id, { locked: false })}
-                upload={() => selected && !selected.locked && choosePhoto(selected.id)}
-                retouch={() => selected && !selected.locked && openRetouch(selected.id)}
-              />
+              <DesignInspectorSlot
+                doc={doc} selected={selected} fontsReady={fontsReady} selectedLayers={selectedLayers}
+                savedGroup={savedGroup} groupBounds={groupBounds} arrangeSelection={arrangeSelection}
+                groupAction={groupAction} patch={patch} choosePhoto={choosePhoto} openRetouch={openRetouch} edit={edit} />
             )}
           </main>
         </>

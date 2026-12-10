@@ -1,0 +1,60 @@
+import { GroupInspector } from "./GroupPanels";
+import { Inspector } from "./Inspector";
+import type { LayerData, LayerGroup, TemplateDocument } from "./model";
+import { documentWithPalette } from "./paletteAgreement";
+import type { PaletteAgreement } from "./model";
+import type { GroupPlacement } from "./layerGroups";
+import type { Bounds, LayerLayoutAction } from "./layerLayout";
+
+type GroupAction = { kind: "rename"; name: string }
+  | { kind: "transform"; placement: GroupPlacement }
+  | { kind: "copy" }
+  | { kind: "export" }
+  | { kind: "ungroup" };
+
+/**
+ * Monta las propiedades de la plantilla y el acuerdo visual.
+ * El acuerdo no es de una capa: vive en el documento y se guarda con el mismo historial que el resto.
+ */
+export function DesignInspectorSlot({
+  doc, selected, fontsReady, selectedLayers, savedGroup, groupBounds, arrangeSelection, groupAction,
+  patch, choosePhoto, openRetouch, edit,
+}: {
+  doc: TemplateDocument;
+  selected?: LayerData;
+  fontsReady: boolean;
+  selectedLayers: readonly LayerData[];
+  savedGroup?: LayerGroup;
+  groupBounds?: Bounds | null;
+  arrangeSelection: (action: LayerLayoutAction) => void;
+  groupAction: (action: GroupAction) => void;
+  patch: (id: string, change: Partial<LayerData>) => void;
+  choosePhoto: (id: string) => void;
+  openRetouch: (id: string) => void;
+  edit: (next: TemplateDocument) => void;
+}) {
+  return (
+    <Inspector
+      item={selected}
+      fontsReady={fontsReady}
+      layers={doc.layers}
+      document={doc}
+      onPalette={(palette: PaletteAgreement | null) => edit(documentWithPalette(doc, palette))}
+      group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection } : undefined}
+      savedGroup={savedGroup && groupBounds ? {
+        id: savedGroup.id,
+        content: <GroupInspector key={savedGroup.id} group={savedGroup} bounds={groupBounds}
+          locked={selectedLayers.some((item) => item.locked)}
+          onRename={(name) => void groupAction({ kind: "rename", name })}
+          onTransform={(placement) => void groupAction({ kind: "transform", placement })}
+          onCopy={() => void groupAction({ kind: "copy" })}
+          onExport={() => void groupAction({ kind: "export" })}
+          onUngroup={() => void groupAction({ kind: "ungroup" })} />,
+      } : undefined}
+      change={(change) => selected && !selected.locked && patch(selected.id, change)}
+      unlock={() => selected && patch(selected.id, { locked: false })}
+      upload={() => selected && !selected.locked && choosePhoto(selected.id)}
+      retouch={() => selected && !selected.locked && openRetouch(selected.id)}
+    />
+  );
+}

@@ -9,6 +9,7 @@ import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./readability";
+import { paletteWarnings } from "./paletteAgreement";
 import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
 import { defaultTextOutlineColor } from "./textEffects";
@@ -25,6 +26,7 @@ type MeasurementWarning = LogoCoverageWarning | (LayerReference & (
   | { code: "CLEAR_LIGHT_ON_DARK" }
   | { code: "LOW_CONTRAST"; ratio: number; minimum: number; word?: number }
   | { code: "TEXT_COVERED"; word: number; cover: string; coverIndex: number }
+  | { code: "PALETTE_COLOR" | "PALETTE_FONT"; value: string }
 ));
 type MeasuredLayer = {
   id?: string;
@@ -317,6 +319,7 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       warnings.push(...contrastWarnings(pixels, probes));
     }
     warnings.push(...coveredTextWarnings(layers, connectorNodes));
+    warnings.push(...paletteWarnings(doc));
     // El grupo reporta la caja de todos sus miembros, que es la esquina que usa transform-group.
     const groups = doc.groups?.map((group) => {
       const members = groupLayers(doc, group);

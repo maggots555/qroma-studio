@@ -3483,3 +3483,24 @@ test("edita borde en distintivos, halo radial, grosor de marcos, reflejo ajustab
   await expect(reflHeight).toHaveValue("28");
 });
 
+/** Comprueba que la cita de muestra trae un acuerdo y que se puede quitar y volver a crear. */
+test("guarda y quita el acuerdo visual de la cita", async ({ page }) => {
+  await page.goto("/editor/");
+  await showAllDocuments(page);
+  const card = page.locator("article").filter({ hasText: "Cita en voz baja" });
+  await card.getByRole("button", { name: "Editar plantilla", exact: true }).click();
+  await page.getByText("Acuerdo visual", { exact: false }).click();
+  await expect(page.getByText("3 colores · 2 fuentes")).toBeVisible();
+  await page.getByRole("button", { name: "Quitar acuerdo", exact: true }).click();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const cleared = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const without = JSON.parse(strFromU8(unzipSync(await readFile(cleared))["template.json"])) as TemplateDocument;
+  expect(without.palette).toBeUndefined();
+  await page.getByRole("button", { name: "Crear acuerdo con lo que ya está", exact: true }).click();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const restored = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const withPalette = JSON.parse(strFromU8(unzipSync(await readFile(restored))["template.json"])) as TemplateDocument;
+  expect(withPalette.palette?.colors.length).toBeGreaterThanOrEqual(2);
+  expect(withPalette.palette?.fonts).toContain("Fraunces");
+});
+

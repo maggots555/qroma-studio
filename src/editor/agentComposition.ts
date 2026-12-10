@@ -19,13 +19,14 @@ import {
   renameLayerGroup, transformLayerGroup, ungroupLayers,
 } from "./layerGroups";
 import {
-  assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, resizeCanvas, uid, wordStyleSchema,
+  assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, wordStyleSchema,
   type LayerData, type TemplateDocument,
 } from "./model";
 import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
 import { photoSamples } from "./photoCatalog";
 import { bundled, presets } from "./presets";
 import { missingLayerError } from "./missingLayer";
+import { rememberPalette } from "./paletteAgreement";
 import { normalizeRecipe } from "./recipeShape";
 import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
@@ -123,6 +124,8 @@ const compositionSchema = z.strictObject({
       name: groupNameSchema.optional(), ...placement,
     }),
   ])).max(400),
+  palette: paletteSchema.nullable().optional()
+    .describe("Acuerdo de 2 a 5 colores y 1 o 2 fuentes. null lo quita. Si se omite, se conserva."),
 });
 
 type Change = z.infer<typeof compositionSchema>["changes"][number];
@@ -470,6 +473,7 @@ export async function compose(
   }
   if (size) doc = resizeCanvas(doc, size.width, size.height);
   doc.name = name.trim();
+  rememberPalette(doc, parsed.palette);
   // El retoque y la revisión final comprueban las mismas claves para todas las imágenes disponibles.
   const imageIds = new Set<string>([
     ...archive?.embeddedIds ?? [],

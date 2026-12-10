@@ -1913,6 +1913,52 @@ test("el MCP mezcla una capa y pinta la sombra del color pedido", async ({ page 
   }
 });
 
+/** Comprueba que el acuerdo viaja en la receta y la medición nombra el color que se sale. */
+test("el MCP avisa cuando un color se sale del acuerdo", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: {
+        name: "Acuerdo",
+        base: { type: "blank", width: 640, height: 480 },
+        palette: { colors: ["#f6f1e7", "#1f2933"], fonts: ["Fraunces"] },
+        changes: [
+          { op: "edit", layer: "Fondo", set: { color: "#f6f1e7" } },
+          { op: "add", kind: "text", name: "Cita", set: {
+            text: "Hola", x: 40, y: 40, width: 400, height: 80, font: "Fraunces", fontSize: 48, ink: "#ff00aa",
+          }},
+        ],
+      } },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const warnings = (toolData(measured).warnings ?? []) as { code?: string; layer?: string; value?: string }[];
+    expect(warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PALETTE_COLOR", layer: "Cita", value: "#ff00aa" }),
+    ]));
+    const fixed = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Cita acordada",
+          base: { type: "template", id: "cita-voz-baja" },
+          changes: [],
+        },
+      },
+    });
+    expect(fixed.isError, JSON.stringify(fixed.content)).not.toBe(true);
+    const qroma = toolData(fixed).qroma;
+    if (typeof qroma !== "string") throw Error("El MCP no devolvió la cita.");
+    output = dirname(qroma);
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(qroma))["template.json"])) as TemplateDocument;
+    expect(saved.palette).toMatchObject({ fonts: ["Fraunces", "Bricolage Grotesque"] });
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
 /** Comprueba que la medición nombre la capa cuando el texto no se distingue del fondo. */
 test("el MCP avisa cuando el texto no se lee y respeta un título grande o un contorno", async () => {
   const client = await connectQroma();

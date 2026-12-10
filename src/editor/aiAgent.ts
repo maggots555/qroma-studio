@@ -73,7 +73,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_medir",
     description:
-      "Aplica una receta en memoria y devuelve cajas, renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK) y opcionalmente una miniatura PNG para revisión visual.",
+      "Aplica una receta en memoria y devuelve cajas, renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
     parameters: {
       type: "object",
       properties: {
@@ -124,6 +124,7 @@ ORDEN DE TRABAJO
    - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
+   - PALETTE_COLOR / PALETTE_FONT: el diseño tiene un acuerdo. Cambia el color o la fuente al acuerdo, o amplía palette sin pasar de 5 colores ni de 2 fuentes.
    - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
 5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y responde en 1 o 2 frases en español.
 
@@ -140,6 +141,8 @@ UNIDADES Y REGLAS DE LA RECETA
 - Usa ink para el color del texto o trazos de patrón, y color para rellenos sólidos o iniciales de degradado.
 - Recursos y acabados avanzados: gráfico spotlight (halo de luz radial con design.balance 10..90), borde en distintivos rellenos (design.badgeBorderWidth 0..16 y design.badgeBorderColor), grosor de marcos photoCorners/frame/ovalFrame (design.stroke 1..300), reflejo ajustable (reflection: true + design.reflectionOpacity 0.05..0.8 y design.reflectionHeight 0.1..0.5), y conectores con codo (connector.route: "straight" | "elbow" | "chamfer" y connector.bend 0.1..0.9).
 - En add indica kind, name y set. En edit indica layer (nombre exacto o { "id": "..." }) y set (sin kind).
+- Un cartel, una cita o un meme también es un encargo válido, no solo un anuncio.
+- palette va al mismo nivel que name y base, no dentro de changes. Lleva de 2 a 5 colores hex y 1 o 2 fuentes. null lo quita. Si se omite, se conserva. Si lo fijas, color, ink, contorno y sombra salen de esos colores y el texto usa solo esas fuentes.
 - Si el usuario tiene logos o colores en su Kit de marca local (brandKit), úsalos cuando el encargo mencione su marca o no especifique otra paleta.
 - No inventes assetId que no existan en el catálogo, el Brand Kit o el lienzo actual.`;
 

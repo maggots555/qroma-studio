@@ -1602,6 +1602,98 @@
           }
         ]
       }
+    },
+    {
+      "name": "Un acuerdo de dos colores y una fuente se acepta",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "acuerdo",
+        "revision": 0,
+        "name": "Acuerdo",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "palette": { "colors": ["#f6f1e7", "#1f2933"], "fonts": ["Fraunces"] },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1080,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#f6f1e7",
+            "ink": "#1f2933",
+            "text": "",
+            "fontSize": 40,
+            "font": "Fraunces",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Un acuerdo con un solo color se rechaza",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "acuerdo-corto",
+        "revision": 0,
+        "name": "Acuerdo corto",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "palette": { "colors": ["#111111"], "fonts": ["Arial"] },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1080,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#111111",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
     }
   ]
 }

@@ -21,6 +21,9 @@ const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const photoZoomLimits = { min: 1, max: 8 } as const;
 // La sombra de apoyo se guarda como fuerza, igual que la opacidad. 0 la apaga y 1 es la más oscura que dibuja Qroma.
 export const contactShadowLimits = { min: 0, max: 1 } as const;
+// El acuerdo visual cabe en una frase: pocos colores y como máximo dos fuentes.
+export const paletteColorLimits = { min: 2, max: 5 } as const;
+export const paletteFontLimits = { min: 1, max: 2 } as const;
 // Los campos de edición usan el mismo máximo de caracteres que el documento v1.
 export const layerTextLimit = 10000;
 export const kinds = [
@@ -159,6 +162,22 @@ export const layerSchema = z.object({
 });
 // Los grupos apuntan a la pila de capas y su nombre los distingue dentro de la plantilla.
 export const groupNameSchema = z.string().min(1).max(160).refine((name) => name === name.trim());
+export const paletteSchema = z.strictObject({
+  colors: z.array(hex).min(paletteColorLimits.min).max(paletteColorLimits.max)
+    .describe("Colores hex del acuerdo, de 2 a 5. color, ink, contorno y sombra deben salir de aquí."),
+  fonts: z.array(z.enum(fontNames)).min(paletteFontLimits.min).max(paletteFontLimits.max)
+    .describe("Una o dos fuentes del catálogo. El texto del diseño no usa otra."),
+}).superRefine((palette, ctx) => {
+  const colors = palette.colors.map((color) => color.toLowerCase());
+  if (new Set(colors).size !== colors.length) {
+    ctx.addIssue({ code: "custom", path: ["colors"], message: "El acuerdo repite un color" });
+  }
+  if (new Set(palette.fonts).size !== palette.fonts.length) {
+    ctx.addIssue({ code: "custom", path: ["fonts"], message: "El acuerdo repite una fuente" });
+  }
+});
+export type PaletteAgreement = z.infer<typeof paletteSchema>;
+
 const layerGroupSchema = z.strictObject({
   id,
   name: groupNameSchema,
@@ -184,6 +203,8 @@ export const documentSchema = z
     origin: z.literal("ai").optional(),
     // Instante de creación en UTC. Los documentos anteriores no lo traen y la biblioteca los trata como más antiguos.
     createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/).optional(),
+    // Los documentos anteriores no lo traen. Si falta, no hay acuerdo que vigilar.
+    palette: paletteSchema.optional(),
     layers: z.array(layerSchema).max(200),
     groups: z.array(layerGroupSchema).max(100).optional(),
   })
