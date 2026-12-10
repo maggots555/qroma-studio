@@ -16,6 +16,7 @@ import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
+import { layerBlendProps } from "./layerBlend";
 import { acceptsShapeShadow, shapeShadowProps } from "./shapeShadow";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
@@ -185,7 +186,7 @@ function Artwork({
   if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} />;
   // El rectángulo suelto también es la forma «plain». Un fondo sólido no lleva esta sombra.
-  const shadow = acceptsShapeShadow(l) ? shapeShadowProps(l.shapeShadow ?? 0, w, h) : {};
+  const shadow = acceptsShapeShadow(l) ? shapeShadowProps(l.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, l.design?.shapeShadowColor) : {};
   return <Rect width={w} height={h} fill={l.color} {...shadow} />;
 }
 type SceneProps = {
@@ -354,6 +355,7 @@ export function Scene({
                 height={l.height}
                 rotation={l.rotation}
                 opacity={l.opacity}
+                {...layerBlendProps(l.blend)}
                 draggable={draggable}
                 onClick={transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}
                 onTap={transformable ? () => onSelect?.(l.id) : undefined}

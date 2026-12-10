@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { LayerData } from "./model";
+import { acceptsLayerBlend } from "./layerBlend";
 import { acceptsShapeShadow } from "./shapeShadow";
 
 // Los extremos guardan proporciones de su propia caja o de la capa identificada por layerId.
@@ -303,6 +304,14 @@ export function patchConnectorStyle(item: LayerData, patch: Partial<LayerData>):
       throw Error("Usa la sombra corta en un distintivo o una forma.");
     }
     delete next.shapeShadow;
+  }
+  // Normal no se guarda: el campo ausente es el dibujo de siempre. El fondo no puede mezclarse.
+  if (Object.hasOwn(patch, "blend") && patch.blend === undefined) delete next.blend;
+  if (next.blend !== undefined && !acceptsLayerBlend(next)) {
+    if (Object.hasOwn(patch, "blend")) {
+      throw Error("Usa la mezcla en una capa que no sea el fondo.");
+    }
+    delete next.blend;
   }
   return next;
 }

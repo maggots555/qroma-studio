@@ -14,8 +14,11 @@ import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordSt
 import { acceptsBadgeBorder, badgeBorderProps } from "../../src/editor/badgeBorder";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
-import { acceptsShapeShadow } from "../../src/editor/shapeShadow";
+import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from "../../src/editor/shapeShadow";
 import { stripReflectionDesign } from "../../src/editor/photoReflection";
+import { designLimits } from "../../src/editor/designs";
+import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
+import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -185,4 +188,34 @@ test("los conectores con codo calculan vértices a 90° y 45° y su caja los inc
   assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer"]);
   assert.deepEqual(stripReflectionDesign({ reflectionOpacity: 0.3, reflectionHeight: 0.2, symbolColor: "#ffffff" }), { symbolColor: "#ffffff" });
   assert.equal(stripReflectionDesign({ reflectionOpacity: 0.3 }), undefined);
+});
+
+test("la mezcla y la sombra de color no cambian el dibujo si no se eligen", () => {
+  assert.equal(designLimits.textOutlineWidth.max, 64);
+  assert.deepEqual(documentContract().blend, ["multiply", "screen", "overlay"]);
+  assert.equal(acceptsLayerBlend({ kind: "background" }), false);
+  assert.equal(acceptsLayerBlend({ kind: "photo" }), true);
+  // Sin modo, el grupo no se aplana. Con modo, la capa se combina una sola vez.
+  assert.deepEqual(layerBlendProps(undefined), {});
+  assert.deepEqual(layerBlendProps("multiply"), { globalCompositeOperation: "multiply", isolated: true });
+
+  assert.equal(textEffects(undefined, 80).shadowColor, undefined);
+  assert.equal(textEffects({ textShadowOpacity: 1, textShadowColor: "#ff00aa" }, 80).shadowColor, "#ff00aa");
+  assert.equal(textEffects({ textShadowOpacity: 0.4 }, 40).shadowColor, defaultTextShadowColor);
+  assert.equal(shapeShadowProps(0.4, 100, 40).shadowColor, defaultShapeShadowColor);
+  assert.equal(shapeShadowProps(0.4, 100, 40, { x: 1, y: 1 }, "#00ff00").shadowColor, "#00ff00");
+  assert.deepEqual(shapeShadowProps(0, 100, 40), {});
+
+  const recipe = normalizeRecipe({
+    changes: [{
+      op: "add", kind: "text", name: "Titular", blend: "screen",
+      set: { text: "Hola", textShadowColor: "#ff00aa", shapeShadowColor: "#112233", textOutlineWidth: 64 },
+    }],
+  }) as {
+    changes: Array<{ set: { blend?: string; design?: { textShadowColor?: string; shapeShadowColor?: string; textOutlineWidth?: number } } }>;
+  };
+  assert.equal(recipe.changes[0].set.blend, "screen");
+  assert.equal(recipe.changes[0].set.design?.textShadowColor, "#ff00aa");
+  assert.equal(recipe.changes[0].set.design?.shapeShadowColor, "#112233");
+  assert.equal(recipe.changes[0].set.design?.textOutlineWidth, 64);
 });

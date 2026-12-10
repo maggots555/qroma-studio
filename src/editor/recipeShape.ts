@@ -18,7 +18,7 @@ import { foldDesignFields } from "./recipeDesignFields";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 
 const layerKeys = new Set([
-  "x", "y", "width", "height", "rotation", "visible", "locked", "opacity",
+  "x", "y", "width", "height", "rotation", "visible", "locked", "opacity", "blend",
   "color", "ink", "text", "wordStyles", "fontSize", "font", "bold", "italic", "align",
   "assetId", "fit", "photoZoom", "focusX", "focusY", "enhanced", "reflection", "contactShadow", "shapeShadow",
   "editable", "style", "design", "connector",

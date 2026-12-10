@@ -9,8 +9,10 @@ import {
   LockKeyholeOpen,
 } from "lucide-react";
 import { DesignFields, TextEffectFields } from "./DesignFields";
+import { BlendField } from "./BlendField";
+import { acceptsLayerBlend } from "./layerBlend";
 import { ShapeShadowField } from "./ShapeShadowField";
-import { acceptsShapeShadow } from "./shapeShadow";
+import { acceptsShapeShadow, defaultShapeShadowColor } from "./shapeShadow";
 import { hasBrandArtwork, techDesignOf } from "./designs";
 import { canAdjustPiecePhoto, kindNames, layerTextLimit, type LayerData } from "./model";
 import { photoSampleGroups, photoSamples } from "./photoCatalog";
@@ -296,10 +298,15 @@ export function Inspector({
             <Section name="Apariencia">
               {l.kind !== "logo" && <DesignFields item={l} change={change} />}
               <OpacityField value={l.opacity} change={(opacity) => change({ opacity })} />
+              {acceptsLayerBlend(l) && (
+                <BlendField value={l.blend} onChange={(blend) => change({ blend })} />
+              )}
               {acceptsShapeShadow(l) && (
                 <ShapeShadowField
                   value={l.shapeShadow ?? 0}
+                  color={l.design?.shapeShadowColor ?? defaultShapeShadowColor}
                   onChange={(shapeShadow) => change({ shapeShadow })}
+                  onColor={(shapeShadowColor) => change({ design: { ...l.design, shapeShadowColor } })}
                 />
               )}
               {!photo && !l.assetId && l.kind !== "background" && (

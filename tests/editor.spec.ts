@@ -1510,6 +1510,37 @@ test("conserva el contorno y la sombra del texto en la vista previa y el PNG", a
   });
 });
 
+/** Comprueba que la mezcla y el color de sombra se eligen en la capa y viajan en el archivo. */
+test("guarda la mezcla y el color de sombra de la capa", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await page.getByText("Contorno y sombra", { exact: true }).click();
+  await page.getByLabel("Color de la sombra", { exact: true }).fill("#00cc88");
+  await page.getByLabel("Mezcla", { exact: true }).selectOption("multiply");
+  await page.getByLabel("Sombra corta", { exact: true }).fill("40");
+  await page.getByLabel("Color de la sombra corta", { exact: true }).fill("#112233");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  const file = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const packed = JSON.parse(strFromU8(unzipSync(await readFile(file))["template.json"])) as TemplateDocument;
+  expect(packed.layers.find((item) => item.name === "Precio")).toMatchObject({
+    blend: "multiply",
+    shapeShadow: 0.4,
+    design: { textShadowColor: "#00cc88", shapeShadowColor: "#112233" },
+  });
+
+  await page.getByLabel("Mezcla", { exact: true }).selectOption("");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.reload();
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Precio", exact: true }).click();
+  await expect(page.getByLabel("Mezcla", { exact: true })).toHaveValue("");
+  const cleared = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const next = JSON.parse(strFromU8(unzipSync(await readFile(cleared))["template.json"])) as TemplateDocument;
+  expect(next.layers.find((item) => item.name === "Precio")).not.toHaveProperty("blend");
+});
+
 /** Comprueba que se puede acercar, arrastrar y retocar una foto autorizada debajo de un precio editable. */
 test("retoca, mueve y redimensiona la foto autorizada de una pieza", async ({ page }) => {
   await page.goto("/editor/");

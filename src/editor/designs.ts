@@ -85,7 +85,8 @@ export const designLimits = {
   balance: { min: 10, max: 90 },
   tracking: { min: 0, max: 30 },
   leading: { min: 0.8, max: 2.5 },
-  textOutlineWidth: { min: 0, max: 16 },
+  // 64 px alcanza para un título grande. El valor sigue siendo píxeles del anuncio, no un porcentaje.
+  textOutlineWidth: { min: 0, max: 64 },
   textShadowOpacity: { min: 0, max: 1 },
   frameCut: { min: 1, max: 50 },
 } as const;

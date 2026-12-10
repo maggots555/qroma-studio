@@ -40,6 +40,7 @@ export function documentContract() {
     },
     connector: connectorContract(objectShape(layer.connector, "connector")),
     align: enumOptions(layer.align, "align"),
+    blend: enumOptions(layer.blend, "blend"),
     fit: enumOptions(layer.fit, "fit"),
     // Lo que la plantilla puede dejar en manos de Producción. El orden es el del selector.
     editable: arrayEnum(layer.editable, "editable"),

@@ -5,7 +5,7 @@ import type { LayerData } from "./model";
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading",
-  "textOutlineWidth", "textShadowOpacity", "frameCut", "reflectionOpacity", "reflectionHeight",
+  "textOutlineWidth", "textShadowOpacity", "textShadowColor", "shapeShadowColor", "frameCut", "reflectionOpacity", "reflectionHeight",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",
 ]);
 const endColorAliases = new Set([

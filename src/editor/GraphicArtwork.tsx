@@ -52,7 +52,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   if (isFrameStrokeStyle(style)) {
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
     return <Path data={framePath(style, w, h, item.design)} fill={item.color}
-      {...shapeShadowProps(item.shapeShadow ?? 0, w, h)} />;
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
   }
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
@@ -61,5 +61,5 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   const scaleY = h / graphic.height;
   // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
   return <Path data={path} fill={item.color} scaleX={scaleX} scaleY={scaleY}
-    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY })} />;
+    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor)} />;
 }

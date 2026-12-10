@@ -1836,6 +1836,83 @@ test("el MCP levanta una placa con una sombra corta", async ({ page }) => {
   }
 });
 
+/** Comprueba que la mezcla, el contorno grueso y la sombra de color se guardan y se ven en el PNG. */
+test("el MCP mezcla una capa y pinta la sombra del color pedido", async ({ page }) => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const mixed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: {
+        name: "Mezcla",
+        base: { type: "blank", width: 200, height: 160 },
+        changes: [
+          { op: "add", kind: "graphic", name: "Rojo", set: {
+            style: "plain", x: 20, y: 20, width: 80, height: 80, color: "#ff0000",
+          }},
+          { op: "add", kind: "graphic", name: "Azul", set: {
+            style: "plain", x: 60, y: 40, width: 80, height: 80, color: "#0000ff", blend: "multiply",
+          }},
+          { op: "add", kind: "text", name: "Aviso", set: {
+            text: "Hola", x: 20, y: 110, width: 160, height: 40, fontSize: 28, ink: "#ffffff",
+            design: { textShadowOpacity: 1, textShadowColor: "#ff0000", textOutlineWidth: 64 },
+          }},
+          { op: "add", kind: "badge", name: "Placa", set: {
+            text: "", x: 140, y: 20, width: 40, height: 28, color: "#0132d4", shapeShadow: 0.8,
+            design: { shapeShadowColor: "#00aa44" },
+          }},
+        ],
+      } },
+    });
+    expect(mixed.isError, JSON.stringify(mixed.content)).not.toBe(true);
+    const files = toolData(mixed);
+    if (typeof files.qroma !== "string" || typeof files.png !== "string") throw Error("El MCP no devolvió la mezcla.");
+    output = dirname(files.qroma);
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(files.qroma))["template.json"])) as TemplateDocument;
+    expect(saved.layers.find((layer) => layer.name === "Azul")).toMatchObject({ blend: "multiply" });
+    expect(saved.layers.find((layer) => layer.name === "Aviso")?.design).toMatchObject({
+      textShadowColor: "#ff0000", textOutlineWidth: 64,
+    });
+    expect(saved.layers.find((layer) => layer.name === "Placa")?.design).toMatchObject({ shapeShadowColor: "#00aa44" });
+
+    const pixels = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      // El cruce del rojo y el azul multiplicados queda oscuro. El azul solo, sobre blanco, sigue azul.
+      const overlap = context.getImageData(70, 50, 1, 1).data;
+      const blueOnly = context.getImageData(120, 50, 1, 1).data;
+      return {
+        overlap: [overlap[0], overlap[1], overlap[2]],
+        blueOnly: [blueOnly[0], blueOnly[1], blueOnly[2]],
+      };
+    }, (await readFile(files.png)).toString("base64"));
+    expect(pixels.overlap[0]).toBeLessThan(40);
+    expect(pixels.overlap[2]).toBeLessThan(40);
+    expect(pixels.blueOnly[2]).toBeGreaterThan(200);
+    expect(pixels.blueOnly[0]).toBeLessThan(40);
+
+    const rejected = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: {
+        name: "Fondo mezclado",
+        base: { type: "blank", width: 200, height: 120 },
+        changes: [{ op: "edit", layer: "Fondo", set: { blend: "multiply" } }],
+      } },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("mezcla");
+  } finally {
+    await client.close();
+    if (output) await rm(output, { recursive: true, force: true });
+  }
+});
+
 /** Comprueba que la medición nombre la capa cuando el texto no se distingue del fondo. */
 test("el MCP avisa cuando el texto no se lee y respeta un título grande o un contorno", async () => {
   const client = await connectQroma();

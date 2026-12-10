@@ -8,7 +8,7 @@ import {
 } from "./designs";
 import { graphicGroups, graphics, graphicStyles, isGraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
-import { defaultTextOutlineColor } from "./textEffects";
+import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsShapeShadow } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
@@ -306,6 +306,11 @@ export function TextEffectFields({ item, change }: FieldProps) {
     <DesignRange label="Intensidad de la sombra" min={shadow.min * 100} max={shadow.max * 100}
       value={Math.round((design?.textShadowOpacity ?? 0) * 100)} unit=" %"
       onChange={(percent) => change({ design: { ...design, textShadowOpacity: percent / 100 } })} />
+    <label className="color-line">
+      Color de la sombra
+      <input type="color" aria-label="Color de la sombra" value={design?.textShadowColor ?? defaultTextShadowColor}
+        onChange={(event) => change({ design: { ...design, textShadowColor: event.target.value } })} />
+    </label>
   </>;
 }
 

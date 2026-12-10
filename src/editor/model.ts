@@ -10,6 +10,7 @@ import { acceptsItalic } from "./typography";
 import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import { acceptsReflectionSettings, reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
+import { acceptsLayerBlend, blendModes } from "./layerBlend";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -86,6 +87,9 @@ export const layerSchema = z.object({
   visible: z.boolean(),
   locked: z.boolean(),
   opacity: number.min(0).max(1),
+  blend: z.enum(blendModes)
+    .describe("Mezcla de la capa con lo ya dibujado: multiply, screen u overlay. Si se omite, pinta encima.")
+    .optional(),
   color: hex,
   ink: hex,
   text: z.string().max(layerTextLimit),
@@ -134,9 +138,11 @@ export const layerSchema = z.object({
     balance: number.min(designLimits.balance.min).max(designLimits.balance.max).optional(),
     tracking: number.min(designLimits.tracking.min).max(designLimits.tracking.max).optional(),
     leading: number.min(designLimits.leading.min).max(designLimits.leading.max).optional(),
-    // El contorno se guarda en píxeles del anuncio y la opacidad de sombra como proporción entre 0 y 1.
+    // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.
     textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
     textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
+    textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
+    shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
     frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max).optional(),
     // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
     reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
@@ -245,6 +251,14 @@ export const documentSchema = z
           code: "custom",
           path: ["layers", index, "shapeShadow"],
           message: "Usa la sombra corta en un distintivo o una forma",
+        });
+      }
+      // El fondo no tiene nada debajo. Mezclarlo abre un hueco transparente en el PNG.
+      if (item.blend !== undefined && !acceptsLayerBlend(item)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["layers", index, "blend"],
+          message: "Usa la mezcla en una capa que no sea el fondo",
         });
       }
       // Los ajustes de reflejo solo tienen efecto en capas de imagen.

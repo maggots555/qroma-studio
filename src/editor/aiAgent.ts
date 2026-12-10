@@ -133,6 +133,8 @@ EJEMPLO MÍNIMO DE RECETA
 UNIDADES Y REGLAS DE LA RECETA
 - x, y, width, height y fontSize son píxeles del anuncio.
 - opacity, focusX, focusY, contactShadow y shapeShadow van de 0 a 1.
+- blend es multiply, screen u overlay. Si se omite, la capa pinta encima. No lo pongas en el fondo.
+- design.textOutlineWidth va de 0 a 64 px del anuncio. design.textShadowColor y design.shapeShadowColor son colores hex. Si se omiten, la sombra queda negra.
 - rotation y design.angle van en grados.
 - photoZoom va de 1 a 8.
 - Usa ink para el color del texto o trazos de patrón, y color para rellenos sólidos o iniciales de degradado.
