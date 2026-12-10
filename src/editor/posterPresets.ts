@@ -90,9 +90,9 @@ export function memePoster(): TemplateDocument {
 export function comicMemePoster(): TemplateDocument {
   const doc = blank("Meme con viñeta", 1080, 1080);
   const mainPhoto = layer("photo", "Foto principal", {
-    assetId: "studio-headphones", x: 96, y: 187, width: 486, height: 426,
-    fit: "cover", focusX: 0.51, focusY: 0.5, photoZoom: 1, style: "photoRounded",
-    design: { frameCut: 8, photoFilter: "contrast", photoOverlayColor: "#f43f5e", photoOverlayOpacity: 0.14 },
+    assetId: "studio-capibara-tranquilo", x: 96, y: 187, width: 486, height: 426,
+    fit: "cover", focusX: 0.5, focusY: 0.25, photoZoom: 1, style: "photoRounded",
+    design: { frameCut: 8, photoFilter: "warm", photoOverlayColor: "#f43f5e", photoOverlayOpacity: 0.08 },
     editable: ["asset", "crop"],
   });
   const calloutTag = layer("badge", "Etiqueta señalada", {
@@ -141,7 +141,7 @@ export function comicMemePoster(): TemplateDocument {
         style: "connector", color: "#facc15",
         connector: {
           start: { x: 0, y: 0.5, layerId: calloutTag.id },
-          end: { x: 0.76, y: 0.44, layerId: mainPhoto.id },
+          end: { x: 0.63, y: 0.2, layerId: mainPhoto.id },
           thickness: 6, startCap: "dot", endCap: "arrow", route: "chamfer", bend: 0.35,
         },
       }),

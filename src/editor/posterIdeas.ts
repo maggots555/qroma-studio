@@ -11,7 +11,7 @@ export const posterIdeas = [
     height: 1350,
     prompt: [
       "Haz una invitación vertical de 1080×1350, en blanco. No es un anuncio de producto ni lleva precio. No uses el Kit de diseño ni su logo.",
-      "Incluye un título expresivo, una breve descripción, fecha y hora, lugar y una etiqueta de entrada o registro. Puedes usar un marco, iconos de calendario/ubicación y una trama suave (patNotebook, patPolka o patCrosses).",
+      "Incluye un título expresivo, una breve descripción, fecha y hora, lugar y una etiqueta de entrada o registro. Puedes usar un marco, iconos de calendario/ubicación, una trama suave (patNotebook, patPolka o patCrosses) o un recorte del catálogo (como studio-taza-cafe, studio-planta-maceta o studio-confeti).",
       "Fija palette en la receta, al mismo nivel que name y base, con 2 a 5 colores hex y 1 o 2 fuentes (por ejemplo Fraunces y Montserrat).",
       "Usa solo esos colores y esas fuentes. Mide y corrige PALETTE_COLOR, PALETTE_FONT, contraste y texto recortado antes de componer.",
     ].join(" "),
@@ -24,7 +24,7 @@ export const posterIdeas = [
     height: 1520,
     prompt: [
       "Haz un flyer de evento vertical de 1080×1520, en blanco. No es un anuncio de hardware ni usa el Kit de diseño ni su logo.",
-      "Crea un cartel llamativo con fondo degradado, una trama sutil con mezcla (patStripes o patWaves), titular grande, programa o invitados, fecha/lugar y un distintivo destacado al pie.",
+      "Crea un cartel llamativo con fondo degradado, una trama sutil con mezcla (patStripes o patWaves), titular grande, programa o invitados, fecha/lugar y un distintivo destacado al pie. Si encaja, consulta fotos en qroma_catalogo para sumar un recorte de eventos o collage (como studio-microfono, studio-megafono o studio-confeti).",
       "Fija palette en la receta, al mismo nivel que name y base, con 2 a 5 colores hex y 1 o 2 fuentes.",
       "Usa solo esos colores en color, ink, contorno y sombra, y solo esas fuentes. Mide y corrige PALETTE_COLOR, PALETTE_FONT, contraste y texto recortado antes de componer.",
     ].join(" "),
@@ -50,7 +50,7 @@ export const posterIdeas = [
     height: 1080,
     prompt: [
       "Haz un cartel cuadrado de 1080×1080, en blanco. No es un anuncio de producto ni un banner. No uses el Kit de diseño ni su logo.",
-      "Elige una idea concreta: una frase corta, un objeto o forma editorial del catálogo si hace falta, y un acento o trama.",
+      "Elige una idea concreta: una frase corta, un objeto, garabato o detalle de collage del catálogo (consulta fotos en qroma_catalogo, como studio-papel-rasgado, studio-cinta-adhesiva o studio-reloj-despertador) y un acento o trama.",
       "Fija palette en la receta, al mismo nivel que name y base, con 2 a 5 colores hex y 1 o 2 fuentes.",
       "Usa solo esos colores en color, ink, contorno y sombra, y solo esas fuentes.",
       "Puedes usar contorno, sombra de color y mezcla multiply, screen u overlay si ayudan a leer el cartel. No mezcles el fondo.",
