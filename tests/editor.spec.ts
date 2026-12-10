@@ -577,6 +577,52 @@ test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compar
   }
 });
 
+/** Comprueba que las familias aparecen en el inspector y que sus recortes viajan en el archivo editable. */
+test("selecciona y comparte recortes de memes, garabatos, comercio y collage", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const sample = inspector.getByLabel("Imagen de muestra");
+  const image = tools.getByRole("button", { name: "Imagen", exact: true });
+  const examples = [
+    { group: "Memes y reacciones", count: 8, files: ["gato-sorprendido"] },
+    {
+      group: "Garabatos de reacción",
+      count: 12,
+      files: [
+        "garabato-ok", "garabato-llanto", "garabato-amor", "garabato-orgullo", "garabato-flor", "garabato-angelito",
+        "garabato-carcajada", "garabato-susto", "garabato-confundido", "garabato-festejo", "garabato-cafecito", "garabato-sueno",
+      ],
+    },
+    { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
+    { group: "Detalles para collage", count: 4, files: ["marco-instantaneo"] },
+  ];
+  // Inserta todos los garabatos y una muestra de cada grupo anterior para comprobar el paquete final.
+  await image.click();
+  for (const { group, count } of examples) {
+    const options = sample.locator(`optgroup[label="${group}"]`).locator("option");
+    await expect(options).toHaveCount(count);
+  }
+  const files = examples.flatMap(({ files }) => files);
+  for (const [index, file] of files.entries()) {
+    // La primera capa ya está abierta para revisar el selector. Las siguientes conservan por separado cada recurso.
+    if (index > 0) await image.click();
+    await sample.selectOption(`studio-${file}`);
+    await expect(inspector.locator(".asset-card img")).toBeVisible();
+  }
+  const archive = unzipSync(await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  )));
+  const assets = JSON.parse(strFromU8(archive["assets.json"]));
+  for (const file of files) {
+    const id = `studio-${file}`;
+    const source = await readFile(new URL(`../public/assets/coleccion/${file}.webp`, import.meta.url));
+    expect(assets[id]).toBe("image/webp");
+    expect(Buffer.from(archive[`assets/${id}`])).toEqual(source);
+  }
+});
+
 /** Comprueba que un anuncio con una foto del catálogo y estilos editables conserva su aspecto al compartirlo. */
 test("amplía un anuncio con equipos, colores separados y estilos de texto", async ({ page, browser, baseURL }, info) => {
   await page.goto("/editor/");

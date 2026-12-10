@@ -77,8 +77,8 @@ export const posterIdeas = [
     width: 1080,
     height: 1080,
     prompt: [
-      "Haz un meme cuadrado de 1080×1080, en blanco. No es un anuncio de producto. No uses el Kit de diseño ni su logo.",
-      "Usa una foto del catálogo o del Kit de diseño, un globo de diálogo y un pie grande con contorno.",
+      "Haz un meme cuadrado de 1080×1080, en blanco. Evita el formato de anuncio y el logo del Kit de diseño.",
+      "Si la persona no aporta una imagen, consulta fotos en qroma_catalogo y elige una reacción que funcione con el chiste. Agrega un globo de diálogo y un pie grande con contorno.",
       "Fija palette en la receta, al mismo nivel que name y base, con 2 a 5 colores hex y 1 o 2 fuentes.",
       "El contorno, la sombra de color y la mezcla, si los usas, tienen que salir de esa paleta. No mezcles el fondo.",
       "Mide y corrige PALETTE_COLOR, PALETTE_FONT, contraste y texto recortado antes de componer.",

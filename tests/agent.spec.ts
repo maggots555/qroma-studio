@@ -2046,8 +2046,16 @@ test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", asyn
     expect(batch.isError, JSON.stringify(batch.content)).not.toBe(true);
     const bundled = toolData(batch);
     expect(Object.keys(bundled)).toEqual(["partes"]);
+    // Recorre los archivos de la colección para detectar si falta una ficha o se clasifica mal su fondo.
+    const collection = (await readdir(new URL("../public/assets/coleccion/", import.meta.url)))
+      .filter((file) => file.endsWith(".webp"))
+      .map((file) => expect.objectContaining({ id: `studio-${file.slice(0, -5)}`, kind: "photo", background: "transparent" }));
+    expect(collection).toHaveLength(32);
     expect(bundled.partes).toEqual({
-      fotos: { parte: "fotos", images: expect.arrayContaining([expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) })]) },
+      fotos: { parte: "fotos", images: expect.arrayContaining([
+        expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) }),
+        ...collection,
+      ]) },
       formas: { parte: "formas", styles: expect.objectContaining({ graphic: expect.any(Array) }) },
       fuentes: { parte: "fuentes", fonts: expect.arrayContaining(["Arial"]),
         italicFonts: ["Arial", "Inter Variable", "Barlow Condensed"] },

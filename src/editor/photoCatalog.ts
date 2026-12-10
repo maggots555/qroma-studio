@@ -114,6 +114,60 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-manos-instalando-ram", label: "Manos sosteniendo una memoria RAM", file: "manos-instalando-ram.webp" },
     ],
   },
+  // Estos recortes transparentes van al final del catálogo para conservar las opciones de los formularios de cómputo.
+  {
+    label: "Memes y reacciones",
+    photos: [
+      { id: "studio-gato-sorprendido", label: "Gato sorprendido", file: "coleccion/gato-sorprendido.webp" },
+      { id: "studio-perrito-mirada-lateral", label: "Perrito de reojo", file: "coleccion/perrito-mirada-lateral.webp" },
+      { id: "studio-hamster-dramatico", label: "Hámster dramático", file: "coleccion/hamster-dramatico.webp" },
+      { id: "studio-gato-gritando", label: "Gato gritando", file: "coleccion/gato-gritando.webp" },
+      { id: "studio-zarigueya-en-panico", label: "Tlacuache en pánico", file: "coleccion/zarigueya-en-panico.webp" },
+      { id: "studio-rana-confundida", label: "Rana confundida", file: "coleccion/rana-confundida.webp" },
+      { id: "studio-mapache-sospechoso", label: "Mapache desconfiado", file: "coleccion/mapache-sospechoso.webp" },
+      { id: "studio-capibara-tranquilo", label: "Capibara en calma", file: "coleccion/capibara-tranquilo.webp" },
+    ],
+  },
+  // El personaje se repite con distintos gestos para que los stickers se puedan combinar en un mismo meme.
+  {
+    label: "Garabatos de reacción",
+    photos: [
+      { id: "studio-garabato-ok", label: "Garabato de acuerdo", file: "coleccion/garabato-ok.webp" },
+      { id: "studio-garabato-llanto", label: "Garabato llorando", file: "coleccion/garabato-llanto.webp" },
+      { id: "studio-garabato-amor", label: "Garabato con corazón", file: "coleccion/garabato-amor.webp" },
+      { id: "studio-garabato-orgullo", label: "Garabato orgulloso", file: "coleccion/garabato-orgullo.webp" },
+      { id: "studio-garabato-flor", label: "Garabato con flor", file: "coleccion/garabato-flor.webp" },
+      { id: "studio-garabato-angelito", label: "Garabato angelito", file: "coleccion/garabato-angelito.webp" },
+      { id: "studio-garabato-carcajada", label: "Garabato a carcajadas", file: "coleccion/garabato-carcajada.webp" },
+      { id: "studio-garabato-susto", label: "Garabato asustado", file: "coleccion/garabato-susto.webp" },
+      { id: "studio-garabato-confundido", label: "Garabato confundido", file: "coleccion/garabato-confundido.webp" },
+      { id: "studio-garabato-festejo", label: "Garabato celebrando", file: "coleccion/garabato-festejo.webp" },
+      { id: "studio-garabato-cafecito", label: "Garabato con cafecito", file: "coleccion/garabato-cafecito.webp" },
+      { id: "studio-garabato-sueno", label: "Garabato dormido", file: "coleccion/garabato-sueno.webp" },
+    ],
+  },
+  {
+    label: "Comercio y eventos",
+    photos: [
+      { id: "studio-caja-envio", label: "Caja de envío", file: "coleccion/caja-envio.webp" },
+      { id: "studio-bolsa-compras", label: "Bolsa de compras", file: "coleccion/bolsa-compras.webp" },
+      { id: "studio-regalo-liston", label: "Regalo con listón", file: "coleccion/regalo-liston.webp" },
+      { id: "studio-megafono", label: "Megáfono", file: "coleccion/megafono.webp" },
+      { id: "studio-microfono", label: "Micrófono de pie", file: "coleccion/microfono.webp" },
+      { id: "studio-reloj-despertador", label: "Reloj despertador", file: "coleccion/reloj-despertador.webp" },
+      { id: "studio-taza-cafe", label: "Taza de café", file: "coleccion/taza-cafe.webp" },
+      { id: "studio-planta-maceta", label: "Planta en maceta", file: "coleccion/planta-maceta.webp" },
+    ],
+  },
+  {
+    label: "Detalles para collage",
+    photos: [
+      { id: "studio-papel-rasgado", label: "Papel rasgado", file: "coleccion/papel-rasgado.webp" },
+      { id: "studio-marco-instantaneo", label: "Marco de foto instantánea", file: "coleccion/marco-instantaneo.webp" },
+      { id: "studio-cinta-adhesiva", label: "Cinta de papel índigo", file: "coleccion/cinta-adhesiva.webp" },
+      { id: "studio-confeti", label: "Confeti de papel", file: "coleccion/confeti.webp" },
+    ],
+  },
 ];
 
 // El MCP y la exportación leen la misma lista, sin depender del orden visual del selector.

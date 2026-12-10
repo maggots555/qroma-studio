@@ -112,7 +112,8 @@ async function withRenderer(action, { archive, revision, images = [] } = {}) {
         if (image) return route.fulfill({ contentType: image.contentType, body: image.bytes });
         const file = files.get(pathname);
         if (typeof file === "string") return route.fulfill({ contentType: "text/javascript", body: file });
-        if (/^\/assets\/(?:fonts\/)?[a-z0-9_-]+\.(?:woff2|svg|webp|png|jpg|jpeg)$/i.test(pathname)) {
+        // El renderizador solo lee los recursos instalados en assets y en estas dos carpetas conocidas.
+        if (/^\/assets\/(?:fonts\/|coleccion\/)?[a-z0-9_-]+\.(?:woff2|svg|webp|png|jpg|jpeg)$/i.test(pathname)) {
           return route.fulfill({ path: join(root, "public", pathname) });
         }
         return route.abort();
