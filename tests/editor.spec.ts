@@ -723,7 +723,7 @@ test("abre plantillas de venta y servicio, exporta sus tamaños y aplica una pal
 });
 
 /** Comprueba que el Brand Kit local guarde logos, fotos, colores y textos propios en IndexedDB y los exporte en .qroma. */
-test("administra logos, fotos, colores y textos desde el Kit de marca local", async ({ page, browser, baseURL }) => {
+test("administra logos, fotos, colores y textos desde el Kit de diseño local", async ({ page, browser, baseURL }) => {
   await page.goto("/editor/");
   const saved = page.getByText("Guardado local", { exact: true });
   await expect(saved).toBeVisible();
@@ -736,11 +736,11 @@ test("administra logos, fotos, colores y textos desde el Kit de marca local", as
   await creation.getByRole("button", { name: "Crear plantilla" }).click();
   await saveCurrentTemplate(page);
 
-  const gallery = page.getByRole("dialog", { name: "Kit de marca" });
-  const tool = page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Marca" });
+  const gallery = page.getByRole("dialog", { name: "Kit de diseño" });
+  const tool = page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Kit" });
   const layers = page.getByRole("complementary", { name: "Capas" });
   await layers.getByRole("button", { name: "Añadir capa" }).click();
-  await layers.getByRole("button", { name: "Kit de marca" }).press("Enter");
+  await layers.getByRole("button", { name: "Kit de diseño" }).press("Enter");
   await expect(gallery).toBeVisible();
 
   // Sube un logo propio (WebP) al Brand Kit local e insértalo en el anuncio.
@@ -776,7 +776,7 @@ test("administra logos, fotos, colores y textos desde el Kit de marca local", as
   await openCurrentEditor(page);
   await expect(page.getByLabel("Nombre del documento")).toHaveValue("Campaña de marca");
   // El color guardado en IndexedDB sigue apareciendo en el selector del inspector tras recargar.
-  await expect(page.getByRole("group", { name: "Colores del kit de marca" }).first().getByRole("button", { name: "Carmesí" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Colores del kit de diseño" }).first().getByRole("button", { name: "Carmesí" })).toBeVisible();
 
   const pack = await readFile(await downloaded(page, () =>
     page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
@@ -3320,8 +3320,8 @@ test("fija y arrastra un conector desde el lienzo", async ({ page }) => {
   await expect.poll(() => hasStroke(195, 124)).toBe(true);
 });
 
-/** Mete una capa dentro de otra con margen y aplica un color del Kit de marca desde el inspector. */
-test("ancla una capa por dentro y elige un color del kit de marca", async ({ page }) => {
+/** Mete una capa dentro de otra con margen y aplica un color del Kit de diseño desde el inspector. */
+test("ancla una capa por dentro y elige un color del kit de diseño", async ({ page }) => {
   await page.goto("/editor/");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
@@ -3356,7 +3356,7 @@ test("ancla una capa por dentro y elige un color del kit de marca", async ({ pag
   // La placa y el texto nacen en 64, 60. El margen izquierdo de 16 px mete el texto y lo deja centrado.
   await expect.poll(() => inspector.getByLabel("X", { exact: true }).inputValue()).toBe("80");
   await expect.poll(() => inspector.getByLabel("Y", { exact: true }).inputValue()).toBe("60");
-  await inspector.getByRole("group", { name: "Colores del kit de marca" }).first().getByRole("button", { name: "Ámbar" }).click();
+  await inspector.getByRole("group", { name: "Colores del kit de diseño" }).first().getByRole("button", { name: "Ámbar" }).click();
   await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#f59e0b");
 });
 
@@ -3502,5 +3502,11 @@ test("guarda y quita el acuerdo visual de la cita", async ({ page }) => {
   const withPalette = JSON.parse(strFromU8(unzipSync(await readFile(restored))["template.json"])) as TemplateDocument;
   expect(withPalette.palette?.colors.length).toBeGreaterThanOrEqual(2);
   expect(withPalette.palette?.fonts).toContain("Fraunces");
+  await page.getByRole("button", { name: "Crear acuerdo con el kit", exact: true }).click();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const branded = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const fromKit = JSON.parse(strFromU8(unzipSync(await readFile(branded))["template.json"])) as TemplateDocument;
+  expect(fromKit.palette?.colors).toContain("#0f172a");
+  expect(fromKit.palette?.fonts).toContain("Fraunces");
 });
 

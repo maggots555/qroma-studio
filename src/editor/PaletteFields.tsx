@@ -1,5 +1,6 @@
 import { fontNames, paletteColorLimits, type PaletteAgreement, type TemplateDocument } from "./model";
-import { suggestPalette } from "./paletteAgreement";
+import { paletteFromBrandColors, suggestPalette } from "./paletteAgreement";
+import { useBrandKit } from "./useBrandKit";
 
 /**
  * Muestra el acuerdo de colores y fuentes del diseño.
@@ -12,6 +13,9 @@ export function PaletteFields({
   onChange: (palette: PaletteAgreement | null) => void;
 }) {
   const palette = doc.palette;
+  const kit = useBrandKit();
+  // Las fuentes se conservan: el kit guarda colores, no tipografías. Si no hay letras, queda Arial.
+  const fromKit = paletteFromBrandColors(kit.colors.map((color) => color.hex), palette?.fonts ?? suggestPalette(doc).fonts);
   return (
     <details className="section">
       <summary>
@@ -25,7 +29,7 @@ export function PaletteFields({
             {palette.colors.map((color, index) => (
               <label className="color-line" key={`${color}-${index}`}>
                 Color {index + 1}
-                <input type="color" aria-label={`Color ${index + 1} del acuerdo`} value={color}
+                <input type="color" aria-label={`Color ${index + 1} del acuerdo`} value={color.toLowerCase()}
                   onChange={(event) => onChange(replaceColor(palette, index, event.target.value))} />
               </label>
             ))}
@@ -56,6 +60,9 @@ export function PaletteFields({
           </>
         ) : (
           <button type="button" onClick={() => onChange(suggestPalette(doc))}>Crear acuerdo con lo que ya está</button>
+        )}
+        {fromKit && (
+          <button type="button" onClick={() => onChange(fromKit)}>Crear acuerdo con el kit</button>
         )}
       </div>
     </details>

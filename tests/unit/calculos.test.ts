@@ -19,7 +19,7 @@ import { stripReflectionDesign } from "../../src/editor/photoReflection";
 import { designLimits } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
-import { paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
+import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { memePoster, quotePoster } from "../../src/editor/posterPresets";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
@@ -243,4 +243,29 @@ test("el acuerdo avisa el color o la fuente que se sale y no regaña si no exist
   assert.ok(suggested.colors.length >= 2 && suggested.colors.length <= 5);
   assert.ok(suggested.fonts.length >= 1 && suggested.fonts.length <= 2);
   assert.deepEqual(paletteWarnings({ ...memePoster(), palette: suggested }), []);
+  const empty = layer("text", "Vacío", { text: "", ink: "#ff00aa", font: "Georgia" });
+  const quietDoc = { ...quiet, layers: [...quiet.layers, empty] };
+  assert.equal(paletteWarnings(quietDoc).some((warning) => warning.layer === "Vacío"), false);
+  const marked = layer("text", "Marcada", {
+    text: "Hola mundo", ink: "#1f2933", font: "Fraunces",
+    wordStyles: { text: "Hola mundo", words: [{ index: 1, ink: "#00ff00" }] },
+  });
+  assert.ok(paletteWarnings({ ...quiet, layers: [...quiet.layers, marked] })
+    .some((warning) => warning.code === "PALETTE_COLOR" && warning.layer === "Marcada" && warning.value === "#00ff00"));
+});
+
+test("el acuerdo del kit toma hasta cinco colores y no inventa un logo", () => {
+  const fromKit = paletteFromBrandColors(
+    ["#0F172A", "#2563eb", "no-color", "#0f172a", "#38bdf8", "#10b981", "#f59e0b", "#f8fafc"],
+    ["Fraunces", "Fraunces", "Georgia"],
+  );
+  assert.deepEqual(fromKit, {
+    colors: ["#0f172a", "#2563eb", "#38bdf8", "#10b981", "#f59e0b"],
+    fonts: ["Fraunces", "Georgia"],
+  });
+  assert.equal(paletteFromBrandColors([]), null);
+  assert.deepEqual(paletteFromBrandColors(["#112233"]), {
+    colors: ["#112233", "#111111"],
+    fonts: ["Arial"],
+  });
 });

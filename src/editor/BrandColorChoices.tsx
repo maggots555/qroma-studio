@@ -15,7 +15,7 @@ export function BrandColorChoices({
   if (!kit.colors.length) return null;
   const current = value.toLowerCase();
   return (
-    <div className="brand-colors" role="group" aria-label="Colores del kit de marca">
+    <div className="brand-colors" role="group" aria-label="Colores del kit de diseño">
       {kit.colors.map((color) => (
         <button
           key={color.id}

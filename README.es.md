@@ -19,7 +19,7 @@ Editor de plantillas y diseño gráfico en el navegador, open source y 100 % loc
 **Pruébalo en vivo:** https://maggots555.github.io/qroma-studio/
 
 - **Plantillas de muestra:** Frecuencia Studio, Promoción · Laptop, Venta de equipos, Servicio · Diagnóstico y Recursos · Servicios.
-- **Kit de marca local (Brand Kit):** sube tus propios logos (PNG, WebP o JPG), fotos reutilizables, paleta de colores y textos frecuentes guardados en IndexedDB.
+- **Kit de diseño local:** sube logos, fotos para memes o carteles (PNG, WebP o JPG), una paleta de colores y textos frecuentes guardados en IndexedDB.
 - **Diseño asistido por IA (BYOK):** conecta tu propia API Key de Google Gemini o de cualquier servidor OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio) directo desde el navegador, con carga automática de los modelos disponibles y sin servidor intermedio.
 
 > **Qroma Studio 1.0.0 es la versión estable standalone del editor.** Todo se guarda únicamente en tu navegador (sin cuenta ni servidor). Exporta un archivo `.qroma` para respaldar o abrir tus diseños en otro equipo.
@@ -95,13 +95,13 @@ En **Forma**, elige **Arco editable** o **Anillo editable**. Desde **Propiedades
 
 En los formatos estándar (banners web y redes sociales), el recuadro ámbar indica los márgenes de seguridad recomendados por Qroma para colocar texto, precios y logos. Puedes mostrarlos u ocultarlos con **Márgenes de seguridad** en la barra inferior. La vista previa y el PNG muestran la composición final del anuncio.
 
-## Kit de marca local (Brand Kit)
+## Kit de diseño local
 
-Desde el botón **Marca** en el riel de herramientas puedes administrar tu identidad local guardada en IndexedDB:
+Desde el botón **Kit** en el riel de herramientas guardas recursos reutilizables en IndexedDB: logos, fotos para memes o carteles, colores y textos.
 
-- **Logos y fotos:** sube archivos PNG, WebP o JPG propios e insértalos con un clic conservando su proporción y respetando los márgenes de seguridad. Al exportar un `.qroma`, los recursos utilizados se incrustan automáticamente en el paquete.
-- **Paleta de colores:** agrega o edita tus colores corporativos en hexadecimal (`#rrggbb`). La paleta aparece sincronizada en los selectores de color del inspector y se puede aplicar a texto, rellenos o fondos nuevos.
-- **Textos rápidos:** guarda lemas, avisos o llamadas a la acción reutilizables.
+- **Logos y fotos:** sube archivos PNG, WebP o JPG e insértalos con un clic conservando su proporción. Al exportar un `.qroma`, los recursos utilizados se incrustan automáticamente en el paquete.
+- **Paleta de colores:** agrega o edita colores en hexadecimal (`#rrggbb`). La paleta aparece en los selectores de color del inspector y se puede aplicar a texto, rellenos o fondos nuevos.
+- **Textos rápidos:** guarda frases, avisos o llamadas a la acción reutilizables.
 
 ## Diseño asistido por IA (BYOK)
 
@@ -109,7 +109,7 @@ Activa el modo **IA** desde la barra superior del editor para conversar sobre el
 
 1. Pulsa el icono de llave (**Configurar IA**) en el encabezado del chat y elige **Google Gemini** o **OpenAI-compatible** (OpenAI, OpenRouter, Ollama local o LM Studio).
 2. Introduce tu API Key. Qroma consulta automáticamente los modelos compatibles disponibles con tu clave y los muestra en un desplegable (con opción para escribir otro manualmente). La clave se guarda únicamente en tu navegador (`localStorage`, o en `sessionStorage` si activas guardar solo en esta pestaña) y se envía directamente al proveedor elegido, sin backend intermedio.
-3. Al recibir un encargo, el agente local consulta el catálogo y tu **Kit de marca**, mide el contraste, las cajas tipográficas y los márgenes de seguridad con una vista previa PNG, corrige avisos y entrega el anuncio editable directamente en el lienzo.
+3. Al recibir un encargo, el agente local consulta el catálogo y tu **Kit de diseño**, mide el contraste, las cajas tipográficas y los márgenes de seguridad con una vista previa PNG, corrige avisos y entrega el diseño editable directamente en el lienzo.
 
 **Ollama local desde el sitio publicado.** El botón **Ollama local** usa `http://127.0.0.1:11434/v1` y no pide clave. Por defecto, Ollama solo acepta llamadas del navegador desde `localhost`. Si abres Qroma en otro origen, como GitHub Pages, listar modelos y el chat fallan con un error de conexión o CORS hasta que permitas ese origen. En Linux, agrega este drop-in y reinicia Ollama:
 

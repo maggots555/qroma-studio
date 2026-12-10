@@ -23,7 +23,7 @@
 
 ## 1. Qué es este repositorio
 
-Qroma Studio es una herramienta web open source que corre completamente en el navegador. Los diseños, las imágenes, las conversaciones de IA y el **Kit de marca local (Brand Kit)** se guardan en IndexedDB de ese navegador. Exportar un `.qroma` (ZIP con `template.json`, `assets.json` y `assets/`) permite compartir o trasladar proyectos editables a otra computadora.
+Qroma Studio es una herramienta web open source que corre completamente en el navegador. Los diseños, las imágenes, las conversaciones de IA y el **Kit de diseño local** se guardan en IndexedDB de ese navegador. Exportar un `.qroma` (ZIP con `template.json`, `assets.json` y `assets/`) permite compartir o trasladar proyectos editables a otra computadora.
 
 ```
 ❌ NUNCA subir node_modules/, dist/, .astro/, .env ni package-lock.json
@@ -46,7 +46,7 @@ El modo IA **BYOK** corre 100 % en el navegador:
 - Los adaptadores HTTP viven en `aiProviders.ts`. Al traducir esquemas para Gemini, **nunca** se coloca un número dentro de `enum`: esa API solo acepta texto en `enum`.
 - El bucle de herramientas vive en `aiAgent.ts` y llama directamente a `agentRender.ts` (`agentCatalog`, `measureTextPhrase`, `measureInBrowser`, `composeInBrowser`), inyectando además el **Brand Kit local** del usuario (`brandKit.ts`).
 
-La importación directa de imágenes por ruta es exclusiva del **MCP local**. Sus herramientas `qroma_medir` y `qroma_componer` aceptan `imagenes: [{ id, ruta }]` junto a `receta`. En el navegador, la persona sube imágenes desde el selector de fotos o desde su **Kit de marca local**.
+La importación directa de imágenes por ruta es exclusiva del **MCP local**. Sus herramientas `qroma_medir` y `qroma_componer` aceptan `imagenes: [{ id, ruta }]` junto a `receta`. En el navegador, la persona sube imágenes desde el selector de fotos o desde su **Kit de diseño local**.
 
 ```
 ❌ NUNCA un dibujo, un retoque o un empaquetado distinto en el MCP, el chat BYOK y el navegador
@@ -142,9 +142,9 @@ El examen de anuncios vive en `tests/unit/document_examples.json`. Cada caso dic
 
 Una plantilla (`type: "template"`) no lleva `source`. Una pieza (`type: "piece"`) guarda `source.id` y `source.revision` de la plantilla de la que nació, y solo permite cambiar las propiedades marcadas en `editable` (`text`, `asset`, `crop`).
 
-### Imágenes y Brand Kit local
+### Imágenes y Kit de diseño local
 
-Solo JPEG, PNG y WebP (hasta 24 MB y 50 megapíxeles). El id de un archivo es opaco (`assetId` / `maskId`); las imágenes del catálogo incluido viven en `bundled` (`src/editor/presets.ts`) y las subidas por el usuario (tanto en capas como en el **Kit de marca**) se guardan en el almacén `assets` de IndexedDB para que al exportar `.qroma` viajen incrustadas automáticamente.
+Solo JPEG, PNG y WebP (hasta 24 MB y 50 megapíxeles). El id de un archivo es opaco (`assetId` / `maskId`); las imágenes del catálogo incluido viven en `bundled` (`src/editor/presets.ts`) y las subidas por el usuario (tanto en capas como en el **Kit de diseño**) se guardan en el almacén `assets` de IndexedDB para que al exportar `.qroma` viajen incrustadas automáticamente.
 
 ### Fuentes del anuncio
 

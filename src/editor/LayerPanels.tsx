@@ -7,9 +7,9 @@ import {
 import { diagonalDesignOf } from "./diagonals";
 import { kindNames, type Kind, type LayerData } from "./model";
 
-// El menú y la barra comparten las acciones de inserción. Kit de marca abre el Brand Kit local en IndexedDB.
+// El menú y la barra comparten las acciones de inserción. Kit de diseño abre el almacén local en IndexedDB.
 export type LayerTool = Kind | "diagonals" | "brandKit";
-export const layerToolNames = { ...kindNames, diagonals: "Diagonales", brandKit: "Kit de marca" };
+export const layerToolNames = { ...kindNames, diagonals: "Diagonales", brandKit: "Kit de diseño" };
 export const layerIcons = {
   text: Type,
   photo: Image,

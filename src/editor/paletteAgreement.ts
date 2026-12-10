@@ -1,5 +1,7 @@
-import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
+import { acceptsBadgeBorder } from "./badgeBorder";
+import { hasBrandArtwork, isGradientStyle, techDesignOf, defaultGradientEnd, defaultGradientMiddle } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
+import { acceptsBadgeGradient } from "./gradientFill";
 import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
 } from "./model";
@@ -52,23 +54,31 @@ export function paintedColors(item: LayerData): string[] {
   };
   if (item.kind === "background") {
     add(item.color);
-    if (isGradientStyle(item.style)) {
-      add(item.design?.endColor);
-      if (item.style === "gradientTrio") add(item.design?.middleColor);
+    // El degradado pinta el segundo color aunque no se haya guardado. Espectro mezcla paradas fijas que no son una elección.
+    if (isGradientStyle(item.style) && item.style !== "spectrum") {
+      add(item.design?.endColor ?? defaultGradientEnd);
+      if (item.style === "gradientTrio") add(item.design?.middleColor ?? defaultGradientMiddle);
     }
   } else if (item.kind === "text" || hasBrandArtwork(item)) {
-    add(item.ink);
+    // Sin letras no hay tinta que vigilar. Una capa vacía no debe avisar.
+    if (item.text.trim()) add(item.ink);
   } else if (item.kind === "badge") {
     add(item.color);
     if (item.text.trim()) add(item.ink);
+    if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
+    if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
+      add(item.design?.badgeBorderColor ?? item.ink);
+    }
   } else {
     // Un patrón o una diagonal pintan con tinta. El resto de las formas usa el relleno.
     add(techDesignOf(item.style) || diagonalDesignOf(item) ? item.ink : item.color);
   }
   const drawsLetters = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
-  if (drawsLetters && (item.design?.textOutlineWidth ?? 0) > 0) {
+  if (drawsLetters && item.text.trim() && (item.design?.textOutlineWidth ?? 0) > 0) {
     add(item.design?.textOutlineColor ?? defaultTextOutlineColor);
   }
+  // El color de una palabra se ve igual que la tinta de la capa. También tiene que caber en el acuerdo.
+  for (const word of item.wordStyles?.words ?? []) add(word.ink);
   if ((item.design?.textShadowOpacity ?? 0) > 0) add(item.design?.textShadowColor);
   if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
   return colors;
@@ -79,6 +89,28 @@ export function paintedFont(item: LayerData) {
   if (!item.visible || !item.text.trim()) return undefined;
   if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item)) return item.font;
   return undefined;
+}
+
+/**
+ * Arma un acuerdo con los colores del Kit de diseño, hasta cinco, y las fuentes que ya usa el diseño.
+ * Devuelve null si el kit no tiene ningún color válido. Un solo color se completa con negro o blanco.
+ */
+export function paletteFromBrandColors(
+  hexes: readonly string[],
+  fonts: PaletteAgreement["fonts"] = ["Arial"],
+): PaletteAgreement | null {
+  const colors: string[] = [];
+  for (const hex of hexes) {
+    const normalized = hex.trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(normalized) || colors.some((color) => sameColor(color, normalized))) continue;
+    if (colors.length < paletteColorLimits.max) colors.push(normalized);
+  }
+  if (!colors.length) return null;
+  if (colors.length < paletteColorLimits.min) {
+    colors.push(colors.some((color) => sameColor(color, "#111111")) ? "#ffffff" : "#111111");
+  }
+  const chosen = fonts.filter((font, index) => fonts.indexOf(font) === index).slice(0, paletteFontLimits.max);
+  return { colors, fonts: chosen.length ? chosen : ["Arial"] };
 }
 
 /**

@@ -66,7 +66,7 @@ let cachedKit: BrandKit | null = null;
 export function createDefaultBrandKit(): BrandKit {
   return {
     id: kitId,
-    name: "Mi marca",
+    name: "Mi kit",
     colors: defaultBrandColors.map((entry) => ({ ...entry })),
     logos: [],
     photos: [],
@@ -118,7 +118,7 @@ export async function readBrandKit(): Promise<BrandKit> {
 export async function saveBrandKit(kit: BrandKit): Promise<BrandKit> {
   const normalized: BrandKit = {
     id: kitId,
-    name: kit.name.trim().slice(0, 80) || "Mi marca",
+    name: kit.name.trim().slice(0, 80) || "Mi kit",
     colors: kit.colors.slice(0, 32),
     logos: kit.logos.slice(0, 48),
     photos: kit.photos.slice(0, 96),

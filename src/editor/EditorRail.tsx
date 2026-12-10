@@ -62,7 +62,7 @@ export function EditorRail({
                 <button
                   className="rail-tool"
                   key={tool}
-                  title={tool === "brandKit" ? "Kit de marca local" : "Añadir " + layerToolNames[tool].toLowerCase()}
+                  title={tool === "brandKit" ? "Kit de diseño local" : "Añadir " + layerToolNames[tool].toLowerCase()}
                   aria-haspopup={tool === "graphic" || tool === "brandKit" ? "dialog" : undefined}
                   onClick={() => onAdd(tool)}
                 >
@@ -95,6 +95,6 @@ function railLabel(tool: (typeof railTools)[number]) {
   if (tool === "badge") return "Oferta";
   if (tool === "photo") return "Imagen";
   if (tool === "graphic") return "Forma";
-  if (tool === "brandKit") return "Marca";
+  if (tool === "brandKit") return "Kit";
   return layerToolNames[tool];
 }

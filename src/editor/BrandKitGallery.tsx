@@ -81,7 +81,7 @@ export function BrandKitGallery({ item, onClose, onPick }: {
     try {
       await addBrandAsset(file, kind, undefined, kind === "logo" ? logoBg : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar el archivo en el kit de marca.");
+      setError(err instanceof Error ? err.message : "No se pudo guardar el archivo en el kit de diseño.");
     } finally {
       setBusy(false);
     }
@@ -119,12 +119,12 @@ export function BrandKitGallery({ item, onClose, onPick }: {
   }
 
   return (
-    <Dialog title="Kit de marca" onClose={onClose} wide>
+    <Dialog title="Kit de diseño" onClose={onClose} wide>
       <div className="brand-kit">
         <p className="brand-kit-intro">
-          Guarda tus propios logos, fotos, paleta de colores y textos frecuentes en este navegador.
+          Guarda logos, fotos para memes o carteles, colores y textos en este navegador.
         </p>
-        <div className="segments" role="group" aria-label="Categorías del kit de marca">
+        <div className="segments" role="group" aria-label="Categorías del kit de diseño">
           {categories.map((label) => (
             <button key={label} type="button" aria-pressed={category === label} onClick={() => {
               setError("");
@@ -196,7 +196,7 @@ export function BrandKitGallery({ item, onClose, onPick }: {
             </div>
             {kit.photos.length === 0 ? (
               <p className="brand-kit-empty">
-                Sube fotografías de productos, texturas o fondos propios para reutilizarlos entre tus plantillas.
+                Sube fotos de productos, memes, texturas o fondos para reutilizarlos en cualquier diseño.
               </p>
             ) : (
               <div className="brand-kit-grid brand-kit-photos">

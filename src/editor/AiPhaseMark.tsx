@@ -5,7 +5,7 @@ import "./AiPhaseMark.css";
 const phaseLabels = new Map([
   ["preparando el diseño", "Preparando el encargo y el lienzo"],
   ["pensando", "Revisando las indicaciones del encargo"],
-  ["viendo el catálogo", "Consultando catálogo y Kit de marca"],
+  ["viendo el catálogo", "Consultando catálogo y Kit de diseño"],
   ["midiendo", "Comprobando medidas, contraste y márgenes"],
   ["dibujando", "Armando las capas y generando la vista previa"],
   ["guardando resultado", "Guardando el anuncio editable en este chat"],

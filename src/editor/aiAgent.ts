@@ -1,5 +1,6 @@
 import { agentCatalog, composeInBrowser, measureInBrowser, measureTextPhrase, type CatalogPart } from "./agentRender";
 import { readBrandKit } from "./brandKit";
+import { paletteFromBrandColors } from "./paletteAgreement";
 import type { ChatMessage, RevisionSuggestion } from "./aiApi";
 import type { TemplateDocument } from "./model";
 import { encodeAiDesign, describeCanvas } from "./aiWork";
@@ -29,7 +30,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_catalogo",
     description:
-      "Consulta el catálogo instalado y el Kit de marca local del usuario (plantillas, fotos, logos propios, paleta de colores, formas, fuentes y esquema de receta). Agrupa varias secciones independientes con partes.",
+      "Consulta el catálogo instalado y el Kit de diseño local del usuario (plantillas, fotos, logos, imágenes propias, paleta de colores, formas, fuentes y esquema de receta). Agrupa varias secciones independientes con partes.",
     parameters: {
       type: "object",
       properties: {
@@ -49,7 +50,7 @@ const agentTools: readonly AgentToolSpec[] = [
         },
         recurso: {
           type: "string",
-          description: "ID de una foto, logo del Brand Kit o forma para leer su ficha de dimensiones y encuadre.",
+          description: "ID de una foto, imagen del Kit de diseño o forma para leer su ficha de dimensiones y encuadre.",
         },
       },
     },
@@ -143,12 +144,13 @@ UNIDADES Y REGLAS DE LA RECETA
 - En add indica kind, name y set. En edit indica layer (nombre exacto o { "id": "..." }) y set (sin kind).
 - Un cartel, una cita o un meme también es un encargo válido, no solo un anuncio.
 - palette va al mismo nivel que name y base, no dentro de changes. Lleva de 2 a 5 colores hex y 1 o 2 fuentes. null lo quita. Si se omite, se conserva. Si lo fijas, color, ink, contorno y sombra salen de esos colores y el texto usa solo esas fuentes.
-- Si el usuario tiene logos o colores en su Kit de marca local (brandKit), úsalos cuando el encargo mencione su marca o no especifique otra paleta.
-- No inventes assetId que no existan en el catálogo, el Brand Kit o el lienzo actual.`;
+- Si el encargo habla de su marca, su logo o su Kit de diseño, y no pide un cartel, una cita, un meme ni otra paleta, fija palette con el objeto acuerdo del Kit de diseño y agrega el logo principal como capa logo con assetId igual a logoPrincipal. No inventes otro logo ni lo pongas si logoPrincipal es null.
+- Si el encargo es un cartel, una cita o un meme, o nombra otros colores, no impongas el kit ni el logo.
+- No inventes assetId que no existan en el catálogo, el Kit de diseño o el lienzo actual.`;
 
 /** Describe la etapa actual en español para la animación del lienzo y el indicador del chat. */
 function phaseForTool(name: string): { phase: string; detail: string } {
-  if (name === "qroma_catalogo") return { phase: "viendo el catálogo", detail: "Consultando catálogo y Kit de marca" };
+  if (name === "qroma_catalogo") return { phase: "viendo el catálogo", detail: "Consultando catálogo y Kit de diseño" };
   if (name === "qroma_frase") return { phase: "midiendo", detail: "Midiendo tipografía del titular" };
   if (name === "qroma_medir") return { phase: "midiendo", detail: "Midiendo cajas, contraste y vista previa" };
   if (name === "qroma_componer") return { phase: "dibujando", detail: "Componiendo el anuncio final en el lienzo" };
@@ -176,7 +178,7 @@ export async function runLocalAiDesign({
   signal: AbortSignal;
   onPhase: (phase: string, detail?: string) => void;
 }): Promise<LocalAiDesignResult> {
-  onPhase("preparando el diseño", "Preparando lienzo y Kit de marca");
+  onPhase("preparando el diseño", "Preparando lienzo y Kit de diseño");
   const kit = await readBrandKit();
   signal.throwIfAborted();
 
@@ -195,12 +197,15 @@ export async function runLocalAiDesign({
     logos: kit.logos.map(({ id, label, width, height }) => ({ id, label, width, height })),
     photos: kit.photos.map(({ id, label, width, height }) => ({ id, label, width, height })),
     snippets: kit.snippets.map(({ label, text }) => ({ label, text })),
+    // El objeto ya cabe en la receta. La IA lo copia cuando el encargo es de marca.
+    acuerdo: paletteFromBrandColors(kit.colors.map(({ hex }) => hex)),
+    logoPrincipal: kit.logos[0]?.id ?? null,
   };
   const contextNote = [
     `Encargo del usuario:\n${prompt}`,
     `Lienzo actual (${source.width}×${source.height} px, ${continueFromCanvas ? "el usuario pidió continuar sobre este lienzo" : "puedes continuar con base.type='current' o crear uno nuevo según el encargo"}):`,
     JSON.stringify(canvasSummary),
-    `Kit de marca local disponible:\n${JSON.stringify(brandSummary)}`,
+    `Kit de diseño local disponible:\n${JSON.stringify(brandSummary)}`,
   ].join("\n\n");
 
   turns.push({ role: "user", text: contextNote });

@@ -3,7 +3,7 @@ import { HardDrive, HardDriveDownload, TriangleAlert } from "lucide-react";
 import "./LocalSaveBadge.css";
 
 const tooltipText =
-  "Tus diseños, Kit de marca y chats se guardan solo en este navegador, sin servidor. Haz clic para ver más.";
+  "Tus diseños, Kit de diseño y chats se guardan solo en este navegador, sin servidor. Haz clic para ver más.";
 
 /**
  * Muestra el estado de guardado en la barra superior con ícono local (sin nube).
@@ -52,7 +52,7 @@ export function LocalSaveBadge({ status }: { status: string }) {
         <div className="local-save-popover" role="note">
           <strong>Se guarda solo en este navegador</strong>
           <p>
-            Tus plantillas, piezas, Kit de marca y conversaciones viven únicamente en tu navegador (IndexedDB), sin cuenta ni servidor.
+            Tus plantillas, piezas, Kit de diseño y conversaciones viven únicamente en tu navegador (IndexedDB), sin cuenta ni servidor.
           </p>
           <p>
             Si borras los datos del navegador o cambias de equipo se perderán. Exporta un archivo <code>.qroma</code> para respaldar o compartir tus diseños.

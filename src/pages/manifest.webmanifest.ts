@@ -11,7 +11,7 @@ export const GET: APIRoute = () => {
     name: "Qroma Studio",
     short_name: "Qroma",
     description:
-      "Editor de plantillas y diseño gráfico open source 100 % en el navegador con Konva, Kit de marca local en IndexedDB e IA BYOK.",
+      "Editor de plantillas y diseño gráfico open source 100 % en el navegador con Konva, Kit de diseño local en IndexedDB e IA BYOK.",
     lang: "es-MX",
     // Al abrir la app instalada entra directo al estudio con su animación de arranque.
     start_url: publicUrl("/editor/"),
