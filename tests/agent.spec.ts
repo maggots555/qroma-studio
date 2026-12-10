@@ -2634,4 +2634,74 @@ test("el MCP reporta contentBox en globos, ancla al centro útil, espeja fotos y
   }
 });
 
+/** Comprueba por MCP speedLines radiales, cola direccional de shoutBubble y anchor interior con fit: true. */
+test("el MCP expone speedLines, cola direccional en shoutBubble y anchor con fit interior", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    const card = await client.callTool({ name: "qroma_catalogo", arguments: { recurso: "speedLines" } });
+    expect(card.isError, JSON.stringify(card.content)).not.toBe(true);
+    expect(toolData(card)).toMatchObject({ id: "speedLines", paint: "color", note: expect.stringContaining("density") });
+
+    const receta = {
+      name: "Impacto radial",
+      base: { type: "blank", width: 800, height: 800 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#0f172a" } },
+        { op: "add", kind: "graphic", name: "Rayos", set: {
+          style: "speedLines", x: 0, y: 0, width: 800, height: 800, color: "#facc15", opacity: 0.35, blend: "screen",
+          design: { density: 32, balance: 48, angle: 10 },
+        } },
+        { op: "add", kind: "graphic", name: "Grito", set: {
+          style: "shoutBubble", x: 80, y: 240, width: 420, height: 240, color: "#facc15",
+          design: { bubbleTailSide: "right", bubbleTailOffset: 45, badgeBorderWidth: 6, badgeBorderColor: "#0f172a" },
+        } },
+        // La capa de texto parte con tamaño arbitrario chico; anchor con fit: true la ajusta a contentBox - 2*gap.
+        { op: "add", kind: "text", name: "Frase", set: {
+          text: "¡BOOM!", x: 0, y: 0, width: 40, height: 20,
+          font: "Bangers", fontSize: 52, align: "center", ink: "#0f172a",
+          design: { verticalAlign: "middle" },
+        } },
+        { op: "anchor", layer: "Frase", to: "Grito", side: "center", place: "inside", gap: 6, fit: true },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: unknown[];
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number }; contentBox?: { x: number; y: number; width: number; height: number } }>;
+    };
+    expect(report.warnings).toEqual([]);
+    const shout = report.layers.find((entry) => entry.name === "Grito")!;
+    const phrase = report.layers.find((entry) => entry.name === "Frase")!;
+    expect(shout.contentBox).toBeTruthy();
+    // Al tener cola a la derecha, el centro útil queda desplazado a la izquierda del centro bruto (80 + 210 = 290).
+    expect(shout.contentBox!.x + shout.contentBox!.width / 2).toBeLessThan(280);
+    // anchor con fit: true y gap: 6 ajusta exactamente width y height al contentBox menos 12 px por eje.
+    expect(Math.abs(phrase.bounds.width - (shout.contentBox!.width - 12))).toBeLessThan(0.5);
+    expect(Math.abs(phrase.bounds.height - (shout.contentBox!.height - 12))).toBeLessThan(0.5);
+
+    // fit: true fuera de place inside + side center debe rechazarse en la validación de la receta.
+    const invalidFit = await client.callTool({ name: "qroma_medir", arguments: { receta: {
+      ...receta,
+      changes: [...receta.changes.slice(0, -1), { op: "anchor", layer: "Frase", to: "Grito", side: "right", place: "outside", gap: 6, fit: true }],
+    } } });
+    expect(invalidFit.isError).toBe(true);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    if (typeof composed.qroma !== "string") throw Error("Faltó el archivo .qroma de Impacto radial.");
+    dir = dirname(composed.qroma);
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    expect(opened.layers.find((l) => l.name === "Rayos")).toMatchObject({
+      style: "speedLines",
+      design: { density: 32, balance: 48, angle: 10 },
+    });
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 

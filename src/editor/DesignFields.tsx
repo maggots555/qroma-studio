@@ -12,6 +12,7 @@ import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import { BubbleFields } from "./BubbleFields";
+import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
 import { TextHighlightFields } from "./TextHighlightFields";
 import { acceptsShapeShadow } from "./shapeShadow";
@@ -281,6 +282,14 @@ function GraphicFields({ item, change, palette }: FieldProps) {
       <DesignRange label="Suavidad del foco" {...designLimits.balance} value={item.design?.balance ?? 40} unit=" %"
         onChange={(balance) => change({ design: { ...item.design, balance } })} />
     )}
+    {item.style === "speedLines" && <>
+      <DesignRange label="Cantidad de rayos" {...designLimits.density} value={item.design?.density ?? speedLinesDefaults.density}
+        onChange={(density) => change({ design: { ...item.design, density } })} />
+      <DesignRange label="Claro central" {...designLimits.balance} value={item.design?.balance ?? speedLinesDefaults.balance} unit=" %"
+        onChange={(balance) => change({ design: { ...item.design, balance } })} />
+      <DesignRange label="Ángulo" {...designLimits.angle} value={item.design?.angle ?? speedLinesDefaults.angle} unit="°"
+        onChange={(angle) => change({ design: { ...item.design, angle } })} />
+    </>}
   </>;
 }
 

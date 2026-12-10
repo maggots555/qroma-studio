@@ -8,6 +8,7 @@ import type { LayerData } from "./model";
 import { isReactionGraphicStyle } from "./reactionGraphics";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
+import { speedLinesPath } from "./speedLinesGeometry";
 
 /** Convierte un color hexadecimal #rrggbb y una opacidad de 0 a 1 en una cadena rgba para Konva. */
 function hexToRgba(hex: string, alpha: number) {
@@ -68,6 +69,10 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     />;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
+  if (style === "speedLines") {
+    // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.
+    return <Path data={speedLinesPath(w, h, item.design)} fill={item.color} />;
+  }
   if (isFrameStrokeStyle(style)) {
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
     return <Path data={framePath(style, w, h, item.design)} fill={item.color}

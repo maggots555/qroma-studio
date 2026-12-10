@@ -17,7 +17,7 @@ type ShadowLayer = Pick<LayerData, "kind" | "style">;
  */
 export function acceptsShapeShadow(item: ShadowLayer) {
   if (item.kind === "badge") return true;
-  if (item.kind !== "graphic" || item.style === "connector" || item.style === "spotlight") return false;
+  if (item.kind !== "graphic" || item.style === "connector" || item.style === "spotlight" || item.style === "speedLines") return false;
   if (techDesignOf(item.style)) return false;
   if ((diagonalBandStyles as readonly string[]).includes(item.style)) return false;
   return isGraphicStyle(item.style);

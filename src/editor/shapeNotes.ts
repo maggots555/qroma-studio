@@ -12,6 +12,7 @@ export const shapeNotes: Record<string, string> = {
   thoughtBubble: "Globo de pensamiento en forma de nube con burbujas (el texto va en otra capa). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se ignora la cola.",
   shoutBubble: "Globo dentado de grito o impacto estilo cómic (el texto va en otra capa). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se respetan los picos interiores.",
   spotlight: "Halo radial suave que se funde a transparente hacia los bordes. Usa color, opacity y design.balance (10 a 90) para iluminar detrás de un producto.",
+  speedLines: "Rayos radiales estilo cómic o manga que enmarcan el centro. Usa color, opacity, blend, design.density (3 a 60 rayos), design.balance (10 a 90 % de claro central) y design.angle (0 a 360°).",
   frame: "Marco rectangular hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   ovalFrame: "Marco ovalado hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   photoCorners: "Cuatro escuadras de encuadre con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",

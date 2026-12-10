@@ -2,13 +2,14 @@ import { arcPath, arcStyles } from "./arcGeometry";
 import { bubblePath } from "./bubbleGeometry";
 import { generalGraphicGroups, generalGraphics, generalGraphicStyles } from "./generalGraphics";
 import { reactionGraphicGroups, reactionGraphics, reactionGraphicStyles } from "./reactionGraphics";
+import { speedLinesPath } from "./speedLinesGeometry";
 
 /** Claves que se guardan en las plantillas, en el orden en que aparecen en la galería. */
 export const graphicStyles = [
   "plain", "arrow", "connector", "curvedArrow", "chevrons", "ribbon", "seal", "priceTag",
   "ticket", "speechBubble", "thoughtBubble", "shoutBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
   "underline", "marker", "dryBrush", "doubleStroke", "waveStroke",
-  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", ...arcStyles, "diamond", "divider", "shield",
+  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
@@ -140,6 +141,11 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   spotlight: {
     name: "Halo de luz", group: "Gráficos", width: 100, height: 100,
     path: "M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z",
+  },
+  // Líneas de velocidad radiales estilo cómic/manga; el lienzo recalcula el haz según density, balance y angle.
+  speedLines: {
+    name: "Líneas de velocidad", group: "Gráficos", width: 100, height: 100,
+    path: speedLinesPath(100, 100),
   },
   // La galería muestra la geometría inicial de las mismas formas que se pueden ajustar en el lienzo.
   arc: {

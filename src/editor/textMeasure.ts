@@ -1,8 +1,12 @@
 import Konva from "konva";
 import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
+import { isConnector } from "./connectors";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
-import { layerBounds, localBoxOnLayer, type AnchorPlace, type Bounds } from "./layerLayout";
+import {
+  anchorOrigin, insetBox, insetOrigin, layerBounds, layerSelectionBounds, localBoxOnLayer,
+  type AnchorPlace, type Bounds, type InsetSide,
+} from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
@@ -112,6 +116,35 @@ export function referenceBox(item: LayerData, word?: number, place: AnchorPlace 
   const local = localWordBoxes(item).find((entry) => entry.index === word);
   if (!local) throw Error(`La capa «${item.name}» no tiene la palabra ${word}.`);
   return localBoxOnLayer(item, local);
+}
+
+/**
+ * Calcula el parche de posición (y de tamaño cuando `fit` es true) para anclar `item` respecto a `target`.
+ * Si `place` es `"inside"` sobre un globo, usa su `contentBox` sin la cola ni los picos.
+ * Lo comparten `AnchorFields` en la pantalla del editor y `agentComposition` en recetas, BYOK y MCP.
+ */
+export function anchorLayerPatch(
+  item: LayerData,
+  target: LayerData,
+  layers: readonly LayerData[],
+  { side, place = "outside", gap, word, fit = false }: {
+    side: InsetSide;
+    place?: AnchorPlace;
+    gap: number;
+    word?: number;
+    fit?: boolean;
+  },
+): { x: number; y: number; width?: number; height?: number } {
+  if (side === "center" && place !== "inside") throw Error("center solo se usa con place inside.");
+  if (fit && (place !== "inside" || side !== "center")) {
+    throw Error("fit solo se usa con place inside y side center.");
+  }
+  const box = isConnector(target) && word === undefined
+    ? layerSelectionBounds([target], layers)! : referenceBox(target, word, place);
+  if (fit) return insetBox(item, box, gap);
+  return place === "inside"
+    ? insetOrigin(item, box, side, gap)
+    : anchorOrigin(item, box, side === "center" ? "right" : side, gap);
 }
 
 export type PhraseMeasure = {

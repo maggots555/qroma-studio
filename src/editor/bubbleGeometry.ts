@@ -242,16 +242,27 @@ function thoughtBubblePath(
 // Proporción de los valles internos del globo de grito; la comparten el trazado y la caja útil de texto.
 const shoutValleyFactor = 0.72;
 
-/** Calcula el centro y los semiejes de un globo de grito descontando el borde exterior. */
-function shoutBubbleMetrics(width: number, height: number, inset: number) {
-  const bw = Math.max(6, width - inset * 2);
-  const bh = Math.max(6, height - inset * 2);
-  return { bw, bh, cx: width / 2, cy: height / 2, rx: bw / 2, ry: bh / 2 };
+/**
+ * Calcula el cuerpo principal y la franja reservada para la cola direccional de un globo de grito.
+ * Lo comparten `shoutBubblePath` y `bubbleContentBox` para que la cola sobresalga sin invadir el texto.
+ */
+function shoutBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
+  const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
+  // Reserva un margen en el borde elegido para que la punta de la cola sobresalga con claridad sobre el resto de picos.
+  const tail = side === "none" ? 0 : minSide * 0.22;
+  const x0 = inset + (side === "left" ? tail : 0);
+  const y0 = inset + (side === "top" ? tail : 0);
+  const x1 = width - inset - (side === "right" ? tail : 0);
+  const y1 = height - inset - (side === "bottom" ? tail : 0);
+  const bw = Math.max(6, x1 - x0);
+  const bh = Math.max(6, y1 - y0);
+  return { tail, x0, y0, x1, y1, bw, bh, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: bw / 2, ry: bh / 2 };
 }
 
 /**
- * Construye un globo de grito o impacto con picos estilo cómic alrededor de la caja.
- * Cuando hay una cola activa, el pico más cercano al borde y posición elegidos se estira hacia afuera.
+ * Construye un globo de grito o impacto con picos estilo cómic alrededor del cuerpo.
+ * Cuando la cola está activa, el pico más cercano al borde elegido se proyecta hasta la punta
+ * exacta de `bubbleTailOffset` en el borde exterior para señalar con claridad quién habla.
  */
 function shoutBubblePath(
   width: number,
@@ -260,20 +271,22 @@ function shoutBubblePath(
   t: number,
   inset: number,
 ) {
-  const { bw, bh, cx, cy, rx, ry } = shoutBubbleMetrics(width, height, inset);
+  const { x0, y0, bw, bh, cx, cy, rx, ry } = shoutBubbleMetrics(width, height, side, inset);
 
-  // Calcula el ángulo objetivo de la cola para alargar el pico correspondiente.
-  let targetAngle: number | null = null;
-  if (side === "bottom") targetAngle = Math.atan2(ry, (t - 0.5) * bw);
-  else if (side === "top") targetAngle = Math.atan2(-ry, (t - 0.5) * bw);
-  else if (side === "left") targetAngle = Math.atan2((t - 0.5) * bh, -rx);
-  else if (side === "right") targetAngle = Math.atan2((t - 0.5) * bh, rx);
+  // Calcula la punta exterior exacta sobre el borde elegido cuando el globo lleva cola direccional.
+  let tip: { x: number; y: number } | null = null;
+  if (side === "bottom") tip = { x: x0 + bw * t, y: height - inset };
+  else if (side === "top") tip = { x: x0 + bw * t, y: inset };
+  else if (side === "left") tip = { x: inset, y: y0 + bh * t };
+  else if (side === "right") tip = { x: width - inset, y: y0 + bh * t };
 
-  const spikes = 14;
+  // 16 picos (múltiplo de 4) colocan un pico exacto en top, right, bottom y left para colas simétricas al 50 %.
+  const spikes = 16;
   // Variación fija por pico para lograr ritmo de cómic sin depender de números aleatorios.
-  const rhythm = [0.92, 0.86, 0.96, 0.88, 0.94, 0.85, 0.95, 0.87, 0.93, 0.86, 0.95, 0.88, 0.92, 0.89];
+  const rhythm = [0.92, 0.86, 0.95, 0.88, 0.93, 0.85, 0.95, 0.87, 0.93, 0.86, 0.95, 0.88, 0.92, 0.87, 0.94, 0.89];
   let bestSpike = -1;
-  if (targetAngle !== null) {
+  if (tip) {
+    const targetAngle = Math.atan2((tip.y - cy) / ry, (tip.x - cx) / rx);
     let bestDiff = Infinity;
     for (let i = 0; i < spikes; i++) {
       const angle = (i / spikes) * Math.PI * 2 - Math.PI / 2;
@@ -289,9 +302,12 @@ function shoutBubblePath(
   for (let i = 0; i < spikes * 2; i++) {
     const isPeak = i % 2 === 0;
     const spikeIndex = Math.floor(i / 2);
+    if (isPeak && spikeIndex === bestSpike && tip) {
+      points.push(`${i === 0 ? "M" : "L"}${round(tip.x)} ${round(tip.y)}`);
+      continue;
+    }
     const angle = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    let factor = isPeak ? rhythm[spikeIndex % rhythm.length] : shoutValleyFactor;
-    if (isPeak && spikeIndex === bestSpike) factor = 1;
+    const factor = isPeak ? rhythm[spikeIndex % rhythm.length] : shoutValleyFactor;
     const px = cx + Math.cos(angle) * rx * factor;
     const py = cy + Math.sin(angle) * ry * factor;
     points.push(`${i === 0 ? "M" : "L"}${round(px)} ${round(py)}`);
@@ -348,8 +364,8 @@ export function bubbleContentBox(
       height: round(Math.max(1, halfH * 2)),
     };
   }
-  // En shoutBubble los valles internos están en shoutValleyFactor; inscribe el rectángulo dentro de ellos.
-  const { cx, cy, rx, ry } = shoutBubbleMetrics(width, height, inset);
+  // En shoutBubble los valles internos están en shoutValleyFactor; inscribe el rectángulo dentro del cuerpo sin la cola.
+  const { cx, cy, rx, ry } = shoutBubbleMetrics(width, height, side, inset);
   const halfW = rx * shoutValleyFactor * 0.78;
   const halfH = ry * shoutValleyFactor * 0.62;
   return {

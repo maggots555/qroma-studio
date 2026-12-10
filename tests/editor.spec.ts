@@ -3812,6 +3812,29 @@ test("voltea una foto horizontalmente y ancla un texto dentro del cuerpo de un g
   const anchoredY = Number(await inspector.getByLabel("Y", { exact: true }).inputValue());
   // Sin ignorar la cola, el texto de alto 60 quedaría en y = 200 + (220 - 60)/2 = 280. Con contentBox sube claramente.
   expect(anchoredY).toBeLessThan(268);
+
+  // 4. Activa Ajustar al tamaño interior en Anclar y comprueba que Ancho y Alto se ajustan al contentBox del globo.
+  const fitInside = inspector.getByLabel("Ajustar al tamaño interior");
+  await fitInside.check();
+  await inspector.getByLabel("Margen", { exact: true }).fill("4");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+  const fittedW = Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue());
+  const fittedH = Number(await inspector.getByLabel("Alto", { exact: true }).inputValue());
+  expect(fittedW).toBeGreaterThan(200);
+  expect(fittedW).toBeLessThan(350);
+  expect(fittedH).toBeGreaterThan(60);
+  expect(fittedH).toBeLessThan(120);
+
+  // 5. Inserta Líneas de velocidad (speedLines) desde la galería y ajusta sus controles de rayos y claro central.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Líneas de velocidad", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("speedLines");
+  const raysSlider = inspector.getByRole("slider", { name: "Cantidad de rayos" });
+  await raysSlider.fill("36");
+  await expect(raysSlider).toHaveValue("36");
+  const clearSlider = inspector.getByRole("slider", { name: "Claro central" });
+  await clearSlider.fill("55");
+  await expect(clearSlider).toHaveValue("55");
 });
 
 

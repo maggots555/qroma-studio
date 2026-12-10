@@ -2464,6 +2464,99 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta líneas de velocidad radiales speedLines con density, balance y angle",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "speed-lines-valido",
+        "revision": 0,
+        "name": "Líneas de velocidad",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Rayos cómic",
+            "kind": "graphic",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1080,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 0.4,
+            "blend": "screen",
+            "color": "#facc15",
+            "ink": "#111827",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "speedLines",
+            "design": { "density": 32, "balance": 45, "angle": 15 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza sombra corta en speedLines porque son rayos radiales de fondo",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "speed-lines-sombra-invalida",
+        "revision": 0,
+        "name": "SpeedLines con sombra",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Rayos",
+            "kind": "graphic",
+            "x": 0,
+            "y": 0,
+            "width": 600,
+            "height": 600,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#facc15",
+            "ink": "#111827",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "shapeShadow": 0.5,
+            "editable": [],
+            "style": "speedLines"
+          }
+        ]
+      }
     }
   ]
 }

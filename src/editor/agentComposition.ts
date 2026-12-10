@@ -12,8 +12,8 @@ import {
 import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
-import { anchorOrigin, arrangeLayerPositions, insetOrigin, layerSelectionBounds } from "./layerLayout";
-import { referenceBox } from "./textMeasure";
+import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
+import { anchorLayerPatch } from "./textMeasure";
 import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
   renameLayerGroup, transformLayerGroup, ungroupLayers,
@@ -98,11 +98,16 @@ const compositionSchema = z.strictObject({
       place: z.enum(["outside", "inside"]).optional()
         .describe("outside deja la capa junto al borde. inside la mete y usa gap como margen. Si se omite, queda por fuera."),
       gap: z.number().min(0).max(8192)
-        .describe("Píxeles del anuncio. Por fuera separa los bordes. Por dentro es el margen. Con center no desplaza."),
+        .describe("Píxeles del anuncio. Por fuera separa los bordes. Por dentro es el margen. Con center solo aplica si fit es true."),
+      fit: z.boolean().optional()
+        .describe("Solo con place inside y side center: además de centrar, ajusta width y height al tamaño interior (descontando gap)."),
     }).superRefine((change, ctx) => {
-      // center por fuera no tiene un borde de referencia. Se rechaza antes de mover la capa.
+      // center por fuera no tiene un borde de referencia y fit solo existe al centrar por dentro.
       if (change.side === "center" && change.place !== "inside") {
         ctx.addIssue({ code: "custom", message: "center solo se usa con place inside.", path: ["side"] });
+      }
+      if (change.fit && (change.place !== "inside" || change.side !== "center")) {
+        ctx.addIssue({ code: "custom", message: "fit solo se usa con place inside y side center.", path: ["fit"] });
       }
     }),
     z.strictObject({
@@ -366,19 +371,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       if (isConnector(item)) throw Error("Usa connect para colocar los extremos del conector.");
       // Las palabras se miden con la fuente del anuncio. Sin cargarla, el anclaje usaría otra caja.
       await ensureDocumentFonts(doc);
-      const place = change.place ?? "outside";
-      const box = isConnector(target) && change.word === undefined
-        ? layerSelectionBounds([target], layers)! : referenceBox(target, change.word, place);
-      const side = change.side;
-      // Por dentro, gap es el margen. center solo centra y no usa ese margen para correr la capa.
-      const next = place === "inside"
-        ? insetOrigin(item, box, side, change.gap)
-        : side === "center"
-          ? null
-          : anchorOrigin(item, box, side, change.gap);
-      if (!next) throw Error("center solo se usa con place inside.");
-      item.x = next.x;
-      item.y = next.y;
+      Object.assign(item, anchorLayerPatch(item, target, layers, change));
       break;
     }
     case "connect": {

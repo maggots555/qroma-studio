@@ -87,6 +87,19 @@ export function insetOrigin(layer: RotatedBounds, target: Bounds, side: InsetSid
   };
 }
 
+/**
+ * Ajusta el ancho y alto de una capa al rectángulo interior de `target` descontando `gap` por lado,
+ * y devuelve su nueva posición centrada (incluso si la capa está girada).
+ * Garantiza dimensiones positivas (>= 1 px) aunque `gap` supere la mitad de `target`.
+ */
+export function insetBox(layer: RotatedBounds, target: Bounds, gap: number) {
+  const pad = Math.max(0, gap);
+  const width = Math.max(1, target.width - pad * 2);
+  const height = Math.max(1, target.height - pad * 2);
+  const origin = insetOrigin({ ...layer, width, height }, target, "center", 0);
+  return { x: origin.x, y: origin.y, width, height };
+}
+
 /** Calcula una caja que contiene todos los rectángulos ya proyectados al anuncio. */
 function unionBounds(boxes: readonly Bounds[]): Bounds | null {
   if (!boxes.length) return null;

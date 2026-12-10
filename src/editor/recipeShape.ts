@@ -460,7 +460,7 @@ function normalizeChange(change: unknown, index: number) {
     }
     if (hinted === "anchor") {
       // El modelo a veces mete el destino dentro de set. La operación los lee en el cambio.
-      for (const key of ["to", "word", "side", "gap", "place"] as const) {
+      for (const key of ["to", "word", "side", "gap", "place", "fit"] as const) {
         if (next[key] === undefined && set[key] !== undefined) {
           next[key] = set[key];
           delete set[key];

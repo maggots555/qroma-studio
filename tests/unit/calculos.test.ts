@@ -16,6 +16,8 @@ import {
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, shapeBorderGeometry } from "../../src/editor/badgeBorder";
+import { insetBox } from "../../src/editor/layerLayout";
+import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
 import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from "../../src/editor/shapeShadow";
@@ -555,4 +557,37 @@ test("contentBox de globos descuenta cola y picos, y stickers de reacción admit
   assert.ok(tinyBubble.width >= 1 && tinyBubble.height >= 1 && tinyBubble.x >= 0 && tinyBubble.y >= 0);
   const rotatedBubble = bubbleContentBounds({ ...bubbleLayer, rotation: 30 });
   assert.ok(rotatedBubble.width > 0 && rotatedBubble.height > 0);
+});
+
+test("cola direccional en shoutBubble, gráfico radial speedLines y ajuste interior insetBox", () => {
+  // 1. shoutBubble con cola a la derecha desplaza contentBox hacia la izquierda y proyecta una punta hasta el borde derecho.
+  const shoutRight = bubbleContentBox("shoutBubble", 400, 220, { bubbleTailSide: "right", bubbleTailOffset: 45 }, 2);
+  const shoutNone = bubbleContentBox("shoutBubble", 400, 220, { bubbleTailSide: "none" }, 2);
+  assert.ok(shoutRight.x + shoutRight.width / 2 < shoutNone.x + shoutNone.width / 2, "La cola a la derecha debe desplazar el centro útil a la izquierda");
+  const rightPath = bubblePath("shoutBubble", 400, 220, { bubbleTailSide: "right", bubbleTailOffset: 45 }, 2);
+  assert.ok(rightPath.includes("398 "), "La punta de la cola derecha debe llegar hasta el borde interior derecho (400 - 2)");
+
+  // 2. speedLines normaliza parámetros, genera tantos subpaths como density y respeta la caja sin aceptar sombra corta.
+  assert.deepEqual(speedLinesSettings({ density: 200, balance: 2, angle: 400 }), { density: 60, balance: 10, angle: 360 });
+  const rays = speedLinesPath(600, 400, { density: 24, balance: 50, angle: 12 });
+  assert.equal(rays.match(/Z/g)?.length, 24);
+  assert.equal(acceptsShapeShadow({ kind: "graphic", style: "speedLines" }), false);
+  assert.equal(graphics.speedLines.group, "Gráficos");
+
+  // 3. insetBox encaja width y height al rectángulo objetivo descontando gap por lado y mantiene mínimo 1 px.
+  const textLayer = layer("text", "Globo texto", { x: 0, y: 0, width: 50, height: 20 });
+  const fitted = insetBox(textLayer, { x: 100, y: 200, width: 300, height: 120 }, 10);
+  assert.deepEqual(fitted, { x: 110, y: 210, width: 280, height: 100 });
+  const clamped = insetBox(textLayer, { x: 100, y: 200, width: 10, height: 10 }, 50);
+  assert.equal(clamped.width, 1);
+  assert.equal(clamped.height, 1);
+
+  // 4. normalizeRecipe también sube fit desde set cuando un modelo lo anida en una operación anchor.
+  const normalizedAnchor = normalizeRecipe({
+    changes: [{ op: "anchor", layer: "Frase", set: { to: "Grito", side: "centro", place: "dentro", gap: 4, fit: true } }],
+  }) as { changes: Array<{ side?: string; place?: string; fit?: boolean; set?: unknown }> };
+  assert.equal(normalizedAnchor.changes[0].side, "center");
+  assert.equal(normalizedAnchor.changes[0].place, "inside");
+  assert.equal(normalizedAnchor.changes[0].fit, true);
+  assert.equal(normalizedAnchor.changes[0].set, undefined);
 });

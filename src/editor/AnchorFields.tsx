@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { loadCanvasFonts } from "./fonts";
-import { anchorOrigin, insetOrigin, layerSelectionBounds, type AnchorPlace, type AnchorSide, type InsetSide } from "./layerLayout";
-import { isConnector } from "./connectors";
+import type { AnchorPlace, AnchorSide, InsetSide } from "./layerLayout";
 import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
-import { localWordBoxes, referenceBox } from "./textMeasure";
+import { anchorLayerPatch, localWordBoxes } from "./textMeasure";
 import "./AnchorFields.css";
 
 const outsideSides: { id: AnchorSide; label: string }[] = [
@@ -27,13 +26,14 @@ export function AnchorFields({
 }: {
   item: LayerData;
   layers: readonly LayerData[];
-  onMove: (position: { x: number; y: number }) => void;
+  onMove: (patch: { x: number; y: number; width?: number; height?: number }) => void;
 }) {
   const others = layers.filter((layer) => layer.id !== item.id && layer.visible);
   const [targetId, setTargetId] = useState(others[0]?.id ?? "");
   const [place, setPlace] = useState<AnchorPlace>("outside");
   const [side, setSide] = useState<InsetSide>("right");
   const [gap, setGap] = useState(8);
+  const [fit, setFit] = useState(false);
   const [word, setWord] = useState("");
   const [fontsReady, setFontsReady] = useState(false);
   const target = others.find((layer) => layer.id === targetId) ?? others[0];
@@ -53,18 +53,14 @@ export function AnchorFields({
   }, []);
 
   const sides = place === "inside" ? insideSides : outsideSides;
-  const margin = place === "inside" && side !== "center";
+  const canFitInside = place === "inside" && side === "center";
+  const margin = place === "inside" && (side !== "center" || fit);
   if (!target) return null;
 
-  /** Aplica el anclaje una sola vez. La capa queda en las coordenadas calculadas. */
+  /** Aplica el anclaje una sola vez. Escribe X e Y, y también ancho/alto si está activo el ajuste interior. */
   function apply() {
     const chosen = word === "" ? undefined : Number(word);
-    const box = isConnector(target) ? layerSelectionBounds([target], layers)! : referenceBox(target, chosen, place);
-    // Por dentro el número es el margen. En el centro no corre la capa: solo la deja en medio.
-    const next = place === "inside"
-      ? insetOrigin(item, box, side, gap)
-      : anchorOrigin(item, box, side === "center" ? "right" : side, gap);
-    onMove(next);
+    onMove(anchorLayerPatch(item, target, layers, { side, place, gap, word: chosen, fit: canFitInside && fit }));
   }
 
   return (
@@ -83,8 +79,9 @@ export function AnchorFields({
         <select aria-label="Lugar del anclaje" value={place} onChange={(event) => {
           const next = event.target.value as AnchorPlace;
           setPlace(next);
-          // Centro no existe por fuera. Al salir, vuelve al lado derecho.
+          // Centro no existe por fuera. Al salir, vuelve al lado derecho y apaga el ajuste interior.
           if (next === "outside" && side === "center") setSide("right");
+          if (next !== "inside") setFit(false);
         }}>
           <option value="outside">Por fuera</option>
           <option value="inside">Por dentro</option>
@@ -92,10 +89,20 @@ export function AnchorFields({
       </label>
       <label>
         Lado
-        <select aria-label="Lado del anclaje" value={side} onChange={(event) => setSide(event.target.value as InsetSide)}>
+        <select aria-label="Lado del anclaje" value={side} onChange={(event) => {
+          const next = event.target.value as InsetSide;
+          setSide(next);
+          if (next !== "center") setFit(false);
+        }}>
           {sides.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </label>
+      {canFitInside && (
+        <label className="check">
+          <input type="checkbox" checked={fit} onChange={(event) => setFit(event.target.checked)} />
+          Ajustar al tamaño interior
+        </label>
+      )}
       {words.length > 0 && (
         <label>
           Palabra
@@ -107,7 +114,7 @@ export function AnchorFields({
           </select>
         </label>
       )}
-      {side !== "center" && (
+      {(side !== "center" || fit) && (
         <NumberField label={margin ? "Margen" : "Separación"} value={gap} min={0} max={8192} onChange={setGap} />
       )}
       <button type="button" onClick={apply}>Anclar</button>
