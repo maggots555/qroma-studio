@@ -10,6 +10,7 @@ import { graphicGroups, graphics, graphicStyles, isGraphicStyle } from "./graphi
 import type { LayerData, PaletteAgreement } from "./model";
 import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { badgeBorderLimits } from "./badgeBorder";
 import { acceptsShapeShadow } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
@@ -207,8 +208,10 @@ function ArcFields({ item, change }: FieldProps) {
 }
 
 /** Permite cambiar de forma o patrón sin perder el color y muestra sus controles de dibujo. */
-function GraphicFields({ item, change }: FieldProps) {
+function GraphicFields({ item, change, palette }: FieldProps) {
   const pattern = techDesignOf(item.style);
+  const borderWidth = item.design?.badgeBorderWidth ?? 0;
+  const borderColor = item.design?.badgeBorderColor ?? item.ink;
   return <>
     <StyleSelect options={graphicDesigns} value={item.style} pick={(style) => {
       const nextPattern = techDesignOf(style);
@@ -217,14 +220,46 @@ function GraphicFields({ item, change }: FieldProps) {
       const previousName = graphicDesigns.find(({ id }) => id === item.style)?.label;
       const name = item.name === previousName
         ? graphicDesigns.find(({ id }) => id === style)?.label ?? item.name : item.name;
-      // Un patrón o un conector no tiene placa. Al elegirlo se suelta la sombra corta que tenía la forma.
+      // Un patrón o un conector no tiene placa. Al elegirlo se suelta la sombra corta y el borde del rectángulo.
       const keepShadow = acceptsShapeShadow({ kind: item.kind, style });
+      const design = patchBadgeDesign(item, { style });
       change({
         style, name,
         ...(nextPattern ? { ink: drawingColor } : { color: drawingColor }),
         ...(!keepShadow && item.shapeShadow !== undefined ? { shapeShadow: undefined } : {}),
+        ...(design && { design }),
       });
     }} />
+    {item.style === "plain" && <>
+      <DesignRange
+        label="Esquinas redondeadas"
+        min={0}
+        max={designLimits.frameCut.max}
+        value={item.design?.frameCut ?? 0}
+        unit=" %"
+        onChange={(value) => {
+          const { frameCut: _removed, ...rest } = item.design ?? {};
+          change({ design: value > 0 ? { ...rest, frameCut: value } : Object.keys(rest).length ? rest : undefined });
+        }}
+      />
+      <DesignRange
+        label="Grosor del borde"
+        {...badgeBorderLimits}
+        step={0.5}
+        value={borderWidth}
+        unit=" px"
+        onChange={(badgeBorderWidth) => change({ design: { ...item.design, badgeBorderWidth } })}
+      />
+      {borderWidth > 0 && <>
+        <label className="color-line">
+          Color del borde
+          <input type="color" aria-label="Color del borde" value={borderColor}
+            onChange={(event) => change({ design: { ...item.design, badgeBorderColor: event.target.value } })} />
+        </label>
+        <BrandColorChoices value={borderColor} palette={palette}
+          onPick={(badgeBorderColor) => change({ design: { ...item.design, badgeBorderColor } })} />
+      </>}
+    </>}
     {pattern && <>
       <DesignRange label="Densidad" {...designLimits.density} value={item.design?.density ?? patternDensity(pattern.id)}
         onChange={(density) => change({ design: { ...item.design, density } })} />
@@ -339,7 +374,7 @@ export function DesignFields({ item, change, palette }: FieldProps) {
     change({ style, ink, ...(design && { design }) });
   }} />;
   if (item.kind === "graphic" && !item.assetId && (isGraphicStyle(item.style) || techDesignOf(item.style))) {
-    return <GraphicFields item={item} change={change} />;
+    return <GraphicFields item={item} change={change} palette={palette} />;
   }
   return null;
 }

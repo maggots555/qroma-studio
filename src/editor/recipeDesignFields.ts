@@ -1,11 +1,18 @@
-import { aliasKey, asRecord } from "./recipeValues";
+import { aliasKey, asRecord, fold } from "./recipeValues";
 import type { LayerData } from "./model";
+
+const verticalAlignAliases: Record<string, "top" | "middle" | "bottom"> = {
+  top: "top", arriba: "top", start: "top",
+  middle: "middle", center: "middle", centro: "middle", medio: "middle",
+  bottom: "bottom", abajo: "bottom", end: "bottom",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "verticalAlign",
   "textOutlineWidth", "textShadowOpacity", "textShadowColor", "shapeShadowColor", "frameCut", "reflectionOpacity", "reflectionHeight",
+  "photoOverlayColor", "photoOverlayOpacity", "photoFilter",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",
 ]);
 const endColorAliases = new Set([
@@ -75,6 +82,19 @@ export function foldDesignFields(set: Record<string, unknown>) {
   // La sombra corta vive en la capa, como la de la foto. Si llegó dentro de design, se sube antes de validar.
   if (design.shapeShadow !== undefined && set.shapeShadow === undefined) set.shapeShadow = design.shapeShadow;
   delete design.shapeShadow;
+  // Si el velo de color llegó como texto numérico o porcentaje (por ejemplo "45" o 45), se normaliza a 0..1.
+  if (typeof design.photoOverlayOpacity === "string") {
+    const parsed = Number(design.photoOverlayOpacity.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.photoOverlayOpacity = parsed;
+  }
+  if (typeof design.photoOverlayOpacity === "number" && design.photoOverlayOpacity > 1 && design.photoOverlayOpacity <= 100) {
+    design.photoOverlayOpacity = design.photoOverlayOpacity / 100;
+  }
+  // Acepta alias frecuentes como "center", "arriba", "centro" o "abajo" para la alineación vertical.
+  if (typeof design.verticalAlign === "string") {
+    const mapped = verticalAlignAliases[fold(design.verticalAlign)];
+    if (mapped) design.verticalAlign = mapped;
+  }
   // Reemplaza el objeto original aunque quede vacío después de mover su único color a la capa.
   if (originalDesign || Object.keys(design).length) set.design = design;
 }

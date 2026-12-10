@@ -2,6 +2,7 @@ import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { resolveWordStyles } from "./wordStyles";
+import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 
 type Run = { text: string; index: number; ink: string; bold: boolean; italic: boolean; requestedSize: number };
@@ -130,5 +131,9 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
     }
     if (!layout.fits) layout = arrange(high);
   }
-  return { ...layout, family, tracking, leading, fontSize: item.fontSize * layout.scale };
+  const offsetY = verticalTextOffset(item.height, layout.height, effectiveVerticalAlign(item));
+  const lines = offsetY > 0
+    ? layout.lines.map((line) => ({ ...line, y: line.y + offsetY, baseline: line.baseline + offsetY }))
+    : layout.lines;
+  return { ...layout, lines, family, tracking, leading, fontSize: item.fontSize * layout.scale };
 }

@@ -1,9 +1,10 @@
-import { Download, FileDown, Plus } from "lucide-react";
+import { FileDown, Plus } from "lucide-react";
 import { BrandKitGallery } from "./BrandKitGallery";
 import type { BrandKitPick } from "./brandKit";
 import { Dialog, NewDocument, PreviewArtwork } from "./Dialogs";
 import { EditorAbout } from "./EditorAbout";
 import { EditorHelp } from "./EditorHelp";
+import { ExportImageControls } from "./ExportImageControls";
 import { GraphicGallery } from "./GraphicGallery";
 import type { GalleryStyle } from "./graphicGalleryOptions";
 import type { LayerData, TemplateDocument } from "./model";
@@ -66,20 +67,16 @@ export function EditorDialogs({
               <FileDown />
               Compartir .qroma
             </button>
+            <ExportImageControls
+              doc={doc}
+              disabled={!canExport}
+              primary={piece}
+              onExportPng={piece ? onExport : undefined}
+            />
             {!piece && (
               <button className="primary" onClick={onCreatePiece}>
                 <Plus />
                 Crear pieza
-              </button>
-            )}
-            {piece && (
-              <button
-                className="primary"
-                disabled={!canExport}
-                onClick={onExport}
-              >
-                <Download />
-                Descargar PNG
               </button>
             )}
           </div>

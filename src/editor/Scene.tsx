@@ -17,7 +17,7 @@ import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./D
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
-import { acceptsShapeShadow, shapeShadowProps } from "./shapeShadow";
+import { photoCanvasFilter, type PhotoFilter } from "./photoStyle";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
 import { ConnectorArtwork, ConnectorHandles } from "./ConnectorArtwork";
@@ -99,9 +99,11 @@ export async function renderPhoto(
   id: string,
   mask: string | null,
   enhance: boolean,
+  filter?: PhotoFilter,
 ): Promise<Bitmap> {
   const image = await loadImage(id);
-  if (!mask && !enhance) return image;
+  const cssFilter = photoCanvasFilter(enhance, filter);
+  if (!mask && !cssFilter) return image;
   const scale = Math.min(
     1,
     3200 / Math.max(image.naturalWidth, image.naturalHeight),
@@ -111,7 +113,7 @@ export async function renderPhoto(
     Math.max(1, Math.round(image.naturalHeight * scale)),
   );
   const ctx = c.getContext("2d")!;
-  if (enhance) ctx.filter = "contrast(1.12) saturate(1.12)";
+  if (cssFilter) ctx.filter = cssFilter;
   ctx.drawImage(image, 0, 0, c.width, c.height);
   ctx.filter = "none";
   if (mask) {
@@ -176,7 +178,7 @@ function Artwork({
   if (diagonalDesignOf(l)) {
     return <DiagonalBands item={l} />;
   }
-  if (l.kind === "graphic" && l.style !== "plain" && isGraphicStyle(l.style)) {
+  if (l.kind === "graphic" && isGraphicStyle(l.style)) {
     return <GraphicArtwork item={{ ...l, style: l.style }} />;
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
@@ -185,9 +187,7 @@ function Artwork({
   if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} />;
-  // El rectángulo suelto también es la forma «plain». Un fondo sólido no lleva esta sombra.
-  const shadow = acceptsShapeShadow(l) ? shapeShadowProps(l.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, l.design?.shapeShadowColor) : {};
-  return <Rect width={w} height={h} fill={l.color} {...shadow} />;
+  return <Rect width={w} height={h} fill={l.color} />;
 }
 type SceneProps = {
   doc: TemplateDocument;
@@ -459,7 +459,7 @@ export async function withRenderedScene<T>(
       throw Error("Agrega una imagen en «" + l.name + "».");
     if (l.assetId) {
       try {
-        images.set(l.id, await renderPhoto(l.assetId, l.maskId, l.enhanced));
+        images.set(l.id, await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter));
       } catch {
         throw Error("No se pudo cargar la imagen de «" + l.name + "».");
       }

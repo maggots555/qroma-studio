@@ -5,6 +5,7 @@ import { acceptsBadgeGradient } from "./gradientFill";
 import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
 } from "./model";
+import { photoOverlayProps } from "./photoStyle";
 import { defaultTextOutlineColor } from "./textEffects";
 
 export type PaletteWarning = {
@@ -47,11 +48,17 @@ function sameColor(left: string, right: string) {
  */
 export function paintedColors(item: LayerData): string[] {
   if (!item.visible || item.opacity === 0) return [];
-  if (item.kind === "photo" || (item.kind === "logo" && item.assetId)) return [];
+  if (item.kind === "logo" && item.assetId) return [];
   const colors: string[] = [];
   const add = (value?: string) => {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
+  if (item.kind === "photo") {
+    // Una foto por sí sola no entra al acuerdo; si la persona activó un velo de color, ese tinte sí se vigila.
+    const overlay = photoOverlayProps(item);
+    if (overlay) add(overlay.fill);
+    return colors;
+  }
   if (item.kind === "background") {
     add(item.color);
     // El degradado pinta el segundo color aunque no se haya guardado. Espectro mezcla paradas fijas que no son una elección.
@@ -76,6 +83,9 @@ export function paintedColors(item: LayerData): string[] {
   } else {
     // Un patrón o una diagonal pintan con tinta. El resto de las formas usa el relleno.
     add(techDesignOf(item.style) || diagonalDesignOf(item) ? item.ink : item.color);
+    if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
+      add(item.design?.badgeBorderColor ?? item.ink);
+    }
   }
   const drawsLetters = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
   if (drawsLetters && item.text.trim() && (item.design?.textOutlineWidth ?? 0) > 0) {

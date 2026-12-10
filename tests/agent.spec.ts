@@ -2396,3 +2396,54 @@ test("el MCP expone y compone formas editoriales, iconos de evento, tramas y for
   }
 });
 
+/** Comprueba por MCP el velo y filtro en foto, alineación vertical real en la medición y rectángulo redondeado con borde. */
+test("el MCP compone y mide velo y filtro en foto, texto alineado abajo y rectángulo redondeado con borde", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let directory: string | undefined;
+  try {
+    const receta = {
+      name: "Cartel fase 3",
+      base: { type: "blank", width: 800, height: 800 },
+      changes: [
+        { op: "add", kind: "photo", name: "Foto", set: {
+          assetId: "studio-laptop", x: 0, y: 0, width: 800, height: 800, fit: "cover",
+          design: { photoFilter: "warm", photoOverlayColor: "#0f172a", photoOverlayOpacity: 0.6 },
+        } },
+        { op: "add", kind: "graphic", name: "Tarjeta", set: {
+          style: "plain", x: 80, y: 460, width: 640, height: 240, color: "#0f172a", opacity: 0.85,
+          design: { frameCut: 18, badgeBorderWidth: 3, badgeBorderColor: "#f8fafc" },
+        } },
+        { op: "add", kind: "text", name: "Pie", set: {
+          text: "SÁBADO 20:00 H", x: 110, y: 490, width: 580, height: 180, font: "Montserrat",
+          fontSize: 40, bold: true, align: "center", ink: "#f8fafc",
+          design: { verticalAlign: "bottom" },
+        } },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: unknown[]; layers: Array<{ name: string; text?: { bounds: { y: number } } }> };
+    expect(report.warnings).toEqual([]);
+    const pie = report.layers.find(({ name }) => name === "Pie");
+    // La caja de Pie empieza en y=490 con alto 180 (hasta 670); alineado abajo, su renglón queda en la mitad inferior (> 590).
+    expect(pie?.text?.bounds.y).toBeGreaterThan(590);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("Faltan archivos generados de fase 3.");
+    directory = dirname(qroma);
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma } });
+    const saved = toolData(opened) as unknown as TemplateDocument;
+    expect(saved.layers.find((l) => l.name === "Foto")?.design).toMatchObject({ photoFilter: "warm", photoOverlayColor: "#0f172a", photoOverlayOpacity: 0.6 });
+    expect(saved.layers.find((l) => l.name === "Tarjeta")?.design).toMatchObject({ frameCut: 18, badgeBorderWidth: 3, badgeBorderColor: "#f8fafc" });
+    expect(saved.layers.find((l) => l.name === "Pie")?.design).toMatchObject({ verticalAlign: "bottom" });
+    expect((await readFile(png)).readUInt32BE(16)).toBe(800);
+  } finally {
+    await client.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});
+

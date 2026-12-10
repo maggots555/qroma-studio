@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type Konva from "konva";
 import { layerTextLimit, type LayerData } from "./model";
+import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
 import { layoutWordText } from "./wordTextLayout";
 
 /** Lee la caja y la tipografía que Konva dibujó, en píxeles del anuncio antes de aplicar el zoom. */
@@ -22,7 +23,7 @@ export function canvasTextLayout(node: Konva.Text) {
     lineHeight: node.lineHeight(),
     letterSpacing: node.letterSpacing(),
     align: node.align() as "left" | "center" | "right",
-    middle: node.verticalAlign() === "middle",
+    verticalAlign: (node.verticalAlign() || "top") as TextVerticalAlign,
     lines: node.textArr.length,
   };
 }
@@ -35,7 +36,7 @@ export function canvasWordTextLayout(node: Konva.Shape, item: LayerData): Return
   return {
     x, y, rotation, width: item.width, height: item.height, fontFamily: text.family, bold: item.bold, italic: Boolean(item.italic),
     fontSize: text.fontSize, lineHeight: text.leading, letterSpacing: text.fontSize * text.tracking,
-    align: item.align, middle: false, lines: text.lines.length,
+    align: item.align, verticalAlign: effectiveVerticalAlign(item), lines: text.lines.length,
   };
 }
 
@@ -77,7 +78,8 @@ export function CanvasTextEditor({ name, value, layout, scale, onFinish }: {
   const height = Math.max(36, layout.height * scale);
   const fontSize = Math.max(14, layout.fontSize * scale);
   const textHeight = Math.max(1, layout.lines) * fontSize * layout.lineHeight;
-  const paddingTop = layout.middle ? Math.max(3, (height - textHeight) / 2) : 3;
+  // Mantiene un respiro mínimo de 3 px y replica la alineación vertical (arriba, centro o abajo) del lienzo.
+  const paddingTop = Math.max(3, verticalTextOffset(height - 3, textHeight, layout.verticalAlign));
   return (
     <textarea
       ref={input}

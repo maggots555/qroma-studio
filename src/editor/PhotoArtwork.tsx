@@ -6,6 +6,7 @@ import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
 import { photoFrameClip } from "./photoFrame";
 import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
+import { photoOverlayProps, type PhotoFilter } from "./photoStyle";
 import { photoBitmapNodeName } from "./usePhotoCropGesture";
 import type { Bitmap } from "./Scene";
 
@@ -26,6 +27,7 @@ export function PhotoArtwork({
 }) {
   const clipFunc = photoFrameClip(l);
   const box = image ? photoCropBox(l, image) : null;
+  const overlay = photoOverlayProps(l);
   const reflection = reflectionSettings(l);
   const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
   // Memoriza el lienzo auxiliar del reflejo para regenerarlo solo cuando cambia la imagen, el encuadre o sus ajustes.
@@ -85,6 +87,18 @@ export function PhotoArtwork({
           width={box.width}
           height={box.imageHeight}
         />
+        {overlay && (
+          // Se ciñe a la imagen real (box) dentro del grupo recortado para no teñir espacios vacíos en modo contain.
+          <Rect
+            x={box.x}
+            y={box.y}
+            width={box.width}
+            height={box.imageHeight}
+            fill={overlay.fill}
+            opacity={overlay.opacity}
+            listening={false}
+          />
+        )}
       </Group>
       {reflectionCanvas && (
         <CanvasImage
@@ -104,16 +118,17 @@ export function PhotoLayer({
   load,
 }: {
   item: LayerData;
-  load: (id: string, mask: string | null, enhance: boolean) => Promise<Bitmap>;
+  load: (id: string, mask: string | null, enhance: boolean, filter?: PhotoFilter) => Promise<Bitmap>;
 }) {
-  const key = [l.assetId, l.maskId, l.enhanced].join("|");
+  const filter = l.design?.photoFilter;
+  const key = [l.assetId, l.maskId, l.enhanced, filter ?? "none"].join("|");
   const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
     null,
   );
   useEffect(() => {
     let alive = true;
     if (l.assetId)
-      load(l.assetId, l.maskId, l.enhanced)
+      load(l.assetId, l.maskId, l.enhanced, filter)
         .then((image) => {
           if (alive) set({ key, image });
         })
@@ -123,7 +138,7 @@ export function PhotoLayer({
     return () => {
       alive = false;
     };
-  }, [key, l.assetId, l.maskId, l.enhanced, load]);
+  }, [key, l.assetId, l.maskId, l.enhanced, filter, load]);
   const image = loaded?.key === key ? loaded.image : null;
   return (
     <PhotoArtwork

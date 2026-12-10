@@ -1,20 +1,22 @@
 import { WandSparkles } from "lucide-react";
 import { DesignRange } from "./DesignFields";
-import { contactShadowLimits, type LayerData } from "./model";
+import { contactShadowLimits, type LayerData, type PaletteAgreement } from "./model";
 import {
   reflectionHeightLimits,
   reflectionOpacityLimits,
   reflectionSettings,
 } from "./photoReflection";
+import { PhotoStyleFields } from "./PhotoStyleFields";
 
 /**
- * Abre el retoque por máscara y permite mejorar la foto, ajustar su reflejo con desvanecimiento
- * o apoyarla con una sombra de contacto.
+ * Abre el retoque por máscara y permite mejorar la foto, aplicar acabados o velo de color,
+ * ajustar su reflejo con desvanecimiento o apoyarla con una sombra de contacto.
  */
-export function PhotoRetouchFields({ item, patch, retouch }: {
+export function PhotoRetouchFields({ item, patch, retouch, palette }: {
   item: LayerData;
   patch: (change: Partial<LayerData>) => void;
   retouch: () => void;
+  palette?: PaletteAgreement;
 }) {
   const reflection = reflectionSettings(item);
   return (
@@ -31,6 +33,7 @@ export function PhotoRetouchFields({ item, patch, retouch }: {
         />
         Mejorar imagen
       </label>
+      <PhotoStyleFields item={item} patch={patch} palette={palette} />
       <label className="check">
         <input
           type="checkbox"

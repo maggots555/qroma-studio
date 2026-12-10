@@ -1,0 +1,29 @@
+.export-controls {
+  display: grid;
+  gap: 6px;
+}
+
+.export-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.export-quality input[type="range"] {
+  width: 96px;
+}
+
+.export-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger, #f43f5e);
+}

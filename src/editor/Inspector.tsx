@@ -301,7 +301,7 @@ export function Inspector({
                 <ContentFields item={l} patch={change} upload={upload} design />
                 {text && l.style !== "wordmark" && <TypographyFields item={l} fontsReady={fontsReady} change={change} />}
                 {photo && l.assetId && (
-                  <PhotoRetouchFields item={l} patch={change} retouch={retouch} />
+                  <PhotoRetouchFields item={l} patch={change} retouch={retouch} palette={document?.palette} />
                 )}
               </Section>
             )}

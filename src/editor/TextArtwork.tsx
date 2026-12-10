@@ -3,6 +3,7 @@ import { Text } from "react-konva";
 import type { LayerData } from "./model";
 import { textEffects } from "./textEffects";
 import { fitTextSize, textFitSettings } from "./textFit";
+import { effectiveVerticalAlign, type TextVerticalAlign } from "./textVerticalAlign";
 import { WordTextArtwork } from "./WordTextArtwork";
 import { hasWordText } from "./wordTextLayout";
 
@@ -12,12 +13,12 @@ export const canvasTextNodeName = "layer-text";
 type TextArtworkProps = {
   item: LayerData;
   fontsReady: boolean;
-  verticalAlign?: "top" | "middle";
+  verticalAlign?: TextVerticalAlign;
 };
 
 /** Dibuja el texto normal y sus efectos con el ajuste de Konva que usan las plantillas existentes. */
 function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps) {
-  const { width, height, fontSize, kind, align, ink } = item;
+  const { width, height, fontSize, align, ink } = item;
   const text = fontsReady ? item.text : "";
   const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
   const fitted = useMemo(
@@ -37,7 +38,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
       fontStyle={fontStyle}
       fill={ink}
       align={align}
-      verticalAlign={verticalAlign ?? (kind === "badge" ? "middle" : "top")}
+      verticalAlign={effectiveVerticalAlign(item, verticalAlign)}
       lineHeight={lineHeight}
       letterSpacing={fitted * tracking}
     />

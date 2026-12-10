@@ -3,6 +3,7 @@ import { arcPath, isArcStyle } from "./arcGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { graphics, type GraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
+import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
 
 /** Convierte un color hexadecimal #rrggbb y una opacidad de 0 a 1 en una cadena rgba para Konva. */
@@ -48,6 +49,21 @@ function SpotlightArtwork({ item }: { item: LayerData }) {
  */
 export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicStyle } }) {
   const { width: w, height: h, style } = item;
+  if (style === "plain") {
+    // El rectángulo básico admite esquinas redondeadas proporcionales (frameCut), borde opcional y sombra corta.
+    const { strokeWidth, inset, stroke } = rectBorderGeometry(item);
+    const radius = rectCornerRadius(item);
+    return <Rect
+      x={inset}
+      y={inset}
+      width={Math.max(1, w - inset * 2)}
+      height={Math.max(1, h - inset * 2)}
+      fill={item.color}
+      cornerRadius={radius}
+      {...(strokeWidth > 0 && { stroke, strokeWidth, lineJoin: "round" as const })}
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)}
+    />;
+  }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
   if (isFrameStrokeStyle(style)) {
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.

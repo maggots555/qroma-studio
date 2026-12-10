@@ -1,8 +1,16 @@
-import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  AlignVerticalJustifyCenter,
+  ArrowDownToLine,
+  ArrowUpToLine,
+} from "lucide-react";
 import { TextDesignFields } from "./DesignFields";
 import { NumberField } from "./NumberField";
 import { TextBoxSuggestion } from "./TextBoxSuggestion";
 import { fontNames, type LayerData } from "./model";
+import { acceptsTextVerticalAlign, effectiveVerticalAlign } from "./textVerticalAlign";
 import { acceptsItalic, changeLayerFont } from "./typography";
 
 /** Ajusta fuente, tamaño y estilo desde la misma sección de texto del inspector. */
@@ -17,7 +25,13 @@ export function TypographyFields({ item, fontsReady, change }: {
     { value: "center", label: "centro", icon: AlignCenter },
     { value: "right", label: "derecha", icon: AlignRight },
   ] as const;
+  const verticalAlignments = [
+    { value: "top", label: "arriba", icon: ArrowUpToLine },
+    { value: "middle", label: "al centro vertical", icon: AlignVerticalJustifyCenter },
+    { value: "bottom", label: "abajo", icon: ArrowDownToLine },
+  ] as const;
   const italicAvailable = acceptsItalic(item);
+  const currentVertical = effectiveVerticalAlign(item);
   return <>
     <label>
       Tipografía
@@ -43,6 +57,21 @@ export function TypographyFields({ item, fontsReady, change }: {
         </button>
       ))}
     </div>
+    {acceptsTextVerticalAlign(item) && (
+      <div className="segments" role="group" aria-label="Alineación vertical">
+        {verticalAlignments.map(({ value, label, icon: Icon }) => (
+          <button
+            type="button"
+            key={value}
+            aria-label={`Alinear ${label}`}
+            aria-pressed={currentVertical === value}
+            onClick={() => change({ design: { ...item.design, verticalAlign: value } })}
+          >
+            <Icon size={16} />
+          </button>
+        ))}
+      </div>
+    )}
     <TextDesignFields item={item} change={change} />
     <details className="font-note">
       <summary>Fuentes del anuncio</summary>

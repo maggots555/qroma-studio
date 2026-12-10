@@ -1,4 +1,5 @@
 import type { LayerData } from "./model";
+import { isPlainGraphicRect } from "./rectDesign";
 
 // El grosor se guarda en píxeles del anuncio, igual que el contorno de texto. 0 apaga el borde.
 export const badgeBorderLimits = { min: 0, max: 16 } as const;
@@ -6,9 +7,10 @@ export const badgeBorderLimits = { min: 0, max: 16 } as const;
 // Estos dos estilos ya se dibujan a partir de trazos propios y no usan un contorno extra sobre relleno.
 const outlineOnlyBadgeStyles = new Set<LayerData["style"]>(["badgeOutline", "badgeDouble"]);
 
-/** Indica si un distintivo relleno admite un borde fino configurable alrededor de su placa. */
+/** Indica si un distintivo relleno o un rectángulo gráfico admite un borde configurable alrededor de su caja. */
 export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "assetId">) {
-  return item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style);
+  return (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
+    || isPlainGraphicRect(item);
 }
 
 /**

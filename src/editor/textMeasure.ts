@@ -4,6 +4,7 @@ import { canvasFont, loadCanvasFonts } from "./fonts";
 import { layerBounds, localBoxOnLayer, type Bounds } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { fitTextSize, textFitSettings } from "./textFit";
+import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
 import { canvasFontSpec, hasItalicFace, konvaFontStyle } from "./typography";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
 
@@ -24,8 +25,9 @@ export function konvaLineBoxes(node: Konva.Text) {
   const lineHeightPx = fontSize * node.lineHeight();
   const padding = node.padding();
   const availableWidth = node.width() - padding * 2;
-  const freeHeight = node.height() - padding * 2 - lines.length * lineHeightPx;
-  const top = padding + (node.verticalAlign() === "middle" ? freeHeight / 2 : 0);
+  const availableHeight = node.height() - padding * 2;
+  const vertical = node.verticalAlign() as TextVerticalAlign;
+  const top = padding + verticalTextOffset(availableHeight, lines.length * lineHeightPx, vertical);
   const alignment = node.align() === "right" ? 1 : node.align() === "center" ? 0.5 : 0;
   return lines.map(({ width }, index) => ({
     x: padding + (availableWidth - width) * alignment,
@@ -66,7 +68,7 @@ export function wordsOnTextNode(node: Konva.Text): LocalWord[] {
 }
 
 /** Arma el nodo con el que se dibuja un texto sin estilos por palabra, para medir sus palabras. */
-function openPlainText(item: LayerData, verticalAlign: "top" | "middle") {
+function openPlainText(item: LayerData, verticalAlign: TextVerticalAlign) {
   const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
   const fontSize = fitTextSize(
     item.text, item.width, item.height, item.fontSize, fontFamily, fontStyle, lineHeight, tracking,
@@ -86,7 +88,7 @@ export function localWordBoxes(item: LayerData): LocalWord[] {
       x: line.x + word.x, y: line.y, width: word.width, height: line.height,
     })));
   }
-  const node = openPlainText(item, "top");
+  const node = openPlainText(item, effectiveVerticalAlign(item));
   try {
     return wordsOnTextNode(node);
   } finally {

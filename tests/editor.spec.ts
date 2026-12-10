@@ -3573,3 +3573,70 @@ test("muestra avisos y muestras del acuerdo visual, fotos del kit en el inspecto
   await expect(inspector.locator(".asset-card img")).toBeVisible();
 });
 
+/** Recorre en el editor las cinco capacidades de la fase 3: filtro/velo en foto, alineación vertical, tarjeta redondeada y JPG/WebP. */
+test("edita acabado y velo en foto, alineación vertical, rectángulo redondeado con borde y exporta JPG y WebP", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Prueba fase 3");
+  await dialog.getByLabel("Ancho (px)").fill("480");
+  await dialog.getByLabel("Alto (px)").fill("480");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto con acabado blanco y negro y velo de color al 45 %.
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Foto", exact: true }).click();
+  await inspector.getByLabel("Imagen de muestra").selectOption("studio-laptop");
+  await inspector.getByLabel("Acabado de color").selectOption("bw");
+  await expect(inspector.getByLabel("Acabado de color")).toHaveValue("bw");
+  const overlaySlider = inspector.getByRole("slider", { name: "Velo de color" });
+  await overlaySlider.fill("45");
+  await expect(overlaySlider).toHaveValue("45");
+  await expect(inspector.getByLabel("Color del velo")).toBeVisible();
+
+  // 2. Rectángulo gráfico con esquinas redondeadas y borde configurable (que desaparecen al cambiar a Estrella).
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await page.getByRole("dialog", { name: "Insertar forma" }).getByRole("button", { name: "Rectángulo", exact: true }).click();
+  const radiusSlider = inspector.getByRole("slider", { name: "Esquinas redondeadas" });
+  await radiusSlider.fill("20");
+  await expect(radiusSlider).toHaveValue("20");
+  const borderSlider = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await borderSlider.fill("4");
+  await expect(borderSlider).toHaveValue("4");
+  await expect(inspector.getByLabel("Color del borde")).toBeVisible();
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("star");
+  await expect(inspector.getByRole("slider", { name: "Esquinas redondeadas" })).toHaveCount(0);
+  await expect(inspector.getByRole("slider", { name: "Grosor del borde" })).toHaveCount(0);
+
+  // 3. Texto con alineación vertical abajo.
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  const bottomButton = inspector.getByRole("group", { name: "Alineación vertical" }).getByRole("button", { name: "Alinear abajo" });
+  await bottomButton.click();
+  await expect(bottomButton).toHaveAttribute("aria-pressed", "true");
+
+  // 4. Exportación multi-formato desde Vista previa: JPG y WebP con cabeceras binarias reales.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Vista previa" });
+  const formatGroup = preview.getByRole("group", { name: "Formato de imagen" });
+
+  await formatGroup.getByRole("button", { name: "JPG", exact: true }).click();
+  await expect(preview.getByRole("slider", { name: "Calidad de exportación" })).toBeVisible();
+  const jpgBytes = await readFile(await downloaded(page, () => preview.getByRole("button", { name: "Descargar JPG", exact: true }).click()));
+  // Cabecera mágica JPEG: FF D8.
+  expect(jpgBytes[0]).toBe(0xff);
+  expect(jpgBytes[1]).toBe(0xd8);
+
+  await formatGroup.getByRole("button", { name: "WebP", exact: true }).click();
+  const webpBytes = await readFile(await downloaded(page, () => preview.getByRole("button", { name: "Descargar WebP", exact: true }).click()));
+  // Cabecera mágica WebP: RIFF....WEBP.
+  expect(webpBytes.subarray(0, 4).toString("ascii")).toBe("RIFF");
+  expect(webpBytes.subarray(8, 12).toString("ascii")).toBe("WEBP");
+});
+

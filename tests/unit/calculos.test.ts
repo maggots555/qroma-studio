@@ -25,6 +25,10 @@ import { concertPoster, eventInvitation, eventStory } from "../../src/editor/edi
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
 import { editorialPatterns } from "../../src/editor/editorialPatterns";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
+import { photoCanvasFilter, photoOverlayProps } from "../../src/editor/photoStyle";
+import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
+import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
+import { exportFileName, normalizedExportQuality } from "../../src/editor/exportFormat";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -310,4 +314,71 @@ test("las nuevas plantillas editoriales, formas, tramas y zona segura flyer cump
     assert.equal(acceptsShapeShadow({ kind: "graphic", style: pattern.id }), false);
   }
   assert.deepEqual(safeAreaForDocument({ width: 1080, height: 1520 }), { x: 54, y: 68, width: 972, height: 1384 });
+});
+
+test("velo/acabados en foto, alineación vertical, rectángulo redondeado y exportación multi-formato", () => {
+  // 1. Acabados y velo de color sobre foto + vigilancia en el acuerdo visual.
+  assert.equal(photoCanvasFilter(false, "none"), "");
+  assert.ok(photoCanvasFilter(false, "bw").includes("grayscale(1)"));
+  assert.ok(photoCanvasFilter(true, "warm").includes("sepia(0.28)"));
+  const photo = layer("photo", "Portada", {
+    assetId: "studio-laptop",
+    design: { photoOverlayColor: "#00ff00", photoOverlayOpacity: 0.4, photoFilter: "cool" },
+  });
+  assert.deepEqual(photoOverlayProps(photo), { fill: "#00ff00", opacity: 0.4 });
+  const quiet = quotePoster();
+  const warnings = paletteWarnings({ ...quiet, layers: [...quiet.layers, photo] });
+  assert.ok(warnings.some((w) => w.code === "PALETTE_COLOR" && w.layer === "Portada" && w.value === "#00ff00"));
+
+  // 2. Alineación vertical de texto.
+  const heading = layer("text", "Cita", { text: "Hola", design: { verticalAlign: "bottom" } });
+  assert.equal(acceptsTextVerticalAlign(heading), true);
+  assert.equal(effectiveVerticalAlign(heading), "bottom");
+  assert.equal(verticalTextOffset(200, 60, "top"), 0);
+  assert.equal(verticalTextOffset(200, 60, "middle"), 70);
+  assert.equal(verticalTextOffset(200, 60, "bottom"), 140);
+
+  // 3. Rectángulo gráfico con esquinas redondeadas y borde (y apagado al cambiar a estrella).
+  const card = layer("graphic", "Tarjeta", {
+    style: "plain", width: 400, height: 200, color: "#0f172a", ink: "#f8fafc",
+    design: { frameCut: 20, badgeBorderWidth: 4, badgeBorderColor: "#f59e0b" },
+  });
+  assert.equal(isPlainGraphicRect(card), true);
+  assert.equal(acceptsBadgeBorder(card), true);
+  assert.equal(rectCornerRadius(card), 40);
+  assert.deepEqual(rectBorderGeometry(card), { strokeWidth: 4, inset: 2, stroke: "#f59e0b" });
+  assert.equal(patchBadgeDesign(card, { style: "star" })?.badgeBorderWidth, 0);
+
+  // 4. Receta normaliza velo en porcentaje o cadena, traduce alias de alineación vertical y contrato expone los enums.
+  const recipe = normalizeRecipe({
+    changes: [
+      {
+        op: "add", kind: "photo", name: "Fondo",
+        set: { assetId: "studio-laptop", photoFilter: "bw", photoOverlayOpacity: "45%", photoOverlayColor: "#0f172a" },
+      },
+      {
+        op: "add", kind: "text", name: "Subtítulo",
+        set: { text: "Hola", verticalAlign: "center" },
+      },
+    ],
+  }) as {
+    changes: Array<{ set: { design?: { photoFilter?: string; photoOverlayOpacity?: number; verticalAlign?: string } } }>;
+  };
+  assert.equal(recipe.changes[0].set.design?.photoFilter, "bw");
+  assert.equal(recipe.changes[0].set.design?.photoOverlayOpacity, 0.45);
+  assert.equal(recipe.changes[1].set.design?.verticalAlign, "middle");
+  // Valida que los errores de photoOverlayColor en texto señalen la ruta exacta del campo.
+  const invalidOverlay = documentSchema.safeParse({
+    ...blank("Inválido", 400, 400),
+    layers: [layer("text", "T", { text: "Hola", design: { photoOverlayColor: "#000000" } })],
+  });
+  assert.equal(invalidOverlay.success, false);
+  assert.equal(invalidOverlay.error?.issues[0]?.path.at(-1), "photoOverlayColor");
+  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast"]);
+  assert.deepEqual(documentContract().design.verticalAlign, ["top", "middle", "bottom"]);
+  assert.equal(exportFileName("Cartel", "png"), "Cartel.png");
+  assert.equal(exportFileName("Cartel", "jpeg"), "Cartel.jpg");
+  assert.equal(exportFileName("Cartel", "webp"), "Cartel.webp");
+  assert.equal(normalizedExportQuality(85), 0.85);
+  assert.equal(normalizedExportQuality(10), 0.6);
 });

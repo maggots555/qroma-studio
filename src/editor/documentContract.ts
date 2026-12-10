@@ -141,6 +141,8 @@ function designContract(shape: Record<string, Readable>) {
   const intervals: Record<string, [number, number]> = {};
   let density: [number, number] | null = null;
   let arcArrowheads: string[] | null = null;
+  let photoFilter: string[] | null = null;
+  let verticalAlign: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -148,13 +150,15 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "number" && key === "density") density = bounds(schema, "design.density");
     else if (inner.type === "number") intervals[key] = bounds(schema, `design.${key}`);
     else if (inner.type === "enum" && key === "arcArrowheads") arcArrowheads = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "photoFilter") photoFilter = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "verticalAlign") verticalAlign = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro o las puntas del arco.");
+  if (!density || !arcArrowheads || !photoFilter || !verticalAlign || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, el filtro de foto o la alineación vertical.");
   }
-  return { colors, density, intervals, arcArrowheads, booleans, fields: Object.keys(shape) };
+  return { colors, density, intervals, arcArrowheads, photoFilter, verticalAlign, booleans, fields: Object.keys(shape) };
 }
 
 /** Lee el grosor, los remates y el trazado. Los dos extremos tienen que ofrecer la misma lista. */

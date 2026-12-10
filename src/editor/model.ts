@@ -1,17 +1,19 @@
 import { z } from "zod";
 import { diagonalBandStyles } from "./diagonals";
-import { backgroundDesigns, badgeDesigns, brandDesigns, designLimits, hasBrandArtwork, photoFrames, techDesigns } from "./designs";
+import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFrames, techDesigns } from "./designs";
 import { graphicStyles } from "./graphics";
-import { arcArrowheads, arcLimits } from "./arcGeometry";
 import { textWords } from "./wordStyles";
 import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaledConnector } from "./connectors";
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
 import { acceptsBadgeGradient } from "./gradientFill";
-import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
-import { acceptsReflectionSettings, reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
+import { acceptsBadgeBorder } from "./badgeBorder";
+import { acceptsReflectionSettings } from "./photoReflection";
 import { acceptsLayerBlend, blendModes } from "./layerBlend";
+import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
+import { acceptsPhotoStyle } from "./photoStyle";
+import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -127,39 +129,7 @@ export const layerSchema = z.object({
     ...photoFrames.map(({ id }) => id),
   ]),
   // Los ajustes son opcionales para abrir documentos v1 que ya tenían estos estilos.
-  design: z.strictObject({
-    endColor: hex.optional(),
-    gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula o placa rectangular."),
-    badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
-      .describe("Grosor del borde exterior de un distintivo relleno en píxeles del anuncio. 0 lo apaga.").optional(),
-    badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno.").optional(),
-    middleColor: hex.optional(),
-    symbolColor: hex.optional(),
-    textOutlineColor: hex.optional(),
-    angle: number.min(designLimits.angle.min).max(designLimits.angle.max).optional(),
-    density: number.int().min(designLimits.density.min).max(designLimits.density.max).optional(),
-    stroke: number.min(designLimits.stroke.min).max(designLimits.stroke.max).optional(),
-    balance: number.min(designLimits.balance.min).max(designLimits.balance.max).optional(),
-    tracking: number.min(designLimits.tracking.min).max(designLimits.tracking.max).optional(),
-    leading: number.min(designLimits.leading.min).max(designLimits.leading.max).optional(),
-    // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.
-    textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
-    textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
-    textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
-    shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
-    frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max).optional(),
-    // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
-    reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
-      .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),
-    reflectionHeight: number.min(reflectionHeightLimits.min).max(reflectionHeightLimits.max)
-      .describe("Fracción del alto de caja reservada al reflejo de una foto, de 0.1 a 0.5 (defecto 0.22).").optional(),
-    // El arco se guarda en grados horarios desde arriba y el grosor como porcentaje del radio.
-    arcStart: number.min(arcLimits.arcStart.min).max(arcLimits.arcStart.max).describe("Inicio en grados. 0 apunta hacia arriba.").optional(),
-    arcSweep: number.min(arcLimits.arcSweep.min).max(arcLimits.arcSweep.max).describe("Apertura en grados en sentido horario. 360 cierra el arco.").optional(),
-    arcThickness: number.min(arcLimits.arcThickness.min).max(arcLimits.arcThickness.max).describe("Grosor del arco o anillo como porcentaje del radio.").optional(),
-    arcArrowheads: z.enum(arcArrowheads).describe("Puntas al inicio, al final o en ambos extremos de un arco abierto.").optional(),
-    flip: z.boolean().optional(),
-  }).optional(),
+  design: layerDesignSchema.optional(),
 });
 // Los grupos apuntan a la pila de capas y su nombre los distingue dentro de la plantilla.
 export const groupNameSchema = z.string().min(1).max(160).refine((name) => name === name.trim());
@@ -250,10 +220,23 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula o placa rectangular sin imagen" });
       }
-      // El borde exterior se aplica solo a distintivos con placa rellena.
+      // El borde exterior se aplica solo a distintivos rellenos o rectángulos gráficos sin imagen.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
-          message: "Usa el borde del distintivo en una placa rellena sin imagen" });
+          message: "Usa el borde en una placa rellena o un rectángulo gráfico sin imagen" });
+      }
+      // El velo y el acabado fotográfico pertenecen solo a capas de foto.
+      if ((item.design?.photoOverlayOpacity !== undefined || item.design?.photoOverlayColor !== undefined
+        || item.design?.photoFilter !== undefined) && !acceptsPhotoStyle(item)) {
+        const photoField = item.design?.photoOverlayOpacity !== undefined ? "photoOverlayOpacity"
+          : item.design?.photoOverlayColor !== undefined ? "photoOverlayColor" : "photoFilter";
+        ctx.addIssue({ code: "custom", path: ["layers", index, "design", photoField],
+          message: "Usa el velo de color y el acabado fotográfico solo en capas de foto" });
+      }
+      // La alineación vertical explícita solo aplica a capas de texto libre.
+      if (item.design?.verticalAlign !== undefined && !acceptsTextVerticalAlign(item)) {
+        ctx.addIssue({ code: "custom", path: ["layers", index, "design", "verticalAlign"],
+          message: "Usa la alineación vertical en una capa de texto sin imagen" });
       }
       // Los logos y adornos con imagen conservan los controles de encuadre propios de su tipo.
       if (item.photoZoom !== undefined && item.kind !== "photo") {
