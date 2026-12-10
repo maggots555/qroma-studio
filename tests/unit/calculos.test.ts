@@ -20,7 +20,7 @@ import { designLimits, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
-import { memePoster, quotePoster } from "../../src/editor/posterPresets";
+import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
 import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
 import { editorialPatterns } from "../../src/editor/editorialPatterns";
@@ -302,7 +302,7 @@ test("el acuerdo revisa symbolColor y resizeCanvas escala contornos y bordes", (
 });
 
 test("las nuevas plantillas editoriales, formas, tramas y zona segura flyer cumplen el contrato", () => {
-  for (const preset of [eventInvitation(), concertPoster(), eventStory()]) {
+  for (const preset of [eventInvitation(), concertPoster(), eventStory(), comicMemePoster()]) {
     assert.equal(documentSchema.safeParse(preset).success, true, `Falló esquema en ${preset.name}`);
     assert.deepEqual(paletteWarnings(preset), [], `Avisos de acuerdo en ${preset.name}`);
   }
