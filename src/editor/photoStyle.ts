@@ -22,7 +22,25 @@ export const photoOverlayLimits = { min: 0, max: 1 } as const;
 /** Color inicial del velo cuando la persona sube la opacidad por primera vez. */
 export const defaultPhotoOverlayColor = "#0f172a";
 
-/** Indica si la capa acepta ajustes de velo de color y acabado fotográfico. */
+/** Rango del borde tipo sticker en píxeles del anuncio: 0 lo apaga y 40 deja un contorno muy grueso. */
+export const photoStickerLimits = { min: 0, max: 40 } as const;
+
+/** Color inicial del borde tipo sticker, inspirado en calcomanías troqueladas clásicas. */
+export const defaultPhotoStickerColor = "#ffffff";
+
+/** Configuración activa del velo de color que se compone sobre la silueta visible de una foto. */
+export type PhotoOverlay = {
+  fill: string;
+  opacity: number;
+};
+
+/** Configuración activa del borde tipo sticker de una foto, en píxeles del anuncio. */
+export type PhotoSticker = {
+  width: number;
+  color: string;
+};
+
+/** Indica si la capa acepta ajustes de velo de color, borde sticker y acabado fotográfico. */
 export function acceptsPhotoStyle(item: Pick<LayerData, "kind">) {
   return item.kind === "photo";
 }
@@ -43,13 +61,37 @@ export function photoCanvasFilter(enhanced: boolean, filter?: PhotoFilter): stri
 
 /**
  * Devuelve el color y la opacidad del velo sobre la foto cuando está activo, o null si está apagado.
- * El velo se pinta dentro del mismo marco recortado de la foto para dar contraste al texto que va encima.
+ * El velo se aplica respetando la transparencia real de la foto para no teñir fondos recortados.
  */
-export function photoOverlayProps(item: Pick<LayerData, "kind" | "design">) {
+export function photoOverlayProps(item: Pick<LayerData, "kind" | "design">): PhotoOverlay | null {
   const opacity = item.design?.photoOverlayOpacity ?? 0;
   if (!acceptsPhotoStyle(item) || !(opacity > 0)) return null;
   return {
     fill: item.design?.photoOverlayColor ?? defaultPhotoOverlayColor,
     opacity,
   };
+}
+
+/**
+ * Devuelve el grosor en píxeles del anuncio y el color del borde tipo sticker cuando está activo,
+ * o null si está apagado o la capa no es una foto.
+ */
+export function photoStickerProps(item: Pick<LayerData, "kind" | "design">): PhotoSticker | null {
+  const width = item.design?.photoStickerWidth ?? 0;
+  if (!acceptsPhotoStyle(item) || !(width > 0)) return null;
+  return {
+    width,
+    color: item.design?.photoStickerColor ?? defaultPhotoStickerColor,
+  };
+}
+
+/**
+ * Devuelve el margen interior en píxeles que reserva una foto `plain` en modo `contain`
+ * para que el borde tipo sticker quepa completo dentro de su caja sin recortarse.
+ * Lo comparten PhotoArtwork, ContactShadow y usePhotoCropGesture para usar la misma geometría.
+ */
+export function photoStickerInset(item: Pick<LayerData, "kind" | "style" | "fit" | "design">): number {
+  if (item.style !== "plain" || item.fit !== "contain") return 0;
+  const sticker = photoStickerProps(item);
+  return sticker ? Math.ceil(sticker.width) : 0;
 }

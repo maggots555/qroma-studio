@@ -1,3 +1,4 @@
+import { acceptsBubbleTail } from "./bubbleGeometry";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
 
@@ -7,10 +8,11 @@ export const badgeBorderLimits = { min: 0, max: 16 } as const;
 // Estos dos estilos ya se dibujan a partir de trazos propios y no usan un contorno extra sobre relleno.
 const outlineOnlyBadgeStyles = new Set<LayerData["style"]>(["badgeOutline", "badgeDouble"]);
 
-/** Indica si un distintivo relleno o un rectángulo gráfico admite un borde configurable alrededor de su caja. */
+/** Indica si un distintivo relleno, rectángulo gráfico o globo admite un borde configurable alrededor. */
 export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "assetId">) {
   return (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
-    || isPlainGraphicRect(item);
+    || isPlainGraphicRect(item)
+    || acceptsBubbleTail(item);
 }
 
 /**

@@ -1,5 +1,7 @@
 import { Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
+import { badgeBorderProps } from "./badgeBorder";
+import { bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { graphics, type GraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
@@ -68,6 +70,15 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   if (isFrameStrokeStyle(style)) {
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
     return <Path data={framePath(style, w, h, item.design)} fill={item.color}
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
+  }
+  if (isBubbleStyle(style)) {
+    // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.
+    const rawBorder = badgeBorderProps(item);
+    const safeStrokeWidth = rawBorder.strokeWidth ? Math.min(rawBorder.strokeWidth, Math.min(w, h) * 0.2) : 0;
+    const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
+    const path = bubblePath(style, w, h, item.design, safeStrokeWidth / 2);
+    return <Path data={path} fill={item.color} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
   }
   const graphic = graphics[style];

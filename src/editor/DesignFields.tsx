@@ -10,7 +10,10 @@ import { graphicGroups, graphics, graphicStyles, isGraphicStyle } from "./graphi
 import type { LayerData, PaletteAgreement } from "./model";
 import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
-import { badgeBorderLimits } from "./badgeBorder";
+import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
+import { BubbleFields } from "./BubbleFields";
+import { isBubbleStyle } from "./bubbleGeometry";
+import { TextHighlightFields } from "./TextHighlightFields";
 import { acceptsShapeShadow } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
@@ -230,7 +233,7 @@ function GraphicFields({ item, change, palette }: FieldProps) {
         ...(design && { design }),
       });
     }} />
-    {item.style === "plain" && <>
+    {item.style === "plain" && (
       <DesignRange
         label="Esquinas redondeadas"
         min={0}
@@ -242,6 +245,8 @@ function GraphicFields({ item, change, palette }: FieldProps) {
           change({ design: value > 0 ? { ...rest, frameCut: value } : Object.keys(rest).length ? rest : undefined });
         }}
       />
+    )}
+    {acceptsBadgeBorder(item) && <>
       <DesignRange
         label="Grosor del borde"
         {...badgeBorderLimits}
@@ -260,6 +265,7 @@ function GraphicFields({ item, change, palette }: FieldProps) {
           onPick={(badgeBorderColor) => change({ design: { ...item.design, badgeBorderColor } })} />
       </>}
     </>}
+    {isBubbleStyle(item.style) && <BubbleFields item={item} change={change} />}
     {pattern && <>
       <DesignRange label="Densidad" {...designLimits.density} value={item.design?.density ?? patternDensity(pattern.id)}
         onChange={(density) => change({ design: { ...item.design, density } })} />
@@ -356,6 +362,7 @@ export function TextEffectFields({ item, change, palette }: FieldProps) {
     </label>
     <BrandColorChoices value={shadowColor} palette={palette}
       onPick={(textShadowColor) => change({ design: { ...design, textShadowColor } })} />
+    <TextHighlightFields item={item} change={change} palette={palette} />
   </>;
 }
 

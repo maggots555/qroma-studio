@@ -3704,3 +3704,57 @@ test("reintenta la carga de una fuente WOFF2 si falla el primer intento", async 
   expect(attempts).toBeGreaterThanOrEqual(2);
 });
 
+/** Recorre en pantalla el borde sticker de foto, las fuentes Anton/Bangers, resaltado por renglón, globos y reacciones. */
+test("configura borde sticker en foto, fuentes Anton y Bangers, resaltado por renglón, globos y stickers de reacción", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto con borde sticker configurable.
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Foto", exact: true }).click();
+  await inspector.getByLabel("Imagen de muestra").selectOption("studio-bateria-hinchada");
+  const stickerSlider = inspector.getByRole("slider", { name: "Borde sticker" });
+  await stickerSlider.fill("12");
+  await expect(stickerSlider).toHaveValue("12");
+  await expect(inspector.getByLabel("Color del sticker")).toBeVisible();
+
+  // 2. Texto con fuentes Anton/Bangers y resaltado por renglón.
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  const fontSelect = inspector.getByLabel("Tipografía");
+  await fontSelect.selectOption("Anton");
+  await expect(fontSelect).toHaveValue("Anton");
+  await fontSelect.selectOption("Bangers");
+  await expect(fontSelect).toHaveValue("Bangers");
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  const highlightSlider = inspector.getByRole("slider", { name: "Resaltado por renglón" });
+  await highlightSlider.fill("90");
+  await expect(highlightSlider).toHaveValue("90");
+  await expect(inspector.getByLabel("Color del resaltado")).toBeVisible();
+
+  // 3. Globo de pensamiento con cola y borde cómic (y limpieza al cambiar a estrella).
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await dialog.getByRole("button", { name: "Globo de pensamiento", exact: true }).click();
+  const tailSelect = inspector.getByLabel("Dirección de cola");
+  await tailSelect.selectOption("right");
+  await expect(tailSelect).toHaveValue("right");
+  const tailOffset = inspector.getByRole("slider", { name: "Posición de cola" });
+  await tailOffset.fill("65");
+  await expect(tailOffset).toHaveValue("65");
+  const borderSlider = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await borderSlider.fill("4");
+  await expect(borderSlider).toHaveValue("4");
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("star");
+  await expect(inspector.getByLabel("Dirección de cola")).toHaveCount(0);
+
+  // 4. Sticker de la categoría Reacciones desde la galería de formas.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reacciones", exact: true }).click();
+  await dialog.getByRole("button", { name: "Fuego", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("fireIcon");
+});
+
+

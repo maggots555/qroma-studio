@@ -1,10 +1,12 @@
 import { arcPath, arcStyles } from "./arcGeometry";
+import { bubblePath } from "./bubbleGeometry";
 import { generalGraphicGroups, generalGraphics, generalGraphicStyles } from "./generalGraphics";
+import { reactionGraphicGroups, reactionGraphics, reactionGraphicStyles } from "./reactionGraphics";
 
 /** Claves que se guardan en las plantillas, en el orden en que aparecen en la galería. */
 export const graphicStyles = [
   "plain", "arrow", "connector", "curvedArrow", "chevrons", "ribbon", "seal", "priceTag",
-  "ticket", "speechBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
+  "ticket", "speechBubble", "thoughtBubble", "shoutBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
   "underline", "marker", "dryBrush", "doubleStroke", "waveStroke",
   "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", ...arcStyles, "diamond", "divider", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
@@ -12,12 +14,13 @@ export const graphicStyles = [
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
   "steppedAccentLine",
   ...generalGraphicStyles,
+  ...reactionGraphicStyles,
 ] as const;
 export type GraphicStyle = (typeof graphicStyles)[number];
 
 // Orden compartido por la galería y el selector de formas del inspector.
 export const graphicGroups = [
-  "Gráficos", ...generalGraphicGroups, "Tramas", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas",
+  "Gráficos", ...generalGraphicGroups, ...reactionGraphicGroups, "Tramas", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas",
 ] as const;
 
 /** Cada recurso tiene un nombre visible, una categoría y un contorno SVG dibujado en su propia caja de ancho y alto. */
@@ -75,7 +78,15 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   },
   speechBubble: {
     name: "Globo de diálogo", group: "Gráficos", width: 108, height: 80,
-    path: "M17 0H91Q108 0 108 17V46Q108 63 91 63H42L18 80L22 63H17Q0 63 0 46V17Q0 0 17 0Z",
+    path: bubblePath("speechBubble", 108, 80),
+  },
+  thoughtBubble: {
+    name: "Globo de pensamiento", group: "Gráficos", width: 108, height: 86,
+    path: bubblePath("thoughtBubble", 108, 86),
+  },
+  shoutBubble: {
+    name: "Globo de grito", group: "Gráficos", width: 112, height: 86,
+    path: bubblePath("shoutBubble", 112, 86),
   },
   sparkle: {
     name: "Destellos", group: "Gráficos", width: 90, height: 74,
@@ -243,6 +254,7 @@ export const graphics: Record<GraphicStyle, Graphic> = {
     path: "M7 5L146 0L139 8L0 13Z M25 16L135 12L124 20L21 23Z",
   },
   ...generalGraphics,
+  ...reactionGraphics,
 };
 
 /** Comprueba si el estilo guardado en una capa tiene un dibujo en el catálogo. */

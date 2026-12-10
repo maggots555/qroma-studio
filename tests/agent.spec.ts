@@ -2455,3 +2455,89 @@ test("el MCP compone y mide velo y filtro en foto, texto alineado abajo y rectá
   }
 });
 
+/** Comprueba por MCP el velo con respeto alfa, borde sticker, Anton/Bangers, resaltado por renglón, globos y reacciones. */
+test("el MCP compone y mide velo alfa, borde sticker, Anton/Bangers, resaltado por renglón, globos y reacciones", async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let directory: string | undefined;
+  try {
+    const receta = {
+      name: "Meme mejoras motor",
+      base: { type: "blank", width: 800, height: 800 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#0b1020" } },
+        { op: "add", kind: "photo", name: "Batería", set: {
+          assetId: "studio-bateria-hinchada", x: 40, y: 220, width: 320, height: 260, fit: "contain",
+          design: {
+            photoOverlayColor: "#ef4444", photoOverlayOpacity: 0.45,
+            photoStickerWidth: 10, photoStickerColor: "#ffffff",
+          },
+        } },
+        { op: "add", kind: "text", name: "Titular", set: {
+          text: "MODO COJÍN ACTIVADO", x: 50, y: 50, width: 700, height: 96,
+          font: "Anton", fontSize: 58, align: "center", ink: "#0b1020",
+          design: { textHighlightColor: "#facc15", textHighlightOpacity: 1 },
+        } },
+        { op: "add", kind: "graphic", name: "Globo grito", set: {
+          style: "shoutBubble", x: 390, y: 210, width: 360, height: 210, color: "#ffffff",
+          design: { bubbleTailSide: "left", bubbleTailOffset: 45, badgeBorderWidth: 4, badgeBorderColor: "#0b1020" },
+        } },
+        { op: "add", kind: "text", name: "Exclamación", set: {
+          text: "¡AGUANTA!", x: 440, y: 270, width: 260, height: 90,
+          font: "Bangers", fontSize: 46, align: "center", ink: "#0b1020",
+        } },
+        { op: "add", kind: "graphic", name: "Fuego", set: {
+          style: "fireIcon", x: 640, y: 540, width: 100, height: 120, color: "#f97316",
+        } },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: unknown[] };
+    // El contraste de Titular (#0b1020 sobre fondo #0b1020) pasa sin avisos gracias al resaltado amarillo por renglón.
+    expect(report.warnings).toEqual([]);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("Faltan archivos generados del meme.");
+    directory = dirname(qroma);
+
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: qroma } });
+    const saved = toolData(opened) as unknown as TemplateDocument;
+    expect(saved.layers.find((l) => l.name === "Batería")?.design).toMatchObject({
+      photoOverlayColor: "#ef4444", photoOverlayOpacity: 0.45,
+      photoStickerWidth: 10, photoStickerColor: "#ffffff",
+    });
+    expect(saved.layers.find((l) => l.name === "Titular")).toMatchObject({
+      font: "Anton",
+      design: { textHighlightColor: "#facc15", textHighlightOpacity: 1 },
+    });
+    expect(saved.layers.find((l) => l.name === "Globo grito")?.design).toMatchObject({
+      bubbleTailSide: "left", bubbleTailOffset: 45, badgeBorderWidth: 4, badgeBorderColor: "#0b1020",
+    });
+    expect(saved.layers.find((l) => l.name === "Fuego")?.style).toBe("fireIcon");
+
+    // Comprueba que la esquina transparente de la caja de la foto conserva el fondo #0b1020 (sin cuadro rojo fantasma).
+    const pngBase64 = (await readFile(png)).toString("base64");
+    const cornerRgb = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      const [r, g, b] = ctx.getImageData(46, 226, 1, 1).data;
+      return [r, g, b];
+    }, pngBase64);
+    expect(cornerRgb).toEqual([11, 16, 32]);
+  } finally {
+    await client.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});
+
+

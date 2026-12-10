@@ -3,9 +3,11 @@ import { DesignRange } from "./DesignFields";
 import type { LayerData, PaletteAgreement } from "./model";
 import {
   defaultPhotoOverlayColor,
+  defaultPhotoStickerColor,
   photoFilterLabels,
   photoFilters,
   photoOverlayLimits,
+  photoStickerLimits,
   type PhotoFilter,
 } from "./photoStyle";
 
@@ -28,6 +30,8 @@ export function PhotoStyleFields({
   const filter: PhotoFilter = design?.photoFilter ?? "none";
   const overlayOpacity = design?.photoOverlayOpacity ?? 0;
   const overlayColor = design?.photoOverlayColor ?? defaultPhotoOverlayColor;
+  const stickerWidth = design?.photoStickerWidth ?? 0;
+  const stickerColor = design?.photoStickerColor ?? defaultPhotoStickerColor;
   return (
     <>
       <label>
@@ -74,6 +78,39 @@ export function PhotoStyleFields({
             value={overlayColor}
             palette={palette}
             onPick={(photoOverlayColor) => patch({ design: { ...design, photoOverlayColor } })}
+          />
+        </>
+      )}
+      <DesignRange
+        label="Borde sticker"
+        min={photoStickerLimits.min}
+        max={photoStickerLimits.max}
+        step={0.5}
+        value={stickerWidth}
+        unit=" px"
+        onChange={(photoStickerWidth) => patch({
+          design: {
+            ...design,
+            photoStickerWidth,
+            ...(photoStickerWidth > 0 && !design?.photoStickerColor && { photoStickerColor: defaultPhotoStickerColor }),
+          },
+        })}
+      />
+      {stickerWidth > 0 && (
+        <>
+          <label className="color-line">
+            Color del sticker
+            <input
+              type="color"
+              aria-label="Color del sticker"
+              value={stickerColor}
+              onChange={(event) => patch({ design: { ...design, photoStickerColor: event.target.value } })}
+            />
+          </label>
+          <BrandColorChoices
+            value={stickerColor}
+            palette={palette}
+            onPick={(photoStickerColor) => patch({ design: { ...design, photoStickerColor } })}
           />
         </>
       )}

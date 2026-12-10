@@ -5,8 +5,9 @@ import { acceptsBadgeGradient } from "./gradientFill";
 import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
 } from "./model";
-import { photoOverlayProps } from "./photoStyle";
+import { photoOverlayProps, photoStickerProps } from "./photoStyle";
 import { defaultTextOutlineColor } from "./textEffects";
+import { textHighlightProps } from "./textHighlight";
 
 export type PaletteWarning = {
   code: "PALETTE_COLOR" | "PALETTE_FONT";
@@ -54,9 +55,11 @@ export function paintedColors(item: LayerData): string[] {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
   if (item.kind === "photo") {
-    // Una foto por sí sola no entra al acuerdo; si la persona activó un velo de color, ese tinte sí se vigila.
+    // Una foto por sí sola no entra al acuerdo; si activa velo o borde sticker, esos colores sí se vigilan.
     const overlay = photoOverlayProps(item);
     if (overlay) add(overlay.fill);
+    const sticker = photoStickerProps(item);
+    if (sticker) add(sticker.color);
     return colors;
   }
   if (item.kind === "background") {
@@ -91,6 +94,8 @@ export function paintedColors(item: LayerData): string[] {
   if (drawsLetters && item.text.trim() && (item.design?.textOutlineWidth ?? 0) > 0) {
     add(item.design?.textOutlineColor ?? defaultTextOutlineColor);
   }
+  const highlight = item.text.trim() ? textHighlightProps(item) : null;
+  if (highlight) add(highlight.color);
   // El color de una palabra se ve igual que la tinta de la capa. También tiene que caber en el acuerdo.
   for (const word of item.wordStyles?.words ?? []) add(word.ink);
   if ((item.design?.textShadowOpacity ?? 0) > 0) add(item.design?.textShadowColor);

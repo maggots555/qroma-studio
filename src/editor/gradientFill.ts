@@ -1,5 +1,6 @@
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
 import { acceptsBadgeBorder } from "./badgeBorder";
+import { acceptsBubbleTail } from "./bubbleGeometry";
 import type { LayerData } from "./model";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
@@ -42,6 +43,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   }
   if ((item.design?.badgeBorderWidth ?? 0) > 0 && patch.design?.badgeBorderWidth === undefined && !acceptsBadgeBorder(target)) {
     design = { ...item.design, ...design, badgeBorderWidth: 0 };
+  }
+  if (
+    (item.design?.bubbleTailSide !== undefined || item.design?.bubbleTailOffset !== undefined)
+    && patch.design?.bubbleTailSide === undefined
+    && patch.design?.bubbleTailOffset === undefined
+    && !acceptsBubbleTail(target)
+  ) {
+    const { bubbleTailSide: _side, bubbleTailOffset: _offset, ...rest } = { ...item.design, ...design };
+    design = rest;
   }
   return design;
 }

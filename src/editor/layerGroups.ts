@@ -1,6 +1,7 @@
-import { designLimits, hasBrandArtwork } from "./designs";
+import { hasBrandArtwork } from "./designs";
 import { detachConnectorEnds, isConnector, remapConnector, scaledConnector } from "./connectors";
 import { layerSelectionBounds } from "./layerLayout";
+import { scaledLayerDesign } from "./layerResize";
 import { blank, groupNameSchema, kindNames, uid, type LayerData, type LayerGroup, type TemplateDocument } from "./model";
 
 /** Capas de una copia, ordenadas de atrás hacia delante y con sus recursos de imagen. */
@@ -108,7 +109,7 @@ function placeLayers(layers: LayerData[], placement: GroupPlacement, references 
         Math.min(width, height, fontSize) < 0.000001 || fontSize > 8192) {
       throw Error("La escala deja una capa o su texto fuera de las medidas admitidas.");
     }
-    const outline = item.design?.textOutlineWidth;
+    const design = scale !== 1 ? scaledLayerDesign(item.design, scale) : item.design;
     // Los tamaños propios de las palabras son píxeles y escalan junto con el tamaño general de la capa.
     const wordStyles = item.wordStyles;
     const words = scale !== 1 && wordStyles?.words.map((word) => {
@@ -121,10 +122,8 @@ function placeLayers(layers: LayerData[], placement: GroupPlacement, references 
       ...item, x: nextX, y: nextY, width, height, fontSize,
       ...(isConnector(item) && { connector: scaledConnector(item, scale) }),
       ...(wordStyles && words && { wordStyles: { ...wordStyles, words } }),
-      // El contorno está en píxeles. El espaciado y los recortes ya son proporciones y escalan con la caja.
-      ...(outline && scale !== 1 && {
-        design: { ...item.design, textOutlineWidth: Math.min(outline * scale, designLimits.textOutlineWidth.max) },
-      }),
+      // Los grosores guardados en píxeles (contorno, borde y sticker) escalan junto con el grupo.
+      ...(design !== item.design && { design }),
     };
   });
 }

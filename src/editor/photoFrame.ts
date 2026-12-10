@@ -1,4 +1,4 @@
-import type { SceneContext } from "konva/lib/Context";
+import type { Context } from "konva/lib/Context";
 import { photoFrames } from "./designs";
 import type { LayerData } from "./model";
 
@@ -9,7 +9,7 @@ export function photoFrameClip(item: LayerData) {
   const halfSide = Math.min(width, height) / 2;
 
   /** Traza el contorno visible de la foto sin alterar sus píxeles ni su escala de encuadre. */
-  function trace(context: SceneContext) {
+  function trace(context: Context) {
     if (style === "photoRound" || style === "photoOval") {
       const radiusX = style === "photoRound" ? halfSide : width / 2;
       const radiusY = style === "photoRound" ? halfSide : height / 2;

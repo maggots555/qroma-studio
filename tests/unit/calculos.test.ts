@@ -25,8 +25,13 @@ import { concertPoster, eventInvitation, eventStory } from "../../src/editor/edi
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
 import { editorialPatterns } from "../../src/editor/editorialPatterns";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
-import { photoCanvasFilter, photoOverlayProps } from "../../src/editor/photoStyle";
+import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
+import { acceptsTextHighlight, highlightPillRect, textHighlightProps } from "../../src/editor/textHighlight";
+import { acceptsBubbleTail, bubblePath, bubbleStyles, bubbleTailSides } from "../../src/editor/bubbleGeometry";
+import { reactionGraphicStyles } from "../../src/editor/reactionGraphics";
+import { graphics } from "../../src/editor/graphics";
+import { scaledLayerDesign } from "../../src/editor/layerResize";
 import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
 import { exportFileName, normalizedExportQuality } from "../../src/editor/exportFormat";
 
@@ -381,4 +386,71 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   assert.equal(exportFileName("Cartel", "webp"), "Cartel.webp");
   assert.equal(normalizedExportQuality(85), 0.85);
   assert.equal(normalizedExportQuality(10), 0.6);
+});
+
+test("borde sticker en foto, fuentes Anton/Bangers, resaltado por renglón, globos paramétricos y stickers de reacción", () => {
+  // 1. Borde sticker en foto, escalado proporcional y vigilancia en acuerdo visual.
+  const photo = layer("photo", "Batería", {
+    assetId: "studio-bateria-hinchada",
+    design: { photoStickerWidth: 12, photoStickerColor: "#00ff88" },
+  });
+  assert.deepEqual(photoStickerProps(photo), { width: 12, color: "#00ff88" });
+  assert.equal(photoStickerInset(photo), 12);
+  assert.equal(photoStickerInset({ ...photo, fit: "cover" }), 0);
+  assert.equal(photoStickerInset({ ...photo, style: "photoRound" }), 0);
+  assert.equal(scaledLayerDesign(photo.design, 2)?.photoStickerWidth, 24);
+  assert.equal(scaledLayerDesign(photo.design, 10)?.photoStickerWidth, 40);
+  const quiet = quotePoster();
+  const stickerWarnings = paletteWarnings({ ...quiet, layers: [...quiet.layers, photo] });
+  assert.ok(stickerWarnings.some((w) => w.code === "PALETTE_COLOR" && w.layer === "Batería" && w.value === "#00ff88"));
+
+  // 2. Fuentes display Anton y Bangers + resaltado por renglón en texto.
+  const contract = documentContract();
+  assert.ok(contract.fonts.includes("Anton"));
+  assert.ok(contract.fonts.includes("Bangers"));
+  assert.deepEqual(contract.design.bubbleTailSide, [...bubbleTailSides]);
+  const caption = layer("text", "Remate", {
+    font: "Anton", text: "TODO BAJO CONTROL",
+    design: { textHighlightColor: "#facc15", textHighlightOpacity: 0.9 },
+  });
+  assert.equal(acceptsTextHighlight(caption), true);
+  assert.deepEqual(textHighlightProps(caption), { color: "#facc15", opacity: 0.9 });
+  const pill = highlightPillRect({ x: 100, y: 40, width: 200, height: 50 }, 48, 500);
+  assert.ok(pill && pill.x < 100 && pill.width > 200 && pill.radius > 0);
+  assert.equal(highlightPillRect({ x: 0, y: 0, width: 0, height: 40 }, 40, 400), null);
+
+  // 3. Globos paramétricos (speechBubble, thoughtBubble, shoutBubble) y limpieza al cambiar de forma.
+  for (const style of bubbleStyles) {
+    for (const side of bubbleTailSides) {
+      const path = bubblePath(style, 320, 180, { bubbleTailSide: side, bubbleTailOffset: 60 }, 2);
+      assert.ok(path.startsWith("M") && path.includes("Z"), `${style} (${side}) debe generar un trazado SVG cerrado`);
+    }
+  }
+  const bubble = layer("graphic", "Globo", {
+    style: "thoughtBubble", width: 320, height: 180, color: "#ffffff", ink: "#111827",
+    design: { bubbleTailSide: "right", bubbleTailOffset: 65, badgeBorderWidth: 4, badgeBorderColor: "#111827" },
+  });
+  assert.equal(acceptsBubbleTail(bubble), true);
+  assert.equal(acceptsBadgeBorder(bubble), true);
+  const switched = patchBadgeDesign(bubble, { style: "star" });
+  assert.equal(switched?.badgeBorderWidth, 0);
+  assert.equal(switched?.bubbleTailSide, undefined);
+  assert.equal(switched?.bubbleTailOffset, undefined);
+
+  // 4. Stickers de reacción en el catálogo y traducción de alias en recetas.
+  for (const style of reactionGraphicStyles) {
+    assert.equal(graphics[style].group, "Reacciones");
+    assert.ok(graphics[style].path.startsWith("M"));
+  }
+  const recipe = normalizeRecipe({
+    changes: [
+      { op: "add", kind: "text", name: "Meme", set: { text: "UPS", font: "Bangers", textHighlightOpacity: "85%", textHighlightColor: "#facc15" } },
+      { op: "add", kind: "graphic", name: "Diálogo", set: { style: "speechBubble", bubbleTailSide: "derecha", bubbleTailOffset: 70 } },
+    ],
+  }) as {
+    changes: Array<{ set: { design?: { textHighlightOpacity?: number; bubbleTailSide?: string; bubbleTailOffset?: number } } }>;
+  };
+  assert.equal(recipe.changes[0].set.design?.textHighlightOpacity, 0.85);
+  assert.equal(recipe.changes[1].set.design?.bubbleTailSide, "right");
+  assert.equal(recipe.changes[1].set.design?.bubbleTailOffset, 70);
 });

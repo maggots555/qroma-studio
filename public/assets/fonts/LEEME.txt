@@ -14,8 +14,10 @@ El documento guarda el nombre de siempre. El lienzo dibuja el archivo de esta ca
   Bricolage Grotesque        → Bricolage Grotesque
   Fraunces                   → Fraunces
   IBM Plex Mono              → IBM Plex Mono
+  Anton                      → Anton
+  Bangers                    → Bangers
 
-Cada familia trae peso regular (400) y negrita (700) bajo la licencia SIL Open Font License 1.1. El archivo LICENCIA-<familia>.txt conserva el texto legal correspondiente.
+Cada familia trae peso regular (400) y negrita (700) bajo la licencia SIL Open Font License 1.1, salvo Anton y Bangers que son fuentes display de un solo peso nativo (400) y se reutilizan también al activar negrita. El archivo LICENCIA-<familia>.txt conserva el texto legal correspondiente.
 
 Arimo, Inter y Barlow Condensed también incluyen cursiva auténtica en ambos pesos. Los seis WOFF2 latinos vienen de @fontsource/arimo, @fontsource/inter y @fontsource/barlow-condensed en la versión 5.3.0. Cada cursiva conserva la revisión y la licencia de su variante recta.
 

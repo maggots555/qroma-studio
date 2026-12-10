@@ -13,6 +13,8 @@ import { acceptsLayerBlend, blendModes } from "./layerBlend";
 import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
 import { acceptsPhotoStyle } from "./photoStyle";
+import { acceptsBubbleTail } from "./bubbleGeometry";
+import { acceptsTextHighlight } from "./textHighlight";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
@@ -53,6 +55,8 @@ export const fontNames = [
   "Bricolage Grotesque",
   "Fraunces",
   "IBM Plex Mono",
+  "Anton",
+  "Bangers",
 ] as const;
 
 // Los estilos registran posiciones de palabra sobre un texto de referencia. El contenido sigue siendo un solo campo.
@@ -220,18 +224,34 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula o placa rectangular sin imagen" });
       }
-      // El borde exterior se aplica solo a distintivos rellenos o rectángulos gráficos sin imagen.
+      // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos o globos sin imagen.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
-          message: "Usa el borde en una placa rellena o un rectángulo gráfico sin imagen" });
+          message: "Usa el borde en una placa rellena, un rectángulo gráfico o un globo sin imagen" });
       }
-      // El velo y el acabado fotográfico pertenecen solo a capas de foto.
-      if ((item.design?.photoOverlayOpacity !== undefined || item.design?.photoOverlayColor !== undefined
-        || item.design?.photoFilter !== undefined) && !acceptsPhotoStyle(item)) {
-        const photoField = item.design?.photoOverlayOpacity !== undefined ? "photoOverlayOpacity"
-          : item.design?.photoOverlayColor !== undefined ? "photoOverlayColor" : "photoFilter";
+      // El velo, el borde sticker y el acabado fotográfico pertenecen solo a capas de foto.
+      const photoField = item.design?.photoOverlayOpacity !== undefined ? "photoOverlayOpacity"
+        : item.design?.photoOverlayColor !== undefined ? "photoOverlayColor"
+        : item.design?.photoFilter !== undefined ? "photoFilter"
+        : item.design?.photoStickerWidth !== undefined ? "photoStickerWidth"
+        : item.design?.photoStickerColor !== undefined ? "photoStickerColor" : null;
+      if (photoField && !acceptsPhotoStyle(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", photoField],
-          message: "Usa el velo de color y el acabado fotográfico solo en capas de foto" });
+          message: "Usa el velo de color, el borde sticker y el acabado fotográfico solo en capas de foto" });
+      }
+      // El resaltado por renglón solo aplica a capas de texto libre.
+      const highlightField = item.design?.textHighlightOpacity !== undefined ? "textHighlightOpacity"
+        : item.design?.textHighlightColor !== undefined ? "textHighlightColor" : null;
+      if (highlightField && !acceptsTextHighlight(item)) {
+        ctx.addIssue({ code: "custom", path: ["layers", index, "design", highlightField],
+          message: "Usa el resaltado por renglón en una capa de texto sin imagen" });
+      }
+      // La dirección y posición de la cola solo aplican a globos de diálogo, pensamiento o grito.
+      const bubbleField = item.design?.bubbleTailSide !== undefined ? "bubbleTailSide"
+        : item.design?.bubbleTailOffset !== undefined ? "bubbleTailOffset" : null;
+      if (bubbleField && !acceptsBubbleTail(item)) {
+        ctx.addIssue({ code: "custom", path: ["layers", index, "design", bubbleField],
+          message: "Usa la cola de globo solo en speechBubble, thoughtBubble o shoutBubble" });
       }
       // La alineación vertical explícita solo aplica a capas de texto libre.
       if (item.design?.verticalAlign !== undefined && !acceptsTextVerticalAlign(item)) {

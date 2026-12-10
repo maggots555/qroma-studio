@@ -1,20 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
-import { Group, Image as CanvasImage, Rect, Text } from "react-konva";
+import { Group, Image as CanvasImage, Rect, Shape, Text } from "react-konva";
 import { ContactShadow } from "./ContactShadow";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
 import { photoFrameClip } from "./photoFrame";
 import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
-import { photoOverlayProps, type PhotoFilter } from "./photoStyle";
+import { renderStickerSurface, type Bitmap } from "./photoRender";
+import {
+  photoOverlayProps,
+  photoStickerInset,
+  photoStickerProps,
+  type PhotoFilter,
+  type PhotoOverlay,
+} from "./photoStyle";
 import { photoBitmapNodeName } from "./usePhotoCropGesture";
-import type { Bitmap } from "./Scene";
 
 /**
  * Ajusta la foto a su caja y aplica el zoom sobre esa escala base. La posición decide qué zona
  * queda visible. La sombra de apoyo se dibuja detrás del producto, en el mismo marco.
  * El reflejo usa la franja inferior de la caja y se desvanece suavemente hacia transparente.
- * El marco recorta la caja final, incluido el reflejo, tanto en el lienzo como al exportar.
+ * Cuando el borde tipo sticker está activo, rodea la silueta real de PNG recortados o el borde
+ * del marco geométrico sin salirse de la caja de la capa.
  */
 export function PhotoArtwork({
   item: l,
@@ -27,22 +34,74 @@ export function PhotoArtwork({
 }) {
   const clipFunc = photoFrameClip(l);
   const box = image ? photoCropBox(l, image) : null;
-  const overlay = photoOverlayProps(l);
+  const sticker = photoStickerProps(l);
+  const stickerPad = photoStickerInset(l);
+  const usesCutoutSticker = stickerPad > 0;
+
+  // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
+  const cutoutFrame = useMemo(() => {
+    if (!box || !usesCutoutSticker) return null;
+    return {
+      ...l,
+      width: Math.max(1, l.width - stickerPad * 2),
+      height: Math.max(1, box.height - stickerPad * 2),
+      reflection: false,
+    };
+  }, [box?.height, usesCutoutSticker, l, stickerPad]);
+
+  const cutoutBox = useMemo(() => {
+    if (!image || !cutoutFrame) return null;
+    return photoCropBox(cutoutFrame, image);
+  }, [image, cutoutFrame]);
+
+  // Memoriza el lienzo auxiliar del sticker para regenerarlo solo si cambian imagen, caja o grosor/color.
+  const stickerSurface = useMemo(() => {
+    if (!image || !cutoutBox || !sticker || !usesCutoutSticker) return null;
+    return renderStickerSurface(
+      image,
+      cutoutBox.width,
+      cutoutBox.imageHeight,
+      sticker.width,
+      sticker.color,
+    );
+  }, [image, cutoutBox?.width, cutoutBox?.imageHeight, sticker?.width, sticker?.color, usesCutoutSticker]);
+
   const reflection = reflectionSettings(l);
   const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
   // Memoriza el lienzo auxiliar del reflejo para regenerarlo solo cuando cambia la imagen, el encuadre o sus ajustes.
   const reflectionCanvas = useMemo(() => {
     if (!image || !box || !reflection.enabled || !(reflectionHeight > 0)) return null;
-    return renderReflectionSurface(image, {
+    const source = stickerSurface?.canvas ?? image;
+    const drawX = cutoutBox ? cutoutBox.x : box.x;
+    const drawY = cutoutBox ? cutoutBox.y : box.y;
+    const drawWidth = cutoutBox && stickerSurface ? cutoutBox.width + stickerSurface.pad * 2 : box.width;
+    const drawHeight = cutoutBox && stickerSurface ? cutoutBox.imageHeight + stickerSurface.pad * 2 : box.imageHeight;
+    return renderReflectionSurface(source, {
       width: l.width,
       height: reflectionHeight,
-      x: box.x,
-      y: box.height - box.y,
-      imageWidth: box.width,
-      imageHeight: box.imageHeight,
+      x: drawX,
+      y: box.height - drawY,
+      imageWidth: drawWidth,
+      imageHeight: drawHeight,
       opacity: reflection.opacity,
     });
-  }, [image, box?.x, box?.y, box?.width, box?.imageHeight, box?.height, l.width, reflectionHeight, reflection.enabled, reflection.opacity]);
+  }, [
+    image,
+    stickerSurface,
+    cutoutBox?.x,
+    cutoutBox?.y,
+    cutoutBox?.width,
+    cutoutBox?.imageHeight,
+    box?.x,
+    box?.y,
+    box?.width,
+    box?.imageHeight,
+    box?.height,
+    l.width,
+    reflectionHeight,
+    reflection.enabled,
+    reflection.opacity,
+  ]);
 
   // La caja temporal usa grises neutros y texto oscuro para distinguirse de una foto cargada.
   if (!image || !box) {
@@ -78,24 +137,42 @@ export function PhotoArtwork({
   return (
     <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
       <Group clipWidth={l.width} clipHeight={box.height}>
-        <ContactShadow item={l} image={image} />
-        <CanvasImage
-          name={photoBitmapNodeName}
-          image={image}
-          x={box.x}
-          y={box.y}
-          width={box.width}
-          height={box.imageHeight}
-        />
-        {overlay && (
-          // Se ciñe a la imagen real (box) dentro del grupo recortado para no teñir espacios vacíos en modo contain.
-          <Rect
+        {cutoutFrame ? (
+          // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
+          <Group x={stickerPad} y={stickerPad}>
+            <ContactShadow item={cutoutFrame} image={image} />
+          </Group>
+        ) : (
+          <ContactShadow item={l} image={image} />
+        )}
+        {stickerSurface && cutoutBox ? (
+          <CanvasImage
+            name={photoBitmapNodeName}
+            image={stickerSurface.canvas}
+            x={cutoutBox.x}
+            y={cutoutBox.y}
+            width={cutoutBox.width + stickerSurface.pad * 2}
+            height={cutoutBox.imageHeight + stickerSurface.pad * 2}
+          />
+        ) : (
+          <CanvasImage
+            name={photoBitmapNodeName}
+            image={image}
             x={box.x}
             y={box.y}
             width={box.width}
             height={box.imageHeight}
-            fill={overlay.fill}
-            opacity={overlay.opacity}
+          />
+        )}
+        {sticker && !clipFunc && l.fit === "cover" && (
+          // En fotos rectangulares cubiertas, dibuja el borde sticker por dentro de la caja.
+          <Rect
+            x={sticker.width / 2}
+            y={sticker.width / 2}
+            width={Math.max(1, l.width - sticker.width)}
+            height={Math.max(1, box.height - sticker.width)}
+            stroke={sticker.color}
+            strokeWidth={sticker.width}
             listening={false}
           />
         )}
@@ -108,27 +185,56 @@ export function PhotoArtwork({
           height={reflectionHeight}
         />
       )}
+      {sticker && clipFunc && (
+        // El grupo padre recorta la mitad exterior del trazo, dejando el grosor exacto del sticker hacia adentro.
+        <Shape
+          width={l.width}
+          height={l.height}
+          stroke={sticker.color}
+          strokeWidth={sticker.width * 2}
+          lineJoin="round"
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            clipFunc(context);
+            context.strokeShape(shape);
+          }}
+        />
+      )}
     </Group>
   );
 }
 
-/** Carga la combinación de foto, máscara y mejora de esta capa y muestra su estado mientras espera. */
+/** Carga la combinación de foto, máscara, mejora, acabado y velo de esta capa mientras espera. */
 export function PhotoLayer({
   item: l,
   load,
 }: {
   item: LayerData;
-  load: (id: string, mask: string | null, enhance: boolean, filter?: PhotoFilter) => Promise<Bitmap>;
+  load: (
+    id: string,
+    mask: string | null,
+    enhance: boolean,
+    filter?: PhotoFilter,
+    overlay?: PhotoOverlay | null,
+  ) => Promise<Bitmap>;
 }) {
   const filter = l.design?.photoFilter;
-  const key = [l.assetId, l.maskId, l.enhanced, filter ?? "none"].join("|");
+  const overlay = photoOverlayProps(l);
+  const key = [
+    l.assetId,
+    l.maskId,
+    l.enhanced,
+    filter ?? "none",
+    overlay ? `${overlay.fill}@${overlay.opacity}` : "no-overlay",
+  ].join("|");
   const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
     null,
   );
   useEffect(() => {
     let alive = true;
     if (l.assetId)
-      load(l.assetId, l.maskId, l.enhanced, filter)
+      load(l.assetId, l.maskId, l.enhanced, filter, overlay)
         .then((image) => {
           if (alive) set({ key, image });
         })
@@ -138,7 +244,7 @@ export function PhotoLayer({
     return () => {
       alive = false;
     };
-  }, [key, l.assetId, l.maskId, l.enhanced, filter, load]);
+  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, load]);
   const image = loaded?.key === key ? loaded.image : null;
   return (
     <PhotoArtwork

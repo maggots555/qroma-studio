@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { arcArrowheads, arcLimits } from "./arcGeometry";
 import { badgeBorderLimits } from "./badgeBorder";
+import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { designLimits } from "./designs";
-import { photoFilters, photoOverlayLimits } from "./photoStyle";
+import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
+import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
 
 const number = z.number();
@@ -32,6 +34,10 @@ export const layerDesignSchema = z.strictObject({
     .describe("Alineación vertical dentro de la caja de texto: top, middle o bottom.").optional(),
   // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.
   textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
+  // El resaltado por renglón pinta pastillas detrás de cada línea de texto (0 apagado, 1 opaco).
+  textHighlightColor: hex.describe("Color hexadecimal del resaltado de fondo por renglón en una capa de texto.").optional(),
+  textHighlightOpacity: number.min(textHighlightLimits.min).max(textHighlightLimits.max)
+    .describe("Opacidad del resaltado por renglón en una capa de texto, de 0 (apagado) a 1.").optional(),
   textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
   textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
@@ -47,6 +53,15 @@ export const layerDesignSchema = z.strictObject({
     .describe("Opacidad del velo de color sobre una foto, de 0 (apagado) a 1.").optional(),
   photoFilter: z.enum(photoFilters)
     .describe("Acabado de color en una foto: none, bw, warm, cool o contrast.").optional(),
+  // El borde tipo sticker rodea la silueta real de una foto recortada o su marco geométrico en píxeles del anuncio.
+  photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
+    .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),
+  photoStickerColor: hex.describe("Color hexadecimal del borde tipo sticker de una foto (defecto #ffffff).").optional(),
+  // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
+  bubbleTailSide: z.enum(bubbleTailSides)
+    .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),
+  bubbleTailOffset: number.min(bubbleTailOffsetLimits.min).max(bubbleTailOffsetLimits.max)
+    .describe("Posición porcentual de la cola a lo largo del borde del globo, de 15 a 85.").optional(),
   // El arco se guarda en grados horarios desde arriba y el grosor como porcentaje del radio.
   arcStart: number.min(arcLimits.arcStart.min).max(arcLimits.arcStart.max).describe("Inicio en grados. 0 apunta hacia arriba.").optional(),
   arcSweep: number.min(arcLimits.arcSweep.min).max(arcLimits.arcSweep.max).describe("Apertura en grados en sentido horario. 360 cierra el arco.").optional(),

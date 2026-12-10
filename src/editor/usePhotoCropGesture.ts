@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import Konva from "konva";
 import { photoZoomLimits, type LayerData } from "./model";
 import { movePhotoCrop, zoomPhotoCrop, type PhotoCrop } from "./photoCrop";
+import { photoStickerInset } from "./photoStyle";
 import { wheelZoomFactor } from "./useCanvasZoom";
 
 // Scene da este nombre a la imagen principal. El reflejo se dibuja en un nodo aparte.
@@ -31,7 +32,7 @@ export function usePhotoCropGesture(
   // Un guardado puede reconstruir la capa con los mismos datos. Reinicia solo si cambia su encuadre o su origen.
   const scope = photo && [photo.id, photo.assetId, photo.maskId, photo.enhanced, photo.x, photo.y,
     photo.rotation, photo.width, photo.height, photo.fit, photo.reflection, photo.design?.reflectionHeight,
-    photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
+    photo.design?.photoStickerWidth, photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
   const photoId = photo?.id;
 
   useLayoutEffect(() => {
@@ -85,7 +86,14 @@ export function usePhotoCropGesture(
     const bitmap = node.findOne<Konva.Image>("." + photoBitmapNodeName)?.image();
     // Si el recurso sigue cargando, espera a que exista un mapa de bits con las dimensiones reales.
     if (!point || !(bitmap instanceof HTMLImageElement || bitmap instanceof HTMLCanvasElement)) return;
-    return { frame: { ...photo, ...draft.current }, point, bitmap };
+    const frame = { ...photo, ...draft.current };
+    const pad = photoStickerInset(frame);
+    // Si la foto reserva margen interior para el borde sticker, traduce el puntero y la caja a ese espacio interior.
+    const cropFrame = pad > 0
+      ? { ...frame, width: Math.max(1, frame.width - pad * 2), height: Math.max(1, frame.height - pad * 2) }
+      : frame;
+    const cropPoint = pad > 0 ? { x: point.x - pad, y: point.y - pad } : point;
+    return { frame: cropFrame, point: cropPoint, rawPoint: point, rawFrame: frame, bitmap };
   }
 
   /** Actualiza la vista temporal solo cuando cambia el factor o alguna de las posiciones. */
@@ -99,13 +107,13 @@ export function usePhotoCropGesture(
   function wheel({ evt }: Konva.KonvaEventObject<WheelEvent>) {
     if (!isCropModifier(evt)) return;
     const current = target();
-    if (!current || !insideFrame(current.point, current.frame)) return;
+    if (!current || !insideFrame(current.rawPoint, current.rawFrame)) return;
     // Algunos navegadores convierten Mayús + rueda en un delta horizontal.
     const mode = evt.deltaMode;
     const delta = Math.abs(evt.deltaX) > Math.abs(evt.deltaY) ? evt.deltaX : evt.deltaY;
     if (!delta) return;
     evt.preventDefault();
-    previous.current = current.point;
+    previous.current = current.rawPoint;
     const zoom = current.frame.photoZoom ?? photoZoomLimits.min;
     const next = Math.max(photoZoomLimits.min, Math.min(photoZoomLimits.max, zoom * wheelZoomFactor(delta, mode)));
     if (next !== zoom) show(current.frame, zoomPhotoCrop(current.frame, current.bitmap, next, current.point));
@@ -115,17 +123,17 @@ export function usePhotoCropGesture(
   function move({ evt }: Konva.KonvaEventObject<MouseEvent>) {
     const current = target();
     const from = previous.current;
-    previous.current = current?.point ?? null;
+    previous.current = current?.rawPoint ?? null;
     if (!isCropModifier(evt)) {
       finish();
       return;
     }
     if (!current || !from) return;
     // Empieza dentro de la foto. Una vez activo, sigue el mouse hasta que salga del lienzo o suelte Mayús.
-    if (!draft.current && (!insideFrame(from, current.frame) || !insideFrame(current.point, current.frame))) return;
+    if (!draft.current && (!insideFrame(from, current.rawFrame) || !insideFrame(current.rawPoint, current.rawFrame))) return;
     if (current.frame.fit === "contain" && (current.frame.photoZoom ?? 1) <= 1) return;
     show(current.frame, movePhotoCrop(current.frame, current.bitmap, {
-      x: current.point.x - from.x, y: current.point.y - from.y,
+      x: current.rawPoint.x - from.x, y: current.rawPoint.y - from.y,
     }));
   }
 

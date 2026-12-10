@@ -6,13 +6,22 @@ const verticalAlignAliases: Record<string, "top" | "middle" | "bottom"> = {
   middle: "middle", center: "middle", centro: "middle", medio: "middle",
   bottom: "bottom", abajo: "bottom", end: "bottom",
 };
+const bubbleTailSideAliases: Record<string, "bottom" | "top" | "left" | "right" | "none"> = {
+  bottom: "bottom", abajo: "bottom",
+  top: "top", arriba: "top",
+  left: "left", izquierda: "left",
+  right: "right", derecha: "right",
+  none: "none", ninguna: "none", "sin cola": "none", sincola: "none",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "verticalAlign",
-  "textOutlineWidth", "textShadowOpacity", "textShadowColor", "shapeShadowColor", "frameCut", "reflectionOpacity", "reflectionHeight",
-  "photoOverlayColor", "photoOverlayOpacity", "photoFilter",
+  "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
+  "textShadowOpacity", "textShadowColor", "shapeShadowColor", "frameCut", "reflectionOpacity", "reflectionHeight",
+  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
+  "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",
 ]);
 const endColorAliases = new Set([
@@ -90,10 +99,23 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.photoOverlayOpacity === "number" && design.photoOverlayOpacity > 1 && design.photoOverlayOpacity <= 100) {
     design.photoOverlayOpacity = design.photoOverlayOpacity / 100;
   }
+  // Normaliza también la opacidad del resaltado por renglón si llegó como porcentaje (2..100).
+  if (typeof design.textHighlightOpacity === "string") {
+    const parsed = Number(design.textHighlightOpacity.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.textHighlightOpacity = parsed;
+  }
+  if (typeof design.textHighlightOpacity === "number" && design.textHighlightOpacity > 1 && design.textHighlightOpacity <= 100) {
+    design.textHighlightOpacity = design.textHighlightOpacity / 100;
+  }
   // Acepta alias frecuentes como "center", "arriba", "centro" o "abajo" para la alineación vertical.
   if (typeof design.verticalAlign === "string") {
     const mapped = verticalAlignAliases[fold(design.verticalAlign)];
     if (mapped) design.verticalAlign = mapped;
+  }
+  // Acepta direcciones de cola en español o inglés para los globos de cómic.
+  if (typeof design.bubbleTailSide === "string") {
+    const mapped = bubbleTailSideAliases[fold(design.bubbleTailSide)];
+    if (mapped) design.bubbleTailSide = mapped;
   }
   // Reemplaza el objeto original aunque quede vacío después de mover su único color a la capa.
   if (originalDesign || Object.keys(design).length) set.design = design;

@@ -3,9 +3,16 @@ import { hasBrandArtwork } from "./designs";
 import { publicUrl } from "./publicUrl";
 import { canvasFontSpec, hasItalicFace } from "./typography";
 
+type CanvasFamily = {
+  family: string;
+  filePrefix: string;
+  /** Cuando la fuente display trae un solo archivo WOFF2 (peso 400), se reutiliza también al pedir negrita. */
+  singleWeight?: "400";
+};
+
 // Cada nombre del JSON indica qué familia registra el lienzo y con qué prefijo busca sus archivos WOFF2.
 // Las primeras cuatro conservan sus medidas. Las nuevas usan nombres propios de Qroma para evitar fuentes del sistema.
-const canvasFamilies = {
+const canvasFamilies: Record<LayerData["font"], CanvasFamily> = {
   Arial: { family: "Arimo", filePrefix: "arimo" },
   "Inter Variable": { family: "Inter", filePrefix: "inter" },
   Georgia: { family: "Gelasio", filePrefix: "gelasio" },
@@ -21,7 +28,9 @@ const canvasFamilies = {
   "Bricolage Grotesque": { family: "Qroma Bricolage Grotesque", filePrefix: "bricolage-grotesque" },
   Fraunces: { family: "Qroma Fraunces", filePrefix: "fraunces" },
   "IBM Plex Mono": { family: "Qroma IBM Plex Mono", filePrefix: "ibm-plex-mono" },
-} satisfies Record<LayerData["font"], { family: string; filePrefix: string }>;
+  Anton: { family: "Qroma Anton", filePrefix: "anton", singleWeight: "400" },
+  Bangers: { family: "Qroma Bangers", filePrefix: "bangers", singleWeight: "400" },
+};
 
 /** Traduce el nombre guardado en el anuncio a la familia instalada por Qroma. */
 export function canvasFont(stored: LayerData["font"]): string {
@@ -117,10 +126,11 @@ function registerFace(font: LayerData["font"], weight: string, style: string): P
   if (existing) return existing;
 
   const task = (async () => {
-    const { family, filePrefix } = canvasFamilies[font];
+    const { family, filePrefix, singleWeight } = canvasFamilies[font];
     // publicUrl conserva la ruta cuando Qroma se publica bajo /diseno/.
     const suffix = style === "italic" ? "-italic" : "";
-    const url = publicUrl(`/assets/fonts/${filePrefix}-${weight}${suffix}.woff2`);
+    const fileWeight = singleWeight ?? weight;
+    const url = publicUrl(`/assets/fonts/${filePrefix}-${fileWeight}${suffix}.woff2`);
     let lastError: unknown;
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
       if (attempt > 0) await pause(retryDelaysMs[attempt - 1]);

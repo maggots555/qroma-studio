@@ -17,12 +17,13 @@ import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./D
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
-import { photoCanvasFilter, type PhotoFilter } from "./photoStyle";
+import { photoOverlayProps } from "./photoStyle";
+import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
 import { ConnectorArtwork, ConnectorHandles } from "./ConnectorArtwork";
 import { connectorIsAttached, isConnector } from "./connectors";
-import { assets, decode, download } from "./storage";
+import { download } from "./storage";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { CanvasGuides } from "./CanvasGuides";
 import { canvasTextLayout, canvasWordTextLayout, CanvasTextEditor } from "./CanvasTextEditor";
@@ -38,90 +39,7 @@ const selectionColor = "#2563eb";
 // La medición encuentra las capas del anuncio en este nodo del lienzo.
 export const artworkNodeName = "art";
 
-export type Bitmap = HTMLImageElement | HTMLCanvasElement;
-const bitmaps = new Map<
-  string,
-  { image: Promise<HTMLImageElement>; pixels: number }
->();
-/**
- * Carga y decodifica una imagen por su identificador. Las capas que la necesitan comparten la misma promesa.
- * La caché conserva las imágenes recientes y libera las más antiguas según su cantidad y su costo en píxeles.
- */
-export function loadImage(id: string) {
-  const cached = bitmaps.get(id);
-  if (cached) {
-    bitmaps.delete(id);
-    bitmaps.set(id, cached);
-    return cached.image;
-  }
-  const entry = { image: assets.get(id).then(decode), pixels: 0 };
-  bitmaps.set(id, entry);
-  void entry.image.then(
-    (image) => {
-      entry.pixels = image.naturalWidth * image.naturalHeight;
-      let pixels = [...bitmaps.values()].reduce(
-        (sum, item) => sum + item.pixels,
-        0,
-      );
-      for (const [key, item] of bitmaps) {
-        if (pixels <= 24_000_000 && bitmaps.size <= 48) break;
-        if (!item.pixels) continue;
-        bitmaps.delete(key);
-        pixels -= item.pixels;
-      }
-    },
-    () => bitmaps.delete(id),
-  );
-  return entry.image;
-}
-/** Crea un lienzo auxiliar con las dimensiones indicadas en píxeles. */
-export function surface(width: number, height: number) {
-  const c = document.createElement("canvas");
-  c.width = width;
-  c.height = height;
-  return c;
-}
-/** Convierte el lienzo en un archivo PNG y avisa si el navegador falla al generarlo. */
-export function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((ok, fail) =>
-    canvas.toBlob(
-      (b) => (b ? ok(b) : fail(Error("No se pudo generar el PNG."))),
-      "image/png",
-    ),
-  );
-}
-/**
- * Prepara la foto que se dibuja en pantalla y en el PNG. Devuelve la imagen original si no requiere retoque.
- * Para aplicar contraste o una máscara usa un lienzo auxiliar de hasta 3200 píxeles por lado.
- * La transparencia de la máscara decide qué partes de la foto siguen visibles.
- */
-export async function renderPhoto(
-  id: string,
-  mask: string | null,
-  enhance: boolean,
-  filter?: PhotoFilter,
-): Promise<Bitmap> {
-  const image = await loadImage(id);
-  const cssFilter = photoCanvasFilter(enhance, filter);
-  if (!mask && !cssFilter) return image;
-  const scale = Math.min(
-    1,
-    3200 / Math.max(image.naturalWidth, image.naturalHeight),
-  );
-  const c = surface(
-    Math.max(1, Math.round(image.naturalWidth * scale)),
-    Math.max(1, Math.round(image.naturalHeight * scale)),
-  );
-  const ctx = c.getContext("2d")!;
-  if (cssFilter) ctx.filter = cssFilter;
-  ctx.drawImage(image, 0, 0, c.width, c.height);
-  ctx.filter = "none";
-  if (mask) {
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.drawImage(await loadImage(mask), 0, 0, c.width, c.height);
-  }
-  return c;
-}
+export { loadImage, renderPhoto, surface, toBlob, type Bitmap } from "./photoRender";
 /** Dibuja diagonales de color. La caja fija los límites y «Voltear» intercambia las esquinas. */
 function DiagonalBands({ item }: { item: LayerData }) {
   const { width, height, style, color, design } = item;
@@ -459,7 +377,10 @@ export async function withRenderedScene<T>(
       throw Error("Agrega una imagen en «" + l.name + "».");
     if (l.assetId) {
       try {
-        images.set(l.id, await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter));
+        images.set(
+          l.id,
+          await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter, photoOverlayProps(l)),
+        );
       } catch {
         throw Error("No se pudo cargar la imagen de «" + l.name + "».");
       }
