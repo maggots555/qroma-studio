@@ -3,20 +3,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectQromaFile, readCatalog, readMeasurement, writeComposition } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] | componer <receta.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] | componer <receta.json> [directorio-de-salida]";
 
-/** Separa las rutas de las banderas de vista, fichas y secciones agrupadas del catálogo. */
+/**
+ * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
+ * Acepta tanto `--parte` (una sección) como `--partes` (lista separada por comas) para igualar al MCP.
+ */
 function readArgs(args) {
   const positional = [];
-  const options = { vista: false, recurso: undefined, recursos: undefined, partes: undefined };
+  const options = { vista: false, recurso: undefined, recursos: undefined, parte: undefined, partes: undefined };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--partes") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id y secciones que por MCP y Gemini.
       if (arg === "--partes") options.partes = value.split(",").map((part) => part.trim());
+      else if (arg === "--parte") options.parte = value.trim();
       else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
       else options.recurso = value;
       index += 1;
@@ -47,15 +51,16 @@ async function main(argv) {
     return;
   }
   const { positional, options } = readArgs(rest);
-  if ((options.partes || options.recursos) && command !== "catalogo") throw Error(help);
+  if ((options.parte || options.partes || options.recursos) && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
-    if ((options.recurso || options.recursos) && positional.length) throw Error(help);
-    if (options.recursos && (options.recurso || options.partes)) throw Error(help);
+    if ((options.recurso || options.recursos || options.parte || options.partes) && positional.length) throw Error(help);
+    if (options.recursos && (options.recurso || options.parte || options.partes)) throw Error(help);
+    if (options.parte && (options.partes || options.recurso)) throw Error(help);
     if (options.vista && !options.recurso) throw Error(help);
     await printResult(await readCatalog({
       id: positional[0], resource: options.recurso, resources: options.recursos,
-      parts: options.partes, includePreview: options.vista,
+      part: options.parte, parts: options.partes, includePreview: options.vista,
     }));
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));

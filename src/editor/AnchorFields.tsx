@@ -59,7 +59,7 @@ export function AnchorFields({
   /** Aplica el anclaje una sola vez. La capa queda en las coordenadas calculadas. */
   function apply() {
     const chosen = word === "" ? undefined : Number(word);
-    const box = isConnector(target) ? layerSelectionBounds([target], layers)! : referenceBox(target, chosen);
+    const box = isConnector(target) ? layerSelectionBounds([target], layers)! : referenceBox(target, chosen, place);
     // Por dentro el número es el margen. En el centro no corre la capa: solo la deja en medio.
     const next = place === "inside"
       ? insetOrigin(item, box, side, gap)

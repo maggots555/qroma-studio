@@ -1,7 +1,8 @@
 import Konva from "konva";
+import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
-import { layerBounds, localBoxOnLayer, type Bounds } from "./layerLayout";
+import { layerBounds, localBoxOnLayer, type AnchorPlace, type Bounds } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
@@ -97,11 +98,16 @@ export function localWordBoxes(item: LayerData): LocalWord[] {
 }
 
 /**
- * Caja de la capa completa o de una de sus palabras, en píxeles del anuncio.
+ * Caja de la capa completa, de su zona útil interior (en globos cuando `place` es `"inside"`)
+ * o de una de sus palabras, en píxeles del diseño.
  * Sirve para anclar otra capa sin volver a dibujar el lienzo.
  */
-export function referenceBox(item: LayerData, word?: number): Bounds {
-  if (word === undefined) return layerBounds(item);
+export function referenceBox(item: LayerData, word?: number, place: AnchorPlace = "outside"): Bounds {
+  if (word === undefined) {
+    // Al anclar por dentro de un globo de cómic, ignora la cola y los picos/lóbulos para centrar en el cuerpo visible.
+    if (place === "inside" && acceptsBubbleTail(item)) return bubbleContentBounds(item);
+    return layerBounds(item);
+  }
   if (item.kind !== "text") throw Error("La palabra solo se usa cuando la referencia es texto.");
   const local = localWordBoxes(item).find((entry) => entry.index === word);
   if (!local) throw Error(`La capa «${item.name}» no tiene la palabra ${word}.`);

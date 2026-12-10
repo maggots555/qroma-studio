@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
 import { blank, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
@@ -11,7 +15,7 @@ import {
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
-import { acceptsBadgeBorder, badgeBorderProps } from "../../src/editor/badgeBorder";
+import { acceptsBadgeBorder, badgeBorderProps, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
 import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from "../../src/editor/shapeShadow";
@@ -28,8 +32,10 @@ import { safeAreaForDocument } from "../../src/editor/safeArea";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
 import { acceptsTextHighlight, highlightPillRect, textHighlightProps } from "../../src/editor/textHighlight";
-import { acceptsBubbleTail, bubblePath, bubbleStyles, bubbleTailSides } from "../../src/editor/bubbleGeometry";
-import { reactionGraphicStyles } from "../../src/editor/reactionGraphics";
+import {
+  acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubblePath, bubbleStyles, bubbleTailSides,
+} from "../../src/editor/bubbleGeometry";
+import { isReactionGraphicStyle, reactionGraphicStyles } from "../../src/editor/reactionGraphics";
 import { graphics } from "../../src/editor/graphics";
 import { scaledLayerDesign } from "../../src/editor/layerResize";
 import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
@@ -453,4 +459,100 @@ test("borde sticker en foto, fuentes Anton/Bangers, resaltado por renglón, glob
   assert.equal(recipe.changes[0].set.design?.textHighlightOpacity, 0.85);
   assert.equal(recipe.changes[1].set.design?.bubbleTailSide, "right");
   assert.equal(recipe.changes[1].set.design?.bubbleTailOffset, 70);
+});
+
+test("sourceFingerprint cambia cuando se agrega, modifica o borra un archivo vigilado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qroma-stamp-"));
+  const nested = join(dir, "coleccion");
+  const missing = join(dir, "no-existe");
+  try {
+    await mkdir(nested, { recursive: true });
+    const file = join(nested, "sticker.txt");
+    await writeFile(file, "v1");
+
+    // Dos lecturas sin cambios deben producir exactamente la misma huella e ignorar carpetas inexistentes.
+    const first = await sourceFingerprint([dir, missing]);
+    const repeated = await sourceFingerprint([dir, missing]);
+    assert.equal(first, repeated);
+
+    // Modificar el contenido del archivo debe invalidar la huella del caché del MCP.
+    await writeFile(file, "v2-modificado");
+    const edited = await sourceFingerprint([dir, missing]);
+    assert.notEqual(edited, first);
+
+    // Agregar o eliminar un archivo en una subcarpeta también debe cambiar la huella.
+    const extra = join(nested, "nuevo.txt");
+    await writeFile(extra, "extra");
+    const added = await sourceFingerprint([dir, missing]);
+    assert.notEqual(added, edited);
+
+    await rm(extra);
+    const removed = await sourceFingerprint([dir, missing]);
+    assert.notEqual(removed, added);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("contentBox de globos descuenta cola y picos, y stickers de reacción admiten borde cómic", () => {
+  // 1. En globo de pensamiento con cola abajo, el centro vertical útil sube por encima del centro bruto de la caja.
+  const bottomThought = bubbleContentBox("thoughtBubble", 400, 220, { bubbleTailSide: "bottom", bubbleTailOffset: 50 }, 2);
+  assert.ok(bottomThought.y + bottomThought.height / 2 < 110, "La zona segura debe subir cuando la cola está abajo");
+  assert.ok(bottomThought.width > 120 && bottomThought.height > 50);
+
+  // En globo con cola a la izquierda, el centro horizontal útil se desplaza a la derecha del centro bruto.
+  const leftSpeech = bubbleContentBox("speechBubble", 400, 200, { bubbleTailSide: "left", bubbleTailOffset: 50 }, 2);
+  assert.ok(leftSpeech.x + leftSpeech.width / 2 > 200, "La zona segura debe correrse a la derecha si la cola sale por la izquierda");
+
+  // En shoutBubble la caja segura queda inscrita dentro de los valles internos (<= 72 % de ancho y alto).
+  const shout = bubbleContentBox("shoutBubble", 500, 300, { bubbleTailSide: "right", bubbleTailOffset: 50 }, 3);
+  assert.ok(shout.width < 500 * 0.72 && shout.height < 300 * 0.72);
+
+  // bubbleContentBounds traslada la caja útil al espacio del documento respetando la posición de la capa.
+  const bubbleLayer = layer("graphic", "Globo", {
+    style: "thoughtBubble", x: 100, y: 200, width: 400, height: 220,
+    design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 4, badgeBorderColor: "#0f172a" },
+  });
+  const docBox = bubbleContentBounds(bubbleLayer);
+  assert.ok(docBox.x > 100 && docBox.y > 200);
+  assert.ok(docBox.y + docBox.height / 2 < 200 + 110);
+
+  // 2. Los 8 stickers de reacción aceptan borde cómic y conservan el borde al cambiar entre sí, pero lo apagan en star.
+  for (const style of reactionGraphicStyles) {
+    assert.equal(isReactionGraphicStyle(style), true);
+    const reaction = layer("graphic", "Reacción", {
+      style, color: "#f43f5e", ink: "#0f172a",
+      design: { badgeBorderWidth: 6, badgeBorderColor: "#0f172a" },
+    });
+    assert.equal(acceptsBadgeBorder(reaction), true);
+    assert.equal(badgeBorderProps(reaction).strokeWidth, 6);
+  }
+  const fire = layer("graphic", "Fuego", {
+    style: "fireIcon", color: "#f43f5e", ink: "#0f172a",
+    design: { badgeBorderWidth: 6, badgeBorderColor: "#22d3ee" },
+  });
+  assert.equal(patchBadgeDesign(fire, { style: "boltComic" }), undefined);
+  assert.equal(patchBadgeDesign(fire, { style: "star" })?.badgeBorderWidth, 0);
+
+  // El acuerdo de paleta también vigila el color del borde cómic en stickers de reacción.
+  const doc = blank("Sticker borde", 1080, 1080);
+  doc.palette = { colors: ["#0f172a", "#f43f5e"], fonts: ["Anton"] };
+  doc.layers = [fire];
+  const warnings = paletteWarnings(doc);
+  assert.equal(warnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "#22d3ee"), true);
+
+  // Casos límite: forma chica acota el trazo al 20 % del lado menor, estrella ignora borde y globo chico/girado mantiene caja válida.
+  const tinyFire = layer("graphic", "Fuego chico", {
+    style: "fireIcon", width: 20, height: 25, color: "#f43f5e", ink: "#0f172a",
+    design: { badgeBorderWidth: 16, badgeBorderColor: "#0f172a" },
+  });
+  assert.equal(shapeBorderGeometry(tinyFire).strokeWidth, 4);
+  const star = layer("graphic", "Estrella", {
+    style: "star", width: 100, height: 100, design: { badgeBorderWidth: 8, badgeBorderColor: "#0f172a" },
+  });
+  assert.equal(shapeBorderGeometry(star).strokeWidth, 0);
+  const tinyBubble = bubbleContentBox("speechBubble", 24, 20, { bubbleTailSide: "bottom" }, 2);
+  assert.ok(tinyBubble.width >= 1 && tinyBubble.height >= 1 && tinyBubble.x >= 0 && tinyBubble.y >= 0);
+  const rotatedBubble = bubbleContentBounds({ ...bubbleLayer, rotation: 30 });
+  assert.ok(rotatedBubble.width > 0 && rotatedBubble.height > 0);
 });

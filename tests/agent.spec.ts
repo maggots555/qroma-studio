@@ -2540,4 +2540,98 @@ test("el MCP compone y mide velo alfa, borde sticker, Anton/Bangers, resaltado p
   }
 });
 
+/** Comprueba por MCP contentBox en globos, anclaje interior sin cola, espejo horizontal en foto y borde en stickers. */
+test("el MCP reporta contentBox en globos, ancla al centro útil, espeja fotos y pinta borde en stickers de reacción", async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const baseRecipe = (flip: boolean) => ({
+      name: flip ? "Meme espejado" : "Meme normal",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#fefce8" } },
+        // Perrito mirando a la derecha; al espejar cambia la distribución de píxeles entre izquierda y derecha.
+        { op: "add", kind: "photo", name: "Perrito", set: {
+          assetId: "studio-perrito-mirada-lateral", x: 40, y: 120, width: 280, height: 280, fit: "contain",
+          design: { flip },
+        } },
+        { op: "add", kind: "graphic", name: "Globo nube", set: {
+          style: "thoughtBubble", x: 350, y: 60, width: 400, height: 220, color: "#ffffff",
+          design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 5, badgeBorderColor: "#18181b" },
+        } },
+        { op: "add", kind: "text", name: "Pensamiento", set: {
+          text: "HM...", x: 0, y: 0, width: 180, height: 60,
+          font: "Bangers", fontSize: 40, align: "center", ink: "#18181b",
+          design: { verticalAlign: "middle" },
+        } },
+        { op: "anchor", layer: "Pensamiento", to: "Globo nube", side: "center", place: "inside", gap: 0 },
+        { op: "add", kind: "graphic", name: "Rayo", set: {
+          style: "boltComic", x: 520, y: 340, width: 120, height: 160, color: "#facc15",
+          design: { badgeBorderWidth: 8, badgeBorderColor: "#18181b" },
+        } },
+      ],
+    });
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta: baseRecipe(true) } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: unknown[];
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number }; contentBox?: { x: number; y: number; width: number; height: number } }>;
+    };
+    expect(report.warnings).toEqual([]);
+    const bubble = report.layers.find((entry) => entry.name === "Globo nube");
+    const thought = report.layers.find((entry) => entry.name === "Pensamiento");
+    expect(bubble?.contentBox).toBeTruthy();
+    // El texto anclado al centro interior debe coincidir con el centro de contentBox (por encima del centro bruto 170).
+    const contentCenterY = bubble!.contentBox!.y + bubble!.contentBox!.height / 2;
+    const textCenterY = thought!.bounds.y + thought!.bounds.height / 2;
+    expect(Math.abs(textCenterY - contentCenterY)).toBeLessThan(1.5);
+    expect(contentCenterY).toBeLessThan(60 + 220 / 2 - 12);
+
+    const normal = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: baseRecipe(false) } }));
+    const flipped = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: baseRecipe(true) } }));
+    if (typeof normal.png !== "string" || typeof flipped.png !== "string" || typeof flipped.qroma !== "string") {
+      throw Error("Faltan archivos generados para verificar flip y borde.");
+    }
+    dirs.push(dirname(normal.png), dirname(flipped.png));
+
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: flipped.qroma } })) as unknown as TemplateDocument;
+    expect(opened.layers.find((l) => l.name === "Perrito")?.design?.flip).toBe(true);
+    expect(opened.layers.find((l) => l.name === "Rayo")?.design).toMatchObject({
+      badgeBorderWidth: 8, badgeBorderColor: "#18181b",
+    });
+
+    // Compara los píxeles de la caja de la foto entre normal y espejada: deben diferir claramente al reflejarse.
+    const [normalB64, flippedB64] = await Promise.all([
+      readFile(normal.png).then((buf) => buf.toString("base64")),
+      readFile(flipped.png).then((buf) => buf.toString("base64")),
+    ]);
+    const diffRatio = await page.evaluate(async ([left, right]) => {
+      async function pixels(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(40, 120, 280, 280).data;
+      }
+      const a = await pixels(left);
+      const b = await pixels(right);
+      let changed = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) changed += 1;
+      }
+      return changed / (280 * 280);
+    }, [normalB64, flippedB64]);
+    expect(diffRatio).toBeGreaterThan(0.15);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 

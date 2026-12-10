@@ -32,7 +32,7 @@ export function usePhotoCropGesture(
   // Un guardado puede reconstruir la capa con los mismos datos. Reinicia solo si cambia su encuadre o su origen.
   const scope = photo && [photo.id, photo.assetId, photo.maskId, photo.enhanced, photo.x, photo.y,
     photo.rotation, photo.width, photo.height, photo.fit, photo.reflection, photo.design?.reflectionHeight,
-    photo.design?.photoStickerWidth, photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
+    photo.design?.photoStickerWidth, photo.design?.flip, photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
   const photoId = photo?.id;
 
   useLayoutEffect(() => {
@@ -92,7 +92,9 @@ export function usePhotoCropGesture(
     const cropFrame = pad > 0
       ? { ...frame, width: Math.max(1, frame.width - pad * 2), height: Math.max(1, frame.height - pad * 2) }
       : frame;
-    const cropPoint = pad > 0 ? { x: point.x - pad, y: point.y - pad } : point;
+    const basePoint = pad > 0 ? { x: point.x - pad, y: point.y - pad } : point;
+    // Si la foto está en espejo horizontal, refleja la coordenada X para que el zoom siga el punto visual bajo el cursor.
+    const cropPoint = frame.design?.flip ? { x: cropFrame.width - basePoint.x, y: basePoint.y } : basePoint;
     return { frame: cropFrame, point: cropPoint, rawPoint: point, rawFrame: frame, bitmap };
   }
 
@@ -132,8 +134,10 @@ export function usePhotoCropGesture(
     // Empieza dentro de la foto. Una vez activo, sigue el mouse hasta que salga del lienzo o suelte Mayús.
     if (!draft.current && (!insideFrame(from, current.rawFrame) || !insideFrame(current.rawPoint, current.rawFrame))) return;
     if (current.frame.fit === "contain" && (current.frame.photoZoom ?? 1) <= 1) return;
+    const dx = current.rawPoint.x - from.x;
+    // Al arrastrar una foto espejada, invierte el delta horizontal para que el contenido se mueva hacia donde va el mouse.
     show(current.frame, movePhotoCrop(current.frame, current.bitmap, {
-      x: current.rawPoint.x - from.x, y: current.rawPoint.y - from.y,
+      x: current.rawFrame.design?.flip ? -dx : dx, y: current.rawPoint.y - from.y,
     }));
   }
 

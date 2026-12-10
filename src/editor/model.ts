@@ -224,10 +224,10 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula o placa rectangular sin imagen" });
       }
-      // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos o globos sin imagen.
+      // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos, globos o stickers de reacción.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
-          message: "Usa el borde en una placa rellena, un rectángulo gráfico o un globo sin imagen" });
+          message: "Usa el borde en una placa rellena, un rectángulo gráfico, un globo o un sticker de reacción sin imagen" });
       }
       // El velo, el borde sticker y el acabado fotográfico pertenecen solo a capas de foto.
       const photoField = item.design?.photoOverlayOpacity !== undefined ? "photoOverlayOpacity"

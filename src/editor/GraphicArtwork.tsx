@@ -1,10 +1,11 @@
 import { Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
-import { badgeBorderProps } from "./badgeBorder";
-import { bubblePath, isBubbleStyle } from "./bubbleGeometry";
+import { badgeBorderProps, shapeBorderGeometry } from "./badgeBorder";
+import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { graphics, type GraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
+import { isReactionGraphicStyle } from "./reactionGraphics";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
 
@@ -75,18 +76,36 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   if (isBubbleStyle(style)) {
     // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.
     const rawBorder = badgeBorderProps(item);
-    const safeStrokeWidth = rawBorder.strokeWidth ? Math.min(rawBorder.strokeWidth, Math.min(w, h) * 0.2) : 0;
+    const inset = bubbleBorderInset(w, h, rawBorder.strokeWidth ?? 0);
+    const safeStrokeWidth = inset * 2;
     const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
-    const path = bubblePath(style, w, h, item.design, safeStrokeWidth / 2);
+    const path = bubblePath(style, w, h, item.design, inset);
     return <Path data={path} fill={item.color} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
   }
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
   const path = isArcStyle(style) ? arcPath(style, item.design) : graphic.path;
-  const scaleX = w / graphic.width;
-  const scaleY = h / graphic.height;
+  // Los stickers de reacción admiten borde cómic en píxeles reales del diseño sin deformarse al escalar.
+  const { strokeWidth: safeStrokeWidth, inset, stroke } = isReactionGraphicStyle(style)
+    ? shapeBorderGeometry(item)
+    : { strokeWidth: 0, inset: 0, stroke: undefined };
+  const scaleX = Math.max(1, w - inset * 2) / graphic.width;
+  const scaleY = Math.max(1, h - inset * 2) / graphic.height;
   // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
-  return <Path data={path} fill={item.color} scaleX={scaleX} scaleY={scaleY}
-    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor)} />;
+  return <Path
+    data={path}
+    x={inset}
+    y={inset}
+    fill={item.color}
+    scaleX={scaleX}
+    scaleY={scaleY}
+    {...(safeStrokeWidth > 0 && {
+      stroke,
+      strokeWidth: safeStrokeWidth,
+      lineJoin: "round" as const,
+      strokeScaleEnabled: false,
+    })}
+    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor)}
+  />;
 }

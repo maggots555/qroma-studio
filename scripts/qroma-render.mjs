@@ -8,14 +8,18 @@ import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
+import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+// Si cambia el código del editor o algún recurso incluido, el servidor MCP descarta el bundle anterior y recompila.
+const watchedSourceDirs = [join(root, "src/editor"), join(root, "public/assets")];
 const origin = "https://qroma.local";
 const archivePath = "/origen.qroma";
 const revisionPath = "/revision.qroma";
 let bundle;
+let bundleStamp;
 
 /** Lee únicamente el archivo local indicado y toma una copia acotada de sus bytes. */
 async function readArchiveFile(value) {
@@ -73,9 +77,20 @@ async function withRenderer(action, { archive, revision, images = [] } = {}) {
   // Cada URL solo identifica bytes de esta llamada. Chromium nunca recibe las rutas de disco.
   const localImages = new Map(images.map((image, index) => [`/imagen-local/${index}`, image]));
   const imageSources = Array.from(localImages, ([path, image]) => ({ id: image.id, url: origin + path }));
-  const { entry, files } = await inPhase("compilar renderizador", () => {
-    bundle ??= compileRenderer().catch((error) => {
+  const { entry, files } = await inPhase("compilar renderizador", async () => {
+    const stamp = await sourceFingerprint(watchedSourceDirs);
+    // Reinicia el compilado y las fichas cacheadas cuando se agrega o edita código o recursos en disco.
+    if (bundleStamp !== stamp) {
       bundle = undefined;
+      rememberedCards = null;
+      bundleStamp = stamp;
+    }
+    bundle ??= compileRenderer().catch((error) => {
+      // Solo limpia la caché si nadie empezó ya una compilación más nueva mientras esta fallaba.
+      if (bundleStamp === stamp) {
+        bundle = undefined;
+        bundleStamp = undefined;
+      }
       throw error;
     });
     return bundle;

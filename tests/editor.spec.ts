@@ -3750,11 +3750,68 @@ test("configura borde sticker en foto, fuentes Anton y Bangers, resaltado por re
   await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("star");
   await expect(inspector.getByLabel("Dirección de cola")).toHaveCount(0);
 
-  // 4. Sticker de la categoría Reacciones desde la galería de formas.
+  // 4. Sticker de la categoría Reacciones desde la galería de formas, con borde cómic configurable.
   await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
   await dialog.getByRole("button", { name: "Reacciones", exact: true }).click();
   await dialog.getByRole("button", { name: "Fuego", exact: true }).click();
   await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("fireIcon");
+  const reactionBorder = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await reactionBorder.fill("6");
+  await expect(reactionBorder).toHaveValue("6");
+  await expect(inspector.getByLabel("Color del borde")).toBeVisible();
+});
+
+/** Comprueba en pantalla el espejo horizontal de fotos y el anclaje interior centrado sin la cola de un globo. */
+test("voltea una foto horizontalmente y ancla un texto dentro del cuerpo de un globo ignorando la cola", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto con la casilla Voltear horizontalmente (design.flip).
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Foto", exact: true }).click();
+  await inspector.getByLabel("Imagen de muestra").selectOption("studio-perrito-mirada-lateral");
+  const flipCheckbox = inspector.getByLabel("Voltear horizontalmente");
+  await expect(flipCheckbox).not.toBeChecked();
+  await flipCheckbox.check();
+  await expect(flipCheckbox).toBeChecked();
+
+  // 2. Inserta un globo de pensamiento (cola abajo por defecto) con dimensiones conocidas.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await dialog.getByRole("button", { name: "Globo de pensamiento", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa").fill("Globo zen");
+  const xField = inspector.getByLabel("X", { exact: true });
+  if (!(await xField.isVisible())) await inspector.getByText("Transformación", { exact: true }).click();
+  await xField.fill("100");
+  await xField.press("Enter");
+  const yField = inspector.getByLabel("Y", { exact: true });
+  await yField.fill("200");
+  await yField.press("Enter");
+  const wField = inspector.getByLabel("Ancho", { exact: true });
+  await wField.fill("400");
+  await wField.press("Enter");
+  const hField = inspector.getByLabel("Alto", { exact: true });
+  await hField.fill("220");
+  await hField.press("Enter");
+
+  // 3. Agrega un texto y lo ancla por dentro al centro del globo; su centro Y debe subir por encima del centro bruto (310).
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  if (!(await inspector.getByLabel("Capa de referencia").isVisible())) {
+    await inspector.getByText("Transformación", { exact: true }).click();
+  }
+  await inspector.getByLabel("Alto", { exact: true }).fill("60");
+  await inspector.getByLabel("Alto", { exact: true }).press("Enter");
+  await inspector.getByLabel("Capa de referencia").selectOption({ label: "Globo zen" });
+  await inspector.getByLabel("Lugar del anclaje").selectOption("inside");
+  await inspector.getByLabel("Lado del anclaje").selectOption("center");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  const anchoredY = Number(await inspector.getByLabel("Y", { exact: true }).inputValue());
+  // Sin ignorar la cola, el texto de alto 60 quedaría en y = 200 + (220 - 60)/2 = 280. Con contentBox sube claramente.
+  expect(anchoredY).toBeLessThan(268);
 });
 
 

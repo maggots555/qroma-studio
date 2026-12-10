@@ -19,8 +19,8 @@ export const layerDesignSchema = z.strictObject({
   endColor: hex.optional(),
   gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula o placa rectangular."),
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
-    .describe("Grosor del borde exterior en píxeles del anuncio para un distintivo relleno o un rectángulo gráfico. 0 lo apaga.").optional(),
-  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno o rectángulo gráfico.").optional(),
+    .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo o sticker de reacción. 0 lo apaga.").optional(),
+  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo o sticker de reacción.").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),
@@ -67,5 +67,5 @@ export const layerDesignSchema = z.strictObject({
   arcSweep: number.min(arcLimits.arcSweep.min).max(arcLimits.arcSweep.max).describe("Apertura en grados en sentido horario. 360 cierra el arco.").optional(),
   arcThickness: number.min(arcLimits.arcThickness.min).max(arcLimits.arcThickness.max).describe("Grosor del arco o anillo como porcentaje del radio.").optional(),
   arcArrowheads: z.enum(arcArrowheads).describe("Puntas al inicio, al final o en ambos extremos de un arco abierto.").optional(),
-  flip: z.boolean().optional(),
+  flip: z.boolean().describe("Voltea horizontalmente una foto o una diagonal dibujada.").optional(),
 });

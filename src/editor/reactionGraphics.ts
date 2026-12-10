@@ -21,6 +21,11 @@ export const reactionGraphicStyles = [
 
 export type ReactionGraphicStyle = (typeof reactionGraphicStyles)[number];
 
+/** Comprueba si el estilo corresponde a uno de los stickers vectoriales de reacción. */
+export function isReactionGraphicStyle(style: string): style is ReactionGraphicStyle {
+  return (reactionGraphicStyles as readonly string[]).includes(style);
+}
+
 type ReactionGraphic = {
   name: string;
   group: ReactionGraphicGroup;

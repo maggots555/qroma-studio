@@ -2342,6 +2342,128 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta espejo horizontal en foto y borde cómic en sticker de reacción",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-espejo-sticker-borde",
+        "revision": 0,
+        "name": "Foto espejada y reacción con borde",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "p1",
+            "name": "Mapache",
+            "kind": "photo",
+            "x": 80,
+            "y": 140,
+            "width": 360,
+            "height": 360,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#111827",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-mapache-sospechoso",
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "flip": true, "photoStickerWidth": 10, "photoStickerColor": "#ffffff" }
+          },
+          {
+            "id": "g1",
+            "name": "Fuego",
+            "kind": "graphic",
+            "x": 520,
+            "y": 180,
+            "width": 100,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#f43f5e",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "fireIcon",
+            "design": { "badgeBorderWidth": 6, "badgeBorderColor": "#0f172a" }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza borde cómic en una estrella que no es sticker de reacción",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "borde-estrella-invalido",
+        "revision": 0,
+        "name": "Borde en estrella",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Estrella",
+            "kind": "graphic",
+            "x": 80,
+            "y": 80,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#facc15",
+            "ink": "#111827",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "star",
+            "design": { "badgeBorderWidth": 5, "badgeBorderColor": "#111827" }
+          }
+        ]
+      }
     }
   ]
 }

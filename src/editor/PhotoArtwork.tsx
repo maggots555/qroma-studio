@@ -34,6 +34,8 @@ export function PhotoArtwork({
 }) {
   const clipFunc = photoFrameClip(l);
   const box = image ? photoCropBox(l, image) : null;
+  // El espejo horizontal solo aplica a capas de foto, nunca a un logo con imagen.
+  const flipped = l.kind === "photo" && Boolean(l.design?.flip);
   const sticker = photoStickerProps(l);
   const stickerPad = photoStickerInset(l);
   const usesCutoutSticker = stickerPad > 0;
@@ -136,53 +138,56 @@ export function PhotoArtwork({
 
   return (
     <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
-      <Group clipWidth={l.width} clipHeight={box.height}>
-        {cutoutFrame ? (
-          // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
-          <Group x={stickerPad} y={stickerPad}>
-            <ContactShadow item={cutoutFrame} image={image} />
-          </Group>
-        ) : (
-          <ContactShadow item={l} image={image} />
-        )}
-        {stickerSurface && cutoutBox ? (
+      {/* El espejo horizontal invierte foto, sombra de apoyo, borde troquelado y reflejo juntos dentro del marco. */}
+      <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
+        <Group clipWidth={l.width} clipHeight={box.height}>
+          {cutoutFrame ? (
+            // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
+            <Group x={stickerPad} y={stickerPad}>
+              <ContactShadow item={cutoutFrame} image={image} />
+            </Group>
+          ) : (
+            <ContactShadow item={l} image={image} />
+          )}
+          {stickerSurface && cutoutBox ? (
+            <CanvasImage
+              name={photoBitmapNodeName}
+              image={stickerSurface.canvas}
+              x={cutoutBox.x}
+              y={cutoutBox.y}
+              width={cutoutBox.width + stickerSurface.pad * 2}
+              height={cutoutBox.imageHeight + stickerSurface.pad * 2}
+            />
+          ) : (
+            <CanvasImage
+              name={photoBitmapNodeName}
+              image={image}
+              x={box.x}
+              y={box.y}
+              width={box.width}
+              height={box.imageHeight}
+            />
+          )}
+        </Group>
+        {reflectionCanvas && (
           <CanvasImage
-            name={photoBitmapNodeName}
-            image={stickerSurface.canvas}
-            x={cutoutBox.x}
-            y={cutoutBox.y}
-            width={cutoutBox.width + stickerSurface.pad * 2}
-            height={cutoutBox.imageHeight + stickerSurface.pad * 2}
-          />
-        ) : (
-          <CanvasImage
-            name={photoBitmapNodeName}
-            image={image}
-            x={box.x}
-            y={box.y}
-            width={box.width}
-            height={box.imageHeight}
-          />
-        )}
-        {sticker && !clipFunc && l.fit === "cover" && (
-          // En fotos rectangulares cubiertas, dibuja el borde sticker por dentro de la caja.
-          <Rect
-            x={sticker.width / 2}
-            y={sticker.width / 2}
-            width={Math.max(1, l.width - sticker.width)}
-            height={Math.max(1, box.height - sticker.width)}
-            stroke={sticker.color}
-            strokeWidth={sticker.width}
-            listening={false}
+            image={reflectionCanvas}
+            y={box.height}
+            width={l.width}
+            height={reflectionHeight}
           />
         )}
       </Group>
-      {reflectionCanvas && (
-        <CanvasImage
-          image={reflectionCanvas}
-          y={box.height}
-          width={l.width}
-          height={reflectionHeight}
+      {sticker && !clipFunc && l.fit === "cover" && (
+        // En fotos rectangulares cubiertas, dibuja el borde sticker por dentro de la caja.
+        <Rect
+          x={sticker.width / 2}
+          y={sticker.width / 2}
+          width={Math.max(1, l.width - sticker.width)}
+          height={Math.max(1, box.height - sticker.width)}
+          stroke={sticker.color}
+          strokeWidth={sticker.width}
+          listening={false}
         />
       )}
       {sticker && clipFunc && (

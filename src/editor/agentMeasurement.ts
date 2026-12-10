@@ -1,5 +1,6 @@
 import Konva from "konva";
 import { photoCard } from "./assetCard";
+import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
@@ -34,6 +35,8 @@ type MeasuredLayer = {
   name: string;
   kind: LayerData["kind"];
   bounds: Bounds;
+  /** Caja segura interior en píxeles para centrar texto dentro de un globo sin tocar cola, lóbulos ni picos. */
+  contentBox?: Bounds;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText>;
   connector?: {
     start: ConnectorPoint;
@@ -253,7 +256,10 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       // El índice sigue la pila final de capas, incluso cuando hay capas ocultas o nombres repetidos.
       if (!item.visible || item.opacity === 0) continue;
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
-      const layer: MeasuredLayer = { index, name: item.name, kind: item.kind, bounds: layerBounds(item) };
+      const layer: MeasuredLayer = {
+        index, name: item.name, kind: item.kind, bounds: layerBounds(item),
+        ...(acceptsBubbleTail(item) && { contentBox: roundBox(bubbleContentBounds(item)) }),
+      };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);
       const reference = { layer: item.name, index };

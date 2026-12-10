@@ -1,3 +1,4 @@
+import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 
 /** Claves de los globos de cómic y diálogo que aceptan dirección y posición de cola. */
@@ -65,6 +66,23 @@ function circleSubpath(cx: number, cy: number, r: number) {
 }
 
 /**
+ * Calcula las medidas del cuerpo y la cola de un globo de diálogo en píxeles reales.
+ * Lo comparten `speechBubblePath` y `bubbleContentBox` para que el dibujo y la zona útil nunca se desfasen.
+ */
+function speechBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
+  const minSide = Math.max(4, Math.min(width - inset * 2, height - inset * 2));
+  const tail = side === "none" ? 0 : Math.min(minSide * 0.24, Math.max(10, minSide * 0.22));
+  const x0 = inset + (side === "left" ? tail : 0);
+  const y0 = inset + (side === "top" ? tail : 0);
+  const x1 = width - inset - (side === "right" ? tail : 0);
+  const y1 = height - inset - (side === "bottom" ? tail : 0);
+  const bw = Math.max(4, x1 - x0);
+  const bh = Math.max(4, y1 - y0);
+  const r = Math.min(bw * 0.28, bh * 0.34, minSide * 0.22);
+  return { tail, x0, y0, x1, y1, bw, bh, r };
+}
+
+/**
  * Construye el trazado SVG de un globo de diálogo rectangular redondeado con cola orientable.
  * Las dimensiones `width` y `height` están en píxeles reales del anuncio (con `inset` opcional
  * para dejar lugar al borde exterior cuando `badgeBorderWidth` está activo).
@@ -76,15 +94,7 @@ function speechBubblePath(
   t: number,
   inset: number,
 ) {
-  const minSide = Math.max(4, Math.min(width - inset * 2, height - inset * 2));
-  const tail = side === "none" ? 0 : Math.min(minSide * 0.24, Math.max(10, minSide * 0.22));
-  const x0 = inset + (side === "left" ? tail : 0);
-  const y0 = inset + (side === "top" ? tail : 0);
-  const x1 = width - inset - (side === "right" ? tail : 0);
-  const y1 = height - inset - (side === "bottom" ? tail : 0);
-  const bw = Math.max(4, x1 - x0);
-  const bh = Math.max(4, y1 - y0);
-  const r = Math.min(bw * 0.28, bh * 0.34, minSide * 0.22);
+  const { tail, x0, y0, x1, y1, bw, bh, r } = speechBubbleMetrics(width, height, side, inset);
 
   // Calcula la base y la punta de la cola sobre el tramo recto del borde elegido.
   const lean = (t - 0.5) * 0.45;
@@ -142,16 +152,10 @@ function speechBubblePath(
 }
 
 /**
- * Construye un globo de pensamiento en forma de nube con contorno continuo y dos bolitas de cola.
- * Los lóbulos se trazan con arcos suaves alrededor de una elipse para que el borde exterior quede limpio.
+ * Calcula la elipse base y la franja de cola de un globo de pensamiento en píxeles reales.
+ * Lo comparten `thoughtBubblePath` y `bubbleContentBox` como fuente única de geometría.
  */
-function thoughtBubblePath(
-  width: number,
-  height: number,
-  side: BubbleTailSide,
-  t: number,
-  inset: number,
-) {
+function thoughtBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
   const tail = side === "none" ? 0 : minSide * 0.26;
   const x0 = inset + (side === "left" ? tail : 0);
@@ -163,6 +167,21 @@ function thoughtBubblePath(
   // Reserva espacio para el abombado de cada lóbulo sin salir de la caja.
   const rx = Math.max(4, (x1 - x0) * 0.42);
   const ry = Math.max(4, (y1 - y0) * 0.41);
+  return { tail, x0, y0, x1, y1, cx, cy, rx, ry };
+}
+
+/**
+ * Construye un globo de pensamiento en forma de nube con contorno continuo y dos bolitas de cola.
+ * Los lóbulos se trazan con arcos suaves alrededor de una elipse para que el borde exterior quede limpio.
+ */
+function thoughtBubblePath(
+  width: number,
+  height: number,
+  side: BubbleTailSide,
+  t: number,
+  inset: number,
+) {
+  const { tail, x0, y0, x1, y1, cx, cy, rx, ry } = thoughtBubbleMetrics(width, height, side, inset);
   const lobes = 10;
   const bulge = 1.24;
 
@@ -220,6 +239,16 @@ function thoughtBubblePath(
   return `${cloud.join("")} ${circleSubpath(xBig, yBig, rBig)} ${circleSubpath(xSmall, ySmall, rSmall)}`;
 }
 
+// Proporción de los valles internos del globo de grito; la comparten el trazado y la caja útil de texto.
+const shoutValleyFactor = 0.72;
+
+/** Calcula el centro y los semiejes de un globo de grito descontando el borde exterior. */
+function shoutBubbleMetrics(width: number, height: number, inset: number) {
+  const bw = Math.max(6, width - inset * 2);
+  const bh = Math.max(6, height - inset * 2);
+  return { bw, bh, cx: width / 2, cy: height / 2, rx: bw / 2, ry: bh / 2 };
+}
+
 /**
  * Construye un globo de grito o impacto con picos estilo cómic alrededor de la caja.
  * Cuando hay una cola activa, el pico más cercano al borde y posición elegidos se estira hacia afuera.
@@ -231,12 +260,7 @@ function shoutBubblePath(
   t: number,
   inset: number,
 ) {
-  const bw = Math.max(6, width - inset * 2);
-  const bh = Math.max(6, height - inset * 2);
-  const cx = width / 2;
-  const cy = height / 2;
-  const rx = bw / 2;
-  const ry = bh / 2;
+  const { bw, bh, cx, cy, rx, ry } = shoutBubbleMetrics(width, height, inset);
 
   // Calcula el ángulo objetivo de la cola para alargar el pico correspondiente.
   let targetAngle: number | null = null;
@@ -266,7 +290,7 @@ function shoutBubblePath(
     const isPeak = i % 2 === 0;
     const spikeIndex = Math.floor(i / 2);
     const angle = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    let factor = isPeak ? rhythm[spikeIndex % rhythm.length] : 0.72;
+    let factor = isPeak ? rhythm[spikeIndex % rhythm.length] : shoutValleyFactor;
     if (isPeak && spikeIndex === bestSpike) factor = 1;
     const px = cx + Math.cos(angle) * rx * factor;
     const py = cy + Math.sin(angle) * ry * factor;
@@ -274,6 +298,77 @@ function shoutBubblePath(
   }
   points.push("Z");
   return points.join("");
+}
+
+/**
+ * Devuelve el margen interior en píxeles (medio trazo seguro) que reserva un globo
+ * cuando tiene borde activo, acotado al 20 % del lado menor para no aplastar el dibujo.
+ */
+export function bubbleBorderInset(width: number, height: number, borderWidth = 0): number {
+  if (!(borderWidth > 0)) return 0;
+  const safeStroke = Math.min(borderWidth, Math.min(width, height) * 0.2);
+  return safeStroke / 2;
+}
+
+/**
+ * Calcula la caja segura interior en coordenadas locales de un globo (`speechBubble`,
+ * `thoughtBubble` o `shoutBubble`), descontando la cola, el borde y los lóbulos o picos.
+ * Recibe medidas en píxeles reales del diseño y devuelve `{ x, y, width, height }` listos
+ * para centrar texto dentro del cuerpo visible sin tocar los bordes del globo.
+ */
+export function bubbleContentBox(
+  style: BubbleStyle,
+  width: number,
+  height: number,
+  design?: BubbleDesign,
+  inset = 0,
+): Bounds {
+  const side = design?.bubbleTailSide ?? defaultBubbleTailSide;
+  if (style === "speechBubble") {
+    const { x0, y0, bw, bh, r } = speechBubbleMetrics(width, height, side, inset);
+    // Deja aire respecto al borde y a las esquinas redondeadas del cuerpo del globo.
+    const padX = Math.min(bw * 0.25, Math.max(6, Math.min(bw * 0.12, r * 0.72)));
+    const padY = Math.min(bh * 0.25, Math.max(6, Math.min(bh * 0.12, r * 0.65)));
+    return {
+      x: round(x0 + padX),
+      y: round(y0 + padY),
+      width: round(Math.max(1, bw - padX * 2)),
+      height: round(Math.max(1, bh - padY * 2)),
+    };
+  }
+  if (style === "thoughtBubble") {
+    const { cx, cy, rx, ry } = thoughtBubbleMetrics(width, height, side, inset);
+    // Rectángulo inscrito en la elipse base de la nube (0.78² + 0.62² < 1) para no tocar ningún lóbulo.
+    const halfW = rx * 0.78;
+    const halfH = ry * 0.62;
+    return {
+      x: round(cx - halfW),
+      y: round(cy - halfH),
+      width: round(Math.max(1, halfW * 2)),
+      height: round(Math.max(1, halfH * 2)),
+    };
+  }
+  // En shoutBubble los valles internos están en shoutValleyFactor; inscribe el rectángulo dentro de ellos.
+  const { cx, cy, rx, ry } = shoutBubbleMetrics(width, height, inset);
+  const halfW = rx * shoutValleyFactor * 0.78;
+  const halfH = ry * shoutValleyFactor * 0.62;
+  return {
+    x: round(cx - halfW),
+    y: round(cy - halfH),
+    width: round(Math.max(1, halfW * 2)),
+    height: round(Math.max(1, halfH * 2)),
+  };
+}
+
+/**
+ * Proyecta la caja segura interior de un globo a las coordenadas del diseño (en píxeles),
+ * respetando su posición, borde exterior y rotación.
+ */
+export function bubbleContentBounds(item: Pick<LayerData, "x" | "y" | "width" | "height" | "rotation" | "style" | "design">): Bounds {
+  const style: BubbleStyle = isBubbleStyle(item.style) ? item.style : "speechBubble";
+  const inset = bubbleBorderInset(item.width, item.height, item.design?.badgeBorderWidth ?? 0);
+  const local = bubbleContentBox(style, item.width, item.height, item.design, inset);
+  return localBoxOnLayer(item, local);
 }
 
 /**

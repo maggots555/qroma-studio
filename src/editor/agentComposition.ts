@@ -366,9 +366,9 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       if (isConnector(item)) throw Error("Usa connect para colocar los extremos del conector.");
       // Las palabras se miden con la fuente del anuncio. Sin cargarla, el anclaje usaría otra caja.
       await ensureDocumentFonts(doc);
-      const box = isConnector(target) && change.word === undefined
-        ? layerSelectionBounds([target], layers)! : referenceBox(target, change.word);
       const place = change.place ?? "outside";
+      const box = isConnector(target) && change.word === undefined
+        ? layerSelectionBounds([target], layers)! : referenceBox(target, change.word, place);
       const side = change.side;
       // Por dentro, gap es el margen. center solo centra y no usa ese margen para correr la capa.
       const next = place === "inside"

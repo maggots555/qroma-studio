@@ -12,9 +12,9 @@ import {
 } from "./photoStyle";
 
 /**
- * Controles de acabado fotográfico y velo de color para capas `photo`.
- * Permite aplicar blanco y negro, cálido, frío o alto contraste, y oscurecer o teñir la foto dentro
- * de su marco para mejorar la lectura del texto colocado encima.
+ * Controles de acabado fotográfico, velo de color, borde sticker y espejo horizontal para capas `photo`.
+ * Permite aplicar blanco y negro, cálido, frío o alto contraste, teñir o troquelar la silueta
+ * y voltear horizontalmente un personaje o recorte dentro de su marco.
  */
 export function PhotoStyleFields({
   item,
@@ -34,6 +34,14 @@ export function PhotoStyleFields({
   const stickerColor = design?.photoStickerColor ?? defaultPhotoStickerColor;
   return (
     <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(design?.flip)}
+          onChange={(event) => patch({ design: { ...design, flip: event.target.checked } })}
+        />
+        Voltear horizontalmente
+      </label>
       <label>
         Acabado de color
         <select
