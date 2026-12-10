@@ -1,3 +1,5 @@
+import { BrandColorChoices } from "./BrandColorChoices";
+import type { PaletteAgreement } from "./model";
 import { shapeShadowLimits } from "./shapeShadow";
 
 /**
@@ -5,12 +7,13 @@ import { shapeShadowLimits } from "./shapeShadow";
  * La fuerza se guarda de 0 a 1, la misma escala que usa la receta. El color es hexadecimal.
  */
 export function ShapeShadowField({
-  value, color, onChange, onColor,
+  value, color, onChange, onColor, palette,
 }: {
   value: number;
   color: string;
   onChange: (strength: number) => void;
   onColor: (color: string) => void;
+  palette?: PaletteAgreement;
 }) {
   const percent = Math.round(value * 100);
   return (
@@ -40,6 +43,7 @@ export function ShapeShadowField({
           onChange={(event) => onColor(event.target.value)}
         />
       </label>
+      <BrandColorChoices value={color} palette={palette} onPick={onColor} />
     </>
   );
 }

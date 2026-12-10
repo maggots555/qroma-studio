@@ -10,6 +10,7 @@ const marginsBySize = new Map([
   ["1360x200", { horizontal: 56, vertical: 24 }],
   ["1080x1080", { horizontal: 48, vertical: 48 }],
   ["1080x1350", { horizontal: 48, vertical: 60 }],
+  ["1080x1520", { horizontal: 54, vertical: 68 }],
   ["1080x1920", { horizontal: 54, vertical: 96 }],
   ["1200x628", { horizontal: 48, vertical: 32 }],
   ["1200x800", { horizontal: 48, vertical: 40 }],

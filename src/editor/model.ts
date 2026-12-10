@@ -11,6 +11,7 @@ import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import { acceptsReflectionSettings, reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { acceptsLayerBlend, blendModes } from "./layerBlend";
+import { scaledLayerDesign } from "./layerResize";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -422,6 +423,7 @@ export function resizeCanvas(doc: TemplateDocument, width: number, height: numbe
     if (item.kind === "background" && !item.x && !item.y && !item.rotation && item.width === doc.width && item.height === doc.height) {
       return { ...item, width, height };
     }
+    const design = scaledLayerDesign(item.design, scale);
     return {
       ...item,
       x: offsetX + item.x * scale,
@@ -429,6 +431,7 @@ export function resizeCanvas(doc: TemplateDocument, width: number, height: numbe
       width: Math.max(0.000001, item.width * scale),
       height: Math.max(0.000001, item.height * scale),
       fontSize: Math.min(8192, Math.max(0.000001, item.fontSize * scale)),
+      ...(design !== item.design && { design }),
       ...(isConnector(item) && { connector: scaledConnector(item, scale) }),
       ...(item.wordStyles && { wordStyles: { ...item.wordStyles, words: item.wordStyles.words.map((word) => ({
         ...word,

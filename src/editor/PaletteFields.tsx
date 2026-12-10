@@ -1,5 +1,6 @@
 import { fontNames, paletteColorLimits, type PaletteAgreement, type TemplateDocument } from "./model";
-import { paletteFromBrandColors, suggestPalette } from "./paletteAgreement";
+import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "./paletteAgreement";
+import { PaletteNotice } from "./PaletteNotice";
 import { useBrandKit } from "./useBrandKit";
 
 /**
@@ -13,17 +14,20 @@ export function PaletteFields({
   onChange: (palette: PaletteAgreement | null) => void;
 }) {
   const palette = doc.palette;
+  const warnings = palette ? paletteWarnings(doc) : [];
   const kit = useBrandKit();
   // Las fuentes se conservan: el kit guarda colores, no tipografías. Si no hay letras, queda Arial.
   const fromKit = paletteFromBrandColors(kit.colors.map((color) => color.hex), palette?.fonts ?? suggestPalette(doc).fonts);
+  const warningLabel = warnings.length > 0 ? ` · ${warnings.length} ${warnings.length === 1 ? "aviso" : "avisos"}` : "";
   return (
     <details className="section">
       <summary>
         Acuerdo visual
-        <span>{palette ? `${palette.colors.length} colores · ${palette.fonts.length} ${palette.fonts.length === 1 ? "fuente" : "fuentes"}` : "Sin acuerdo"}</span>
+        <span>{palette ? `${palette.colors.length} colores · ${palette.fonts.length} ${palette.fonts.length === 1 ? "fuente" : "fuentes"}${warningLabel}` : "Sin acuerdo"}</span>
       </summary>
       <div className="section-body">
         <p>Estos colores y estas fuentes. La medición avisa si una capa se sale.</p>
+        <PaletteNotice doc={doc} />
         {palette ? (
           <>
             {palette.colors.map((color, index) => (

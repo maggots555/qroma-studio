@@ -3,12 +3,13 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
-import type { LayerData } from "./model";
+import type { LayerData, PaletteAgreement } from "./model";
 
 /** Edita el borde, el color sólido o los dos colores y el ángulo del distintivo seleccionado. */
-export function BadgeFillFields({ item, change }: {
+export function BadgeFillFields({ item, change, palette }: {
   item: LayerData;
   change: (patch: Partial<LayerData>) => void;
+  palette?: PaletteAgreement;
 }) {
   const { design } = item;
   const available = acceptsBadgeGradient(item);
@@ -31,13 +32,13 @@ export function BadgeFillFields({ item, change }: {
       {colorLabel}
       <input type="color" value={item.color} onChange={(event) => change({ color: event.target.value })} />
     </label>
-    <BrandColorChoices value={item.color} onPick={(color) => change({ color })} />
+    <BrandColorChoices value={item.color} palette={palette} onPick={(color) => change({ color })} />
     {gradient && <>
       <label className="color-line">
         Color final
         <input type="color" value={endColor} onChange={(event) => change({ design: { ...design, endColor: event.target.value } })} />
       </label>
-      <BrandColorChoices value={endColor} onPick={(endColor) => change({ design: { ...design, endColor } })} />
+      <BrandColorChoices value={endColor} palette={palette} onPick={(endColor) => change({ design: { ...design, endColor } })} />
       <DesignRange label="Ángulo del degradado" {...designLimits.angle} value={Math.round(gradientAngleOf(item))} unit="°"
         onChange={(angle) => change({ design: { ...design, angle } })} />
     </>}
@@ -50,7 +51,7 @@ export function BadgeFillFields({ item, change }: {
           <input type="color" value={borderColor}
             onChange={(event) => change({ design: { ...design, badgeBorderColor: event.target.value } })} />
         </label>
-        <BrandColorChoices value={borderColor} onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+        <BrandColorChoices value={borderColor} palette={palette} onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
       </>}
     </>}
   </>;

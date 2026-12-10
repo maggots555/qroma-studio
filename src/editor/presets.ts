@@ -5,6 +5,7 @@ import { photoSamples } from "./photoCatalog";
 import { publicUrl } from "./publicUrl";
 import { serviceResourcePreset } from "./serviceResourcePreset";
 import { memePoster, quotePoster } from "./posterPresets";
+import { concertPoster, eventInvitation, eventStory } from "./editorialPresets";
 
 /** Relaciona las fotografías instaladas con sus archivos públicos para la vista y la exportación. */
 export const bundled: Record<string, string> = Object.fromEntries(
@@ -119,6 +120,9 @@ export function studio(): TemplateDocument {
 export function presets(): TemplateDocument[] {
   return [
     studio(),
+    eventInvitation(),
+    concertPoster(),
+    eventStory(),
     quotePoster(),
     memePoster(),
     laptopPromotion(),

@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { LayerData } from "./model";
+import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
 import { resolveWordStyles, styleWord, textWords, type WordFormatPatch } from "./wordStyles";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsItalic } from "./typography";
 
 /** Selecciona una palabra del contenido y ajusta su apariencia sin separarla de la capa. */
-export function WordStyleFields({ item, change }: {
+export function WordStyleFields({ item, change, palette }: {
   item: LayerData;
   change: (patch: Partial<LayerData>) => void;
+  palette?: PaletteAgreement;
 }) {
   const [selection, setSelection] = useState(0);
   const words = textWords(item.text);
@@ -33,7 +34,7 @@ export function WordStyleFields({ item, change }: {
       Color de la palabra
       <input type="color" value={style?.ink ?? item.ink} onChange={(event) => apply({ ink: event.target.value })} />
     </label>
-    <BrandColorChoices value={style?.ink ?? item.ink} onPick={(hex) => apply({ ink: hex })} />
+    <BrandColorChoices value={style?.ink ?? item.ink} palette={palette} onPick={(hex) => apply({ ink: hex })} />
     <label>
       Peso de la palabra
       <select value={style?.bold === undefined ? "" : style.bold ? "bold" : "regular"}

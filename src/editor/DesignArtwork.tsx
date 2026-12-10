@@ -9,6 +9,8 @@ import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { shapeShadowProps } from "./shapeShadow";
 import { textEffects } from "./textEffects";
 import { TechTexture } from "./TechTextures";
+import { EditorialTexture } from "./EditorialTextures";
+import { isEditorialPattern } from "./editorialPatterns";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
 import { badgeBorderProps } from "./badgeBorder";
 
@@ -83,6 +85,9 @@ export function PatternArtwork({ item, style }: { item: LayerData; style: TechSt
   }
   if (style === "techHex" || style === "techScan" || style === "techBars" || style === "techScope") {
     return <TechTexture item={item} style={style} count={count} stroke={stroke} />;
+  }
+  if (isEditorialPattern(style)) {
+    return <EditorialTexture item={item} style={style} count={count} stroke={stroke} />;
   }
   // Usa celdas casi cuadradas cuando es posible y limita las filas para evitar demasiados elementos en banners verticales.
   const rows = Math.min(60, Math.max(3, Math.round(count * height / width)));

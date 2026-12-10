@@ -15,11 +15,12 @@ export const canvasFormats = [
 export const newDocumentFormatGroups = [
   { name: "Banners web", formats: canvasFormats },
   {
-    name: "Carteles y memes",
+    name: "Carteles y eventos",
     // El mismo píxel que una red social, con el nombre del uso. El formulario marca los dos si coinciden.
     formats: [
       { id: "cartel-cuadrado", name: "Cartel cuadrado", width: 1080, height: 1080 },
-      { id: "cita-vertical", name: "Cita vertical", width: 1080, height: 1350 },
+      { id: "cita-vertical", name: "Invitación o cita vertical", width: 1080, height: 1350 },
+      { id: "flyer-evento", name: "Flyer o cartel de evento", width: 1080, height: 1520 },
       { id: "miniatura", name: "Miniatura", width: 1280, height: 720 },
     ],
   },

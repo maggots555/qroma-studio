@@ -31,6 +31,7 @@ import { PhotoRetouchFields } from "./PhotoRetouchFields";
 import { TypographyFields } from "./TypographyFields";
 import { BadgeFillFields } from "./BadgeFillFields";
 import { WordStyleFields } from "./WordStyleFields";
+import { useBrandKit } from "./useBrandKit";
 import type { LayerLayoutAction } from "./layerLayout";
 
 /** Carga la miniatura del recurso seleccionado y muestra un icono mientras no haya imagen disponible. */
@@ -93,6 +94,11 @@ export function ContentFields({
   const brand = hasBrandArtwork(l);
   const photo = l.kind === "photo" || (l.kind === "logo" && !brand);
   const text = l.kind === "text" || l.kind === "badge" || brand;
+  const kit = useBrandKit();
+  // Si la foto actual proviene del catálogo o del Kit de diseño local, la deja seleccionada en la lista.
+  const selectedSample = photoSamples.find(({ id }) => id === l.assetId)?.id
+    ?? kit.photos.find(({ id }) => id === l.assetId)?.id
+    ?? "";
   return (
     <>
       {(design || l.editable.includes("text")) && text && (
@@ -110,13 +116,20 @@ export function ContentFields({
         <>
           {design && l.kind === "photo" && <label>
             Imagen de muestra
-            <select value={photoSamples.find(({ id }) => id === l.assetId)?.id ?? ""}
+            <select value={selectedSample}
               onChange={(event) => {
-                const sample = photoSamples.find(({ id }) => id === event.target.value);
+                const chosen = event.target.value;
+                const valid = photoSamples.some(({ id }) => id === chosen)
+                  || kit.photos.some(({ id }) => id === chosen);
                 // Los retoques y la máscara pertenecen a la foto anterior. El marco y su encuadre se conservan.
-                if (sample) patch({ assetId: sample.id, maskId: null, enhanced: false, reflection: false, contactShadow: 0 });
+                if (valid) patch({ assetId: chosen, maskId: null, enhanced: false, reflection: false, contactShadow: 0 });
               }}>
               <option value="" disabled>Elegir de la colección</option>
+              {kit.photos.length > 0 && (
+                <optgroup label="Mi kit de diseño">
+                  {kit.photos.map(({ id, label: name }) => <option key={id} value={id}>{name}</option>)}
+                </optgroup>
+              )}
               {/* La clave de la foto sigue siendo la misma al ordenar las opciones por familia. */}
               {photoSampleGroups.map(({ label, photos }) => (
                 <optgroup key={label} label={label}>
@@ -284,7 +297,7 @@ export function Inspector({
             </div>
             {(photo || text) && (
               <Section name={l.kind === "logo" ? "Logo" : photo ? "Imagen" : "Texto"}>
-                {l.kind === "logo" && <DesignFields item={l} change={change} />}
+                {l.kind === "logo" && <DesignFields item={l} change={change} palette={document?.palette} />}
                 <ContentFields item={l} patch={change} upload={upload} design />
                 {text && l.style !== "wordmark" && <TypographyFields item={l} fontsReady={fontsReady} change={change} />}
                 {photo && l.assetId && (
@@ -294,16 +307,16 @@ export function Inspector({
             )}
             {l.kind === "text" && !l.assetId && (
               <Section name="Estilo por palabra" defaultOpen={false}>
-                <WordStyleFields item={l} change={change} />
+                <WordStyleFields item={l} change={change} palette={document?.palette} />
               </Section>
             )}
             {text && !l.assetId && (
               <Section name="Contorno y sombra" defaultOpen={false}>
-                <TextEffectFields item={l} change={change} />
+                <TextEffectFields item={l} change={change} palette={document?.palette} />
               </Section>
             )}
             <Section name="Apariencia">
-              {l.kind !== "logo" && <DesignFields item={l} change={change} />}
+              {l.kind !== "logo" && <DesignFields item={l} change={change} palette={document?.palette} />}
               <OpacityField value={l.opacity} change={(opacity) => change({ opacity })} />
               {acceptsLayerBlend(l) && (
                 <BlendField value={l.blend} onChange={(blend) => change({ blend })} />
@@ -312,6 +325,7 @@ export function Inspector({
                 <ShapeShadowField
                   value={l.shapeShadow ?? 0}
                   color={l.design?.shapeShadowColor ?? defaultShapeShadowColor}
+                  palette={document?.palette}
                   onChange={(shapeShadow) => change({ shapeShadow })}
                   onColor={(shapeShadowColor) => change({ design: { ...l.design, shapeShadowColor } })}
                 />
@@ -334,6 +348,7 @@ export function Inspector({
                   </label>
                   <BrandColorChoices
                     value={usesInk ? l.ink : l.color}
+                    palette={document?.palette}
                     onPick={(hex) => change(
                       usesInk
                         ? { ink: hex }
@@ -342,7 +357,7 @@ export function Inspector({
                   />
                 </>
               )}
-              {l.kind === "badge" && <BadgeFillFields item={l} change={change} />}
+              {l.kind === "badge" && <BadgeFillFields item={l} change={change} palette={document?.palette} />}
             </Section>
             {isConnector(l) ? <Section name="Extremos del conector">
               <ConnectorFields key={l.id} item={l} layers={layers ?? []} change={change} />

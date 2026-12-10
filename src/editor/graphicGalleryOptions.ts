@@ -5,12 +5,12 @@ import type { LayerData } from "./model";
 export type GalleryStyle = GraphicStyle | TechStyle;
 export const galleryGroups = [...graphicGroups] as const;
 
-// Reúne las formas vectoriales y los patrones tecnológicos en una sola lista buscable.
+// Reúne las formas vectoriales, tramas editoriales y patrones tecnológicos en una sola lista buscable.
 export const galleryOptions = [
   ...graphicStyles.map((id) => ({
     id, label: graphics[id].name, groups: [graphics[id].group],
   })),
-  ...techDesigns.map((pattern) => ({ id: pattern.id, label: pattern.label, groups: ["Tecnología" as const], pattern })),
+  ...techDesigns.map((pattern) => ({ id: pattern.id, label: pattern.label, groups: [pattern.group], pattern })),
 ];
 
 /** Devuelve las propiedades iniciales de la capa elegida. El ancho y el alto del anuncio están en píxeles. */

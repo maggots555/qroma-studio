@@ -7,7 +7,7 @@ import {
   patternDensity, photoFrames, spectrumGradientEnd, techDesignOf, techDesigns, textPresets,
 } from "./designs";
 import { graphicGroups, graphics, graphicStyles, isGraphicStyle } from "./graphics";
-import type { LayerData } from "./model";
+import type { LayerData, PaletteAgreement } from "./model";
 import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsShapeShadow } from "./shapeShadow";
@@ -15,13 +15,13 @@ import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { stripReflectionDesign } from "./photoReflection";
 
-type FieldProps = { item: LayerData; change: (patch: Partial<LayerData>) => void };
+type FieldProps = { item: LayerData; change: (patch: Partial<LayerData>) => void; palette?: PaletteAgreement };
 type Option = { id: LayerData["style"]; label: string; group?: (typeof graphicGroups)[number] };
 
-// Añade los patrones al selector de formas para que se pueda reemplazar un diseño desde Propiedades.
+// Añade los patrones y tramas al selector de formas para que se pueda reemplazar un diseño desde Propiedades.
 const graphicDesigns: readonly Option[] = [
   ...graphicStyles.map((id) => ({ id, label: graphics[id].name, group: graphics[id].group })),
-  ...techDesigns.map(({ id, label }) => ({ id, label, group: "Tecnología" as const })),
+  ...techDesigns.map(({ id, label, group }) => ({ id, label, group })),
 ];
 
 /** Muestra un selector de diseño y entrega solo una opción del catálogo de la capa. */
@@ -67,7 +67,7 @@ export function DesignRange({ label, value, min, max, step = 1, unit = "", onCha
 }
 
 /** Permite elegir un fondo, aplicar una paleta y ajustar sus colores o dirección. */
-function BackgroundFields({ item, change }: FieldProps) {
+function BackgroundFields({ item, change, palette }: FieldProps) {
   const { style, assetId, color, design } = item;
   const gradient = !assetId && isGradientStyle(style);
   return <>
@@ -98,21 +98,21 @@ function BackgroundFields({ item, change }: FieldProps) {
       <input type="color" value={color}
         onChange={(event) => change({ color: event.target.value, assetId: null, maskId: null })} />
     </label>
-    <BrandColorChoices value={color} onPick={(hex) => change({ color: hex, assetId: null, maskId: null })} />
+    <BrandColorChoices value={color} palette={palette} onPick={(hex) => change({ color: hex, assetId: null, maskId: null })} />
     {gradient && <>
       {style === "gradientTrio" && <label className="color-line">
         Color intermedio
         <input type="color" value={design?.middleColor ?? defaultGradientMiddle}
           onChange={(event) => change({ design: { ...design, middleColor: event.target.value } })} />
       </label>}
-      {style === "gradientTrio" && <BrandColorChoices value={design?.middleColor ?? defaultGradientMiddle}
+      {style === "gradientTrio" && <BrandColorChoices value={design?.middleColor ?? defaultGradientMiddle} palette={palette}
         onPick={(hex) => change({ design: { ...design, middleColor: hex } })} />}
       <label className="color-line">
         Color final
         <input type="color" value={design?.endColor ?? (style === "spectrum" ? spectrumGradientEnd : defaultGradientEnd)}
           onChange={(event) => change({ design: { ...design, endColor: event.target.value } })} />
       </label>
-      <BrandColorChoices value={design?.endColor ?? (style === "spectrum" ? spectrumGradientEnd : defaultGradientEnd)}
+      <BrandColorChoices value={design?.endColor ?? (style === "spectrum" ? spectrumGradientEnd : defaultGradientEnd)} palette={palette}
         onPick={(hex) => change({ design: { ...design, endColor: hex } })} />
       {!isRadialStyle(style) && <DesignRange label="Ángulo del degradado" {...designLimits.angle}
         value={Math.round(gradientAngleOf(item))} unit="°"
@@ -146,7 +146,7 @@ function PhotoFrameFields({ item, change }: FieldProps) {
 }
 
 /** Cambia un logo entre archivo y marca dibujada. Permite dar al símbolo un color propio. */
-function BrandFields({ item, change }: FieldProps) {
+function BrandFields({ item, change, palette }: FieldProps) {
   const isBrand = hasBrandArtwork(item);
   return <>
     <StyleSelect options={brandDesigns} value={isBrand ? item.style : "plain"} pick={(style) => {
@@ -166,11 +166,15 @@ function BrandFields({ item, change }: FieldProps) {
         }),
       });
     }} />
-    {isBrand && hasBrandSymbol(item.style) && <label className="color-line">
-      Color del símbolo
-      <input type="color" value={item.design?.symbolColor ?? item.ink}
-        onChange={(event) => change({ design: { ...item.design, symbolColor: event.target.value } })} />
-    </label>}
+    {isBrand && hasBrandSymbol(item.style) && <>
+      <label className="color-line">
+        Color del símbolo
+        <input type="color" value={item.design?.symbolColor ?? item.ink}
+          onChange={(event) => change({ design: { ...item.design, symbolColor: event.target.value } })} />
+      </label>
+      <BrandColorChoices value={item.design?.symbolColor ?? item.ink} palette={palette}
+        onPick={(symbolColor) => change({ design: { ...item.design, symbolColor } })} />
+    </>}
   </>;
 }
 
@@ -290,37 +294,43 @@ export function TextDesignFields({ item, change }: FieldProps) {
 }
 
 /** Ofrece color y grosor del contorno, y muestra la intensidad de la sombra como porcentaje. */
-export function TextEffectFields({ item, change }: FieldProps) {
+export function TextEffectFields({ item, change, palette }: FieldProps) {
   const design = item.design;
   const shadow = designLimits.textShadowOpacity;
+  const outlineColor = design?.textOutlineColor ?? defaultTextOutlineColor;
+  const shadowColor = design?.textShadowColor ?? defaultTextShadowColor;
   return <>
     <DesignRange label="Grosor del contorno" {...designLimits.textOutlineWidth} step={0.5}
       value={design?.textOutlineWidth ?? 0} unit=" px"
       onChange={(textOutlineWidth) => change({ design: { ...design, textOutlineWidth } })} />
     <label className="color-line">
       Color del contorno
-      <input type="color" value={design?.textOutlineColor ?? defaultTextOutlineColor}
+      <input type="color" value={outlineColor}
         onChange={(event) => change({ design: { ...design, textOutlineColor: event.target.value } })} />
     </label>
+    <BrandColorChoices value={outlineColor} palette={palette}
+      onPick={(textOutlineColor) => change({ design: { ...design, textOutlineColor } })} />
     {/* Konva recibe una proporción. El inspector muestra el equivalente de 0 a 100 %. */}
     <DesignRange label="Intensidad de la sombra" min={shadow.min * 100} max={shadow.max * 100}
       value={Math.round((design?.textShadowOpacity ?? 0) * 100)} unit=" %"
       onChange={(percent) => change({ design: { ...design, textShadowOpacity: percent / 100 } })} />
     <label className="color-line">
       Color de la sombra
-      <input type="color" aria-label="Color de la sombra" value={design?.textShadowColor ?? defaultTextShadowColor}
+      <input type="color" aria-label="Color de la sombra" value={shadowColor}
         onChange={(event) => change({ design: { ...design, textShadowColor: event.target.value } })} />
     </label>
+    <BrandColorChoices value={shadowColor} palette={palette}
+      onPick={(textShadowColor) => change({ design: { ...design, textShadowColor } })} />
   </>;
 }
 
 /** Elige los controles de apariencia que corresponden a la capa seleccionada. */
-export function DesignFields({ item, change }: FieldProps) {
+export function DesignFields({ item, change, palette }: FieldProps) {
   const diagonals = diagonalDesignOf(item);
   if (diagonals) return <DiagonalFields item={item} change={change} active={diagonals} />;
-  if (item.kind === "background") return <BackgroundFields item={item} change={change} />;
+  if (item.kind === "background") return <BackgroundFields item={item} change={change} palette={palette} />;
   if (item.kind === "photo") return <PhotoFrameFields item={item} change={change} />;
-  if (item.kind === "logo") return <BrandFields item={item} change={change} />;
+  if (item.kind === "logo") return <BrandFields item={item} change={change} palette={palette} />;
   if (item.kind === "badge") return <StyleSelect options={badgeDesigns} value={item.style} pick={(style) => {
     // En un marco sin relleno, el texto blanco de una oferta nueva puede desaparecer sobre un fondo claro.
     const ink = style === "badgeOutline" && item.ink === "#ffffff" ? item.color

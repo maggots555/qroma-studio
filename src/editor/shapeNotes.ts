@@ -13,6 +13,9 @@ export const shapeNotes: Record<string, string> = {
   frame: "Marco rectangular hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   ovalFrame: "Marco ovalado hueco con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   photoCorners: "Cuatro escuadras de encuadre con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
+  polaroidFrame: "Marco polaroid con ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
+  arrowThin: "Flecha fina que apunta a la derecha. Ideal para señalizar detalles en carteles e invitaciones.",
+  megaphoneIcon: "Apunta hacia la derecha. Es solo el icono; el texto va en otra capa.",
 };
 
 export const arcNote = "Arco horario desde arriba. Una apertura de 360° dibuja un anillo cerrado.";

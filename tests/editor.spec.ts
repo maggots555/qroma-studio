@@ -3510,3 +3510,66 @@ test("guarda y quita el acuerdo visual de la cita", async ({ page }) => {
   expect(fromKit.palette?.fonts).toContain("Fraunces");
 });
 
+/** Recorre en pantalla el aviso en vivo del acuerdo, las muestras rápidas, fotos del Kit y nuevas formas/tramas. */
+test("muestra avisos y muestras del acuerdo visual, fotos del kit en el inspector y formas editoriales y tramas", async ({ page }) => {
+  await page.goto("/editor/");
+  await showAllDocuments(page);
+  const card = page.locator("article").filter({ hasText: "Invitación de evento" });
+  await card.getByRole("button", { name: "Editar plantilla", exact: true }).click();
+
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const layers = page.getByRole("complementary", { name: "Capas" });
+
+  // 1. El acuerdo visual muestra estado saludable y avisa en vivo si un color se sale.
+  await inspector.getByText("Acuerdo visual", { exact: false }).click();
+  await expect(inspector.getByText("Todas las capas visibles cumplen el acuerdo.")).toBeVisible();
+  await layers.getByRole("button", { name: "Título", exact: true }).click();
+  await inspector.getByLabel("Color", { exact: true }).fill("#00ff00");
+  await expect(inspector.getByRole("list", { name: "Avisos del acuerdo visual" })).toContainText("#00FF00");
+  // Al elegir una muestra rápida del acuerdo visual, el aviso desaparece de inmediato.
+  await inspector.getByRole("group", { name: "Colores del acuerdo visual" }).first().getByRole("button", { name: "Color 2 del acuerdo" }).click();
+  await expect(inspector.getByText("Todas las capas visibles cumplen el acuerdo.")).toBeVisible();
+
+  // 2. Insertar forma editorial (Comillas de cita), forma de evento (Calendario) y trama (Lunares).
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  const shapeDialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await shapeDialog.getByRole("button", { name: "Editorial", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Comillas de cita", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("quoteMarks");
+
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Eventos", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Calendario", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("calendarIcon");
+
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Tramas", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Lunares", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("patPolka");
+
+  // 3. Subir una foto al Kit de diseño y elegirla desde el selector de imagen del Inspector.
+  const tinyPng = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 12;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#c45c26";
+    context.fillRect(0, 0, 12, 12);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await tools.getByRole("button", { name: "Kit", exact: true }).click();
+  const kitDialog = page.getByRole("dialog", { name: "Kit de diseño" });
+  await kitDialog.getByRole("button", { name: "Fotos", exact: true }).click();
+  const uploadPick = page.waitForEvent("filechooser");
+  await kitDialog.getByRole("button", { name: /Subir foto/ }).click();
+  await (await uploadPick).setFiles({ name: "afiche-propio.png", mimeType: "image/png", buffer: Buffer.from(tinyPng, "base64") });
+  await expect(kitDialog.getByRole("button", { name: "afiche-propio", exact: true })).toBeVisible();
+  await kitDialog.getByRole("button", { name: "Cerrar", exact: true }).click();
+
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Foto", exact: true }).click();
+  const imageSelect = inspector.getByLabel("Imagen de muestra");
+  await imageSelect.selectOption({ label: "afiche-propio" });
+  await expect(inspector.locator(".asset-card img")).toBeVisible();
+});
+

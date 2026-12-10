@@ -63,7 +63,7 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   await expect(page.getByRole("tabpanel")).toContainText("La IA mide, corrige y te entrega capas editables");
   await aiTab.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Kit de diseño local", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel")).toContainText("Tu identidad siempre a un clic");
+  await expect(page.getByRole("tabpanel")).toContainText("Tus imágenes y colores, siempre a un clic");
 
   // El enlace al repositorio open source apunta a GitHub en pestaña nueva.
   const github = page.getByRole("link", { name: "Ver código en GitHub", exact: true }).first();

@@ -35,9 +35,13 @@
 }
 
 .ai-idea[data-idea="anuncio"] { --idea-accent: #ff9a50; }
-.ai-idea[data-idea="cartel"] { --idea-accent: #c45c26; }
+.ai-idea[data-idea="invitacion"] { --idea-accent: #c45c26; }
+.ai-idea[data-idea="evento"] { --idea-accent: #7c3aed; }
+.ai-idea[data-idea="historia"] { --idea-accent: #10b981; }
+.ai-idea[data-idea="cartel"] { --idea-accent: #ea580c; }
 .ai-idea[data-idea="cita"] { --idea-accent: #7c6f5a; }
 .ai-idea[data-idea="meme"] { --idea-accent: #22d3ee; }
+.ai-prompts[aria-label="Ideas de diseño"] { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
 .ai-prompts[aria-label="Ideas de diseño"] .ai-idea { grid-template-columns: minmax(0, 1fr); }
 .ai-idea[data-idea="ram"] { --idea-accent: var(--ai-spectrum-violet); }
 .ai-idea[data-idea="limpieza"] { --idea-accent: var(--ai-spectrum-pink); }

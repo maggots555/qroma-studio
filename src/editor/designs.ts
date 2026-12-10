@@ -1,3 +1,4 @@
+import { editorialPatterns } from "./editorialPatterns";
 import type { LayerData } from "./model";
 
 // Propiedades ofrece estos diseños por tipo de capa. Las claves viajan con el documento v1 y Zod las valida.
@@ -19,6 +20,10 @@ export const backgroundPalettes = [
   { id: "copper", label: "Cobre", colors: ["#ffe7cd", "#d28356", "#622f38"] },
   { id: "berry", label: "Ciruela", colors: ["#ebd9fc", "#a779c9", "#483266"] },
   { id: "sand", label: "Arena y tinta", colors: ["#f7eed8", "#baac8d", "#253943"] },
+  { id: "warmPaper", label: "Papel cálido", colors: ["#f6f1e7", "#eadbc8", "#c45c26"] },
+  { id: "terracotta", label: "Terracota", colors: ["#c45c26", "#9a3412", "#271713"] },
+  { id: "forestNight", label: "Bosque nocturno", colors: ["#14332a", "#1f4f42", "#091713"] },
+  { id: "concertNight", label: "Noche de concierto", colors: ["#1e1b4b", "#7c3aed", "#0f172a"] },
 ] as const;
 
 export const brandDesigns = [
@@ -61,18 +66,19 @@ export const photoFrames = [
   { id: "photoArch", label: "Arco superior" },
 ] as const;
 
-// La galería y Propiedades comparten los patrones, sus colores de muestra y su proporción inicial.
+// La galería y Propiedades comparten los patrones tecnológicos y las tramas editoriales.
 export const techDesigns = [
-  { id: "rings", label: "Órbitas", ratio: 1.25, ink: "#8780e9" },
-  { id: "wave", label: "Onda de señal", ratio: 4, ink: "#568aed" },
-  { id: "techPulse", label: "Pulso digital", ratio: 3.2, ink: "#378b9a" },
-  { id: "techGrid", label: "Retícula", ratio: 1.5, ink: "#618ba2" },
-  { id: "techCircuit", label: "Circuito impreso", ratio: 1.5, ink: "#2b9391" },
-  { id: "techDots", label: "Matriz de puntos", ratio: 1.5, ink: "#7775c9" },
-  { id: "techHex", label: "Panal hexagonal", ratio: 1.6, ink: "#409ca6" },
-  { id: "techScan", label: "Líneas de escaneo", ratio: 1.6, ink: "#688ac0" },
-  { id: "techBars", label: "Barras de datos", ratio: 2.3, ink: "#4d9ba3" },
-  { id: "techScope", label: "Ondas de osciloscopio", ratio: 2.2, ink: "#8f81de" },
+  { id: "rings", label: "Órbitas", ratio: 1.25, ink: "#8780e9", group: "Tecnología" as const },
+  { id: "wave", label: "Onda de señal", ratio: 4, ink: "#568aed", group: "Tecnología" as const },
+  { id: "techPulse", label: "Pulso digital", ratio: 3.2, ink: "#378b9a", group: "Tecnología" as const },
+  { id: "techGrid", label: "Retícula", ratio: 1.5, ink: "#618ba2", group: "Tecnología" as const },
+  { id: "techCircuit", label: "Circuito impreso", ratio: 1.5, ink: "#2b9391", group: "Tecnología" as const },
+  { id: "techDots", label: "Matriz de puntos", ratio: 1.5, ink: "#7775c9", group: "Tecnología" as const },
+  { id: "techHex", label: "Panal hexagonal", ratio: 1.6, ink: "#409ca6", group: "Tecnología" as const },
+  { id: "techScan", label: "Líneas de escaneo", ratio: 1.6, ink: "#688ac0", group: "Tecnología" as const },
+  { id: "techBars", label: "Barras de datos", ratio: 2.3, ink: "#4d9ba3", group: "Tecnología" as const },
+  { id: "techScope", label: "Ondas de osciloscopio", ratio: 2.2, ink: "#8f81de", group: "Tecnología" as const },
+  ...editorialPatterns,
 ] as const;
 
 export type TechStyle = (typeof techDesigns)[number]["id"];
@@ -103,6 +109,12 @@ export const textPresets = [
   { id: "price", label: "Precio destacado", font: "Inter Variable", bold: true, ratio: 0.82, tracking: 0, leading: 0.96 },
   { id: "warranty", label: "Línea de garantía", font: "Arial", bold: true, ratio: 0.48, tracking: 2, leading: 1.15 },
   { id: "finePrint", label: "Nota al pie", font: "Arial", bold: false, ratio: 0.34, tracking: 0, leading: 1.32 },
+  { id: "posterTitle", label: "Titular de cartel", font: "Bricolage Grotesque", bold: true, ratio: 0.78, tracking: 0, leading: 0.98 },
+  { id: "quoteBody", label: "Cita destacada", font: "Fraunces", bold: false, ratio: 0.56, tracking: 0, leading: 1.18 },
+  { id: "quoteAuthor", label: "Autor o firma", font: "Bricolage Grotesque", bold: true, ratio: 0.46, tracking: 3, leading: 1.15 },
+  { id: "eventDate", label: "Fecha y lugar", font: "Montserrat", bold: true, ratio: 0.5, tracking: 6, leading: 1.2 },
+  { id: "memeCaption", label: "Pie de meme", font: "Barlow Condensed", bold: true, ratio: 0.84, tracking: 1, leading: 0.96 },
+  { id: "editorialBody", label: "Párrafo editorial", font: "Atkinson Hyperlegible Next", bold: false, ratio: 0.32, tracking: 0, leading: 1.42 },
 ] as const;
 
 export const defaultGradientEnd = "#152747";

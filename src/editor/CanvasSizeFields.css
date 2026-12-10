@@ -9,7 +9,7 @@
 
 .canvas-size-fields {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 .canvas-size-featured {
@@ -20,7 +20,7 @@
 }
 
 .canvas-size-featured legend {
-  margin-bottom: 7px;
+  margin-bottom: 5px;
   padding: 0;
   font-size: 13px;
   font-weight: 600;
@@ -51,9 +51,9 @@
 
 .canvas-size-featured button {
   flex-direction: column;
-  gap: 3px;
-  min-height: 44px;
-  padding-block: 5px;
+  gap: 2px;
+  min-height: 40px;
+  padding-block: 4px;
 }
 
 /* Las medidas de cada grupo quedan alineadas a la derecha para recorrer la lista de un vistazo. */
@@ -66,7 +66,7 @@
 }
 
 .canvas-size-groups summary {
-  padding: 9px 3px;
+  padding: 6px 3px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 520;

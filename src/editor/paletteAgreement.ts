@@ -1,5 +1,5 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
-import { hasBrandArtwork, isGradientStyle, techDesignOf, defaultGradientEnd, defaultGradientMiddle } from "./designs";
+import { hasBrandArtwork, hasBrandSymbol, isGradientStyle, techDesignOf, defaultGradientEnd, defaultGradientMiddle } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { acceptsBadgeGradient } from "./gradientFill";
 import {
@@ -62,6 +62,10 @@ export function paintedColors(item: LayerData): string[] {
   } else if (item.kind === "text" || hasBrandArtwork(item)) {
     // Sin letras no hay tinta que vigilar. Una capa vacía no debe avisar.
     if (item.text.trim()) add(item.ink);
+    // Un logo con símbolo dibuja su emblema con symbolColor (o hereda ink si no se cambió).
+    if (hasBrandArtwork(item) && hasBrandSymbol(item.style)) {
+      add(item.design?.symbolColor ?? item.ink);
+    }
   } else if (item.kind === "badge") {
     add(item.color);
     if (item.text.trim()) add(item.ink);

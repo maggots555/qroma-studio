@@ -1,0 +1,168 @@
+import { Group, Shape } from "react-konva";
+import type { EditorialPatternStyle } from "./editorialPatterns";
+import type { LayerData } from "./model";
+
+/**
+ * Dibuja tramas vectoriales para carteles, invitaciones y diseño editorial en un solo trazado Konva.
+ * Recibe la capa, el estilo de trama, la densidad (número base de repeticiones) y el grosor en píxeles.
+ */
+export function EditorialTexture({ item, style, count, stroke }: {
+  item: LayerData;
+  style: EditorialPatternStyle;
+  count: number;
+  stroke: number;
+}) {
+  const { width, height, ink, design } = item;
+  const weight = (design?.stroke ?? 100) / 100;
+  // Calcula filas proporcionales con un tope seguro para que lienzos muy altos sigan siendo ágiles.
+  const rows = Math.min(60, Math.max(3, Math.round(count * height / Math.max(1, width))));
+  const cellWidth = width / count;
+  const cellHeight = height / rows;
+
+  if (style === "patPolka") {
+    // Lunares en tresbolillo (filas alternas desplazadas media celda), clásicos en carteles e invitaciones.
+    const radius = Math.min(cellWidth, cellHeight) * Math.min(0.42, 0.22 * weight);
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          fill={ink}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let row = 0; row <= rows; row++) {
+              const offset = (row % 2) * cellWidth * 0.5;
+              const y = (row + 0.5) * cellHeight;
+              for (let col = -1; col <= count; col++) {
+                const x = col * cellWidth + offset;
+                context.moveTo(x + radius, y);
+                context.arc(x, y, radius, 0, Math.PI * 2, false);
+              }
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  if (style === "patStripes") {
+    // Rayas diagonales a 45° repetidas a lo largo de la diagonal total de la caja.
+    const spacing = Math.max(4, (width + height) / Math.max(3, count * 1.4));
+    const lineWidth = Math.min(spacing * 0.85, Math.max(1, stroke * 1.4));
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          stroke={ink}
+          strokeWidth={lineWidth}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let offset = -height; offset <= width + height; offset += spacing) {
+              context.moveTo(offset, height);
+              context.lineTo(offset + height, 0);
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  if (style === "patNotebook") {
+    // Cuadrícula editorial con línea vertical de margen y renglones finos.
+    const step = Math.max(6, height / Math.max(3, rows));
+    const marginX = Math.min(width * 0.14, step * 2.2);
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          stroke={ink}
+          strokeWidth={Math.max(0.8, stroke * 0.75)}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let y = step; y < height; y += step) {
+              context.moveTo(0, y);
+              context.lineTo(width, y);
+            }
+            // Una doble línea vertical evoca una hoja de libreta o programa editorial.
+            context.moveTo(marginX, 0);
+            context.lineTo(marginX, height);
+            context.moveTo(marginX + Math.max(3, stroke * 2.2), 0);
+            context.lineTo(marginX + Math.max(3, stroke * 2.2), height);
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  if (style === "patWaves") {
+    // Ondas sinusoidales paralelas suaves. Acota los ciclos para evitar aliasing en banners muy largos y angostos.
+    const waveRows = Math.max(3, Math.round(count * 0.7));
+    const stepY = height / waveRows;
+    const amplitude = Math.min(stepY * 0.34, height * 0.12);
+    const cycles = Math.min(16, Math.max(2, Math.round(width / Math.max(24, stepY * 2.2))));
+    const samples = cycles * 16;
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          stroke={ink}
+          strokeWidth={Math.max(1, stroke * 1.1)}
+          lineJoin="round"
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let row = 0; row < waveRows; row++) {
+              const baseY = (row + 0.5) * stepY;
+              for (let index = 0; index <= samples; index++) {
+                const progress = index / samples;
+                const x = progress * width;
+                const y = baseY + Math.sin(progress * cycles * Math.PI * 2 + row * 0.6) * amplitude;
+                if (index === 0) context.moveTo(x, y);
+                else context.lineTo(x, y);
+              }
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  // Trama de cruces minimalistas (+), ideal para carteles modernos y programas de evento.
+  const arm = Math.min(cellWidth, cellHeight) * Math.min(0.32, 0.18 * weight);
+  return (
+    <Group clipWidth={width} clipHeight={height}>
+      <Shape
+        width={width}
+        height={height}
+        stroke={ink}
+        strokeWidth={Math.max(1, stroke * 0.9)}
+        lineCap="round"
+        listening={false}
+        sceneFunc={(context, shape) => {
+          context.beginPath();
+          for (let row = 0; row < rows; row++) {
+            const y = (row + 0.5) * cellHeight;
+            for (let col = 0; col < count; col++) {
+              const x = (col + 0.5) * cellWidth;
+              context.moveTo(x - arm, y);
+              context.lineTo(x + arm, y);
+              context.moveTo(x, y - arm);
+              context.lineTo(x, y + arm);
+            }
+          }
+          context.fillStrokeShape(shape);
+        }}
+      />
+    </Group>
+  );
+}

@@ -2342,3 +2342,57 @@ test("el MCP compone y mide halo radial, borde, marco con grosor, reflejo ajusta
   }
 });
 
+/** Comprueba por MCP las nuevas plantillas, formas editoriales/eventos, tramas y zona segura flyer 1080×1520. */
+test("el MCP expone y compone formas editoriales, iconos de evento, tramas y formato flyer con acuerdo visual", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let directory: string | undefined;
+  try {
+    const catalog = await client.callTool({ name: "qroma_catalogo", arguments: { partes: ["plantillas", "formas"] } });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const data = toolData(catalog) as {
+      partes: {
+        plantillas: { templates: Array<{ id: string }> };
+        formas: { styles: { graphic: Array<{ id: string }> } };
+      };
+    };
+    const templateIds = data.partes.plantillas.templates.map(({ id }) => id);
+    expect(templateIds).toEqual(expect.arrayContaining(["invitacion-evento", "cartel-evento", "historia-evento"]));
+    const graphicIds = data.partes.formas.styles.graphic.map(({ id }) => id);
+    expect(graphicIds).toEqual(expect.arrayContaining(["quoteMarks", "calendarIcon", "polaroidFrame", "patPolka", "patNotebook", "patStripes"]));
+
+    const receta = {
+      name: "Flyer cultural",
+      base: { type: "blank", width: 1080, height: 1520 },
+      palette: {
+        colors: ["#f6f1e7", "#1f2933", "#c45c26"],
+        fonts: ["Fraunces", "Montserrat"],
+      },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#f6f1e7" } },
+        { op: "add", kind: "graphic", name: "Trama", set: { style: "patNotebook", x: 0, y: 0, width: 1080, height: 1520, ink: "#c45c26", opacity: 0.12 } },
+        { op: "add", kind: "graphic", name: "Estrella", set: { style: "star4", x: 500, y: 120, width: 80, height: 80, color: "#c45c26" } },
+        { op: "add", kind: "text", name: "Título", set: { text: "Ciclo de Cine", x: 100, y: 260, width: 880, height: 140, font: "Fraunces", fontSize: 96, bold: true, align: "center", ink: "#1f2933" } },
+        { op: "add", kind: "graphic", name: "Calendario", set: { style: "calendarIcon", x: 240, y: 470, width: 48, height: 50, color: "#c45c26" } },
+        { op: "add", kind: "text", name: "Fecha", set: { text: "VIERNES 20:00 H", x: 310, y: 475, width: 520, height: 48, font: "Montserrat", fontSize: 32, bold: true, ink: "#1f2933" } },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    expect(toolData(measured)).toMatchObject({
+      safeArea: { x: 54, y: 68, width: 972, height: 1384 },
+      warnings: [],
+    });
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed);
+    if (typeof qroma !== "string" || typeof png !== "string") throw Error("Faltan archivos generados del flyer.");
+    directory = dirname(qroma);
+    expect((await readFile(png)).readUInt32BE(16)).toBe(1080);
+  } finally {
+    await client.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});
+

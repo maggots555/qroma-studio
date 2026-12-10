@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { documentContract } from "../../src/editor/documentContract";
-import { documentSchema, kinds, layer, layerSchema, type LayerData } from "../../src/editor/model";
+import { blank, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
   connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
 } from "../../src/editor/connectors";
@@ -16,11 +16,15 @@ import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
 import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from "../../src/editor/shapeShadow";
 import { stripReflectionDesign } from "../../src/editor/photoReflection";
-import { designLimits } from "../../src/editor/designs";
+import { designLimits, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { memePoster, quotePoster } from "../../src/editor/posterPresets";
+import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
+import { generalGraphicStyles } from "../../src/editor/generalGraphics";
+import { editorialPatterns } from "../../src/editor/editorialPatterns";
+import { safeAreaForDocument } from "../../src/editor/safeArea";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -268,4 +272,42 @@ test("el acuerdo del kit toma hasta cinco colores y no inventa un logo", () => {
     colors: ["#112233", "#111111"],
     fonts: ["Arial"],
   });
+});
+
+test("el acuerdo revisa symbolColor y resizeCanvas escala contornos y bordes", () => {
+  const base = quotePoster();
+  const logo = layer("logo", "Emblema", {
+    style: "brandSpark", text: "ECO", font: "Fraunces", ink: "#1f2933",
+    design: { symbolColor: "#00ff00" },
+  });
+  const warnings = paletteWarnings({ ...base, layers: [...base.layers, logo] });
+  assert.ok(warnings.some((w) => w.code === "PALETTE_COLOR" && w.layer === "Emblema" && w.value === "#00ff00"));
+
+  const doc = blank("Escalado", 1000, 1000);
+  doc.layers.push(
+    layer("text", "Título", { text: "Evento", x: 100, y: 100, width: 400, height: 100, fontSize: 60, design: { textOutlineWidth: 10 } }),
+    layer("badge", "Pase", { style: "badgeSquare", text: "VIP", x: 100, y: 260, width: 200, height: 60, design: { badgeBorderWidth: 4, badgeBorderColor: "#ffffff" } }),
+  );
+  const halved = resizeCanvas(doc, 500, 500);
+  assert.equal(halved.layers[1].design?.textOutlineWidth, 5);
+  assert.equal(halved.layers[2].design?.badgeBorderWidth, 2);
+  // Incluso al encoger drásticamente el lienzo, un contorno o borde activo no se apaga a cero.
+  const tiny = resizeCanvas(doc, 10, 10);
+  assert.equal(tiny.layers[1].design?.textOutlineWidth, 0.1);
+  assert.equal(tiny.layers[2].design?.badgeBorderWidth, 0.1);
+});
+
+test("las nuevas plantillas editoriales, formas, tramas y zona segura flyer cumplen el contrato", () => {
+  for (const preset of [eventInvitation(), concertPoster(), eventStory()]) {
+    assert.equal(documentSchema.safeParse(preset).success, true, `Falló esquema en ${preset.name}`);
+    assert.deepEqual(paletteWarnings(preset), [], `Avisos de acuerdo en ${preset.name}`);
+  }
+  const styles = documentContract().styles;
+  for (const style of generalGraphicStyles) assert.ok(styles.includes(style), `Falta forma ${style}`);
+  for (const pattern of editorialPatterns) {
+    assert.ok(styles.includes(pattern.id), `Falta trama ${pattern.id}`);
+    assert.equal(techDesignOf(pattern.id)?.group, "Tramas");
+    assert.equal(acceptsShapeShadow({ kind: "graphic", style: pattern.id }), false);
+  }
+  assert.deepEqual(safeAreaForDocument({ width: 1080, height: 1520 }), { x: 54, y: 68, width: 972, height: 1384 });
 });

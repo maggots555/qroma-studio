@@ -1,4 +1,5 @@
 import { arcPath, arcStyles } from "./arcGeometry";
+import { generalGraphicGroups, generalGraphics, generalGraphicStyles } from "./generalGraphics";
 
 /** Claves que se guardan en las plantillas, en el orden en que aparecen en la galería. */
 export const graphicStyles = [
@@ -10,16 +11,19 @@ export const graphicStyles = [
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
   "steppedAccentLine",
+  ...generalGraphicStyles,
 ] as const;
 export type GraphicStyle = (typeof graphicStyles)[number];
 
 // Orden compartido por la galería y el selector de formas del inspector.
-export const graphicGroups = ["Gráficos", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas"] as const;
+export const graphicGroups = [
+  "Gráficos", ...generalGraphicGroups, "Tramas", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas",
+] as const;
 
 /** Cada recurso tiene un nombre visible, una categoría y un contorno SVG dibujado en su propia caja de ancho y alto. */
 type Graphic = {
   name: string;
-  group: Exclude<(typeof graphicGroups)[number], "Tecnología">;
+  group: Exclude<(typeof graphicGroups)[number], "Tecnología" | "Tramas">;
   width: number;
   height: number;
   path: string;
@@ -238,6 +242,7 @@ export const graphics: Record<GraphicStyle, Graphic> = {
     name: "Subrayado escalonado", group: "Pinceladas", width: 146, height: 23,
     path: "M7 5L146 0L139 8L0 13Z M25 16L135 12L124 20L21 23Z",
   },
+  ...generalGraphics,
 };
 
 /** Comprueba si el estilo guardado en una capa tiene un dibujo en el catálogo. */

@@ -157,12 +157,13 @@ test("carga y selecciona automáticamente los modelos disponibles al ingresar la
   await dialog.getByRole("button", { name: "Guardar configuración" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Configurar IA (Gemini · gemini-2.5-pro)" })).toBeVisible();
-  // Tras configurar la API Key queda la bienvenida limpia con el logo, el spotlight y «¿Qué vamos a crear?», sin atajos de formato.
+  // Tras configurar la API Key desaparece el botón de configuración y aparecen las ideas de diseño de la bienvenida.
   const welcome = page.locator(".ai-welcome");
   await expect(welcome.getByRole("heading", { name: "¿Qué vamos a crear?", exact: true })).toBeVisible();
   await expect(welcome.locator(".ai-welcome-logo")).toBeVisible();
   await expect(welcome.locator(".ai-welcome-light")).toBeAttached();
-  await expect(welcome.getByRole("button")).toHaveCount(0);
+  await expect(welcome.getByRole("button", { name: "Configurar API Key" })).toHaveCount(0);
+  await expect(welcome.getByRole("group", { name: "Ideas de diseño" }).getByRole("button")).toHaveCount(6);
 });
 
 test("usa streaming SSE en Ollama local y reintenta sin imagen si el modelo no soporta visión", async ({ page }) => {
