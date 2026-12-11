@@ -3849,10 +3849,13 @@ test("configura sombra dura cómic, resaltado por palabra, semitono patHalftone 
   const layers = page.getByRole("complementary", { name: "Capas" });
   const inspector = page.getByRole("complementary", { name: "Propiedades" });
 
-  // 1. Texto con sombra dura (shadowStyle: "hard"), pastilla de resaltado y sombra propia por palabra.
+  // 1. Texto con sombra dura (shadowStyle: "hard"), curvatura en arco, pastilla de resaltado y sombra propia por palabra.
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Texto", exact: true }).click();
   await inspector.getByLabel("Contenido", { exact: true }).fill("SOLO HOY");
+  const curveSlider = inspector.getByRole("slider", { name: "Curvatura del texto" });
+  await curveSlider.fill("45");
+  await expect(curveSlider).toHaveValue("45");
   await inspector.getByText("Contorno y sombra", { exact: true }).click();
   await inspector.getByRole("slider", { name: "Intensidad de la sombra" }).fill("80");
   await inspector.getByLabel("Estilo de sombra").selectOption("hard");

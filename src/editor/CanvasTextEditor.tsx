@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type Konva from "konva";
 import { layerTextLimit, type LayerData } from "./model";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
+import { layoutCurvedText } from "./curvedTextLayout";
+import { hasCurvedText } from "./textCurve";
 import { layoutWordText } from "./wordTextLayout";
 
 /** Lee la caja y la tipografía que Konva dibujó, en píxeles del anuncio antes de aplicar el zoom. */
@@ -28,11 +30,11 @@ export function canvasTextLayout(node: Konva.Text) {
   };
 }
 
-/** Coloca el campo nativo sobre la caja completa de un texto con estilos por palabra. */
+/** Coloca el campo nativo sobre la caja completa de un texto con estilos por palabra o curvatura. */
 export function canvasWordTextLayout(node: Konva.Shape, item: LayerData): ReturnType<typeof canvasTextLayout> {
   const { x, y, rotation } = node.getAbsoluteTransform(node.getStage() ?? undefined).decompose();
-  const text = layoutWordText(item);
-  // El borrador usa la tipografía general. Al confirmar, el lienzo vuelve a componer los estilos sobre el texto nuevo.
+  const text = hasCurvedText(item) ? layoutCurvedText(item) : layoutWordText(item);
+  // El borrador usa la tipografía general. Al confirmar, el lienzo vuelve a componer los estilos o el arco sobre el texto nuevo.
   return {
     x, y, rotation, width: item.width, height: item.height, fontFamily: text.family, bold: item.bold, italic: Boolean(item.italic),
     fontSize: text.fontSize, lineHeight: text.leading, letterSpacing: text.fontSize * text.tracking,

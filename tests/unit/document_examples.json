@@ -2667,7 +2667,53 @@
             "reflection": false,
             "editable": [],
             "style": "plain",
-            "design": { "textShadowOpacity": 0.9, "textShadowColor": "#0f172a", "shadowStyle": "hard" }
+            "design": { "textShadowOpacity": 0.9, "textShadowColor": "#0f172a", "shadowStyle": "hard", "textCurve": 45 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza textCurve fuera del rango -100 a 100",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "curvatura-invalida",
+        "revision": 1,
+        "name": "Curvatura inválida",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Titular curvo",
+            "kind": "text",
+            "x": 80,
+            "y": 40,
+            "width": 920,
+            "height": 180,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#0f172a",
+            "ink": "#ffffff",
+            "text": "HOLA",
+            "fontSize": 64,
+            "font": "Anton",
+            "bold": false,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "textCurve": 150 }
           }
         ]
       }

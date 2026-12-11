@@ -6,6 +6,7 @@ import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { shadowStyles } from "./shapeShadow";
+import { textCurveLimits } from "./textCurve";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
 
@@ -31,6 +32,8 @@ export const layerDesignSchema = z.strictObject({
   balance: number.min(designLimits.balance.min).max(designLimits.balance.max).optional(),
   tracking: number.min(designLimits.tracking.min).max(designLimits.tracking.max).optional(),
   leading: number.min(designLimits.leading.min).max(designLimits.leading.max).optional(),
+  textCurve: number.min(textCurveLimits.min).max(textCurveLimits.max)
+    .describe("Curvatura del texto en arco, de -100 (sonrisa hacia abajo) a 100 (bóveda hacia arriba). 0 lo deja recto.").optional(),
   verticalAlign: z.enum(textVerticalAligns)
     .describe("Alineación vertical dentro de la caja de texto: top, middle o bottom.").optional(),
   // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.

@@ -8,6 +8,8 @@ import {
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
+import { layoutCurvedText } from "./curvedTextLayout";
+import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
 import { canvasFontSpec, hasItalicFace, konvaFontStyle } from "./typography";
@@ -87,6 +89,11 @@ function openPlainText(item: LayerData, verticalAlign: TextVerticalAlign) {
 /** Devuelve las palabras en coordenadas locales de una capa de texto. */
 export function localWordBoxes(item: LayerData): LocalWord[] {
   if (!item.text.trim() || item.kind !== "text") return [];
+  if (hasCurvedText(item)) {
+    return layoutCurvedText(item).words.map((word) => ({
+      index: word.index, text: word.text, line: word.line, ...word.bounds,
+    }));
+  }
   if (hasWordText(item)) {
     return layoutWordText(item).lines.flatMap((line, lineIndex) => line.words.map((word) => ({
       index: word.index, text: word.text, line: lineIndex,

@@ -13,6 +13,8 @@ import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./reada
 import { paletteWarnings } from "./paletteAgreement";
 import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
+import { curvedTextNodeName } from "./CurvedTextArtwork";
+import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
 import { recommendTextBox, type TextBoxRecommendation } from "./textFit";
 import { wordTextNodeName } from "./WordTextArtwork";
@@ -37,7 +39,7 @@ type MeasuredLayer = {
   bounds: Bounds;
   /** Caja segura interior en píxeles para centrar texto dentro de un globo sin tocar cola, lóbulos ni picos. */
   contentBox?: Bounds;
-  text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText>;
+  text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
   connector?: {
     start: ConnectorPoint;
     end: ConnectorPoint;
@@ -134,6 +136,30 @@ function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
   };
 }
 
+/** Devuelve las medidas reales de una capa de texto curvo, con la caja de cada palabra y el arco completo. */
+function measureCurvedText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
+  const layout = layoutCurvedText(item);
+  const lineBoxes = layout.lines.map((line) => line.bounds).filter((box) => box.width > 0);
+  return {
+    fontFamily: layout.family,
+    ...(item.italic && { italic: true }),
+    requestedFontSize: item.fontSize,
+    fontSize: layout.fontSize,
+    curve: layout.curve,
+    lines: layout.lines.map(({ text, width }) => ({ text, width })),
+    bounds: textBounds(node, art, lineBoxes.length ? lineBoxes : [layout.bounds]),
+    clipped: !layout.fits,
+    words: layout.words.map((word) => ({
+      index: word.index, text: word.text, ink: word.ink, bold: word.bold,
+      ...(word.italic && { italic: true }),
+      ...(word.highlight && { highlight: word.highlight }),
+      ...(word.shadowColor && { shadowColor: word.shadowColor }),
+      fontSize: word.fontSize, requestedFontSize: word.requestedSize, line: word.line,
+      ...documentWordBox(node, art, word.bounds),
+    })),
+  };
+}
+
 /** Devuelve el espacio libre por borde en píxeles. Una cifra negativa indica cuánto cruza el margen. */
 function clearanceOf(bounds: Bounds, safe: Bounds): Clearance {
   // Las centésimas evitan avisos falsos cuando la trigonometría deja un residuo en un borde exacto.
@@ -182,8 +208,33 @@ function contrastProbe(
  * Prepara las zonas de texto que hay que comparar con el fondo.
  * Cada palabra con estilo propio se mide aparte, porque puede tener otra tinta o otro tamaño.
  */
-function contrastProbes(item: LayerData, index: number, styled: Konva.Shape | undefined, textNode: Konva.Text | undefined) {
+function contrastProbes(
+  item: LayerData,
+  index: number,
+  curved: Konva.Shape | undefined,
+  styled: Konva.Shape | undefined,
+  textNode: Konva.Text | undefined,
+) {
   if (!item.text.trim()) return [];
+  if (curved) {
+    const transform = curved.getAbsoluteTransform();
+    return layoutCurvedText(item).words.flatMap((word) => {
+      const points = word.samplePoints.map((point) => transform.point(point));
+      if (!points.length) return [];
+      return [{
+        layer: item.name,
+        index,
+        ink: word.ink,
+        fontSize: word.fontSize,
+        bold: word.bold,
+        opacity: item.opacity,
+        outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
+        outlineWidth: item.design?.textOutlineWidth ?? 0,
+        word: word.index,
+        points,
+      }];
+    });
+  }
   if (styled) {
     return layoutWordText(item).lines.flatMap((line) => line.words.flatMap((word) => {
       const probe = contrastProbe(item, index, styled, [{
@@ -283,10 +334,13 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
         connectorNodes.set(index, layerNode);
       }
       if (layerNode instanceof Konva.Group && item.text.trim()) {
+        const curved = layerNode.findOne<Konva.Shape>(`.${curvedTextNodeName}`);
         const styled = layerNode.findOne<Konva.Shape>(`.${wordTextNodeName}`);
         const textNode = layerNode.findOne<Konva.Text>(`.${canvasTextNodeName}`);
-        layer.text = styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
-        probes.push(...contrastProbes(item, index, styled, textNode));
+        layer.text = curved
+          ? measureCurvedText(curved, item, art)
+          : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
+        probes.push(...contrastProbes(item, index, curved, styled, textNode));
       }
       if (layer.text) {
         const text = layer.text;
@@ -322,7 +376,11 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
     warnings.push(...logoCoverageWarnings(doc, art));
     // Oculta las letras para leer el fondo real. El lienzo se descarta al terminar, así que no hace falta restaurarlas.
     if (probes.length) {
-      for (const node of [...art.find(`.${canvasTextNodeName}`), ...art.find(`.${wordTextNodeName}`)]) node.hide();
+      for (const node of [
+        ...art.find(`.${canvasTextNodeName}`),
+        ...art.find(`.${wordTextNodeName}`),
+        ...art.find(`.${curvedTextNodeName}`),
+      ]) node.hide();
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes));
     }

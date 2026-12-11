@@ -8,6 +8,8 @@ import { textHighlightProps } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { konvaLineBoxes } from "./textMeasure";
 import { effectiveVerticalAlign, type TextVerticalAlign } from "./textVerticalAlign";
+import { CurvedTextArtwork } from "./CurvedTextArtwork";
+import { hasCurvedText } from "./textCurve";
 import { WordTextArtwork } from "./WordTextArtwork";
 import { hasWordText } from "./wordTextLayout";
 
@@ -85,7 +87,8 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
   );
 }
 
-/** Elige el dibujo de una capa según los estilos guardados en sus palabras. */
+/** Elige el dibujo de una capa según si tiene curvatura o estilos guardados en sus palabras. */
 export function TextArtwork(props: TextArtworkProps) {
+  if (hasCurvedText(props.item)) return <CurvedTextArtwork {...props} />;
   return hasWordText(props.item) ? <WordTextArtwork {...props} /> : <PlainTextArtwork {...props} />;
 }

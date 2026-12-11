@@ -27,6 +27,7 @@ import { download } from "./storage";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { CanvasGuides } from "./CanvasGuides";
 import { canvasTextLayout, canvasWordTextLayout, CanvasTextEditor } from "./CanvasTextEditor";
+import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { useLayerDrag } from "./useLayerDrag";
 import { useConnectorPreview } from "./useConnectorPreview";
@@ -190,8 +191,8 @@ export function Scene({
   /** Abre un borrador sobre el nodo que Konva dibujó y selecciona su capa cuando hay controles de selección. */
   function beginTextEdit(layer: LayerData, group: Konva.Node) {
     if (!(group instanceof Konva.Group)) return;
-    // Los estilos por palabra siguen usando un solo campo de texto para reescribir el título completo.
-    const styled = group.findOne<Konva.Shape>(`.${wordTextNodeName}`);
+    // Los textos curvos o con estilos por palabra usan un solo campo de texto para reescribir el contenido completo.
+    const styled = group.findOne<Konva.Shape>(`.${curvedTextNodeName}`) ?? group.findOne<Konva.Shape>(`.${wordTextNodeName}`);
     const text = group.findOne<Konva.Text>(`.${canvasTextNodeName}`);
     const layout = styled ? canvasWordTextLayout(styled, layer) : text && canvasTextLayout(text);
     if (!layout) return;

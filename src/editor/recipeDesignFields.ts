@@ -21,7 +21,7 @@ const shadowStyleAliases: Record<string, "soft" | "hard"> = {
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "verticalAlign",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",

@@ -15,6 +15,7 @@ import { BubbleFields } from "./BubbleFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
+import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { TextHighlightFields } from "./TextHighlightFields";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
@@ -345,6 +346,20 @@ export function TextDesignFields({ item, change }: FieldProps) {
       onChange={(tracking) => change({ design: { ...design, tracking } })} />
     <DesignRange label="Interlineado" {...designLimits.leading} step={0.01} value={design?.leading ?? defaultLineHeight} unit="×"
       onChange={(leading) => change({ design: { ...design, leading } })} />
+    {acceptsTextCurve(item) && (
+      <DesignRange
+        label="Curvatura del texto"
+        min={textCurveLimits.min}
+        max={textCurveLimits.max}
+        step={1}
+        value={design?.textCurve ?? 0}
+        unit=" %"
+        onChange={(textCurve) => {
+          const { textCurve: _removed, ...rest } = design ?? {};
+          change({ design: textCurve !== 0 ? { ...rest, textCurve } : Object.keys(rest).length ? rest : undefined });
+        }}
+      />
+    )}
   </>;
 }
 

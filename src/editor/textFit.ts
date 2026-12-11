@@ -2,6 +2,8 @@ import Konva from "konva";
 import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { layoutCurvedText } from "./curvedTextLayout";
+import { hasCurvedText } from "./textCurve";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
 import { konvaFontStyle } from "./typography";
 
@@ -97,19 +99,34 @@ function styledTextBox(item: LayerData): TextBoxRecommendation {
   return { width, height: Math.max(item.height, Math.ceil(layout.height)) };
 }
 
+/** Calcula la caja necesaria para un texto curvo a escala completa sin encogerse. */
+function curvedTextBox(item: LayerData): TextBoxRecommendation {
+  let full = layoutCurvedText(item, false);
+  const width = Math.max(item.width, Math.ceil(full.bounds.width) + 2);
+  // Al ensanchar la caja cambia el radio del arco; recalculamos la altura exacta para ese nuevo ancho.
+  if (width !== item.width) full = layoutCurvedText({ ...item, width }, false);
+  return {
+    width,
+    height: Math.max(item.height, Math.ceil(full.bounds.height) + 2),
+  };
+}
+
 /** Recomienda ancho y alto en píxeles cuando una capa de texto independiente se dibuja con letra reducida. */
 export function recommendTextBox(item: LayerData, drawnFontSize?: number): TextBoxRecommendation | null {
   const content = item.text.replace(/\s/g, "");
   if (item.kind !== "text" || item.assetId || !content) return null;
+  const curved = hasCurvedText(item);
   const styled = hasWordText(item);
   // El informe ya conoce el tamaño dibujado. En el inspector se obtiene con el mismo ajuste del lienzo.
   if (drawnFontSize === undefined) {
     const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
-    drawnFontSize = styled ? layoutWordText(item).fontSize : fitTextSize(
-      item.text, item.width, item.height, item.fontSize, fontFamily, fontStyle, lineHeight, tracking,
-    );
+    drawnFontSize = curved
+      ? layoutCurvedText(item).fontSize
+      : styled ? layoutWordText(item).fontSize : fitTextSize(
+        item.text, item.width, item.height, item.fontSize, fontFamily, fontStyle, lineHeight, tracking,
+      );
   }
   if (drawnFontSize >= item.fontSize) return null;
-  const box = styled ? styledTextBox(item) : plainTextBox(item, content);
+  const box = curved ? curvedTextBox(item) : styled ? styledTextBox(item) : plainTextBox(item, content);
   return box && (box.width > item.width || box.height > item.height) ? box : null;
 }

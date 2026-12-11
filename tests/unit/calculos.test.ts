@@ -43,6 +43,10 @@ import { graphics } from "../../src/editor/graphics";
 import { scaledLayerDesign } from "../../src/editor/layerResize";
 import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
 import { exportFileName, normalizedExportQuality } from "../../src/editor/exportFormat";
+import {
+  acceptsTextCurve, curveBaseRadius, curvePointAtAngle, effectiveTextCurve, hasCurvedText,
+  rotatedGlyphBounds, unionBounds,
+} from "../../src/editor/textCurve";
 import { changeLayerFont } from "../../src/editor/typography";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
@@ -661,4 +665,43 @@ test("sombra dura cómic, resaltado por palabra, semitono patHalftone y 3 planti
     assert.equal(documentSchema.safeParse(preset).success, true, `${preset.id} debe pasar documentSchema`);
     assert.deepEqual(paletteWarnings(preset), [], `${preset.id} debe respetar su propia paleta`);
   }
+});
+
+test("geometría pura, normalización y contrato de texto curvo (design.textCurve)", () => {
+  // 1. Contrato y límites de textCurve (-100 a 100) y aceptación solo en capas de texto sin imagen.
+  assert.deepEqual(documentContract().design.intervals.textCurve, [-100, 100]);
+  assert.equal(acceptsTextCurve({ kind: "text", assetId: null }), true);
+  assert.equal(acceptsTextCurve({ kind: "badge", assetId: null }), false);
+  assert.equal(hasCurvedText({ kind: "text", assetId: null, design: { textCurve: 0 } }), false);
+  assert.equal(hasCurvedText({ kind: "text", assetId: null, design: { textCurve: 45 } }), true);
+  assert.equal(effectiveTextCurve({ kind: "text", assetId: null, design: { textCurve: -180 } }), -100);
+
+  // 2. En ±100 % el radio base corresponde a un semicírculo (width / π) y en ±50 % al doble.
+  const r100 = curveBaseRadius(600, 100);
+  const r50 = curveBaseRadius(600, 50);
+  assert.ok(Math.abs(r100 - 600 / Math.PI) < 0.01);
+  assert.ok(Math.abs(r50 - r100 * 2) < 0.01);
+
+  // 3. Arco hacia arriba (upward) sube al centro y rota +phi; arco hacia abajo (sonrisa) baja al centro y rota -phi.
+  const topUp = curvePointAtAngle(0, 0, 200, 0, true);
+  const rightUp = curvePointAtAngle(0, 0, 200, Math.PI / 4, true);
+  assert.ok(topUp.y < rightUp.y, "En arco hacia arriba el centro debe quedar más alto que los extremos");
+  assert.ok(rightUp.rotation > 0);
+  const botDown = curvePointAtAngle(0, 0, 200, 0, false);
+  const rightDown = curvePointAtAngle(0, 0, 200, Math.PI / 4, false);
+  assert.ok(botDown.y > rightDown.y, "En arco hacia abajo el centro debe quedar más bajo que los extremos");
+  assert.ok(rightDown.rotation < 0);
+
+  // 4. rotatedGlyphBounds y unionBounds calculan cajas finitas que incluyen rotación y ancho/alto.
+  const box = rotatedGlyphBounds(100, 50, 40, 30, 10, Math.PI / 6);
+  assert.ok(box.width > 30 && box.height > 30);
+  const merged = unionBounds([box, { x: 0, y: 0, width: 20, height: 20 }]);
+  assert.equal(merged.x, 0);
+  assert.equal(merged.y, 0);
+
+  // 5. normalizeRecipe acepta textCurve suelto en set y lo mete en design.textCurve.
+  const normalized = normalizeRecipe({
+    changes: [{ op: "add", kind: "text", name: "Arco", set: { text: "SELLO", textCurve: -60 } }],
+  }) as { changes: Array<{ set: { design?: { textCurve?: number } } }> };
+  assert.equal(normalized.changes[0].set.design?.textCurve, -60);
 });
