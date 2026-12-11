@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
-import { textEffects } from "./textEffects";
+import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { highlightPillRect, textHighlightProps } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { layoutWordText } from "./wordTextLayout";
@@ -16,6 +16,8 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   const layout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
   if (!layout) return null;
   const effects = textEffects(item.design, layout.fontSize);
+  const layerShadowOpacity = effects.shadowOpacity ?? 0;
+  const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const highlight = textHighlightProps(item);
   // Recolecta las pastillas individuales por palabra en un nodo hermano previo para que el medidor de contraste las lea.
   const wordPills = layout.lines.flatMap((line) => line.words.flatMap((word) => {
@@ -77,6 +79,10 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
               context.setAttr("font", canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic));
               context.setAttr("letterSpacing", word.fontSize * layout.tracking + "px");
               context.setAttr("fillStyle", word.ink);
+              if (layerShadowOpacity > 0) {
+                // Ajusta el color de sombra de cada palabra (o la apaga con "none") conservando la opacidad de la capa.
+                context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
+              }
               const x = line.x + word.x;
               if (effects.stroke) {
                 // Dibuja primero el contorno y aplica la sombra una sola vez antes del relleno.

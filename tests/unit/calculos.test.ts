@@ -24,7 +24,7 @@ import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from ".
 import { stripReflectionDesign } from "../../src/editor/photoReflection";
 import { designLimits, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
-import { defaultTextShadowColor, textEffects } from "../../src/editor/textEffects";
+import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
 import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
@@ -609,20 +609,47 @@ test("sombra dura cómic, resaltado por palabra, semitono patHalftone y 3 planti
   assert.equal(normalizedHard.changes[0].set.design?.shadowStyle, "hard");
   assert.deepEqual(documentContract().design.shadowStyle, ["soft", "hard"]);
 
-  // 2. styleWord guarda y limpia highlight por palabra, changeLayerFont conserva highlight al retirar cursiva y paletteWarnings vigila su color.
-  const title = layer("text", "Remate", { text: "SOLO HOY AQUÍ", font: "Anton", ink: "#111827" });
-  const styled = styleWord(title, 1, { highlight: "#facc15", ink: "#111827" });
-  assert.deepEqual(styled?.words, [{ index: 1, ink: "#111827", highlight: "#facc15" }]);
+  // 2. styleWord guarda y limpia highlight y shadowColor por palabra, changeLayerFont los conserva al retirar cursiva y paletteWarnings vigila sus colores.
+  assert.equal(wordShadowCanvasColor("#111827", "#facc15", 0.8), "rgba(17, 24, 39, 0.8)");
+  assert.equal(wordShadowCanvasColor(undefined, "#facc15", 0.5), "rgba(250, 204, 21, 0.5)");
+  assert.equal(wordShadowCanvasColor("none", "#facc15", 0.8), "transparent");
+  assert.equal(wordShadowCanvasColor("#111827", "#facc15", 0), "transparent");
+  const title = layer("text", "Remate", {
+    text: "SOLO HOY AQUÍ", font: "Anton", ink: "#111827",
+    design: { textShadowOpacity: 0.85, textShadowColor: "#111827", shadowStyle: "hard" },
+  });
+  const styled = styleWord(title, 1, { highlight: "#facc15", ink: "#111827", shadowColor: "#ff3b6b" });
+  assert.deepEqual(styled?.words, [{ index: 1, ink: "#111827", highlight: "#facc15", shadowColor: "#ff3b6b" }]);
+  const styledNone = styleWord({ ...title, wordStyles: styled }, 2, { shadowColor: "none" });
+  assert.deepEqual(styledNone?.words, [
+    { index: 1, ink: "#111827", highlight: "#facc15", shadowColor: "#ff3b6b" },
+    { index: 2, shadowColor: "none" },
+  ]);
   const italicHighlighted = layer("text", "Subtítulo", {
     text: "SOLO HOY AQUÍ", font: "Inter Variable", ink: "#111827",
-    wordStyles: { text: "SOLO HOY AQUÍ", words: [{ index: 1, italic: true, highlight: "#facc15" }] },
+    wordStyles: {
+      text: "SOLO HOY AQUÍ",
+      words: [
+        { index: 1, italic: true, highlight: "#facc15" },
+        { index: 2, italic: true, shadowColor: "none" },
+      ],
+    },
   });
-  assert.deepEqual(changeLayerFont(italicHighlighted, "Anton").wordStyles?.words, [{ index: 1, highlight: "#facc15" }]);
+  assert.deepEqual(changeLayerFont(italicHighlighted, "Anton").wordStyles?.words, [
+    { index: 1, highlight: "#facc15" },
+    { index: 2, shadowColor: "none" },
+  ]);
   const doc = blank("Palabra resaltada", 1080, 1080);
   doc.palette = { colors: ["#111827", "#ffffff"], fonts: ["Anton"] };
-  doc.layers = [{ ...title, wordStyles: styled }];
-  assert.equal(paletteWarnings(doc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#facc15"), true);
-  assert.equal(styleWord({ ...title, wordStyles: styled }, 1, { highlight: null, ink: null }), undefined);
+  doc.layers = [{ ...title, wordStyles: styledNone }];
+  const wordWarnings = paletteWarnings(doc);
+  assert.equal(wordWarnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "#facc15"), true);
+  assert.equal(wordWarnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "#ff3b6b"), true);
+  assert.equal(wordWarnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "none"), false);
+  // Si la sombra de la capa está apagada, shadowColor de palabra no se pinta ni dispara PALETTE_COLOR.
+  doc.layers = [{ ...title, design: { textShadowOpacity: 0 }, wordStyles: styledNone }];
+  assert.equal(paletteWarnings(doc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#ff3b6b"), false);
+  assert.equal(styleWord({ ...title, wordStyles: styled }, 1, { highlight: null, ink: null, shadowColor: null }), undefined);
 
   // 3. patHalftone está en el catálogo de tramas y halftoneProgress crece en la dirección del ángulo.
   assert.ok(editorialPatterns.some(({ id }) => id === "patHalftone"));

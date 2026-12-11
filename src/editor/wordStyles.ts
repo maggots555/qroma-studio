@@ -76,11 +76,12 @@ export function styleWord(item: LayerData, index: number, patch: WordFormatPatch
   const italic = patch?.italic === undefined ? current?.italic : patch.italic;
   const fontSize = patch?.fontSize === undefined ? current?.fontSize : patch.fontSize;
   const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
+  const shadowColor = patch?.shadowColor === undefined ? current?.shadowColor : patch.shadowColor;
   // Solo se guardan las propiedades que la palabra define por su cuenta.
-  if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null)) {
+  if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null)) {
     styles.set(index, { ...(ink != null && { ink }), ...(bold != null && { bold }),
       ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
-      ...(highlight != null && { highlight }) });
+      ...(highlight != null && { highlight }), ...(shadowColor != null && { shadowColor }) });
   } else {
     styles.delete(index);
   }

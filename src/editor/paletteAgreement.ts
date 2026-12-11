@@ -96,12 +96,14 @@ export function paintedColors(item: LayerData): string[] {
   }
   const highlight = item.text.trim() ? textHighlightProps(item) : null;
   if (highlight) add(highlight.color);
-  // El color y la pastilla de una palabra se ven igual que la tinta de la capa. También tienen que caber en el acuerdo.
+  // El color, la pastilla y la sombra propia de una palabra se ven igual que la tinta de la capa y deben caber en el acuerdo.
+  const hasTextShadow = (item.design?.textShadowOpacity ?? 0) > 0;
   for (const word of item.wordStyles?.words ?? []) {
     add(word.ink);
     add(word.highlight);
+    if (hasTextShadow && word.shadowColor && word.shadowColor !== "none") add(word.shadowColor);
   }
-  if ((item.design?.textShadowOpacity ?? 0) > 0) add(item.design?.textShadowColor);
+  if (hasTextShadow) add(item.design?.textShadowColor);
   if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
   return colors;
 }

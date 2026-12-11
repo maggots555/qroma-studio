@@ -3849,17 +3849,22 @@ test("configura sombra dura cómic, resaltado por palabra, semitono patHalftone 
   const layers = page.getByRole("complementary", { name: "Capas" });
   const inspector = page.getByRole("complementary", { name: "Propiedades" });
 
-  // 1. Texto con sombra dura (shadowStyle: "hard") y pastilla de resaltado por palabra.
+  // 1. Texto con sombra dura (shadowStyle: "hard"), pastilla de resaltado y sombra propia por palabra.
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Texto", exact: true }).click();
   await inspector.getByLabel("Contenido", { exact: true }).fill("SOLO HOY");
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  await inspector.getByRole("slider", { name: "Intensidad de la sombra" }).fill("80");
+  await inspector.getByLabel("Estilo de sombra").selectOption("hard");
+  await expect(inspector.getByLabel("Estilo de sombra")).toHaveValue("hard");
   await inspector.getByText("Estilo por palabra", { exact: true }).click();
   await inspector.getByLabel("Palabra del texto").selectOption("1");
   await inspector.getByLabel("Resaltar palabra").check();
   await expect(inspector.getByLabel("Color del resaltado de palabra")).toBeVisible();
-  await inspector.getByText("Contorno y sombra", { exact: true }).click();
-  await inspector.getByLabel("Estilo de sombra").selectOption("hard");
-  await expect(inspector.getByLabel("Estilo de sombra")).toHaveValue("hard");
+  await inspector.getByLabel("Sombra de la palabra").selectOption("none");
+  await expect(inspector.getByLabel("Sombra de la palabra")).toHaveValue("none");
+  await inspector.getByLabel("Sombra de la palabra").selectOption("custom");
+  await expect(inspector.getByLabel("Color de sombra de la palabra")).toBeVisible();
 
   // 2. Forma con sombra corta dura (cómic).
   await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();

@@ -81,6 +81,7 @@ const compositionSchema = z.strictObject({
         italic: wordStyleSchema.shape.italic.nullable().describe("true activa cursiva, false deja la palabra recta y null hereda el estilo de la capa."),
         fontSize: wordStyleSchema.shape.fontSize.nullable(),
         highlight: wordStyleSchema.shape.highlight.nullable().describe("Color hex de la pastilla detrás de esta palabra, o null para quitarla."),
+        shadowColor: wordStyleSchema.shape.shadowColor.nullable().describe("Color hex de sombra para esta palabra, \"none\" para apagarla sobre una pastilla, o null para heredar la de la capa."),
       }).nullable().describe("Ajustes de la palabra. Usa null para restaurar toda la palabra o una propiedad."),
     }),
     z.strictObject({ op: z.literal("add"), kind: layerSchema.shape.kind, name: layerName, set: layerProperties.optional() }),

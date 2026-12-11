@@ -2743,21 +2743,28 @@ test("el MCP soporta sombra dura, resaltado por palabra, patHalftone y las 3 pla
           font: "Anton", fontSize: 64, align: "center", ink: "#f8fafc",
           design: { textShadowOpacity: 0.9, textShadowColor: "#f43f5e", shadowStyle: "hard" },
         } },
-        { op: "style-word", layer: "Titular", index: 1, set: { ink: "#0f172a", highlight: "#facc15" } },
+        { op: "style-word", layer: "Titular", index: 0, set: { shadowColor: "#facc15" } },
+        { op: "style-word", layer: "Titular", index: 1, set: { ink: "#0f172a", highlight: "#facc15", shadowColor: "none" } },
       ],
     };
     const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
     expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
-    const report = toolData(measured) as { warnings: unknown[]; layers: Array<{ name: string; text?: { words: Array<{ highlight?: string }> } }> };
+    const report = toolData(measured) as { warnings: unknown[]; layers: Array<{ name: string; text?: { words: Array<{ highlight?: string; shadowColor?: string }> } }> };
     expect(report.warnings).toEqual([]);
-    expect(report.layers.find((entry) => entry.name === "Titular")?.text?.words[1]?.highlight).toBe("#facc15");
+    const titularWords = report.layers.find((entry) => entry.name === "Titular")?.text?.words;
+    expect(titularWords?.[0]?.shadowColor).toBe("#facc15");
+    expect(titularWords?.[1]?.highlight).toBe("#facc15");
+    expect(titularWords?.[1]?.shadowColor).toBe("none");
 
     const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
     if (typeof composed.qroma !== "string") throw Error("Faltó el archivo .qroma.");
     dir = dirname(composed.qroma);
     const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
     expect(opened.layers.find((l) => l.name === "Placa dura")?.design?.shadowStyle).toBe("hard");
-    expect(opened.layers.find((l) => l.name === "Titular")?.wordStyles?.words[0]?.highlight).toBe("#facc15");
+    expect(opened.layers.find((l) => l.name === "Titular")?.wordStyles?.words).toMatchObject([
+      { index: 0, shadowColor: "#facc15" },
+      { index: 1, highlight: "#facc15", shadowColor: "none" },
+    ]);
     expect(opened.layers.find((l) => l.name === "Semitono")?.style).toBe("patHalftone");
   } finally {
     await client.close();

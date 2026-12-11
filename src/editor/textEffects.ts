@@ -39,3 +39,25 @@ export function textEffects(design: LayerData["design"], fontSize: number) {
 
   return { ...outline, ...shadow };
 }
+
+/**
+ * Calcula el valor CSS `shadowColor` para dibujar una palabra dentro del contexto Canvas 2D.
+ * Konva combina `shadowColor` y `shadowOpacity` en `rgba(...)` antes de llamar a `sceneFunc`;
+ * al cambiar el color por palabra se conserva exactamente la misma opacidad de la capa,
+ * o se devuelve `"transparent"` cuando `wordShadow` es `"none"` o la sombra está apagada.
+ */
+export function wordShadowCanvasColor(
+  wordShadow: string | undefined,
+  fallbackColor: string,
+  opacity: number,
+): string {
+  if (!(opacity > 0) || wordShadow === "none") return "transparent";
+  const chosen = wordShadow ?? fallbackColor;
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(chosen);
+  if (!match) return chosen;
+  const r = Number.parseInt(match[1], 16);
+  const g = Number.parseInt(match[2], 16);
+  const b = Number.parseInt(match[3], 16);
+  const clamped = Math.min(1, Math.max(0, opacity));
+  return `rgba(${r}, ${g}, ${b}, ${clamped})`;
+}

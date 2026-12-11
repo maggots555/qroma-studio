@@ -3,6 +3,7 @@ import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
 import { resolveWordStyles, styleWord, textWords, type WordFormatPatch } from "./wordStyles";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { defaultTextShadowColor } from "./textEffects";
 import { defaultTextHighlightColor } from "./textHighlight";
 import { acceptsItalic } from "./typography";
 
@@ -18,6 +19,9 @@ export function WordStyleFields({ item, change, palette }: {
   // Si se acorta el contenido, conserva una elección válida en el selector.
   const index = Math.min(selection, words.length - 1);
   const style = resolveWordStyles(item.text, item.wordStyles).get(index);
+  const hasLayerShadow = (item.design?.textShadowOpacity ?? 0) > 0;
+  const wordShadowMode = style?.shadowColor === undefined ? "" : style.shadowColor === "none" ? "none" : "custom";
+  const defaultWordShadow = item.design?.textShadowColor ?? defaultTextShadowColor;
 
   /** Aplica solo el cambio de esta palabra o restaura todos sus valores de capa. */
   function apply(patch: WordFormatPatch | null) {
@@ -76,6 +80,40 @@ export function WordStyleFields({ item, change, palette }: {
           />
         </label>
         <BrandColorChoices value={style.highlight} palette={palette} onPick={(highlight) => apply({ highlight })} />
+      </>
+    )}
+    {(hasLayerShadow || style?.shadowColor !== undefined) && (
+      <>
+        <label>
+          Sombra de la palabra
+          <select
+            value={wordShadowMode}
+            onChange={(event) => {
+              const mode = event.target.value;
+              if (mode === "") apply({ shadowColor: null });
+              else if (mode === "none") apply({ shadowColor: "none" });
+              else apply({ shadowColor: defaultWordShadow });
+            }}
+          >
+            <option value="">Heredar de la capa</option>
+            <option value="none">Sin sombra</option>
+            <option value="custom">Color propio</option>
+          </select>
+        </label>
+        {wordShadowMode === "custom" && style?.shadowColor && (
+          <>
+            <label className="color-line">
+              Color de sombra de la palabra
+              <input
+                type="color"
+                aria-label="Color de sombra de la palabra"
+                value={style.shadowColor}
+                onChange={(event) => apply({ shadowColor: event.target.value })}
+              />
+            </label>
+            <BrandColorChoices value={style.shadowColor} palette={palette} onPick={(shadowColor) => apply({ shadowColor })} />
+          </>
+        )}
       </>
     )}
     <button type="button" disabled={!style} onClick={() => apply(null)}>Restaurar estilo de la palabra</button>

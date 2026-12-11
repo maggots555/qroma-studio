@@ -125,6 +125,7 @@ function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
       index: word.index, text: word.text, ink: word.ink, bold: word.bold,
       ...(word.italic && { italic: true }),
       ...(word.highlight && { highlight: word.highlight }),
+      ...(word.shadowColor && { shadowColor: word.shadowColor }),
       fontSize: word.fontSize, requestedFontSize: word.requestedSize, line: lineIndex,
       ...documentWordBox(node, art, {
         x: line.x + word.x, y: line.y, width: word.width, height: line.height,

@@ -2646,8 +2646,14 @@
             "opacity": 1,
             "color": "#0f172a",
             "ink": "#ffffff",
-            "text": "SOLO HOY",
-            "wordStyles": { "text": "SOLO HOY", "words": [{ "index": 1, "ink": "#0f172a", "highlight": "#facc15" }] },
+            "text": "SOLO HOY AQUÍ",
+            "wordStyles": {
+              "text": "SOLO HOY AQUÍ",
+              "words": [
+                { "index": 1, "ink": "#0f172a", "highlight": "#facc15", "shadowColor": "none" },
+                { "index": 2, "shadowColor": "#111827" }
+              ]
+            },
             "fontSize": 64,
             "font": "Anton",
             "bold": false,
@@ -2662,6 +2668,52 @@
             "editable": [],
             "style": "plain",
             "design": { "textShadowOpacity": 0.9, "textShadowColor": "#0f172a", "shadowStyle": "hard" }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rechaza shadowColor por palabra que no es hex ni none",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "sombra-palabra-invalida",
+        "revision": 1,
+        "name": "Sombra palabra inválida",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 40,
+            "width": 920,
+            "height": 100,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#0f172a",
+            "ink": "#ffffff",
+            "text": "SOLO HOY",
+            "wordStyles": { "text": "SOLO HOY", "words": [{ "index": 1, "shadowColor": "azul" }] },
+            "fontSize": 64,
+            "font": "Anton",
+            "bold": false,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
           }
         ]
       }

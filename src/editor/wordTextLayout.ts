@@ -5,7 +5,7 @@ import { resolveWordStyles } from "./wordStyles";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 
-type Run = { text: string; index: number; ink: string; bold: boolean; italic: boolean; requestedSize: number; highlight?: string };
+type Run = { text: string; index: number; ink: string; bold: boolean; italic: boolean; requestedSize: number; highlight?: string; shadowColor?: string };
 type DrawnWord = Run & { x: number; width: number; fontSize: number };
 type Line = { text: string; x: number; y: number; width: number; height: number; baseline: number; words: DrawnWord[] };
 type Widths = { width: number; ascent: number; descent: number };
@@ -32,6 +32,7 @@ function styledRuns(item: LayerData): Run[] {
       bold: format?.bold ?? item.bold, italic: format?.italic ?? item.italic ?? false,
       requestedSize: format?.fontSize ?? item.fontSize,
       ...(format?.highlight && { highlight: format.highlight }),
+      ...(format?.shadowColor && { shadowColor: format.shadowColor }),
     };
   });
 }
