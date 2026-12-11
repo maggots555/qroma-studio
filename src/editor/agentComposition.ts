@@ -16,7 +16,7 @@ import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
 import { anchorLayerPatch } from "./textMeasure";
 import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
-  renameLayerGroup, transformLayerGroup, ungroupLayers,
+  renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
 } from "./layerGroups";
 import {
   assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, wordStyleSchema,
@@ -42,8 +42,10 @@ const templates = presets();
 const layerName = layerSchema.shape.name.min(1);
 // Las recetas anteriores usan nombres. Una clave permite distinguir capas con el mismo nombre al abrir un archivo.
 const layerRef = z.union([layerName, z.strictObject({ id: layerSchema.shape.id })]);
-// El agente modifica los campos del editor. Qroma asigna las claves de capa y guarda sus propias máscaras.
-const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true }).partial().strict();
+// El agente modifica los campos del editor. Qroma asigna claves y resuelve clipTo por nombre o { id }.
+const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, clipTo: true }).extend({
+  clipTo: layerRef.nullable().optional().describe("Nombre o { id } de la capa marco que recorta esta capa a su interior, o null para quitar el recorte."),
+}).partial().strict();
 const axis = z.enum(["x", "y"]);
 const coordinate = z.number().min(0).max(1);
 // X e Y señalan la esquina superior izquierda del grupo. La escala es un factor, con 1 como tamaño actual.
@@ -257,19 +259,24 @@ function checkAsset(assetId: string | null, embeddedIds: ReadonlySet<string> | u
   }
 }
 
+/** Resuelve la referencia `clipTo` de una receta (nombre o `{ id }`) a la clave interna de la capa marco, u omite el campo con `null`. */
+function resolveRecipeClip(layers: readonly LayerData[], set: z.infer<typeof layerProperties>): Partial<LayerData> {
+  if (!("clipTo" in set)) return set as Partial<LayerData>;
+  const { clipTo, ...rest } = set;
+  return { ...rest, clipTo: clipTo ? findLayer(layers, clipTo).id : undefined };
+}
+
 /** Toma la geometría del estilo y conserva el nombre que pidió la receta para referirse a la capa. */
 function addLayer(doc: TemplateDocument, { kind, name, set }: Extract<Change, { op: "add" }>) {
   const { width, height } = doc;
-  const properties = resolveRecipeGradient({ kind, style: "plain" }, set ?? {});
+  const properties = resolveRecipeGradient({ kind, style: "plain" }, set ? resolveRecipeClip(doc.layers, set) : {});
   const style = properties.style;
   const pattern = style && techDesignOf(style);
   return layer(kind, name, {
     ...(kind === "background" && { width, height }),
     ...(kind === "graphic" && style && isGraphicStyle(style) && graphicPlacement(style, width, height)),
     ...(kind === "graphic" && pattern && techPlacement(pattern, width, height)),
-    // El nombre de add gana al de la galería. set.name conserva el reemplazo explícito de recetas anteriores.
-    name,
-    ...properties,
+    name, ...properties,
   });
 }
 
@@ -337,19 +344,18 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   const index = layers.indexOf(item);
   switch (change.op) {
     case "edit": {
-      // Resuelve el relleno con el tipo real de capa antes de decidir si el efecto sigue siendo compatible.
-      const set = resolveRecipeGradient(item, change.set);
+      // Resuelve el relleno y el marco de recorte con el tipo real de capa antes de validar compatibilidad.
+      const set = resolveRecipeGradient(item, resolveRecipeClip(layers, change.set));
       const { font } = set;
-      // Retira la cursiva heredada si cambia la fuente. Los ajustes explícitos pasan a la validación del documento.
       const fontPatch = font !== undefined && font !== item.font ? changeLayerFont(item, font) : {};
       const design = patchBadgeDesign(item, set);
-      // Una máscara pertenece a una imagen. Si se reemplaza la foto, el retoque anterior deja de aplicar.
-      doc.layers = updateConnectorReferences(layers, item, patchConnectorStyle(item, {
+      const next = patchConnectorStyle(item, {
         ...fontPatch,
         ...set,
         ...("assetId" in set && set.assetId !== item.assetId && { maskId: null }),
         ...(design && { design }),
-      }));
+      });
+      doc.layers = updateClipReferences(updateConnectorReferences(layers, item, next), item, next);
       break;
     }
     case "style-word":

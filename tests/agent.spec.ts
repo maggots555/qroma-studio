@@ -2866,4 +2866,110 @@ test("el MCP acepta borde cómic en formas rellenas y sugiere recommendedBubble 
   }
 });
 
+/** Comprueba recorte real clipTo por MCP (sin pisar el borde ni tapar texto fuera) y contentBox en rectángulos con borde. */
+test("el MCP recorta capas dentro de una viñeta con clipTo, respeta su borde y reporta contentBox en rectángulos", async ({ page }) => {
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    const receta = {
+      name: "Viñeta con recorte real",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#fffbeb" } },
+        { op: "add", kind: "graphic", name: "Viñeta", set: {
+          style: "plain", x: 80, y: 80, width: 320, height: 320, color: "#fef3c7",
+          design: { frameCut: 10, badgeBorderWidth: 8, badgeBorderColor: "#18181b" },
+        } },
+        // Texto colocado fuera de la viñeta; una capa roja encima pero recortada a Viñeta no debe taparlo ni disparar TEXT_COVERED.
+        { op: "add", kind: "text", name: "Nota exterior", set: {
+          text: "FUERA DE LA VIÑETA", x: 440, y: 180, width: 300, height: 60,
+          font: "Barlow Condensed", fontSize: 34, bold: true, align: "left", ink: "#18181b",
+        } },
+        // Líneas de velocidad con mezcla multiply ancladas al interior del rectángulo con borde y recortadas a sus esquinas redondeadas.
+        { op: "add", kind: "graphic", name: "Rayos", set: {
+          style: "speedLines", x: 0, y: 0, width: 100, height: 100, color: "#2563eb", opacity: 0.35, blend: "multiply", clipTo: "Viñeta",
+        } },
+        { op: "anchor", layer: "Rayos", to: "Viñeta", side: "center", place: "inside", gap: 0, fit: true },
+        // Bloque rojo gigante que sin clipTo taparía el borde derecho de la viñeta y toda la "Nota exterior".
+        { op: "add", kind: "graphic", name: "Desborde rojo", set: {
+          style: "plain", x: 240, y: 120, width: 520, height: 220, color: "#f43f5e", clipTo: "Viñeta",
+        } },
+        // Capa temporal a la que se asigna y luego se quita clipTo con null para validar limpieza en el .qroma.
+        { op: "add", kind: "graphic", name: "Suelta", set: {
+          style: "circle", x: 640, y: 460, width: 80, height: 80, color: "#2563eb", clipTo: "Viñeta",
+        } },
+        { op: "edit", layer: "Suelta", set: { clipTo: null } },
+      ],
+    };
+
+    const measured = toolData(await client.callTool({ name: "qroma_medir", arguments: { receta } })) as {
+      warnings: Array<{ code: string; layer?: string }>;
+      layers: Array<{
+        name: string;
+        bounds: { x: number; y: number; width: number; height: number };
+        contentBox?: { x: number; y: number; width: number; height: number };
+        clipTo?: string;
+      }>;
+    };
+    const panel = measured.layers.find((entry) => entry.name === "Viñeta")!;
+    const clipped = measured.layers.find((entry) => entry.name === "Desborde rojo")!;
+    const rays = measured.layers.find((entry) => entry.name === "Rayos")!;
+    // El rectángulo con borde de 8 px reporta contentBox de 320 - 16 = 304 px por lado.
+    expect(panel.contentBox).toEqual({ x: 88, y: 88, width: 304, height: 304 });
+    // anchor interior con fit: true y gap: 0 ajusta Rayos exactamente al contentBox del rectángulo.
+    expect(rays.bounds).toEqual({ x: 88, y: 88, width: 304, height: 304 });
+    // Desborde rojo reporta clipTo: "Viñeta" y sus bounds efectivos quedan recortados al borde derecho (x = 400).
+    expect(clipped.clipTo).toBe("Viñeta");
+    expect(clipped.bounds.x + clipped.bounds.width).toBe(400);
+    // No debe haber falso aviso TEXT_COVERED sobre "Nota exterior".
+    expect(measured.warnings.some((warning) => warning.code === "TEXT_COVERED")).toBe(false);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    if (typeof composed.qroma !== "string" || typeof composed.png !== "string") throw Error("Faltaron salidas.");
+    dir = dirname(composed.qroma);
+
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    const savedPanel = opened.layers.find((entry) => entry.name === "Viñeta")!;
+    const savedClipped = opened.layers.find((entry) => entry.name === "Desborde rojo")!;
+    const savedReleased = opened.layers.find((entry) => entry.name === "Suelta")!;
+    expect(savedClipped.clipTo).toBe(savedPanel.id);
+    // Quitar el recorte con clipTo: null omite el campo en lugar de dejar "clipTo": null colgado en el .qroma.
+    expect(savedReleased.clipTo).toBeUndefined();
+    expect("clipTo" in savedReleased).toBe(false);
+
+    // Verifica píxeles reales en el PNG: dentro es rojo, en el borde es negro (#18181b) y afuera es crema (#fffbeb).
+    const pngBase64 = (await readFile(composed.png)).toString("base64");
+    const samples = await page.evaluate(async (b64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${b64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      const rgb = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
+      return {
+        inside: rgb(320, 220),
+        border: rgb(396, 220),
+        outside: rgb(420, 220),
+      };
+    }, pngBase64);
+    // Dentro del marco: predomina rojo (#f43f5e -> R > 200, G < 100).
+    expect(samples.inside[0]).toBeGreaterThan(200);
+    expect(samples.inside[1]).toBeLessThan(110);
+    // Sobre el borde cómic de 8 px (x: 392..400): sigue siendo negro (#18181b -> R,G,B < 45), jamás pisado por el rojo.
+    expect(samples.border[0]).toBeLessThan(45);
+    expect(samples.border[1]).toBeLessThan(45);
+    expect(samples.border[2]).toBeLessThan(45);
+    // Afuera de la viñeta (x = 420, donde Desborde rojo llegaba hasta x = 760): crema de fondo (#fffbeb).
+    expect(samples.outside[0]).toBeGreaterThan(245);
+    expect(samples.outside[1]).toBeGreaterThan(240);
+    expect(samples.outside[2]).toBeGreaterThan(220);
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 

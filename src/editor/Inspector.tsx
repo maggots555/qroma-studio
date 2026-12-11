@@ -12,6 +12,7 @@ import { DesignFields, TextEffectFields } from "./DesignFields";
 import { PaletteFields } from "./PaletteFields";
 import type { PaletteAgreement, TemplateDocument } from "./model";
 import { BlendField } from "./BlendField";
+import { ClipFields } from "./ClipFields";
 import { acceptsLayerBlend } from "./layerBlend";
 import { ShapeShadowField } from "./ShapeShadowField";
 import { acceptsShapeShadow, defaultShapeShadowColor } from "./shapeShadow";
@@ -332,6 +333,7 @@ export function Inspector({
               {acceptsLayerBlend(l) && (
                 <BlendField value={l.blend} onChange={(blend) => change({ blend })} />
               )}
+              <ClipFields item={l} layers={layers} onChange={(clipTo) => change({ clipTo })} />
               {acceptsShapeShadow(l) && (
                 <ShapeShadowField
                   value={l.shapeShadow ?? 0}

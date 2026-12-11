@@ -16,6 +16,7 @@ import { acceptsPhotoStyle } from "./photoStyle";
 import { acceptsBubbleTail } from "./bubbleGeometry";
 import { acceptsTextHighlight } from "./textHighlight";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
+import { remapClipTarget, validateLayerClip } from "./layerClip";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -128,6 +129,7 @@ export const layerSchema = z.object({
     .describe("Fuerza de la sombra corta de un distintivo o una forma, de 0 a 1. 0 la apaga y 0.4 deja una sombra baja y suave.")
     .optional(),
   connector: connectorSchema.optional(),
+  clipTo: id.nullable().optional().describe("Clave de una capa marco (rectángulo, círculo, globo o forma rellena) que recorta esta capa a su interior."),
   editable: z.array(z.enum(["text", "asset", "crop"])),
   style: z.enum([
     ...graphicStyles, ...diagonalBandStyles,
@@ -267,27 +269,15 @@ export const documentSchema = z
       }
       // La sombra sigue a los pies de una foto. En un texto o un logo no tiene piso que calcular.
       if (item.contactShadow !== undefined && item.kind !== "photo") {
-        ctx.addIssue({
-          code: "custom",
-          path: ["layers", index, "contactShadow"],
-          message: "Usa la sombra de apoyo en una capa de foto",
-        });
+        ctx.addIssue({ code: "custom", path: ["layers", index, "contactShadow"], message: "Usa la sombra de apoyo en una capa de foto" });
       }
       // La sombra corta levanta una placa o una forma. En otro tipo no hay silueta a la que seguir.
       if (item.shapeShadow !== undefined && !acceptsShapeShadow(item)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["layers", index, "shapeShadow"],
-          message: "Usa la sombra corta en un distintivo o una forma",
-        });
+        ctx.addIssue({ code: "custom", path: ["layers", index, "shapeShadow"], message: "Usa la sombra corta en un distintivo o una forma" });
       }
       // El fondo no tiene nada debajo. Mezclarlo abre un hueco transparente en el PNG.
       if (item.blend !== undefined && !acceptsLayerBlend(item)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["layers", index, "blend"],
-          message: "Usa la mezcla en una capa que no sea el fondo",
-        });
+        ctx.addIssue({ code: "custom", path: ["layers", index, "blend"], message: "Usa la mezcla en una capa que no sea el fondo" });
       }
       // Los ajustes de reflejo solo tienen efecto en capas de imagen.
       if (
@@ -300,6 +290,7 @@ export const documentSchema = z
           message: "Usa los ajustes de reflejo en una capa de foto o logo con imagen",
         });
       }
+      validateLayerClip(item, index, layers, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();
@@ -463,7 +454,7 @@ export function copyTemplate(doc: TemplateDocument): TemplateDocument {
     type: "template",
     source: null,
     createdAt: new Date().toISOString(),
-    layers: copy.layers.map((layer) => ({ ...remapConnector(layer, ids), id: ids.get(layer.id)! })),
+    layers: copy.layers.map((layer) => ({ ...remapClipTarget(remapConnector(layer, ids), ids), id: ids.get(layer.id)! })),
     ...(copy.groups && {
       groups: copy.groups.map((group) => ({
         ...group, id: uid(), layerIds: group.layerIds.map((member) => ids.get(member)!),

@@ -17,6 +17,8 @@ import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./D
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
+import { acceptsClipFrame } from "./layerClip";
+import { layerClipFunc } from "./layerClipDraw";
 import { photoOverlayProps } from "./photoStyle";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
@@ -228,6 +230,7 @@ export function Scene({
   }
 
   const canEditPieceText = doc.type === "piece" && onEditText && fontsReady;
+  const layerMap = new Map(doc.layers.map((entry) => [entry.id, entry]));
   const stage = (
     <Stage
       width={renderViewport?.width ?? Math.max(1, Math.round(doc.width * scale))}
@@ -264,6 +267,8 @@ export function Scene({
                 (!connectorIsAttached(l) || movableSelection.length > 1 && movableSelection.includes(l));
               // En una plantilla, el nodo movible ya recibe los clics y puede abrir su propio campo.
               const editableText = doc.type === "template" && onEditText && fontsReady && canEditCanvasText(l, doc.type);
+              const clipFrame = l.clipTo ? layerMap.get(l.clipTo) : undefined;
+              const clipFunc = clipFrame && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               return <Group
                 key={l.id}
                 id={l.id}
@@ -274,6 +279,7 @@ export function Scene({
                 height={l.height}
                 rotation={l.rotation}
                 opacity={l.opacity}
+                clipFunc={clipFunc}
                 {...layerBlendProps(l.blend)}
                 draggable={draggable}
                 onClick={transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}

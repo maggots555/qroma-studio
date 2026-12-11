@@ -1,5 +1,7 @@
 import { hasBrandArtwork } from "./designs";
 import { detachConnectorEnds, isConnector, remapConnector, scaledConnector } from "./connectors";
+import { detachClipTargets, remapClipTarget, updateClipReferences } from "./layerClip";
+export { updateClipReferences };
 import { layerSelectionBounds } from "./layerLayout";
 import { scaledLayerDesign } from "./layerResize";
 import { blank, groupNameSchema, kindNames, uid, type LayerData, type LayerGroup, type TemplateDocument } from "./model";
@@ -79,8 +81,10 @@ export function removeLayerFromDocument(doc: TemplateDocument, id: string): Temp
   keep.delete(id);
   return {
     ...doc,
-    // Un extremo que seguía la capa eliminada se queda donde estaba como punto libre.
-    layers: doc.layers.filter((item) => item.id !== id).map((item) => detachConnectorEnds(item, frames, keep)),
+    // Un extremo que seguía la capa eliminada se queda donde estaba como punto libre, y el recorte se libera.
+    layers: doc.layers
+      .filter((item) => item.id !== id)
+      .map((item) => detachClipTargets(detachConnectorEnds(item, frames, keep), keep)),
     ...(doc.groups && {
       groups: doc.groups.map((group) => group.layerIds.includes(id)
         ? { ...group, layerIds: group.layerIds.filter((member) => member !== id) }
@@ -143,7 +147,7 @@ export function captureLayerGroup(doc: TemplateDocument, group: LayerGroup): Gro
   // Un bloque transportable conserva vínculos internos y deja libres los que apuntan fuera del grupo.
   const frames = new Map(doc.layers.map((item) => [item.id, item]));
   const keep = new Set(group.layerIds);
-  const layers = groupLayers(doc, group).map((item) => detachConnectorEnds(item, frames, keep));
+  const layers = groupLayers(doc, group).map((item) => detachClipTargets(detachConnectorEnds(item, frames, keep), keep));
   return { name: group.name, layers: structuredClone(layers) };
 }
 
@@ -163,7 +167,7 @@ export function insertGroupBlock(doc: TemplateDocument, block: GroupBlock, place
   const copies = layers.map((item) => {
     const name = uniqueName(item.name.trim() || kindNames[item.kind], names);
     names.add(name);
-    return { ...remapConnector(structuredClone(item), ids), id: ids.get(item.id)!, name };
+    return { ...remapClipTarget(remapConnector(structuredClone(item), ids), ids), id: ids.get(item.id)!, name };
   });
   return createLayerGroup({ ...doc, layers: [...doc.layers, ...copies] }, copies.map(({ id }) => id), block.name);
 }

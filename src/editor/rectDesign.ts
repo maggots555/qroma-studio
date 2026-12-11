@@ -1,3 +1,4 @@
+import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 
 /**
@@ -33,4 +34,18 @@ export function rectBorderGeometry(item: Pick<LayerData, "kind" | "style" | "ass
     inset: strokeWidth / 2,
     stroke: item.design?.badgeBorderColor ?? item.ink,
   };
+}
+
+/**
+ * Calcula la zona segura interior (en coordenadas del diseño) de un rectángulo gráfico `plain`
+ * descontando por completo el grosor de su borde exterior (`strokeWidth` por cada lado).
+ * Permite anclar o recortar capas dentro de una viñeta sin pisar nunca su borde cómic.
+ */
+export function rectContentBounds(
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design">,
+): Bounds {
+  const { strokeWidth } = rectBorderGeometry(item);
+  const innerW = Math.max(1, item.width - strokeWidth * 2);
+  const innerH = Math.max(1, item.height - strokeWidth * 2);
+  return localBoxOnLayer(item, { x: strokeWidth, y: strokeWidth, width: innerW, height: innerH });
 }

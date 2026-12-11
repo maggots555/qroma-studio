@@ -5,7 +5,9 @@ import { bubbleSizeForContent, defaultBubbleTextGap, findBubbleForText, type Bub
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
+import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
+import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
@@ -38,8 +40,10 @@ type MeasuredLayer = {
   name: string;
   kind: LayerData["kind"];
   bounds: Bounds;
-  /** Caja segura interior en píxeles para centrar texto dentro de un globo sin tocar cola, lóbulos ni picos. */
+  /** Caja segura interior en píxeles para globos y rectángulos con borde cómic. */
   contentBox?: Bounds;
+  /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
+  clipTo?: string;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
   connector?: {
     start: ConnectorPoint;
@@ -310,9 +314,18 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       // El índice sigue la pila final de capas, incluso cuando hay capas ocultas o nombres repetidos.
       if (!item.visible || item.opacity === 0) continue;
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
+      const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
+      const rectContent = isPlainGraphicRect(item) && (item.design?.badgeBorderWidth ?? 0) > 0
+        ? rectContentBounds(item)
+        : undefined;
       const layer: MeasuredLayer = {
-        index, name: item.name, kind: item.kind, bounds: layerBounds(item),
+        index,
+        name: item.name,
+        kind: item.kind,
+        bounds: item.clipTo ? roundBox(effectiveLayerBounds(item, frames)) : layerBounds(item),
         ...(acceptsBubbleTail(item) && { contentBox: roundBox(bubbleContentBounds(item)) }),
+        ...(rectContent && { contentBox: roundBox(rectContent) }),
+        ...(clipFrame && { clipTo: clipFrame.name }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);

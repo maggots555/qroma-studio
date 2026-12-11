@@ -8,6 +8,7 @@ import {
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
+import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
@@ -117,6 +118,10 @@ export function referenceBox(item: LayerData, word?: number, place: AnchorPlace 
   if (word === undefined) {
     // Al anclar por dentro de un globo de cómic, ignora la cola y los picos/lóbulos para centrar en el cuerpo visible.
     if (place === "inside" && acceptsBubbleTail(item)) return bubbleContentBounds(item);
+    // En un rectángulo gráfico con borde exterior, descuenta el grosor del borde para no pisarlo.
+    if (place === "inside" && isPlainGraphicRect(item) && (item.design?.badgeBorderWidth ?? 0) > 0) {
+      return rectContentBounds(item);
+    }
     return layerBounds(item);
   }
   if (item.kind !== "text") throw Error("La palabra solo se usa cuando la referencia es texto.");

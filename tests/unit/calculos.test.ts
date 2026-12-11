@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
-import { blank, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
+import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
   connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
 } from "../../src/editor/connectors";
@@ -18,6 +18,11 @@ import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordSt
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
 import { contactSheetLayout } from "../../src/editor/contactSheet";
+import {
+  acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
+  detachClipTargets, effectiveLayerBounds, remapClipTarget, updateClipReferences,
+} from "../../src/editor/layerClip";
+import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument } from "../../src/editor/layerGroups";
 import { insetBox } from "../../src/editor/layerLayout";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
@@ -43,7 +48,7 @@ import {
 import { isReactionGraphicStyle, reactionGraphicStyles } from "../../src/editor/reactionGraphics";
 import { graphics } from "../../src/editor/graphics";
 import { scaledLayerDesign } from "../../src/editor/layerResize";
-import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
+import { isPlainGraphicRect, rectBorderGeometry, rectContentBounds, rectCornerRadius } from "../../src/editor/rectDesign";
 import { exportFileName, normalizedExportQuality } from "../../src/editor/exportFormat";
 import {
   acceptsTextCurve, curveBaseRadius, curvePointAtAngle, effectiveTextCurve, hasCurvedText,
@@ -796,4 +801,73 @@ test("hoja de contacto, borde cómic en formas rellenas y ajuste de globos al te
   assert.ok(both.text && both.text.id === textLayer.id && both.text.patch.width === 240 && both.text.patch.height === 84);
   const lockedFit = fitBubbleAndTextPatches(bubble, { ...textLayer, locked: true }, { width: 240, height: 84 }, 8);
   assert.equal(lockedFit.text, undefined);
+});
+
+test("recorte clipTo en marcos, rectContentBounds, grupos y copia de plantilla", () => {
+  // 1. Marcos válidos vs inválidos y margen interior que descuenta el borde cómic.
+  const panel = layer("graphic", "Viñeta", {
+    style: "plain", x: 100, y: 100, width: 400, height: 300, color: "#fffbeb", ink: "#18181b",
+    design: { frameCut: 10, badgeBorderWidth: 8, badgeBorderColor: "#18181b" },
+  });
+  const circle = layer("graphic", "Círculo", {
+    style: "circle", x: 120, y: 120, width: 200, height: 200,
+    design: { badgeBorderWidth: 6, badgeBorderColor: "#18181b" },
+  });
+  const stroke = layer("graphic", "Subrayado", { style: "underline", width: 200, height: 20 });
+  const bg = layer("background", "Fondo", { width: 1080, height: 1080 });
+  assert.equal(acceptsClipFrame(panel), true);
+  assert.equal(acceptsClipFrame(circle), true);
+  assert.equal(acceptsClipFrame(stroke), false);
+  assert.equal(acceptsClipFrame(bg), false);
+  assert.equal(canClipLayer(bg), false);
+  assert.equal(canClipLayer(circle), true);
+  assert.equal(clipFrameInset(panel), 8);
+  assert.equal(clipFrameInset(circle), 6);
+  assert.deepEqual(rectContentBounds(panel), { x: 108, y: 108, width: 384, height: 284 });
+
+  // 2. Candidatos sin ciclos, caja visible recortada y limpieza al borrar o cambiar de estilo.
+  const clippedPhoto = layer("photo", "Garabato", {
+    assetId: "studio-garabato-susto", x: 380, y: 260, width: 220, height: 220, clipTo: panel.id,
+  });
+  const doc = { ...blank("Viñetas", 1080, 1080), layers: [bg, panel, clippedPhoto, circle, stroke] };
+  assert.equal(documentSchema.safeParse(doc).success, true);
+
+  // panel no puede recortarse dentro de clippedPhoto (no es marco) ni una capa dentro de sí misma; circle sí sirve.
+  const panelCandidates = clipFrameCandidates(panel, doc.layers);
+  assert.deepEqual(panelCandidates.map((entry) => entry.id), [circle.id]);
+
+  // effectiveLayerBounds corta el desborde del garabato al límite derecho e inferior de la viñeta (500×400).
+  const frameMap = new Map(doc.layers.map((entry) => [entry.id, entry]));
+  assert.deepEqual(effectiveLayerBounds(clippedPhoto, frameMap), { x: 380, y: 260, width: 120, height: 140 });
+
+  // Al cambiar el estilo del marco a una pincelada, updateClipReferences libera clipTo de sus hijas.
+  const afterStyleChange = updateClipReferences(doc.layers, panel, { ...panel, style: "underline" });
+  assert.equal(afterStyleChange.find((entry) => entry.id === clippedPhoto.id)?.clipTo, undefined);
+
+  // Al borrar el marco, removeLayerFromDocument suelta clipTo.
+  const afterRemove = removeLayerFromDocument(doc, panel.id);
+  assert.equal(afterRemove.layers.find((entry) => entry.id === clippedPhoto.id)?.clipTo, undefined);
+
+  // Al clonar la plantilla o duplicar un grupo, clipTo se remapea a la nueva clave del marco clonado.
+  const cloned = copyTemplate(doc);
+  const clonedPanel = cloned.layers.find((entry) => entry.name === "Viñeta");
+  const clonedPhoto = cloned.layers.find((entry) => entry.name === "Garabato");
+  assert.ok(clonedPanel && clonedPhoto && clonedPanel.id !== panel.id);
+  assert.equal(clonedPhoto.clipTo, clonedPanel.id);
+
+  const grouped = createLayerGroup(doc, [panel.id, clippedPhoto.id], "Panel 1");
+  const block = captureLayerGroup(grouped.document, grouped.group);
+  const inserted = insertGroupBlock(grouped.document, block, { x: 520, y: 100 });
+  const copyPanel = inserted.document.layers.find((entry) => entry.name.startsWith("Viñeta ·"));
+  const copyPhoto = inserted.document.layers.find((entry) => entry.name.startsWith("Garabato ·"));
+  assert.ok(copyPanel && copyPhoto);
+  assert.equal(copyPhoto.clipTo, copyPanel.id);
+  assert.equal(detachClipTargets(clippedPhoto, new Set()).clipTo, undefined);
+  assert.equal(remapClipTarget(clippedPhoto, new Map([[panel.id, "nuevo-id"]])).clipTo, "nuevo-id");
+
+  // normalizeRecipe conserva clipTo dentro de set.
+  const normalized = normalizeRecipe({
+    changes: [{ op: "add", kind: "photo", name: "G", set: { assetId: "studio-garabato-susto", clipTo: "Viñeta" } }],
+  }) as { changes: Array<{ set?: { clipTo?: string } }> };
+  assert.equal(normalized.changes[0].set?.clipTo, "Viñeta");
 });

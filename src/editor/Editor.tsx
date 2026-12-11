@@ -61,7 +61,7 @@ import { useCanvasZoom } from "./useCanvasZoom";
 import { arrangeLayerPositions, layerSelectionBounds, type LayerLayoutAction, type LayerPosition } from "./layerLayout";
 import {
   canGroupLayers, captureLayerGroup, createLayerGroup, groupAsTemplate, insertGroupBlock,
-  removeLayerFromDocument, renameLayerGroup, selectedLayerGroup, transformLayerGroup, ungroupLayers,
+  removeLayerFromDocument, renameLayerGroup, selectedLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
   type GroupBlock, type GroupPlacement,
 } from "./layerGroups";
 import { GroupList } from "./GroupPanels";
@@ -659,7 +659,7 @@ export default function Editor() {
     if (Object.hasOwn(p, "assetId")) uploads.current.delete(d.id + "/" + id);
     edit({
       ...d,
-      layers: updateConnectorReferences(d.layers, item, patchConnectorStyle(item, p)),
+      layers: updateClipReferences(updateConnectorReferences(d.layers, item, patchConnectorStyle(item, p)), item, patchConnectorStyle(item, p)),
     });
   }
   /** Guarda un borrador del lienzo si la capa sigue disponible y su texto original sigue vigente. */

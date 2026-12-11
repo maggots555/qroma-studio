@@ -3953,6 +3953,24 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   await page.getByRole("button", { name: "Deshacer", exact: true }).click();
   expect(Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue())).toBe(200);
   expect(Number(await inspector.getByLabel("Alto", { exact: true }).inputValue())).toBe(120);
+
+  // 4. Recorte en marco (clipTo) desde el inspector y limpieza al cambiar el marco a una pincelada.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Rectángulo", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa", { exact: true }).fill("Viñeta cómic");
+  await inspector.getByRole("slider", { name: "Grosor del borde" }).fill("6");
+
+  await layers.getByRole("button", { name: "Círculo", exact: true }).click();
+  const clipSelect = inspector.getByLabel("Recortar en marco", { exact: true });
+  await expect(clipSelect).toBeVisible();
+  await clipSelect.selectOption({ label: "Viñeta cómic" });
+  await expect(inspector.getByText(/Solo se muestra la parte que cae dentro del borde interior/)).toBeVisible();
+
+  // Al cambiar el estilo de "Viñeta cómic" a una pincelada sin marco, el recorte de Círculo se libera automáticamente.
+  await layers.getByRole("button", { name: "Viñeta cómic", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("underline");
+  await layers.getByRole("button", { name: "Círculo", exact: true }).click();
+  await expect(inspector.getByLabel("Recortar en marco", { exact: true })).toHaveValue("");
 });
 
 
