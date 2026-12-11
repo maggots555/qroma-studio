@@ -1,11 +1,10 @@
 import { Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
-import { badgeBorderProps, shapeBorderGeometry } from "./badgeBorder";
+import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { graphics, type GraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
-import { isReactionGraphicStyle } from "./reactionGraphics";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
@@ -91,8 +90,8 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
   const path = isArcStyle(style) ? arcPath(style, item.design) : graphic.path;
-  // Los stickers de reacción admiten borde cómic en píxeles reales del diseño sin deformarse al escalar.
-  const { strokeWidth: safeStrokeWidth, inset, stroke } = isReactionGraphicStyle(style)
+  // Las formas rellenas compatibles y stickers de reacción admiten borde cómic en píxeles reales sin deformarse al escalar.
+  const { strokeWidth: safeStrokeWidth, inset, stroke } = isBorderedGraphicStyle(style)
     ? shapeBorderGeometry(item)
     : { strokeWidth: 0, inset: 0, stroke: undefined };
   const scaleX = Math.max(1, w - inset * 2) / graphic.width;

@@ -52,6 +52,15 @@ const agentTools: readonly AgentToolSpec[] = [
           type: "string",
           description: "ID de una foto, imagen del Kit de diseño o forma para leer su ficha de dimensiones y encuadre.",
         },
+        recursos: {
+          type: "array",
+          items: { type: "string" },
+          description: "Lista de 2 a 8 IDs distintos para leer sus fichas juntas. Con vistaPrevia: true devuelve una sola hoja de contacto PNG etiquetada.",
+        },
+        vistaPrevia: {
+          type: "boolean",
+          description: "true con recurso (miniatura) o con recursos (hoja de contacto PNG etiquetada con cada id).",
+        },
       },
     },
   },
@@ -117,11 +126,11 @@ REGLAS DE RESPUESTA
 - Tu objetivo es EJECUTAR las herramientas (qroma_medir y qroma_componer) para entregar el anuncio real en el lienzo y, solo al terminar, explicar brevemente qué creaste o ajustaste.
 
 ORDEN DE TRABAJO
-1. Si necesitas ver plantillas, fotos, formas o fuentes disponibles, consulta qroma_catalogo agrupando secciones en partes (por ejemplo ["plantillas", "fuentes"]). No pidas "esquema" salvo que necesites una operación avanzada que no aparezca abajo.
+1. Si necesitas ver plantillas, fotos, formas o fuentes disponibles, consulta qroma_catalogo agrupando secciones en partes (por ejemplo ["plantillas", "fuentes"]). Para revisar visualmente de 2 a 8 fotos, garabatos o formas de golpe, usa recursos con vistaPrevia: true (devuelve una sola hoja de contacto PNG etiquetada). No pidas "esquema" salvo que necesites una operación avanzada que no aparezca abajo.
 2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ... } o parte de una plantilla con base: { "type": "template", "id": "..." }.
 3. Antes de entregar, llama SIEMPRE a qroma_medir con vistaPrevia: true.
 4. Revisa todos los avisos de qroma_medir (y la vista previa PNG si tu modelo soporta visión):
-   - TEXT_SHRUNK / TEXT_CLIPPED: agranda la caja (usa recommendedBox si aparece) o ajusta fontSize/texto.
+   - TEXT_SHRUNK / TEXT_CLIPPED: agranda la caja (usa recommendedBox si aparece; si el texto vive en un globo y llega recommendedBubble, agranda también el globo a ese tamaño) o ajusta fontSize/texto.
    - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
@@ -140,7 +149,7 @@ UNIDADES Y REGLAS DE LA RECETA
 - rotation y design.angle van en grados.
 - photoZoom va de 1 a 8.
 - Usa ink para el color del texto o trazos de patrón, y color para rellenos sólidos o iniciales de degradado.
-- Recursos y acabados avanzados: gráfico spotlight (halo de luz radial con design.balance 10..90), gráfico speedLines (líneas de velocidad radiales estilo cómic/manga con color, opacity, blend, design.density 3..60 rayos, design.balance 10..90 % claro central y design.angle 0..360°), sombra dura estilo cómic/neo-brutalismo (design.shadowStyle: "soft" | "hard" en texto, distintivos, globos y formas con sombra), pastilla de resaltado y sombra por palabra en style-word (highlight: "#rrggbb" o null; shadowColor: "#rrggbb", "none" para quitar sombra en esa palabra o null para heredar), texto curvo en arco (design.textCurve de -100 a 100 %; positivos arquean hacia arriba en bóveda, negativos hacia abajo en sonrisa, 0 recto; soporta varios renglones, estilos por palabra, contorno y sombra), rectángulo gráfico plain con esquinas redondeadas (design.frameCut 1..50 %) y borde (design.badgeBorderWidth 0..16 y design.badgeBorderColor), borde cómic en distintivos rellenos, globos y stickers de reacción (design.badgeBorderWidth 0..16 y design.badgeBorderColor), grosor de marcos photoCorners/frame/ovalFrame (design.stroke 1..300), alineación vertical y resaltado por renglón en capas de texto (design.verticalAlign: "top" | "middle" | "bottom", design.textHighlightColor y design.textHighlightOpacity 0..1), espejo horizontal, velo de color respetando transparencia, borde tipo sticker y acabados en fotos (design.flip: true, design.photoOverlayColor, design.photoOverlayOpacity 0..1, design.photoStickerWidth 0..40, design.photoStickerColor, design.photoFilter: "none" | "bw" | "warm" | "cool" | "contrast"), fuentes display de impacto/cómic (Anton y Bangers), globos paramétricos (speechBubble, thoughtBubble, shoutBubble con cola direccional marcada usando design.bubbleTailSide: "bottom" | "top" | "left" | "right" | "none", design.bubbleTailOffset 15..85 y caja segura contentBox en qroma_medir que anchor con place "inside" respeta automáticamente; agrega fit: true junto a side "center" y place "inside" en anchor para ajustar también width y height al interior descontando gap), stickers de reacción (fireIcon, warningSign, questionMark, exclamationMark, crossMark, checkMark, boltComic, sweatDrop), formas editoriales y de eventos (quoteMarks, star, star4, heart, polaroidFrame, tapeStrip, calendarIcon, megaphoneIcon, musicNote, micIcon, cameraIcon, coffeeIcon, bookIcon, arrowThin), tramas vectoriales (patPolka, patHalftone con design.angle 0..360°, patStripes, patNotebook, patWaves, patCrosses con ink, design.density y design.stroke), reflejo ajustable (reflection: true + design.reflectionOpacity 0.05..0.8 y design.reflectionHeight 0.1..0.5), y conectores con codo (connector.route: "straight" | "elbow" | "chamfer" y connector.bend 0.1..0.9).
+- Recursos y acabados avanzados: gráfico spotlight (halo de luz radial con design.balance 10..90), gráfico speedLines (líneas de velocidad radiales estilo cómic/manga con color, opacity, blend, design.density 3..60 rayos, design.balance 10..90 % claro central y design.angle 0..360°), sombra dura estilo cómic/neo-brutalismo (design.shadowStyle: "soft" | "hard" en texto, distintivos, globos y formas con sombra), pastilla de resaltado y sombra por palabra en style-word (highlight: "#rrggbb" o null; shadowColor: "#rrggbb", "none" para quitar sombra en esa palabra o null para heredar), texto curvo en arco (design.textCurve de -100 a 100 %; positivos arquean hacia arriba en bóveda, negativos hacia abajo en sonrisa, 0 recto; soporta varios renglones, estilos por palabra, contorno y sombra), rectángulo gráfico plain con esquinas redondeadas (design.frameCut 1..50 %) y borde (design.badgeBorderWidth 0..16 y design.badgeBorderColor), borde cómic en distintivos rellenos, globos, stickers de reacción y formas vectoriales rellenas (circle, star, star4, heart, triangle, hexagon, diamond, shield, ribbon, seal, priceTag, ticket, sparkle, arrow, curvedArrow, chevrons, tapeStrip, quoteMarks con design.badgeBorderWidth 0..16 y design.badgeBorderColor), grosor de marcos photoCorners/frame/ovalFrame (design.stroke 1..300), alineación vertical y resaltado por renglón en capas de texto (design.verticalAlign: "top" | "middle" | "bottom", design.textHighlightColor y design.textHighlightOpacity 0..1), espejo horizontal, velo de color respetando transparencia, borde tipo sticker y acabados en fotos (design.flip: true, design.photoOverlayColor, design.photoOverlayOpacity 0..1, design.photoStickerWidth 0..40, design.photoStickerColor, design.photoFilter: "none" | "bw" | "warm" | "cool" | "contrast"), fuentes display de impacto/cómic (Anton y Bangers), globos paramétricos (speechBubble, thoughtBubble, shoutBubble con cola direccional marcada usando design.bubbleTailSide: "bottom" | "top" | "left" | "right" | "none", design.bubbleTailOffset 15..85 y caja segura contentBox en qroma_medir que anchor con place "inside" respeta automáticamente; agrega fit: true junto a side "center" y place "inside" en anchor para ajustar también width y height al interior descontando gap), stickers de reacción (fireIcon, warningSign, questionMark, exclamationMark, crossMark, checkMark, boltComic, sweatDrop), formas editoriales y de eventos (quoteMarks, star, star4, heart, polaroidFrame, tapeStrip, calendarIcon, megaphoneIcon, musicNote, micIcon, cameraIcon, coffeeIcon, bookIcon, arrowThin), tramas vectoriales (patPolka, patHalftone con design.angle 0..360°, patStripes, patNotebook, patWaves, patCrosses con ink, design.density y design.stroke), reflejo ajustable (reflection: true + design.reflectionOpacity 0.05..0.8 y design.reflectionHeight 0.1..0.5), y conectores con codo (connector.route: "straight" | "elbow" | "chamfer" y connector.bend 0.1..0.9).
 - En add indica kind, name y set. En edit indica layer (nombre exacto o { "id": "..." }) y set (sin kind).
 - Un cartel, una invitación, un flyer de evento, una historia, una cita o un meme también es un encargo válido, no solo un anuncio.
 - palette va al mismo nivel que name y base, no dentro de changes. Lleva de 2 a 5 colores hex y 1 o 2 fuentes. null lo quita. Si se omite, se conserva. Si lo fijas, color, ink, contorno y sombra salen de esos colores y el texto usa solo esas fuentes.
@@ -297,12 +306,19 @@ async function executeToolCall(
   try {
     if (call.name === "qroma_catalogo") {
       const args = call.args;
+      const includePreview = Boolean(args.vistaPrevia);
       const data = await agentCatalog({
         id: typeof args.id === "string" ? args.id : undefined,
         resource: typeof args.recurso === "string" ? args.recurso : undefined,
+        resources: Array.isArray(args.recursos) ? args.recursos.filter((item): item is string => typeof item === "string") : undefined,
         part: typeof args.parte === "string" ? args.parte as CatalogPart : undefined,
         parts: Array.isArray(args.partes) ? args.partes.filter((item): item is CatalogPart => typeof item === "string") : undefined,
+        includePreview,
       });
+      if ("preview" in data && typeof data.preview === "string") {
+        const { preview, ...rest } = data;
+        return { result: { callId: call.id, name: call.name, output: rest, previewBase64: preview } };
+      }
       return { result: { callId: call.id, name: call.name, output: data } };
     }
     if (call.name === "qroma_frase") {

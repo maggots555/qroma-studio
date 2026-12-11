@@ -1484,11 +1484,23 @@ test("el MCP agrupa fichas de recurso en una llamada", async () => {
     for (const args of [
       { recursos: ["clockIcon", "clockIcon"] },
       { recursos: ["studio-monitor", "studio-laptop"], parte: "formas" },
-      { recursos: ["studio-monitor", "studio-laptop"], vistaPrevia: true },
     ]) {
       const invalid = await client.callTool({ name: "qroma_catalogo", arguments: args });
       expect(invalid.isError, JSON.stringify(invalid.content)).toBe(true);
     }
+    // Con vistaPrevia: true, recursos devuelve una sola hoja de contacto PNG etiquetada con cada id.
+    const sheet = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["studio-garabato-cafecito", "studio-garabato-susto", "circle", "star"], vistaPrevia: true },
+    });
+    expect(sheet.isError, JSON.stringify(sheet.content)).not.toBe(true);
+    const sheetData = toolData(sheet);
+    expect(Object.keys(sheetData)).toEqual(["recursos"]);
+    expect(JSON.stringify(sheetData)).not.toContain("preview");
+    const sheetImage = (sheet.content as Array<{ type: string; mimeType?: string; data?: string }>)
+      .find((entry) => entry.type === "image");
+    expect(sheetImage?.mimeType).toBe("image/png");
+    expect((sheetImage?.data?.length ?? 0) > 1000).toBe(true);
   } finally {
     await client.close();
   }
@@ -2050,7 +2062,7 @@ test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", asyn
     const collection = (await readdir(new URL("../public/assets/coleccion/", import.meta.url)))
       .filter((file) => file.endsWith(".webp"))
       .map((file) => expect.objectContaining({ id: `studio-${file.slice(0, -5)}`, kind: "photo", background: "transparent" }));
-    expect(collection).toHaveLength(32);
+    expect(collection).toHaveLength(40);
     expect(bundled.partes).toEqual({
       fotos: { parte: "fotos", images: expect.arrayContaining([
         expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) }),
@@ -2776,6 +2788,78 @@ test("el MCP soporta sombra dura, resaltado por palabra, patHalftone y las 3 pla
       { index: 1, highlight: "#facc15", shadowColor: "none" },
     ]);
     expect(opened.layers.find((l) => l.name === "Semitono")?.style).toBe("patHalftone");
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba borde cómic en formas vectoriales rellenas (circle, star) y recommendedBubble en TEXT_SHRUNK por MCP. */
+test("el MCP acepta borde cómic en formas rellenas y sugiere recommendedBubble al encogerse texto en un globo", async () => {
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    const receta = {
+      name: "Borde y globo sugerido",
+      base: { type: "blank", width: 800, height: 800 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#fffbeb" } },
+        { op: "add", kind: "graphic", name: "Medallon", set: {
+          style: "circle", x: 60, y: 60, width: 160, height: 160, color: "#fbbf24",
+          design: { badgeBorderWidth: 6, badgeBorderColor: "#18181b" },
+        } },
+        { op: "add", kind: "graphic", name: "Estrella", set: {
+          style: "star", x: 260, y: 60, width: 160, height: 160, color: "#f43f5e",
+          design: { badgeBorderWidth: 5, badgeBorderColor: "#18181b" },
+        } },
+        { op: "add", kind: "graphic", name: "Globo chico", set: {
+          style: "thoughtBubble", x: 180, y: 340, width: 220, height: 120, color: "#ffffff",
+          design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 5, badgeBorderColor: "#18181b" },
+        } },
+        { op: "add", kind: "text", name: "Texto globo", set: {
+          text: "¿Por qué desapareció TODO el menú lateral?",
+          x: 210, y: 360, width: 140, height: 42, font: "Barlow Condensed", fontSize: 34, bold: true,
+          align: "center", ink: "#18181b", design: { verticalAlign: "middle" },
+        } },
+        { op: "anchor", layer: "Texto globo", to: "Globo chico", side: "center", place: "inside", gap: 6, fit: true },
+      ],
+    };
+    const first = toolData(await client.callTool({ name: "qroma_medir", arguments: { receta } })) as {
+      warnings: Array<{
+        code: string;
+        layer?: string;
+        recommendedBubble?: { layer: string; index: number; width: number; height: number };
+      }>;
+    };
+    const shrunk = first.warnings.find((warning) => warning.code === "TEXT_SHRUNK" && warning.layer === "Texto globo");
+    expect(shrunk?.recommendedBubble?.layer).toBe("Globo chico");
+    expect(shrunk!.recommendedBubble!.width).toBeGreaterThan(220);
+    expect(shrunk!.recommendedBubble!.height).toBeGreaterThan(120);
+
+    // Aplicar el tamaño sugerido de recommendedBubble y re-anclar el texto elimina el encogimiento.
+    const fixedRecipe = {
+      ...receta,
+      changes: [
+        ...receta.changes.slice(0, -1),
+        {
+          op: "edit",
+          layer: "Globo chico",
+          set: { width: shrunk!.recommendedBubble!.width, height: shrunk!.recommendedBubble!.height },
+        },
+        { op: "anchor", layer: "Texto globo", to: "Globo chico", side: "center", place: "inside", gap: 6, fit: true },
+      ],
+    };
+    const second = toolData(await client.callTool({ name: "qroma_medir", arguments: { receta: fixedRecipe } })) as {
+      warnings: Array<{ code: string; layer?: string }>;
+    };
+    expect(second.warnings.some((warning) => warning.code === "TEXT_SHRUNK")).toBe(false);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: fixedRecipe } }));
+    if (typeof composed.qroma !== "string") throw Error("Faltó el archivo .qroma.");
+    dir = dirname(composed.qroma);
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    expect(opened.layers.find((l) => l.name === "Medallon")?.design).toMatchObject({ badgeBorderWidth: 6, badgeBorderColor: "#18181b" });
+    expect(opened.layers.find((l) => l.name === "Estrella")?.design).toMatchObject({ badgeBorderWidth: 5, badgeBorderColor: "#18181b" });
   } finally {
     await client.close();
     if (dir) await rm(dir, { recursive: true, force: true });

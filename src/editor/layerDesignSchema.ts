@@ -21,8 +21,8 @@ export const layerDesignSchema = z.strictObject({
   endColor: hex.optional(),
   gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula o placa rectangular."),
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
-    .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo o sticker de reacción. 0 lo apaga.").optional(),
-  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo o sticker de reacción.").optional(),
+    .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
+  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),

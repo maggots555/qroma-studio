@@ -5,6 +5,7 @@ import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
+import { renderContactSheet, type ContactSheetEntry } from "./contactSheet";
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
@@ -36,7 +37,8 @@ const maxResourceBatch = 8;
 
 /**
  * Entrega secciones del catálogo, una plantilla, una ficha o varias fichas.
- * Reutiliza las fichas de foto que el dibujante ya calculó. El lote no adjunta miniaturas.
+ * Reutiliza las fichas de foto que el dibujante ya calculó.
+ * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
   id, resource, resources, part, parts, includePreview = false, cards,
@@ -70,18 +72,30 @@ export async function agentCatalog({
   if (resources) {
     const fichas: Record<string, unknown> = {};
     const nextCards = { ...cards };
+    const sheetEntries: ContactSheetEntry[] = [];
     for (const item of resources) {
       const photo = libraryPhoto(item);
       if (!photo) {
-        // Logo, gráfico y forma usan la misma ficha que una consulta suelta, sin miniatura.
-        fichas[item] = await describeResource(item, false);
+        // Logo, gráfico y forma usan la misma ficha que una consulta suelta; la miniatura se reúne en la hoja de contacto.
+        const described = await describeResource(item, includePreview);
+        if ("preview" in described && typeof described.preview === "string") {
+          const { preview, ...card } = described;
+          fichas[item] = card;
+          sheetEntries.push({ id: item, preview });
+        } else {
+          fichas[item] = described;
+        }
         continue;
       }
       const card = await photoCard(item);
       nextCards[item] = card;
       fichas[item] = { id: item, label: photo.label, kind: "photo" as const, ...card };
+      if (includePreview) {
+        sheetEntries.push({ id: item, preview: await photoThumbnail(item) });
+      }
     }
-    return { recursos: fichas, cards: nextCards };
+    const preview = includePreview && sheetEntries.length ? await renderContactSheet(sheetEntries) : undefined;
+    return { recursos: fichas, ...(preview && { preview }), cards: nextCards };
   }
   if (resource) {
     const photo = libraryPhoto(resource);

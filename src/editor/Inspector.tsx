@@ -215,6 +215,7 @@ export function Inspector({
   group,
   savedGroup,
   change,
+  patchLayers,
   unlock,
   upload,
   retouch,
@@ -229,6 +230,7 @@ export function Inspector({
   group?: { count: number; arrange: (action: LayerLayoutAction) => void };
   savedGroup?: { id: string; content: React.ReactNode };
   change: (p: Partial<LayerData>) => void;
+  patchLayers?: (updates: ReadonlyArray<{ id: string; patch: Partial<LayerData> }>) => void;
   unlock: () => void;
   upload: () => void;
   retouch: () => void;
@@ -316,7 +318,16 @@ export function Inspector({
               </Section>
             )}
             <Section name="Apariencia">
-              {l.kind !== "logo" && <DesignFields item={l} change={change} palette={document?.palette} />}
+              {l.kind !== "logo" && (
+                <DesignFields
+                  item={l}
+                  change={change}
+                  patchLayers={patchLayers}
+                  palette={document?.palette}
+                  layers={layers}
+                  fontsReady={fontsReady}
+                />
+              )}
               <OpacityField value={l.opacity} change={(opacity) => change({ opacity })} />
               {acceptsLayerBlend(l) && (
                 <BlendField value={l.blend} onChange={(blend) => change({ blend })} />

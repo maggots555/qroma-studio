@@ -157,16 +157,16 @@ function speechBubblePath(
  */
 function thoughtBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
-  const tail = side === "none" ? 0 : minSide * 0.26;
+  const tail = side === "none" ? 0 : minSide * 0.23;
   const x0 = inset + (side === "left" ? tail : 0);
   const y0 = inset + (side === "top" ? tail : 0);
   const x1 = width - inset - (side === "right" ? tail : 0);
   const y1 = height - inset - (side === "bottom" ? tail : 0);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  // Reserva espacio para el abombado de cada lóbulo sin salir de la caja.
-  const rx = Math.max(4, (x1 - x0) * 0.42);
-  const ry = Math.max(4, (y1 - y0) * 0.41);
+  // Con bulge 1.22, la cuadrática sobresale 1.11× el radio; 0.445×1.11 < 0.5 mantiene los lóbulos dentro de la caja.
+  const rx = Math.max(4, (x1 - x0) * 0.445);
+  const ry = Math.max(4, (y1 - y0) * 0.44);
   return { tail, x0, y0, x1, y1, cx, cy, rx, ry };
 }
 
@@ -183,7 +183,7 @@ function thoughtBubblePath(
 ) {
   const { tail, x0, y0, x1, y1, cx, cy, rx, ry } = thoughtBubbleMetrics(width, height, side, inset);
   const lobes = 10;
-  const bulge = 1.24;
+  const bulge = 1.22;
 
   const cloud: string[] = [];
   for (let i = 0; i < lobes; i++) {
@@ -240,7 +240,7 @@ function thoughtBubblePath(
 }
 
 // Proporción de los valles internos del globo de grito; la comparten el trazado y la caja útil de texto.
-const shoutValleyFactor = 0.72;
+const shoutValleyFactor = 0.77;
 
 /**
  * Calcula el cuerpo principal y la franja reservada para la cola direccional de un globo de grito.
@@ -249,7 +249,7 @@ const shoutValleyFactor = 0.72;
 function shoutBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
   // Reserva un margen en el borde elegido para que la punta de la cola sobresalga con claridad sobre el resto de picos.
-  const tail = side === "none" ? 0 : minSide * 0.22;
+  const tail = side === "none" ? 0 : minSide * 0.2;
   const x0 = inset + (side === "left" ? tail : 0);
   const y0 = inset + (side === "top" ? tail : 0);
   const x1 = width - inset - (side === "right" ? tail : 0);
@@ -354,9 +354,9 @@ export function bubbleContentBox(
   }
   if (style === "thoughtBubble") {
     const { cx, cy, rx, ry } = thoughtBubbleMetrics(width, height, side, inset);
-    // Rectángulo inscrito en la elipse base de la nube (0.78² + 0.62² < 1) para no tocar ningún lóbulo.
-    const halfW = rx * 0.78;
-    const halfH = ry * 0.62;
+    // Rectángulo inscrito en la elipse base de la nube (0.74² + 0.67² < 1) para aprovechar altura sin tocar ningún valle.
+    const halfW = rx * 0.74;
+    const halfH = ry * 0.67;
     return {
       x: round(cx - halfW),
       y: round(cy - halfH),
@@ -366,8 +366,8 @@ export function bubbleContentBox(
   }
   // En shoutBubble los valles internos están en shoutValleyFactor; inscribe el rectángulo dentro del cuerpo sin la cola.
   const { cx, cy, rx, ry } = shoutBubbleMetrics(width, height, side, inset);
-  const halfW = rx * shoutValleyFactor * 0.78;
-  const halfH = ry * shoutValleyFactor * 0.62;
+  const halfW = rx * shoutValleyFactor * 0.74;
+  const halfH = ry * shoutValleyFactor * 0.67;
   return {
     x: round(cx - halfW),
     y: round(cy - halfH),

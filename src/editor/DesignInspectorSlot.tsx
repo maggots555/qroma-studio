@@ -52,6 +52,17 @@ export function DesignInspectorSlot({
           onUngroup={() => void groupAction({ kind: "ungroup" })} />,
       } : undefined}
       change={(change) => selected && !selected.locked && patch(selected.id, change)}
+      patchLayers={(updates) => {
+        // Permite operaciones atómicas (como ajustar un globo junto con su texto interior encogido) en un solo paso del historial.
+        const map = new Map(updates.map((entry) => [entry.id, entry.patch]));
+        edit({
+          ...doc,
+          layers: doc.layers.map((layer) => {
+            const next = map.get(layer.id);
+            return next && !layer.locked ? { ...layer, ...next } : layer;
+          }),
+        });
+      }}
       unlock={() => selected && patch(selected.id, { locked: false })}
       upload={() => selected && !selected.locked && choosePhoto(selected.id)}
       retouch={() => selected && !selected.locked && openRetouch(selected.id)}

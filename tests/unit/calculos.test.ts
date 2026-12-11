@@ -15,7 +15,9 @@ import {
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
-import { acceptsBadgeBorder, badgeBorderProps, shapeBorderGeometry } from "../../src/editor/badgeBorder";
+import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
+import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
+import { contactSheetLayout } from "../../src/editor/contactSheet";
 import { insetBox } from "../../src/editor/layerLayout";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
@@ -357,7 +359,7 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   assert.equal(verticalTextOffset(200, 60, "middle"), 70);
   assert.equal(verticalTextOffset(200, 60, "bottom"), 140);
 
-  // 3. Rectángulo gráfico con esquinas redondeadas y borde (y apagado al cambiar a estrella).
+  // 3. Rectángulo gráfico con esquinas redondeadas y borde (y apagado al cambiar a pincelada sin contorno).
   const card = layer("graphic", "Tarjeta", {
     style: "plain", width: 400, height: 200, color: "#0f172a", ink: "#f8fafc",
     design: { frameCut: 20, badgeBorderWidth: 4, badgeBorderColor: "#f59e0b" },
@@ -366,7 +368,7 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   assert.equal(acceptsBadgeBorder(card), true);
   assert.equal(rectCornerRadius(card), 40);
   assert.deepEqual(rectBorderGeometry(card), { strokeWidth: 4, inset: 2, stroke: "#f59e0b" });
-  assert.equal(patchBadgeDesign(card, { style: "star" })?.badgeBorderWidth, 0);
+  assert.equal(patchBadgeDesign(card, { style: "underline" })?.badgeBorderWidth, 0);
 
   // 4. Receta normaliza velo en porcentaje o cadena, traduce alias de alineación vertical y contrato expone los enums.
   const recipe = normalizeRecipe({
@@ -446,7 +448,7 @@ test("borde sticker en foto, fuentes Anton/Bangers, resaltado por renglón, glob
   });
   assert.equal(acceptsBubbleTail(bubble), true);
   assert.equal(acceptsBadgeBorder(bubble), true);
-  const switched = patchBadgeDesign(bubble, { style: "star" });
+  const switched = patchBadgeDesign(bubble, { style: "underline" });
   assert.equal(switched?.badgeBorderWidth, 0);
   assert.equal(switched?.bubbleTailSide, undefined);
   assert.equal(switched?.bubbleTailOffset, undefined);
@@ -512,9 +514,9 @@ test("contentBox de globos descuenta cola y picos, y stickers de reacción admit
   const leftSpeech = bubbleContentBox("speechBubble", 400, 200, { bubbleTailSide: "left", bubbleTailOffset: 50 }, 2);
   assert.ok(leftSpeech.x + leftSpeech.width / 2 > 200, "La zona segura debe correrse a la derecha si la cola sale por la izquierda");
 
-  // En shoutBubble la caja segura queda inscrita dentro de los valles internos (<= 72 % de ancho y alto).
+  // En shoutBubble la caja segura queda inscrita dentro de los valles internos (<= 77 % de ancho y alto).
   const shout = bubbleContentBox("shoutBubble", 500, 300, { bubbleTailSide: "right", bubbleTailOffset: 50 }, 3);
-  assert.ok(shout.width < 500 * 0.72 && shout.height < 300 * 0.72);
+  assert.ok(shout.width < 500 * 0.77 && shout.height < 300 * 0.77);
 
   // bubbleContentBounds traslada la caja útil al espacio del documento respetando la posición de la capa.
   const bubbleLayer = layer("graphic", "Globo", {
@@ -540,7 +542,7 @@ test("contentBox de globos descuenta cola y picos, y stickers de reacción admit
     design: { badgeBorderWidth: 6, badgeBorderColor: "#22d3ee" },
   });
   assert.equal(patchBadgeDesign(fire, { style: "boltComic" }), undefined);
-  assert.equal(patchBadgeDesign(fire, { style: "star" })?.badgeBorderWidth, 0);
+  assert.equal(patchBadgeDesign(fire, { style: "underline" })?.badgeBorderWidth, 0);
 
   // El acuerdo de paleta también vigila el color del borde cómic en stickers de reacción.
   const doc = blank("Sticker borde", 1080, 1080);
@@ -549,16 +551,16 @@ test("contentBox de globos descuenta cola y picos, y stickers de reacción admit
   const warnings = paletteWarnings(doc);
   assert.equal(warnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "#22d3ee"), true);
 
-  // Casos límite: forma chica acota el trazo al 20 % del lado menor, estrella ignora borde y globo chico/girado mantiene caja válida.
+  // Casos límite: forma chica acota el trazo al 20 % del lado menor, pincelada ignora borde y globo chico/girado mantiene caja válida.
   const tinyFire = layer("graphic", "Fuego chico", {
     style: "fireIcon", width: 20, height: 25, color: "#f43f5e", ink: "#0f172a",
     design: { badgeBorderWidth: 16, badgeBorderColor: "#0f172a" },
   });
   assert.equal(shapeBorderGeometry(tinyFire).strokeWidth, 4);
-  const star = layer("graphic", "Estrella", {
-    style: "star", width: 100, height: 100, design: { badgeBorderWidth: 8, badgeBorderColor: "#0f172a" },
+  const strokeOnly = layer("graphic", "Subrayado", {
+    style: "underline", width: 100, height: 20, design: { badgeBorderWidth: 8, badgeBorderColor: "#0f172a" },
   });
-  assert.equal(shapeBorderGeometry(star).strokeWidth, 0);
+  assert.equal(shapeBorderGeometry(strokeOnly).strokeWidth, 0);
   const tinyBubble = bubbleContentBox("speechBubble", 24, 20, { bubbleTailSide: "bottom" }, 2);
   assert.ok(tinyBubble.width >= 1 && tinyBubble.height >= 1 && tinyBubble.x >= 0 && tinyBubble.y >= 0);
   const rotatedBubble = bubbleContentBounds({ ...bubbleLayer, rotation: 30 });
@@ -704,4 +706,94 @@ test("geometría pura, normalización y contrato de texto curvo (design.textCurv
     changes: [{ op: "add", kind: "text", name: "Arco", set: { text: "SELLO", textCurve: -60 } }],
   }) as { changes: Array<{ set: { design?: { textCurve?: number } } }> };
   assert.equal(normalized.changes[0].set.design?.textCurve, -60);
+});
+
+test("hoja de contacto, borde cómic en formas rellenas y ajuste de globos al texto", () => {
+  // 1. La hoja de contacto reparte 2 a 8 recursos en cuadrículas compactas sin traslapes.
+  const two = contactSheetLayout(2);
+  assert.equal(two.columns, 2);
+  assert.equal(two.rows, 1);
+  assert.equal(two.cells.length, 2);
+  const four = contactSheetLayout(4);
+  assert.equal(four.columns, 2);
+  assert.equal(four.rows, 2);
+  const six = contactSheetLayout(6);
+  assert.equal(six.columns, 3);
+  assert.equal(six.rows, 2);
+  const eight = contactSheetLayout(8);
+  assert.equal(eight.columns, 4);
+  assert.equal(eight.rows, 2);
+  assert.ok(eight.width <= 900 && eight.height <= 450);
+  for (const cell of eight.cells) {
+    assert.ok(cell.x >= 0 && cell.y >= 0);
+    assert.ok(cell.x + cell.width <= eight.width && cell.y + cell.height <= eight.height);
+    assert.ok(cell.imageBox.width > 100 && cell.imageBox.height > 100);
+    assert.ok(cell.labelY > cell.imageBox.y + cell.imageBox.height);
+  }
+
+  // 2. Las formas vectoriales rellenas (circle, star, heart, etc.) aceptan borde cómic; pinceladas y tramas no.
+  for (const style of borderedGraphicStyles) {
+    assert.equal(isBorderedGraphicStyle(style), true);
+    const shape = layer("graphic", "Forma", {
+      style, width: 140, height: 140, color: "#fbbf24", ink: "#18181b",
+      design: { badgeBorderWidth: 6, badgeBorderColor: "#18181b" },
+    });
+    assert.equal(acceptsBadgeBorder(shape), true);
+    assert.equal(shapeBorderGeometry(shape).strokeWidth, 6);
+  }
+  for (const rejected of ["underline", "spotlight", "speedLines", "frame", "patPolka"] as const) {
+    const shape = layer("graphic", "Sin borde", {
+      style: rejected, width: 140, height: 140, design: { badgeBorderWidth: 6, badgeBorderColor: "#18181b" },
+    });
+    assert.equal(acceptsBadgeBorder(shape), false);
+    assert.equal(shapeBorderGeometry(shape).strokeWidth, 0);
+  }
+
+  // 3. bubbleSizeForContent garantiza un contentBox mayor o igual al área pedida para los 3 globos y cualquier cola.
+  for (const style of bubbleStyles) {
+    for (const side of bubbleTailSides) {
+      const targetW = 240;
+      const targetH = 92;
+      const design = { bubbleTailSide: side, bubbleTailOffset: 45 };
+      const size = bubbleSizeForContent(style, targetW, targetH, design, 6);
+      const inset = Math.min(6, Math.min(size.width, size.height) * 0.2) / 2;
+      const content = bubbleContentBox(style, size.width, size.height, design, inset);
+      assert.ok(
+        content.width >= targetW && content.height >= targetH,
+        `${style} (${side}) debe cubrir ${targetW}×${targetH}, obtuvo ${content.width}×${content.height}`,
+      );
+    }
+  }
+
+  // 4. findBubbleForText, findTextInsideBubble y fitBubblePatchToText localizan por id, ignoran texto bajo la cola y ajustan globo + texto.
+  const bubble = layer("graphic", "Globo nube", {
+    style: "thoughtBubble", x: 100, y: 120, width: 220, height: 120,
+    design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 5, badgeBorderColor: "#18181b" },
+  });
+  const textLayer = layer("text", "Frase", {
+    text: "Pensando en grande", x: 150, y: 148, width: 120, height: 42, fontSize: 32,
+  });
+  const outsideUnderTail = layer("text", "Pie", {
+    text: "Debajo de la cola", x: 160, y: 222, width: 100, height: 24, fontSize: 18,
+  });
+  const layers = [bubble, textLayer, outsideUnderTail];
+  // La búsqueda por id funciona aunque el objeto recibido sea una copia superficial.
+  assert.equal(findBubbleForText({ ...textLayer }, layers)?.bubble.id, bubble.id);
+  assert.equal(findBubbleForText(outsideUnderTail, layers), null);
+  assert.equal(findTextInsideBubble({ ...bubble }, layers)?.id, textLayer.id);
+
+  const patch = fitBubblePatchToText(bubble, textLayer, { width: 240, height: 84 }, 8);
+  assert.ok(patch.width > bubble.width && patch.height > bubble.height);
+  const resized = { ...bubble, ...patch };
+  const resizedContent = bubbleContentBounds(resized);
+  // El centro del contentBox del globo redimensionado queda alineado con el centro del texto interior.
+  assert.ok(Math.abs((resizedContent.x + resizedContent.width / 2) - (textLayer.x + textLayer.width / 2)) < 0.6);
+  assert.ok(Math.abs((resizedContent.y + resizedContent.height / 2) - (textLayer.y + textLayer.height / 2)) < 0.6);
+  assert.ok(resizedContent.width >= 256 && resizedContent.height >= 100);
+
+  // fitBubbleAndTextPatches amplía globo y texto juntos cuando está desbloqueado, pero respeta locked: true en el texto.
+  const both = fitBubbleAndTextPatches(bubble, textLayer, { width: 240, height: 84 }, 8);
+  assert.ok(both.text && both.text.id === textLayer.id && both.text.patch.width === 240 && both.text.patch.height === 84);
+  const lockedFit = fitBubbleAndTextPatches(bubble, { ...textLayer, locked: true }, { width: 240, height: 84 }, 8);
+  assert.equal(lockedFit.text, undefined);
 });

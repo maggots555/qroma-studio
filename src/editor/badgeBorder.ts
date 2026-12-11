@@ -9,12 +9,43 @@ export const badgeBorderLimits = { min: 0, max: 16 } as const;
 // Estos dos estilos ya se dibujan a partir de trazos propios y no usan un contorno extra sobre relleno.
 const outlineOnlyBadgeStyles = new Set<LayerData["style"]>(["badgeOutline", "badgeDouble"]);
 
-/** Indica si un distintivo relleno, rectángulo gráfico, globo o sticker de reacción admite un borde configurable alrededor. */
+/**
+ * Formas vectoriales rellenas del catálogo (además de los stickers de reacción, el rectángulo y los globos)
+ * cuyo contorno cerrado admite un borde exterior estilo cómic sin deformarse al escalar.
+ * Lo consultan el motor de dibujo (`GraphicArtwork.tsx`), el inspector (`DesignFields.tsx`) y la validación (`model.ts`).
+ */
+export const borderedGraphicStyles = new Set<LayerData["style"]>([
+  "circle",
+  "diamond",
+  "shield",
+  "arrow",
+  "curvedArrow",
+  "chevrons",
+  "ribbon",
+  "seal",
+  "priceTag",
+  "ticket",
+  "sparkle",
+  "star",
+  "star4",
+  "heart",
+  "triangle",
+  "hexagon",
+  "tapeStrip",
+  "quoteMarks",
+]);
+
+/** Indica si una forma vectorial del catálogo (sticker de reacción o forma geométrica/editorial rellena) pinta borde cómic. */
+export function isBorderedGraphicStyle(style: LayerData["style"]) {
+  return isReactionGraphicStyle(style) || borderedGraphicStyles.has(style);
+}
+
+/** Indica si un distintivo relleno, rectángulo gráfico, globo o forma vectorial rellena admite un borde configurable alrededor. */
 export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "assetId">) {
   return (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
     || isPlainGraphicRect(item)
     || acceptsBubbleTail(item)
-    || (item.kind === "graphic" && !item.assetId && isReactionGraphicStyle(item.style));
+    || (item.kind === "graphic" && !item.assetId && isBorderedGraphicStyle(item.style));
 }
 
 /**

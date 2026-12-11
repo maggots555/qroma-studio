@@ -126,6 +126,15 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-rana-confundida", label: "Rana confundida", file: "coleccion/rana-confundida.webp" },
       { id: "studio-mapache-sospechoso", label: "Mapache desconfiado", file: "coleccion/mapache-sospechoso.webp" },
       { id: "studio-capibara-tranquilo", label: "Capibara en calma", file: "coleccion/capibara-tranquilo.webp" },
+      // Estas poses recrean reacciones conocidas. El título ayuda a encontrarlas y el texto del meme se puede poner en otra capa.
+      { id: "studio-gato-habia-ponido", label: "Gato «Yo lo había ponido aquí»", file: "coleccion/gato-habia-ponido.webp" },
+      { id: "studio-gato-ensalada", label: "Gato con ensalada", file: "coleccion/gato-ensalada.webp" },
+      { id: "studio-gato-grunon", label: "Gato gruñón", file: "coleccion/gato-grunon.webp" },
+      { id: "studio-gato-platano", label: "Gato plátano llorando", file: "coleccion/gato-platano.webp" },
+      { id: "studio-shiba-apenado", label: "Shiba apenado", file: "coleccion/shiba-apenado.webp" },
+      { id: "studio-foca-incomoda", label: "Foca incómoda", file: "coleccion/foca-incomoda.webp" },
+      { id: "studio-bull-terrier-mirada", label: "Bull terrier de mirada fija", file: "coleccion/bull-terrier-mirada.webp" },
+      { id: "studio-cabra-trabalenguas", label: "Cabra parlanchina", file: "coleccion/cabra-trabalenguas.webp" },
     ],
   },
   // El personaje se repite con distintos gestos para que los stickers se puedan combinar en un mismo meme.

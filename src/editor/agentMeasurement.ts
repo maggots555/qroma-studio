@@ -1,6 +1,7 @@
 import Konva from "konva";
 import { photoCard } from "./assetCard";
-import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
+import { acceptsBubbleTail, bubbleContentBounds, isBubbleStyle } from "./bubbleGeometry";
+import { bubbleSizeForContent, defaultBubbleTextGap, findBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
@@ -23,7 +24,7 @@ import { layoutWordText } from "./wordTextLayout";
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning = LogoCoverageWarning | (LayerReference & (
-  | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation }
+  | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
   | { code: "CLEAR_LIGHT_ON_DARK" }
@@ -347,8 +348,28 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
         if (text.requestedFontSize !== null && text.fontSize < text.requestedFontSize) {
           // La sugerencia usa la caja de la capa, en sus propios ejes incluso si está girada.
           const recommendedBox = recommendTextBox(item, text.fontSize);
-          warnings.push({ ...reference, code: "TEXT_SHRUNK", reductionPx: text.requestedFontSize - text.fontSize,
-            ...(recommendedBox && { recommendedBox }) });
+          // Si el texto vive dentro de un globo de cómic, sugiere también el tamaño del globo para evitar prueba y error.
+          const hostBubble = recommendedBox ? findBubbleForText(item, doc.layers) : null;
+          const recommendedBubble = hostBubble && recommendedBox && isBubbleStyle(hostBubble.bubble.style)
+            ? {
+              layer: hostBubble.bubble.name,
+              index: hostBubble.index,
+              ...bubbleSizeForContent(
+                hostBubble.bubble.style,
+                recommendedBox.width + defaultBubbleTextGap * 2,
+                recommendedBox.height + defaultBubbleTextGap * 2,
+                hostBubble.bubble.design,
+                hostBubble.bubble.design?.badgeBorderWidth ?? 0,
+              ),
+            }
+            : undefined;
+          warnings.push({
+            ...reference,
+            code: "TEXT_SHRUNK",
+            reductionPx: text.requestedFontSize - text.fontSize,
+            ...(recommendedBox && { recommendedBox }),
+            ...(recommendedBubble && { recommendedBubble }),
+          });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
       }

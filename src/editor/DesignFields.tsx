@@ -22,7 +22,14 @@ import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { stripReflectionDesign } from "./photoReflection";
 
-type FieldProps = { item: LayerData; change: (patch: Partial<LayerData>) => void; palette?: PaletteAgreement };
+type FieldProps = {
+  item: LayerData;
+  change: (patch: Partial<LayerData>) => void;
+  patchLayers?: (updates: ReadonlyArray<{ id: string; patch: Partial<LayerData> }>) => void;
+  palette?: PaletteAgreement;
+  layers?: readonly LayerData[];
+  fontsReady?: boolean;
+};
 type Option = { id: LayerData["style"]; label: string; group?: (typeof graphicGroups)[number] };
 
 // Añade los patrones y tramas al selector de formas para que se pueda reemplazar un diseño desde Propiedades.
@@ -214,7 +221,7 @@ function ArcFields({ item, change }: FieldProps) {
 }
 
 /** Permite cambiar de forma o patrón sin perder el color y muestra sus controles de dibujo. */
-function GraphicFields({ item, change, palette }: FieldProps) {
+function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady }: FieldProps) {
   const pattern = techDesignOf(item.style);
   const borderWidth = item.design?.badgeBorderWidth ?? 0;
   const borderColor = item.design?.badgeBorderColor ?? item.ink;
@@ -268,7 +275,9 @@ function GraphicFields({ item, change, palette }: FieldProps) {
           onPick={(badgeBorderColor) => change({ design: { ...item.design, badgeBorderColor } })} />
       </>}
     </>}
-    {isBubbleStyle(item.style) && <BubbleFields item={item} change={change} />}
+    {isBubbleStyle(item.style) && (
+      <BubbleFields item={item} layers={layers} fontsReady={fontsReady} change={change} patchLayers={patchLayers} />
+    )}
     {pattern && <>
       <DesignRange label="Densidad" {...designLimits.density} value={item.design?.density ?? patternDensity(pattern.id)}
         onChange={(density) => change({ design: { ...item.design, density } })} />
@@ -410,7 +419,7 @@ export function TextEffectFields({ item, change, palette }: FieldProps) {
 }
 
 /** Elige los controles de apariencia que corresponden a la capa seleccionada. */
-export function DesignFields({ item, change, palette }: FieldProps) {
+export function DesignFields({ item, change, patchLayers, palette, layers, fontsReady }: FieldProps) {
   const diagonals = diagonalDesignOf(item);
   if (diagonals) return <DiagonalFields item={item} change={change} active={diagonals} />;
   if (item.kind === "background") return <BackgroundFields item={item} change={change} palette={palette} />;
@@ -424,7 +433,16 @@ export function DesignFields({ item, change, palette }: FieldProps) {
     change({ style, ink, ...(design && { design }) });
   }} />;
   if (item.kind === "graphic" && !item.assetId && (isGraphicStyle(item.style) || techDesignOf(item.style))) {
-    return <GraphicFields item={item} change={change} palette={palette} />;
+    return (
+      <GraphicFields
+        item={item}
+        change={change}
+        patchLayers={patchLayers}
+        palette={palette}
+        layers={layers}
+        fontsReady={fontsReady}
+      />
+    );
   }
   return null;
 }

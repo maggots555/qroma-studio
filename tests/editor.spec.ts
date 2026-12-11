@@ -586,7 +586,14 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
   const sample = inspector.getByLabel("Imagen de muestra");
   const image = tools.getByRole("button", { name: "Imagen", exact: true });
   const examples = [
-    { group: "Memes y reacciones", count: 8, files: ["gato-sorprendido"] },
+    {
+      group: "Memes y reacciones",
+      count: 16,
+      files: [
+        "gato-sorprendido", "gato-habia-ponido", "gato-ensalada", "gato-grunon", "gato-platano",
+        "shiba-apenado", "foca-incomoda", "bull-terrier-mirada", "cabra-trabalenguas",
+      ],
+    },
     {
       group: "Garabatos de reacción",
       count: 12,
@@ -598,7 +605,7 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
     { group: "Detalles para collage", count: 4, files: ["marco-instantaneo"] },
   ];
-  // Inserta todos los garabatos y una muestra de cada grupo anterior para comprobar el paquete final.
+  // Inserta los recortes nuevos, los garabatos y muestras de los otros grupos para comprobar el paquete final.
   await image.click();
   for (const { group, count } of examples) {
     const options = sample.locator(`optgroup[label="${group}"]`).locator("option");
@@ -3884,6 +3891,68 @@ test("configura sombra dura cómic, resaltado por palabra, semitono patHalftone 
   const directionSlider = inspector.getByRole("slider", { name: "Dirección" });
   await directionSlider.fill("180");
   await expect(directionSlider).toHaveValue("180");
+});
+
+/** Recorre en pantalla el borde cómic en formas rellenas (círculo) y el ajuste automático de un globo al texto interior. */
+test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento al texto interior", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+
+  // 1. Inserta un Círculo y verifica que ya expone Grosor del borde y Color del borde en Apariencia.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Círculo", exact: true }).click();
+  const borderSlider = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await expect(borderSlider).toBeVisible();
+  await borderSlider.fill("6");
+  await expect(borderSlider).toHaveValue("6");
+  await expect(inspector.getByLabel("Color del borde", { exact: true })).toBeVisible();
+
+  // 2. Inserta un Globo de pensamiento chico y le coloca una capa de texto encima.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Globo de pensamiento", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa", { exact: true }).fill("Nube chica");
+  await inspector.getByLabel("X", { exact: true }).fill("180");
+  await inspector.getByLabel("X", { exact: true }).press("Enter");
+  await inspector.getByLabel("Y", { exact: true }).fill("220");
+  await inspector.getByLabel("Y", { exact: true }).press("Enter");
+  await inspector.getByLabel("Ancho", { exact: true }).fill("200");
+  await inspector.getByLabel("Ancho", { exact: true }).press("Enter");
+  await inspector.getByLabel("Alto", { exact: true }).fill("120");
+  await inspector.getByLabel("Alto", { exact: true }).press("Enter");
+
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  await inspector.getByLabel("Contenido", { exact: true }).fill("¡DESAPARECIÓ TODO EL MENÚ!");
+  await inspector.getByLabel("Tamaño", { exact: true }).fill("42");
+  await inspector.getByLabel("Tamaño", { exact: true }).press("Enter");
+  if (!(await inspector.getByLabel("Capa de referencia").isVisible())) {
+    await inspector.getByText("Transformación", { exact: true }).click();
+  }
+  await inspector.getByLabel("Capa de referencia").selectOption({ label: "Nube chica" });
+  await inspector.getByLabel("Lugar del anclaje").selectOption("inside");
+  await inspector.getByLabel("Lado del anclaje").selectOption("center");
+  await inspector.getByLabel("Ajustar al tamaño interior").check();
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  // 3. Vuelve a seleccionar el globo y pulsa «Ajustar globo al texto»: el globo y el texto encogido crecen juntos en un solo paso.
+  await layers.getByRole("button", { name: "Nube chica", exact: true }).click();
+  const fitButton = inspector.getByRole("button", { name: "Ajustar globo al texto", exact: true });
+  await expect(fitButton).toBeVisible();
+  await fitButton.click();
+  const newWidth = Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue());
+  const newHeight = Number(await inspector.getByLabel("Alto", { exact: true }).inputValue());
+  expect(newWidth).toBeGreaterThan(200);
+  expect(newHeight).toBeGreaterThan(120);
+  // El texto interior también se expandió automáticamente: ya no muestra el aviso de encogimiento en el globo.
+  await expect(inspector.getByText(/El texto interior se encogió/)).toBeHidden();
+  // Un solo Deshacer revierte globo y texto a la vez.
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  expect(Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue())).toBe(200);
+  expect(Number(await inspector.getByLabel("Alto", { exact: true }).inputValue())).toBe(120);
 });
 
 

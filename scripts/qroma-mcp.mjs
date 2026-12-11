@@ -43,25 +43,24 @@ async function main() {
   // Los selectores simples y agrupados consultan las mismas secciones del catálogo.
   const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
   register("qroma_catalogo", {
-    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note y crop. Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas, sin miniatura. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
+    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note y crop. Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
     inputSchema: z.strictObject({
       id: z.string().optional().describe("Identificador de una plantilla del catálogo."),
       recurso: z.string().optional().describe("Identificador de una foto, un logo, un gráfico o una forma. No es una plantilla."),
       recursos: z.array(z.string().min(1)).min(2).max(8).optional()
-        .describe("De dos a ocho id distintos. No lo combines con recurso, parte, partes ni id. No adjunta miniaturas."),
+        .describe("De dos a ocho id distintos. No lo combines con recurso, parte, partes ni id. Con vistaPrevia: true devuelve una hoja de contacto PNG etiquetada."),
       parte: catalogSection.optional()
         .describe("Trozo del catálogo. No lo combines con id ni con recurso."),
       partes: z.array(catalogSection).min(2).max(5).optional().describe("Dos a cinco secciones distintas, sin otro selector."),
-      vistaPrevia: z.boolean().optional().describe("Con recurso, adjunta la miniatura. No escribe archivos."),
+      vistaPrevia: z.boolean().optional().describe("Con recurso adjunta su miniatura; con recursos adjunta una sola hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ id, recurso, recursos, parte, partes, vistaPrevia }) => {
-    if (recursos && vistaPrevia) throw Error("La vista previa solo acompaña a un recurso.");
-    // El mismo dibujante arma las secciones y conserva la miniatura de un recurso suelto.
+    // El mismo dibujante arma las secciones y conserva la miniatura de un recurso o la hoja de contacto de un lote.
     const data = await readCatalog({
       id, resource: recurso, resources: recursos, part: parte, parts: partes, includePreview: vistaPrevia,
     });
-    return recurso && vistaPrevia ? resultWithPreview(data) : result(data);
+    return (recurso || recursos) && vistaPrevia ? resultWithPreview(data) : result(data);
   });
 
   register("qroma_abrir", {
@@ -80,7 +79,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox, con el ancho y alto sugeridos para conservar la letra. Avisa si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       frase: z.strictObject({

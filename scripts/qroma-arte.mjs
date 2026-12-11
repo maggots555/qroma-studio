@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectQromaFile, readCatalog, readMeasurement, writeComposition } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] | componer <receta.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] | componer <receta.json> [directorio-de-salida]";
 
 /**
  * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
@@ -57,7 +57,7 @@ async function main(argv) {
     if ((options.recurso || options.recursos || options.parte || options.partes) && positional.length) throw Error(help);
     if (options.recursos && (options.recurso || options.parte || options.partes)) throw Error(help);
     if (options.parte && (options.partes || options.recurso)) throw Error(help);
-    if (options.vista && !options.recurso) throw Error(help);
+    if (options.vista && !options.recurso && !options.recursos) throw Error(help);
     await printResult(await readCatalog({
       id: positional[0], resource: options.recurso, resources: options.recursos,
       part: options.parte, parts: options.partes, includePreview: options.vista,
