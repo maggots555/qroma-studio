@@ -26,7 +26,7 @@ const designKeys = new Set([
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
   "bubbleTailSide", "bubbleTailOffset",
-  "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",
+  "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
 const endColorAliases = new Set([
   "colorb", "color2", "secondarycolor", "secondary", "endcolor", "gradientend", "colorend", "tocolor", "stop2",
@@ -48,6 +48,11 @@ export function foldDesignFields(set: Record<string, unknown>) {
     if (set[key] !== undefined && design[key] === undefined) design[key] = set[key];
     delete set[key];
   }
+  // Acepta flipX como sinónimo de flip tanto en set como dentro de design para facilitar recetas.
+  if (set.flipX !== undefined && design.flip === undefined) design.flip = set.flipX;
+  delete set.flipX;
+  if (design.flipX !== undefined && design.flip === undefined) design.flip = design.flipX;
+  delete design.flipX;
   for (const source of [set, design]) {
     for (const key of Object.keys(source)) {
       if (designKeys.has(key) || key === "color") continue;

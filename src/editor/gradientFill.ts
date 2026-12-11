@@ -1,6 +1,7 @@
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
 import { acceptsBadgeBorder } from "./badgeBorder";
 import { acceptsBubbleTail } from "./bubbleGeometry";
+import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
@@ -51,6 +52,16 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsBubbleTail(target)
   ) {
     const { bubbleTailSide: _side, bubbleTailOffset: _offset, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al pasar de una forma volteable a otra que no admite espejo (como un globo o rectángulo), limpia flip y flipY.
+  if (
+    (item.design?.flip !== undefined || item.design?.flipY !== undefined)
+    && patch.design?.flip === undefined
+    && patch.design?.flipY === undefined
+    && !acceptsLayerFlip(target)
+  ) {
+    const { flip: _flip, flipY: _flipY, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

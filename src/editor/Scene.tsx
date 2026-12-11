@@ -75,7 +75,12 @@ function DiagonalBands({ item }: { item: LayerData }) {
     });
   }
   return <Group clipWidth={width} clipHeight={height}>
-    <Group x={design?.flip ? width : 0} scaleX={design?.flip ? -1 : 1}>{shapes}</Group>
+    <Group
+      x={design?.flip ? width : 0}
+      y={design?.flipY ? height : 0}
+      scaleX={design?.flip ? -1 : 1}
+      scaleY={design?.flipY ? -1 : 1}
+    >{shapes}</Group>
   </Group>;
 }
 

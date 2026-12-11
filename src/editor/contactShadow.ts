@@ -139,9 +139,12 @@ export function contactShadowLayout(
   const crop = photoCropBox(frame, image);
   const scaleX = crop.width / image.width;
   const scaleY = crop.imageHeight / image.height;
-  const ground = crop.y + opaque.ground * scaleY;
-  const footLeft = crop.x + opaque.footLeft * scaleX;
-  const footRight = crop.x + opaque.footRight * scaleX;
+  // Si la foto está volteada verticalmente, su borde superior original pasa a apoyarse en el piso del marco.
+  const ground = frame.design?.flipY
+    ? crop.height - (crop.y + opaque.top * scaleY)
+    : crop.y + opaque.ground * scaleY;
+  const footLeft = crop.x + (frame.design?.flipY ? opaque.left : opaque.footLeft) * scaleX;
+  const footRight = crop.x + (frame.design?.flipY ? opaque.right : opaque.footRight) * scaleX;
   // Los pies tienen que quedar dentro del área de la foto. El reflejo ocupa otra franja y no es el piso.
   if (ground < 1 || ground > crop.height + 1) return null;
   const left = Math.max(0, footLeft);

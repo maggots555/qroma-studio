@@ -1,5 +1,4 @@
 import Konva from "konva";
-import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
 import { isConnector } from "./connectors";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
@@ -8,7 +7,7 @@ import {
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
-import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
+import { layerContentBounds } from "./shapeContentBox";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
@@ -110,17 +109,16 @@ export function localWordBoxes(item: LayerData): LocalWord[] {
 }
 
 /**
- * Caja de la capa completa, de su zona útil interior (en globos cuando `place` es `"inside"`)
- * o de una de sus palabras, en píxeles del diseño.
+ * Caja de la capa completa, de su zona útil interior (en globos, rectángulos con borde y formas contenedor
+ * como sellos, círculos o etiquetas cuando `place` es `"inside"`) o de una de sus palabras, en píxeles del diseño.
  * Sirve para anclar otra capa sin volver a dibujar el lienzo.
  */
 export function referenceBox(item: LayerData, word?: number, place: AnchorPlace = "outside"): Bounds {
   if (word === undefined) {
-    // Al anclar por dentro de un globo de cómic, ignora la cola y los picos/lóbulos para centrar en el cuerpo visible.
-    if (place === "inside" && acceptsBubbleTail(item)) return bubbleContentBounds(item);
-    // En un rectángulo gráfico con borde exterior, descuenta el grosor del borde para no pisarlo.
-    if (place === "inside" && isPlainGraphicRect(item) && (item.design?.badgeBorderWidth ?? 0) > 0) {
-      return rectContentBounds(item);
+    // Al anclar por dentro de un globo, viñeta con borde o forma contenedor, usa su caja segura interior.
+    if (place === "inside") {
+      const contentBox = layerContentBounds(item);
+      if (contentBox) return contentBox;
     }
     return layerBounds(item);
   }

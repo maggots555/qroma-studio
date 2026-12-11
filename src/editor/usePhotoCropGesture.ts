@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import Konva from "konva";
 import { photoZoomLimits, type LayerData } from "./model";
 import { movePhotoCrop, zoomPhotoCrop, type PhotoCrop } from "./photoCrop";
+import { reflectionSettings } from "./photoReflection";
 import { photoStickerInset } from "./photoStyle";
 import { wheelZoomFactor } from "./useCanvasZoom";
 
@@ -32,7 +33,7 @@ export function usePhotoCropGesture(
   // Un guardado puede reconstruir la capa con los mismos datos. Reinicia solo si cambia su encuadre o su origen.
   const scope = photo && [photo.id, photo.assetId, photo.maskId, photo.enhanced, photo.x, photo.y,
     photo.rotation, photo.width, photo.height, photo.fit, photo.reflection, photo.design?.reflectionHeight,
-    photo.design?.photoStickerWidth, photo.design?.flip, photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
+    photo.design?.photoStickerWidth, photo.design?.flip, photo.design?.flipY, photo.style, photo.photoZoom, photo.focusX, photo.focusY].join("/");
   const photoId = photo?.id;
 
   useLayoutEffect(() => {
@@ -93,8 +94,15 @@ export function usePhotoCropGesture(
       ? { ...frame, width: Math.max(1, frame.width - pad * 2), height: Math.max(1, frame.height - pad * 2) }
       : frame;
     const basePoint = pad > 0 ? { x: point.x - pad, y: point.y - pad } : point;
-    // Si la foto está en espejo horizontal, refleja la coordenada X para que el zoom siga el punto visual bajo el cursor.
-    const cropPoint = frame.design?.flip ? { x: cropFrame.width - basePoint.x, y: basePoint.y } : basePoint;
+    const reflection = reflectionSettings(cropFrame);
+    // El espejo vertical invierte solo el área de la foto (sin la franja de reflejo inferior).
+    const photoAreaHeight = reflection.enabled ? cropFrame.height * (1 - reflection.heightFraction) : cropFrame.height;
+    const clampedY = Math.min(basePoint.y, photoAreaHeight);
+    // Si la foto está en espejo horizontal o vertical, refleja las coordenadas para que el zoom siga al cursor.
+    const cropPoint = {
+      x: frame.design?.flip ? cropFrame.width - basePoint.x : basePoint.x,
+      y: frame.design?.flipY ? photoAreaHeight - clampedY : basePoint.y,
+    };
     return { frame: cropFrame, point: cropPoint, rawPoint: point, rawFrame: frame, bitmap };
   }
 
@@ -135,9 +143,11 @@ export function usePhotoCropGesture(
     if (!draft.current && (!insideFrame(from, current.rawFrame) || !insideFrame(current.rawPoint, current.rawFrame))) return;
     if (current.frame.fit === "contain" && (current.frame.photoZoom ?? 1) <= 1) return;
     const dx = current.rawPoint.x - from.x;
-    // Al arrastrar una foto espejada, invierte el delta horizontal para que el contenido se mueva hacia donde va el mouse.
+    const dy = current.rawPoint.y - from.y;
+    // Al arrastrar una foto espejada, invierte el desplazamiento del eje reflejado para seguir el movimiento del mouse.
     show(current.frame, movePhotoCrop(current.frame, current.bitmap, {
-      x: current.rawFrame.design?.flip ? -dx : dx, y: current.rawPoint.y - from.y,
+      x: current.rawFrame.design?.flip ? -dx : dx,
+      y: current.rawFrame.design?.flipY ? -dy : dy,
     }));
   }
 

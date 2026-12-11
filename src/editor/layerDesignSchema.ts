@@ -73,5 +73,6 @@ export const layerDesignSchema = z.strictObject({
   arcSweep: number.min(arcLimits.arcSweep.min).max(arcLimits.arcSweep.max).describe("Apertura en grados en sentido horario. 360 cierra el arco.").optional(),
   arcThickness: number.min(arcLimits.arcThickness.min).max(arcLimits.arcThickness.max).describe("Grosor del arco o anillo como porcentaje del radio.").optional(),
   arcArrowheads: z.enum(arcArrowheads).describe("Puntas al inicio, al final o en ambos extremos de un arco abierto.").optional(),
-  flip: z.boolean().describe("Voltea horizontalmente una foto o una diagonal dibujada.").optional(),
+  flip: z.boolean().describe("Voltea horizontalmente una foto, una diagonal dibujada o una forma vectorial sin imagen.").optional(),
+  flipY: z.boolean().describe("Voltea verticalmente una foto, una diagonal dibujada o una forma vectorial sin imagen.").optional(),
 });

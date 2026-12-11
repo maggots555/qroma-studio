@@ -34,8 +34,9 @@ export function PhotoArtwork({
 }) {
   const clipFunc = photoFrameClip(l);
   const box = image ? photoCropBox(l, image) : null;
-  // El espejo horizontal solo aplica a capas de foto, nunca a un logo con imagen.
+  // El espejo horizontal y vertical solo aplica a capas de foto, nunca a un logo con imagen.
   const flipped = l.kind === "photo" && Boolean(l.design?.flip);
+  const flippedY = l.kind === "photo" && Boolean(l.design?.flipY);
   const sticker = photoStickerProps(l);
   const stickerPad = photoStickerInset(l);
   const usesCutoutSticker = stickerPad > 0;
@@ -82,10 +83,11 @@ export function PhotoArtwork({
       width: l.width,
       height: reflectionHeight,
       x: drawX,
-      y: box.height - drawY,
+      y: flippedY ? drawY : box.height - drawY,
       imageWidth: drawWidth,
       imageHeight: drawHeight,
       opacity: reflection.opacity,
+      flipY: flippedY,
     });
   }, [
     image,
@@ -103,6 +105,7 @@ export function PhotoArtwork({
     reflectionHeight,
     reflection.enabled,
     reflection.opacity,
+    flippedY,
   ]);
 
   // La caja temporal usa grises neutros y texto oscuro para distinguirse de una foto cargada.
@@ -149,25 +152,28 @@ export function PhotoArtwork({
           ) : (
             <ContactShadow item={l} image={image} />
           )}
-          {stickerSurface && cutoutBox ? (
-            <CanvasImage
-              name={photoBitmapNodeName}
-              image={stickerSurface.canvas}
-              x={cutoutBox.x}
-              y={cutoutBox.y}
-              width={cutoutBox.width + stickerSurface.pad * 2}
-              height={cutoutBox.imageHeight + stickerSurface.pad * 2}
-            />
-          ) : (
-            <CanvasImage
-              name={photoBitmapNodeName}
-              image={image}
-              x={box.x}
-              y={box.y}
-              width={box.width}
-              height={box.imageHeight}
-            />
-          )}
+          {/* El espejo vertical invierte la foto y su borde troquelado dejando la sombra de apoyo y el reflejo abajo. */}
+          <Group y={flippedY ? box.height : 0} scaleY={flippedY ? -1 : 1}>
+            {stickerSurface && cutoutBox ? (
+              <CanvasImage
+                name={photoBitmapNodeName}
+                image={stickerSurface.canvas}
+                x={cutoutBox.x}
+                y={cutoutBox.y}
+                width={cutoutBox.width + stickerSurface.pad * 2}
+                height={cutoutBox.imageHeight + stickerSurface.pad * 2}
+              />
+            ) : (
+              <CanvasImage
+                name={photoBitmapNodeName}
+                image={image}
+                x={box.x}
+                y={box.y}
+                width={box.width}
+                height={box.imageHeight}
+              />
+            )}
+          </Group>
         </Group>
         {reflectionCanvas && (
           <CanvasImage

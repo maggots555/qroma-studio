@@ -1,13 +1,13 @@
 import Konva from "konva";
 import { photoCard } from "./assetCard";
-import { acceptsBubbleTail, bubbleContentBounds, isBubbleStyle } from "./bubbleGeometry";
+import { isBubbleStyle } from "./bubbleGeometry";
 import { bubbleSizeForContent, defaultBubbleTextGap, findBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
-import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
+import { layerContentBounds } from "./shapeContentBox";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
@@ -40,7 +40,7 @@ type MeasuredLayer = {
   name: string;
   kind: LayerData["kind"];
   bounds: Bounds;
-  /** Caja segura interior en píxeles para globos y rectángulos con borde cómic. */
+  /** Caja segura interior en píxeles para globos, rectángulos con borde cómic y formas contenedor (sellos, círculos, estrellas, etc.). */
   contentBox?: Bounds;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
   clipTo?: string;
@@ -315,16 +315,13 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       if (!item.visible || item.opacity === 0) continue;
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
-      const rectContent = isPlainGraphicRect(item) && (item.design?.badgeBorderWidth ?? 0) > 0
-        ? rectContentBounds(item)
-        : undefined;
+      const contentBox = layerContentBounds(item);
       const layer: MeasuredLayer = {
         index,
         name: item.name,
         kind: item.kind,
         bounds: item.clipTo ? roundBox(effectiveLayerBounds(item, frames)) : layerBounds(item),
-        ...(acceptsBubbleTail(item) && { contentBox: roundBox(bubbleContentBounds(item)) }),
-        ...(rectContent && { contentBox: roundBox(rectContent) }),
+        ...(contentBox && { contentBox: roundBox(contentBox) }),
         ...(clipFrame && { clipTo: clipFrame.name }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;

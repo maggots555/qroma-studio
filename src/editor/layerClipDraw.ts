@@ -2,6 +2,7 @@ import Konva from "konva";
 import { bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { graphics, isGraphicStyle } from "./graphics";
 import { clipFrameInset } from "./layerClip";
+import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect, rectCornerRadius } from "./rectDesign";
 
@@ -41,9 +42,13 @@ export function clipFramePath(frame: LayerData): Path2D {
     const graphic = graphics[style];
     const source = new Path2D(graphic.path);
     const scaled = new Path2D();
+    const { flipX, flipY } = layerFlipState(frame);
+    const sx = innerW / Math.max(1, graphic.width);
+    const sy = innerH / Math.max(1, graphic.height);
+    // Refleja el contorno cuando el marco vectorial usa flip o flipY para coincidir exactamente con GraphicArtwork.
     const matrix = new DOMMatrix()
-      .translate(m, m)
-      .scale(innerW / Math.max(1, graphic.width), innerH / Math.max(1, graphic.height));
+      .translate(flipX ? w - m : m, flipY ? h - m : m)
+      .scale(flipX ? -sx : sx, flipY ? -sy : sy);
     scaled.addPath(source, matrix);
     return scaled;
   }

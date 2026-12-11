@@ -50,6 +50,7 @@ export function renderReflectionSurface(
     imageWidth: number;
     imageHeight: number;
     opacity: number;
+    flipY?: boolean;
   },
 ): HTMLCanvasElement | null {
   const canvasWidth = Math.max(1, Math.ceil(frame.width));
@@ -61,11 +62,15 @@ export function renderReflectionSurface(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Dibuja la copia invertida verticalmente alineada a la base de la foto principal.
+  // Dibuja la copia reflejada alineada a la base de la foto principal (derecha si la foto ya venía volteada en Y).
   ctx.save();
-  ctx.translate(frame.x, frame.y);
-  ctx.scale(1, -1);
-  ctx.drawImage(image, 0, 0, frame.imageWidth, frame.imageHeight);
+  if (frame.flipY) {
+    ctx.drawImage(image, frame.x, frame.y, frame.imageWidth, frame.imageHeight);
+  } else {
+    ctx.translate(frame.x, frame.y);
+    ctx.scale(1, -1);
+    ctx.drawImage(image, 0, 0, frame.imageWidth, frame.imageHeight);
+  }
   ctx.restore();
 
   // Aplica una máscara de degradado vertical para desvanecer suavemente hasta transparencia total.

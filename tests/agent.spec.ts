@@ -2062,7 +2062,7 @@ test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", asyn
     const collection = (await readdir(new URL("../public/assets/coleccion/", import.meta.url)))
       .filter((file) => file.endsWith(".webp"))
       .map((file) => expect.objectContaining({ id: `studio-${file.slice(0, -5)}`, kind: "photo", background: "transparent" }));
-    expect(collection).toHaveLength(40);
+    expect(collection).toHaveLength(58);
     expect(bundled.partes).toEqual({
       fotos: { parte: "fotos", images: expect.arrayContaining([
         expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) }),
@@ -2966,6 +2966,160 @@ test("el MCP recorta capas dentro de una viñeta con clipTo, respeta su borde y 
     expect(samples.outside[0]).toBeGreaterThan(245);
     expect(samples.outside[1]).toBeGreaterThan(240);
     expect(samples.outside[2]).toBeGreaterThan(220);
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP reporta contentBox en formas contenedor, ancla por dentro y refleja formas y clipTo con flip/flipY", async ({ page }) => {
+  const client = await connectQroma();
+  let dir = "";
+  try {
+    const recipe = {
+      name: "Formas espejadas y sellos",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#ffffff" } },
+        // Sello con borde cómic y texto anclado automáticamente a su contentBox interior.
+        {
+          op: "add", kind: "graphic", name: "Sello oferta",
+          set: {
+            style: "seal", x: 40, y: 40, width: 200, height: 200, color: "#facc15",
+            design: { badgeBorderWidth: 6, badgeBorderColor: "#0f172a" },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Texto sello",
+          set: {
+            text: "+5 MIN", font: "Anton", fontSize: 32, ink: "#0f172a", align: "center",
+            design: { verticalAlign: "middle" },
+          },
+        },
+        { op: "anchor", layer: "Texto sello", to: "Sello oferta", side: "center", place: "inside", gap: 4, fit: true },
+        // Etiqueta de precio volteada horizontalmente: su contentBox debe desplazarse al lado izquierdo.
+        {
+          op: "add", kind: "graphic", name: "Etiqueta volteada",
+          set: { style: "priceTag", x: 280, y: 40, width: 220, height: 100, color: "#10b981", design: { flip: true } },
+        },
+        // Flecha curva normal vs flecha curva volteada en ambos ejes (flip + flipY).
+        {
+          op: "add", kind: "graphic", name: "Flecha normal",
+          set: { style: "curvedArrow", x: 40, y: 300, width: 240, height: 140, color: "#0f172a" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Flecha espejada",
+          set: {
+            style: "curvedArrow", x: 40, y: 450, width: 240, height: 140, color: "#0f172a",
+            design: { flip: true, flipY: true },
+          },
+        },
+        // Triángulo invertido con flipY usado como marco clipTo para una capa roja sólida.
+        {
+          op: "add", kind: "graphic", name: "Triángulo invertido",
+          set: { style: "triangle", x: 540, y: 260, width: 200, height: 200, color: "#e2e8f0", design: { flipY: true } },
+        },
+        {
+          op: "add", kind: "graphic", name: "Relleno rojo",
+          set: { style: "plain", x: 520, y: 240, width: 240, height: 240, color: "#e11d48", clipTo: "Triángulo invertido" },
+        },
+        // Foto recortada normal vs foto con espejo vertical (flipY: true) para verificar inversión píxel a píxel.
+        {
+          op: "add", kind: "photo", name: "Garabato normal",
+          set: { assetId: "studio-garabato-sueno", x: 300, y: 260, width: 100, height: 140, fit: "contain" },
+        },
+        {
+          op: "add", kind: "photo", name: "Garabato invertido",
+          set: {
+            assetId: "studio-garabato-sueno", x: 410, y: 260, width: 100, height: 140, fit: "contain",
+            design: { flipY: true },
+          },
+        },
+      ],
+    };
+
+    const measured = toolData(await client.callTool({ name: "qroma_medir", arguments: { receta: recipe } })) as {
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number }; contentBox?: { x: number; y: number; width: number; height: number } }>;
+    };
+    const sealLayer = measured.layers.find((entry) => entry.name === "Sello oferta")!;
+    const sealText = measured.layers.find((entry) => entry.name === "Texto sello")!;
+    const tagLayer = measured.layers.find((entry) => entry.name === "Etiqueta volteada")!;
+    expect(sealLayer.contentBox).toBeDefined();
+    // Texto sello quedó ajustado dentro de Sello oferta.contentBox con margen de 4 px por lado.
+    expect(sealText.bounds.x).toBeCloseTo(sealLayer.contentBox!.x + 4, 0);
+    expect(sealText.bounds.y).toBeCloseTo(sealLayer.contentBox!.y + 4, 0);
+    expect(sealText.bounds.width).toBeCloseTo(sealLayer.contentBox!.width - 8, 0);
+    expect(sealText.bounds.height).toBeCloseTo(sealLayer.contentBox!.height - 8, 0);
+    // Etiqueta volteada tiene su contentBox cerca del borde izquierdo (x = 280 + 0.06 * 220 ≈ 293.2).
+    expect(tagLayer.contentBox).toBeDefined();
+    expect(tagLayer.contentBox!.x).toBeLessThan(305);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: recipe } }));
+    if (typeof composed.png !== "string" || typeof composed.qroma !== "string") {
+      throw Error("Faltan archivos generados para verificar flip/flipY y contentBox.");
+    }
+    dir = dirname(composed.png);
+
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    const savedArrow = opened.layers.find((entry) => entry.name === "Flecha espejada")!;
+    expect(savedArrow.design?.flip).toBe(true);
+    expect(savedArrow.design?.flipY).toBe(true);
+
+    // Verifica píxeles reales en el PNG:
+    // 1) En Triángulo invertido (flipY: true, base plana arriba en y=260, pico abajo en y=460),
+    //    la esquina superior izquierda interior (575, 280) es roja, mientras que la esquina inferior izquierda (560, 440) es blanca.
+    // 2) En Flecha normal vs Flecha espejada (flip + flipY), la masa oscura cambia de lado horizontal y vertical.
+    const pngBase64 = (await readFile(composed.png)).toString("base64");
+    const probe = await page.evaluate(async (b64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${b64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      const rgb = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
+      const darkCentroid = (x0: number, y0: number, w: number, h: number) => {
+        const data = ctx.getImageData(x0, y0, w, h).data;
+        let sx = 0, sy = 0, count = 0;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const idx = (y * w + x) * 4;
+            if (data[idx] < 60 && data[idx + 1] < 60 && data[idx + 2] < 60) {
+              sx += x;
+              sy += y;
+              count += 1;
+            }
+          }
+        }
+        return { cx: sx / Math.max(1, count), cy: sy / Math.max(1, count), count };
+      };
+      return {
+        triTopInside: rgb(575, 280),
+        triBottomCornerOutside: rgb(560, 440),
+        normalArrow: darkCentroid(40, 300, 240, 140),
+        flippedArrow: darkCentroid(40, 450, 240, 140),
+        normalPhoto: darkCentroid(300, 260, 100, 140),
+        flippedPhoto: darkCentroid(410, 260, 100, 140),
+      };
+    }, pngBase64);
+
+    // Dentro de la base superior del triángulo invertido: rojo (#e11d48).
+    expect(probe.triTopInside[0]).toBeGreaterThan(200);
+    expect(probe.triTopInside[1]).toBeLessThan(70);
+    // En la esquina inferior izquierda fuera del vértice del triángulo invertido: blanco (#ffffff).
+    expect(probe.triBottomCornerOutside[0]).toBeGreaterThan(245);
+    expect(probe.triBottomCornerOutside[1]).toBeGreaterThan(245);
+    expect(probe.triBottomCornerOutside[2]).toBeGreaterThan(245);
+    // El centroide de la flecha espejada en X e Y refleja al de la flecha normal alrededor de (120, 70).
+    expect(probe.normalArrow.count).toBeGreaterThan(500);
+    expect(probe.normalArrow.cx + probe.flippedArrow.cx).toBeCloseTo(240, -1);
+    expect(probe.normalArrow.cy + probe.flippedArrow.cy).toBeCloseTo(140, -1);
+    // El centroide de la foto con flipY refleja verticalmente al de la foto normal alrededor de y = 70 (sin voltear X).
+    expect(probe.normalPhoto.count).toBeGreaterThan(200);
+    expect(probe.normalPhoto.cx).toBeCloseTo(probe.flippedPhoto.cx, -1);
+    expect(probe.normalPhoto.cy + probe.flippedPhoto.cy).toBeCloseTo(140, -1);
   } finally {
     await client.close();
     if (dir) await rm(dir, { recursive: true, force: true });

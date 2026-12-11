@@ -12,6 +12,7 @@ import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import { BubbleFields } from "./BubbleFields";
+import { FlipFields } from "./FlipFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
@@ -278,6 +279,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
     {isBubbleStyle(item.style) && (
       <BubbleFields item={item} layers={layers} fontsReady={fontsReady} change={change} patchLayers={patchLayers} />
     )}
+    <FlipFields item={item} change={change} />
     {pattern && <>
       <DesignRange label="Densidad" {...designLimits.density} value={item.design?.density ?? patternDensity(pattern.id)}
         onChange={(density) => change({ design: { ...item.design, density } })} />
@@ -323,11 +325,7 @@ function DiagonalFields({ item, change, active }: FieldProps & { active: NonNull
     {!("assets" in active) && <>
       <DesignRange label="Ancho de las bandas" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
         onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
-      <label className="check">
-        <input type="checkbox" checked={item.design?.flip ?? false}
-          onChange={(event) => change({ design: { ...item.design, flip: event.target.checked } })} />
-        Voltear horizontalmente
-      </label>
+      <FlipFields item={item} change={change} />
     </>}
   </>;
 }

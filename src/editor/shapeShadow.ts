@@ -52,6 +52,9 @@ export function shapeShadowProps(
   const short = Math.min(width, height);
   const scaleX = Math.max(Math.abs(scale.x), 0.0001);
   const scaleY = Math.max(Math.abs(scale.y), 0.0001);
+  // Konva multiplica shadowOffset por el signo de la escala; conservar el signo mantiene la sombra siempre abajo-derecha.
+  const signedX = scale.x < 0 ? -scaleX : scaleX;
+  const signedY = scale.y < 0 ? -scaleY : scaleY;
   // Un color vacío no debe apagar la sombra: se vuelve al negro de siempre.
   const shadowColor = color || defaultShapeShadowColor;
   if (shadowStyle === "hard") {
@@ -60,8 +63,8 @@ export function shapeShadowProps(
       shadowColor,
       shadowOpacity: Math.min(1, strength),
       shadowBlur: 0,
-      shadowOffsetX: hardOffset / scaleX,
-      shadowOffsetY: hardOffset / scaleY,
+      shadowOffsetX: hardOffset / signedX,
+      shadowOffsetY: hardOffset / signedY,
     };
   }
   const offset = Math.min(12, Math.max(2, short * 0.06));
@@ -72,6 +75,6 @@ export function shapeShadowProps(
     shadowOpacity: Math.min(0.55, strength * 0.55),
     shadowBlur: blur / blurScale,
     shadowOffsetX: 0,
-    shadowOffsetY: offset / scaleY,
+    shadowOffsetY: offset / signedY,
   };
 }

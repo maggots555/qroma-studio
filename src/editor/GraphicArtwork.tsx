@@ -4,6 +4,7 @@ import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from ".
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { graphics, type GraphicStyle } from "./graphics";
+import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
@@ -96,20 +97,24 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     : { strokeWidth: 0, inset: 0, stroke: undefined };
   const scaleX = Math.max(1, w - inset * 2) / graphic.width;
   const scaleY = Math.max(1, h - inset * 2) / graphic.height;
+  // Aplica espejo horizontal y/o vertical alrededor del centro interior de la forma sin desacomodar su borde ni su sombra.
+  const { flipX, flipY } = layerFlipState(item);
+  const signedScaleX = flipX ? -scaleX : scaleX;
+  const signedScaleY = flipY ? -scaleY : scaleY;
   // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
   return <Path
     data={path}
-    x={inset}
-    y={inset}
+    x={flipX ? w - inset : inset}
+    y={flipY ? h - inset : inset}
     fill={item.color}
-    scaleX={scaleX}
-    scaleY={scaleY}
+    scaleX={signedScaleX}
+    scaleY={signedScaleY}
     {...(safeStrokeWidth > 0 && {
       stroke,
       strokeWidth: safeStrokeWidth,
       lineJoin: "round" as const,
       strokeScaleEnabled: false,
     })}
-    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: signedScaleX, y: signedScaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
   />;
 }

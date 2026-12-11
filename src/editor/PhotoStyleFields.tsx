@@ -1,5 +1,6 @@
 import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
+import { FlipFields } from "./FlipFields";
 import type { LayerData, PaletteAgreement } from "./model";
 import {
   defaultPhotoOverlayColor,
@@ -34,14 +35,7 @@ export function PhotoStyleFields({
   const stickerColor = design?.photoStickerColor ?? defaultPhotoStickerColor;
   return (
     <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={Boolean(design?.flip)}
-          onChange={(event) => patch({ design: { ...design, flip: event.target.checked } })}
-        />
-        Voltear horizontalmente
-      </label>
+      <FlipFields item={item} change={patch} />
       <label>
         Acabado de color
         <select

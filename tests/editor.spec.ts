@@ -596,10 +596,14 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
     },
     {
       group: "Garabatos de reacción",
-      count: 12,
+      count: 30,
       files: [
         "garabato-ok", "garabato-llanto", "garabato-amor", "garabato-orgullo", "garabato-flor", "garabato-angelito",
         "garabato-carcajada", "garabato-susto", "garabato-confundido", "garabato-festejo", "garabato-cafecito", "garabato-sueno",
+        "garabato-silencio", "garabato-pena", "garabato-enojo", "garabato-palomitas", "garabato-lupa",
+        "garabato-trabajo", "garabato-espera", "garabato-negativa", "garabato-audifonos", "garabato-carrera",
+        "garabato-idea", "garabato-lluvia", "garabato-frio", "garabato-foto",
+        "garabato-rendicion", "garabato-lectura", "garabato-magia", "garabato-cocina",
       ],
     },
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
@@ -3971,6 +3975,44 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("underline");
   await layers.getByRole("button", { name: "Círculo", exact: true }).click();
   await expect(inspector.getByLabel("Recortar en marco", { exact: true })).toHaveValue("");
+
+  // 5. Espejo horizontal/vertical (flip y flipY) en forma vectorial y anclaje interior en sello usando contentBox.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Flecha curva", exact: true }).click();
+  const flipH = inspector.getByLabel("Voltear horizontalmente");
+  const flipV = inspector.getByLabel("Voltear verticalmente");
+  await expect(flipH).toBeVisible();
+  await expect(flipV).toBeVisible();
+  await flipH.check();
+  await flipV.check();
+  await expect(flipH).toBeChecked();
+  await expect(flipV).toBeChecked();
+
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Sello de oferta", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa", { exact: true }).fill("Sello promo");
+  for (const [label, value] of [["X", "100"], ["Y", "100"], ["Ancho", "200"], ["Alto", "200"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  await inspector.getByRole("slider", { name: "Grosor del borde" }).fill("10");
+
+  await tools.getByRole("button", { name: "Texto", exact: true }).click();
+  if (!(await inspector.getByLabel("Capa de referencia").isVisible())) {
+    await inspector.getByText("Transformación", { exact: true }).click();
+  }
+  await inspector.getByLabel("Capa de referencia").selectOption({ label: "Sello promo" });
+  await inspector.getByLabel("Lugar del anclaje").selectOption("inside");
+  await inspector.getByLabel("Lado del anclaje").selectOption("center");
+  await expect(inspector.getByText(/Usa la zona útil interior de esta forma/)).toBeVisible();
+  await inspector.getByLabel("Ajustar al tamaño interior").check();
+  await inspector.getByLabel("Margen", { exact: true }).fill("0");
+  await inspector.getByLabel("Margen", { exact: true }).press("Enter");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+  // Sello 200×200 con borde 10 px -> área interior 180×180; contentBox de seal es 60 % × 54 % = 108 × 97.2 px.
+  expect(Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue())).toBeCloseTo(108, 1);
+  expect(Number(await inspector.getByLabel("Alto", { exact: true }).inputValue())).toBeCloseTo(97.2, 1);
 });
 
 

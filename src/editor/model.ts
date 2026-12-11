@@ -17,6 +17,7 @@ import { acceptsBubbleTail } from "./bubbleGeometry";
 import { acceptsTextHighlight } from "./textHighlight";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 import { remapClipTarget, validateLayerClip } from "./layerClip";
+import { validateLayerFlip } from "./layerFlip";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -291,6 +292,7 @@ export const documentSchema = z
         });
       }
       validateLayerClip(item, index, layers, ctx);
+      validateLayerFlip(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();

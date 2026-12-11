@@ -22,6 +22,8 @@ import {
   acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
   detachClipTargets, effectiveLayerBounds, remapClipTarget, updateClipReferences,
 } from "../../src/editor/layerClip";
+import { acceptsLayerFlip, layerFlipState } from "../../src/editor/layerFlip";
+import { contentBoxGraphicStyles, hasShapeContentBox, layerContentBounds, shapeContentBounds } from "../../src/editor/shapeContentBox";
 import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument } from "../../src/editor/layerGroups";
 import { insetBox } from "../../src/editor/layerLayout";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
@@ -870,4 +872,92 @@ test("recorte clipTo en marcos, rectContentBounds, grupos y copia de plantilla",
     changes: [{ op: "add", kind: "photo", name: "G", set: { assetId: "studio-garabato-susto", clipTo: "Viñeta" } }],
   }) as { changes: Array<{ set?: { clipTo?: string } }> };
   assert.equal(normalized.changes[0].set?.clipTo, "Viñeta");
+});
+
+test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en formas contenedor", () => {
+  // 1. Contrato expone flip y flipY en design.booleans y normalizeRecipe acepta flipX como sinónimo de flip.
+  assert.ok(documentContract().design.booleans.includes("flip"));
+  assert.ok(documentContract().design.booleans.includes("flipY"));
+  const normalized = normalizeRecipe({
+    changes: [{ op: "add", kind: "graphic", name: "Flecha", set: { style: "curvedArrow", flipX: true, flipY: true } }],
+  }) as { changes: Array<{ set?: { design?: { flip?: boolean; flipY?: boolean } } }> };
+  assert.equal(normalized.changes[0].set?.design?.flip, true);
+  assert.equal(normalized.changes[0].set?.design?.flipY, true);
+
+  // 2. acceptsLayerFlip distingue fotos, diagonales dibujadas y formas vectoriales frente a capas no volteables.
+  const photo = layer("photo", "Foto", { assetId: "studio-garabato-ok", design: { flip: true, flipY: true } });
+  const arrow = layer("graphic", "Flecha", { style: "curvedArrow", design: { flip: true, flipY: false } });
+  const diagonal = layer("graphic", "Diagonal", { style: "diagonalWide" });
+  const bubble = layer("graphic", "Globo", { style: "speechBubble" });
+  const plainRect = layer("graphic", "Caja", { style: "plain" });
+  const logoImg = layer("logo", "Logo", { assetId: "studio-garabato-ok", design: { flip: true } });
+  assert.equal(acceptsLayerFlip(photo), true);
+  assert.equal(acceptsLayerFlip(arrow), true);
+  assert.equal(acceptsLayerFlip(diagonal), true);
+  assert.equal(acceptsLayerFlip(bubble), false);
+  assert.equal(acceptsLayerFlip(plainRect), false);
+  assert.equal(acceptsLayerFlip(logoImg), false);
+  assert.deepEqual(layerFlipState(photo), { flipX: true, flipY: true });
+  assert.deepEqual(layerFlipState(arrow), { flipX: true, flipY: false });
+  assert.deepEqual(layerFlipState(logoImg), { flipX: false, flipY: false });
+
+  // 3. shapeShadowProps conserva la dirección abajo-derecha de la sombra cuando la forma usa escala negativa (flip/flipY).
+  const normalHard = shapeShadowProps(0.8, 200, 120, { x: 2, y: 2 }, "#0f172a", "hard");
+  const flippedHard = shapeShadowProps(0.8, 200, 120, { x: -2, y: -2 }, "#0f172a", "hard");
+  assert.equal(flippedHard.shadowOffsetX, -(normalHard.shadowOffsetX ?? 0));
+  assert.equal(flippedHard.shadowOffsetY, -(normalHard.shadowOffsetY ?? 0));
+  assert.equal(flippedHard.shadowBlur, normalHard.shadowBlur);
+
+  // 4. Todas las formas contenedor devuelven una caja segura estrictamente interior que descuenta el borde cómic.
+  assert.equal(contentBoxGraphicStyles.length, 11);
+  for (const style of contentBoxGraphicStyles) {
+    const shape = layer("graphic", style, {
+      style, x: 100, y: 200, width: 200, height: 160,
+      design: { badgeBorderWidth: 10, badgeBorderColor: "#0f172a" },
+    });
+    assert.equal(hasShapeContentBox(shape), true);
+    const box = shapeContentBounds(shape);
+    assert.ok(box.x >= 110 && box.y >= 210, `${style} debe respetar el borde izquierdo/superior`);
+    assert.ok(box.x + box.width <= 290 && box.y + box.height <= 350, `${style} debe respetar el borde derecho/inferior`);
+    assert.deepEqual(layerContentBounds(shape), box);
+  }
+
+  // 5. En formas asimétricas (priceTag y triangle), flip y flipY reflejan la caja interior al lado correcto.
+  const tag = layer("graphic", "Etiqueta", { style: "priceTag", x: 0, y: 0, width: 200, height: 100 });
+  const tagNormal = shapeContentBounds(tag);
+  const tagFlipped = shapeContentBounds({ ...tag, design: { flip: true } });
+  // Sin flip, evita el orificio izquierdo (x ≈ 58); con flip, el orificio pasa a la derecha y x queda cerca del borde izquierdo (≈ 12).
+  assert.ok(tagNormal.x > 50);
+  assert.ok(tagFlipped.x < 20);
+  assert.equal(Math.round(tagNormal.width), Math.round(tagFlipped.width));
+
+  const tri = layer("graphic", "Triángulo", { style: "triangle", x: 0, y: 0, width: 200, height: 200 });
+  const triNormal = shapeContentBounds(tri);
+  const triInverted = shapeContentBounds({ ...tri, design: { flipY: true } });
+  // Triángulo normal aloja el texto abajo (y ≈ 88); invertido con flipY lo aloja arriba (y ≈ 24).
+  assert.ok(triNormal.y > 80);
+  assert.ok(triInverted.y < 30);
+
+  // 6. Formas no contenedor (como underline o shield con paloma recortada) devuelven null en layerContentBounds.
+  assert.equal(layerContentBounds(layer("graphic", "Subrayado", { style: "underline" })), null);
+  assert.equal(layerContentBounds(layer("graphic", "Escudo", { style: "shield" })), null);
+
+  // 7. documentSchema rechaza flip/flipY en capas incompatibles y patchBadgeDesign los limpia al cambiar de estilo.
+  const invalidDoc = {
+    ...blank("Inválido", 800, 600),
+    layers: [layer("graphic", "Globo", { style: "speechBubble", design: { flip: true } })],
+  };
+  assert.equal(documentSchema.safeParse(invalidDoc).success, false);
+  const compatDoc = {
+    ...blank("Compat", 800, 600),
+    layers: [layer("text", "Texto", { text: "OK", design: { flip: false } })],
+  };
+  assert.equal(documentSchema.safeParse(compatDoc).success, true);
+  const cleanedDesign = patchBadgeDesign(
+    layer("graphic", "Flecha", { style: "curvedArrow", design: { flip: true, flipY: true, badgeBorderWidth: 4 } }),
+    { style: "speechBubble" },
+  );
+  assert.equal(cleanedDesign?.flip, undefined);
+  assert.equal(cleanedDesign?.flipY, undefined);
+  assert.equal(cleanedDesign?.badgeBorderWidth, 4);
 });

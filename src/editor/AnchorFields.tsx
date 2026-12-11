@@ -3,6 +3,7 @@ import { loadCanvasFonts } from "./fonts";
 import type { AnchorPlace, AnchorSide, InsetSide } from "./layerLayout";
 import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
+import { layerContentBounds } from "./shapeContentBox";
 import { anchorLayerPatch, localWordBoxes } from "./textMeasure";
 import "./AnchorFields.css";
 
@@ -55,6 +56,7 @@ export function AnchorFields({
   const sides = place === "inside" ? insideSides : outsideSides;
   const canFitInside = place === "inside" && side === "center";
   const margin = place === "inside" && (side !== "center" || fit);
+  const usesInnerContentBox = Boolean(target && place === "inside" && word === "" && layerContentBounds(target));
   if (!target) return null;
 
   /** Aplica el anclaje una sola vez. Escribe X e Y, y también ancho/alto si está activo el ajuste interior. */
@@ -119,9 +121,11 @@ export function AnchorFields({
       )}
       <button type="button" onClick={apply}>Anclar</button>
       <p className="anchor-note">
-        {place === "inside"
-          ? "Escribe la posición dentro de la referencia. Si la mueves, ancla de nuevo."
-          : "Escribe la posición. Si mueves la referencia, ancla de nuevo."}
+        {usesInnerContentBox
+          ? "Usa la zona útil interior de esta forma (sin borde ni picos). Si la mueves, ancla de nuevo."
+          : place === "inside"
+            ? "Escribe la posición dentro de la referencia. Si la mueves, ancla de nuevo."
+            : "Escribe la posición. Si mueves la referencia, ancla de nuevo."}
       </p>
     </div>
   );
