@@ -75,10 +75,12 @@ export function styleWord(item: LayerData, index: number, patch: WordFormatPatch
   const bold = patch?.bold === undefined ? current?.bold : patch.bold;
   const italic = patch?.italic === undefined ? current?.italic : patch.italic;
   const fontSize = patch?.fontSize === undefined ? current?.fontSize : patch.fontSize;
+  const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
   // Solo se guardan las propiedades que la palabra define por su cuenta.
-  if (patch && (ink != null || bold != null || italic != null || fontSize != null)) {
+  if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null)) {
     styles.set(index, { ...(ink != null && { ink }), ...(bold != null && { bold }),
-      ...(italic != null && { italic }), ...(fontSize != null && { fontSize }) });
+      ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
+      ...(highlight != null && { highlight }) });
   } else {
     styles.delete(index);
   }

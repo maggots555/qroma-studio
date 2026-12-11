@@ -3,6 +3,7 @@ import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
 import { resolveWordStyles, styleWord, textWords, type WordFormatPatch } from "./wordStyles";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { defaultTextHighlightColor } from "./textHighlight";
 import { acceptsItalic } from "./typography";
 
 /** Selecciona una palabra del contenido y ajusta su apariencia sin separarla de la capa. */
@@ -55,6 +56,28 @@ export function WordStyleFields({ item, change, palette }: {
     </label>}
     <NumberField key={index} label="Tamaño de la palabra" min={1} max={8192} value={style?.fontSize ?? item.fontSize}
       onChange={(fontSize) => apply({ fontSize })} />
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={Boolean(style?.highlight)}
+        onChange={(event) => apply({ highlight: event.target.checked ? (style?.highlight ?? defaultTextHighlightColor) : null })}
+      />
+      Resaltar palabra
+    </label>
+    {style?.highlight && (
+      <>
+        <label className="color-line">
+          Color del resaltado de palabra
+          <input
+            type="color"
+            aria-label="Color del resaltado de palabra"
+            value={style.highlight}
+            onChange={(event) => apply({ highlight: event.target.value })}
+          />
+        </label>
+        <BrandColorChoices value={style.highlight} palette={palette} onPick={(highlight) => apply({ highlight })} />
+      </>
+    )}
     <button type="button" disabled={!style} onClick={() => apply(null)}>Restaurar estilo de la palabra</button>
   </>;
 }

@@ -13,13 +13,17 @@ const bubbleTailSideAliases: Record<string, "bottom" | "top" | "left" | "right" 
   right: "right", derecha: "right",
   none: "none", ninguna: "none", "sin cola": "none", sincola: "none",
 };
+const shadowStyleAliases: Record<string, "soft" | "hard"> = {
+  soft: "soft", suave: "soft", difuminada: "soft", blur: "soft",
+  hard: "hard", dura: "hard", solida: "hard", comic: "hard", brutal: "hard",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "verticalAlign",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
-  "textShadowOpacity", "textShadowColor", "shapeShadowColor", "frameCut", "reflectionOpacity", "reflectionHeight",
+  "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip",
@@ -116,6 +120,11 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.bubbleTailSide === "string") {
     const mapped = bubbleTailSideAliases[fold(design.bubbleTailSide)];
     if (mapped) design.bubbleTailSide = mapped;
+  }
+  // Acepta alias frecuentes como "suave", "dura" o "comic" para el estilo de sombra.
+  if (typeof design.shadowStyle === "string") {
+    const mapped = shadowStyleAliases[fold(design.shadowStyle)];
+    if (mapped) design.shadowStyle = mapped;
   }
   // Reemplaza el objeto original aunque quede vacío después de mover su único color a la capa.
   if (originalDesign || Object.keys(design).length) set.design = design;

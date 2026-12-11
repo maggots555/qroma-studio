@@ -19,13 +19,23 @@ export function textEffects(design: LayerData["design"], fontSize: number) {
     hitStrokeWidth: 0,
   } : {};
 
-  // La sombra usa el tamaño de letra que realmente se dibuja. Los topes mantienen suave el efecto en títulos grandes.
-  const shadow = opacity > 0 ? {
-    shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
-    shadowOpacity: opacity,
-    shadowBlur: Math.min(16, Math.max(2, fontSize * 0.1)),
-    shadowOffsetY: Math.min(8, Math.max(1, fontSize * 0.05)),
-  } : {};
+  // La sombra usa el tamaño de letra que realmente se dibuja. En modo "hard" quita el blur y desplaza en diagonal.
+  const hard = design?.shadowStyle === "hard";
+  const hardOffset = Math.min(10, Math.max(2, fontSize * 0.06));
+  const shadow = opacity > 0 ? (
+    hard ? {
+      shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
+      shadowOpacity: opacity,
+      shadowBlur: 0,
+      shadowOffsetX: hardOffset,
+      shadowOffsetY: hardOffset,
+    } : {
+      shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
+      shadowOpacity: opacity,
+      shadowBlur: Math.min(16, Math.max(2, fontSize * 0.1)),
+      shadowOffsetY: Math.min(8, Math.max(1, fontSize * 0.05)),
+    }
+  ) : {};
 
   return { ...outline, ...shadow };
 }

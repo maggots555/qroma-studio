@@ -66,6 +66,7 @@ export const wordStyleSchema = z.strictObject({
   bold: z.boolean().optional(),
   italic: z.boolean().optional().describe("true activa cursiva; false deja la palabra recta."),
   fontSize: number.positive().max(8192).optional(),
+  highlight: hex.optional().describe("Color hexadecimal de la pastilla de resaltado detrás de esta palabra."),
 });
 /** Comprueba cada formato contra la posición de su palabra en el texto de referencia. */
 const wordStylesSchema = z.strictObject({
@@ -77,7 +78,7 @@ const wordStylesSchema = z.strictObject({
   for (const [position, word] of words.entries()) {
     // Un estilo tiene que referirse a una palabra existente y aportar al menos un ajuste propio.
     if (word.index <= last || word.index >= count ||
-        (word.ink === undefined && word.bold === undefined && word.italic === undefined && word.fontSize === undefined)) {
+        (word.ink === undefined && word.bold === undefined && word.italic === undefined && word.fontSize === undefined && word.highlight === undefined)) {
       ctx.addIssue({ code: "custom", path: ["words", position], message: "Estilo por palabra repetido, vacío o fuera del texto" });
     }
     last = word.index;

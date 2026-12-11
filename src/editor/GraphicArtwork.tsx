@@ -65,7 +65,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
       fill={item.color}
       cornerRadius={radius}
       {...(strokeWidth > 0 && { stroke, strokeWidth, lineJoin: "round" as const })}
-      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)}
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
     />;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
@@ -76,7 +76,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   if (isFrameStrokeStyle(style)) {
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
     return <Path data={framePath(style, w, h, item.design)} fill={item.color}
-      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
   }
   if (isBubbleStyle(style)) {
     // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.
@@ -86,7 +86,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
     const path = bubblePath(style, w, h, item.design, inset);
     return <Path data={path} fill={item.color} {...border}
-      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor)} />;
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
   }
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
@@ -111,6 +111,6 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
       lineJoin: "round" as const,
       strokeScaleEnabled: false,
     })}
-    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor)}
+    {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: scaleX, y: scaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
   />;
 }

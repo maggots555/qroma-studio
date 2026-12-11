@@ -107,7 +107,7 @@ export async function resourceCard(id: string): Promise<ResourceCard> {
     const height = Math.max(1, Math.round(width / pattern.ratio));
     return {
       id, label: pattern.label, kind: "style", width, height, paint: "ink",
-      note: `${sampleNote} El color de muestra es ${pattern.ink}.`,
+      note: [shapeNotes[id], sampleNote, `El color de muestra es ${pattern.ink}.`].filter(Boolean).join(" "),
     };
   }
   const band = diagonalStyles.get(id);

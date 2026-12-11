@@ -29,7 +29,8 @@ import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../s
 import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
 import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
-import { editorialPatterns } from "../../src/editor/editorialPatterns";
+import { editorialPatterns, halftoneProgress } from "../../src/editor/editorialPatterns";
+import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "../../src/editor/memePresets";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
@@ -42,6 +43,7 @@ import { graphics } from "../../src/editor/graphics";
 import { scaledLayerDesign } from "../../src/editor/layerResize";
 import { isPlainGraphicRect, rectBorderGeometry, rectCornerRadius } from "../../src/editor/rectDesign";
 import { exportFileName, normalizedExportQuality } from "../../src/editor/exportFormat";
+import { changeLayerFont } from "../../src/editor/typography";
 
 test("el contraste usa 4.5 en el texto chico y 3 en un título grande", () => {
   assert.equal(minimumReadableContrast(12, false), 4.5);
@@ -590,4 +592,46 @@ test("cola direccional en shoutBubble, gráfico radial speedLines y ajuste inter
   assert.equal(normalizedAnchor.changes[0].place, "inside");
   assert.equal(normalizedAnchor.changes[0].fit, true);
   assert.equal(normalizedAnchor.changes[0].set, undefined);
+});
+
+test("sombra dura cómic, resaltado por palabra, semitono patHalftone y 3 plantillas de meme", () => {
+  // 1. shadowStyle "hard" produce sombra sin blur con desplazamiento diagonal en formas y texto.
+  const hardShape = shapeShadowProps(0.9, 300, 200, { x: 1, y: 1 }, "#0f172a", "hard");
+  assert.equal(hardShape.shadowBlur, 0);
+  assert.ok((hardShape.shadowOffsetX ?? 0) > 0 && (hardShape.shadowOffsetY ?? 0) > 0);
+  assert.equal(hardShape.shadowOpacity, 0.9);
+  const hardText = textEffects({ textShadowOpacity: 0.85, textShadowColor: "#0f172a", shadowStyle: "hard" }, 64);
+  assert.equal(hardText.shadowBlur, 0);
+  assert.ok((hardText.shadowOffsetX ?? 0) > 0 && (hardText.shadowOffsetY ?? 0) > 0);
+  const normalizedHard = normalizeRecipe({
+    changes: [{ op: "add", kind: "text", name: "Meme", set: { text: "PUM", shadowStyle: "dura" } }],
+  }) as { changes: Array<{ set: { design?: { shadowStyle?: string } } }> };
+  assert.equal(normalizedHard.changes[0].set.design?.shadowStyle, "hard");
+  assert.deepEqual(documentContract().design.shadowStyle, ["soft", "hard"]);
+
+  // 2. styleWord guarda y limpia highlight por palabra, changeLayerFont conserva highlight al retirar cursiva y paletteWarnings vigila su color.
+  const title = layer("text", "Remate", { text: "SOLO HOY AQUÍ", font: "Anton", ink: "#111827" });
+  const styled = styleWord(title, 1, { highlight: "#facc15", ink: "#111827" });
+  assert.deepEqual(styled?.words, [{ index: 1, ink: "#111827", highlight: "#facc15" }]);
+  const italicHighlighted = layer("text", "Subtítulo", {
+    text: "SOLO HOY AQUÍ", font: "Inter Variable", ink: "#111827",
+    wordStyles: { text: "SOLO HOY AQUÍ", words: [{ index: 1, italic: true, highlight: "#facc15" }] },
+  });
+  assert.deepEqual(changeLayerFont(italicHighlighted, "Anton").wordStyles?.words, [{ index: 1, highlight: "#facc15" }]);
+  const doc = blank("Palabra resaltada", 1080, 1080);
+  doc.palette = { colors: ["#111827", "#ffffff"], fonts: ["Anton"] };
+  doc.layers = [{ ...title, wordStyles: styled }];
+  assert.equal(paletteWarnings(doc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#facc15"), true);
+  assert.equal(styleWord({ ...title, wordStyles: styled }, 1, { highlight: null, ink: null }), undefined);
+
+  // 3. patHalftone está en el catálogo de tramas y halftoneProgress crece en la dirección del ángulo.
+  assert.ok(editorialPatterns.some(({ id }) => id === "patHalftone"));
+  assert.ok(halftoneProgress(50, 95, 100, 100, 90) > halftoneProgress(50, 5, 100, 100, 90));
+  assert.ok(halftoneProgress(95, 50, 100, 100, 0) > halftoneProgress(5, 50, 100, 100, 0));
+
+  // 4. Las 3 plantillas nuevas cumplen el contrato del documento v1 y cero avisos de paleta.
+  for (const preset of [faceOffMemePreset(), beforeAfterMemePreset(), expectationRealityMemePreset()]) {
+    assert.equal(documentSchema.safeParse(preset).success, true, `${preset.id} debe pasar documentSchema`);
+    assert.deepEqual(paletteWarnings(preset), [], `${preset.id} debe respetar su propia paleta`);
+  }
 });

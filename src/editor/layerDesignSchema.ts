@@ -5,6 +5,7 @@ import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
+import { shadowStyles } from "./shapeShadow";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
 
@@ -41,6 +42,8 @@ export const layerDesignSchema = z.strictObject({
   textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
   textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
+  shadowStyle: z.enum(shadowStyles)
+    .describe("Estilo de sombra para texto, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max).optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
   reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)

@@ -325,9 +325,11 @@ export function Inspector({
                 <ShapeShadowField
                   value={l.shapeShadow ?? 0}
                   color={l.design?.shapeShadowColor ?? defaultShapeShadowColor}
+                  style={l.design?.shadowStyle ?? "soft"}
                   palette={document?.palette}
                   onChange={(shapeShadow) => change({ shapeShadow })}
                   onColor={(shapeShadowColor) => change({ design: { ...l.design, shapeShadowColor } })}
+                  onStyle={(shadowStyle) => change({ design: { ...l.design, shadowStyle } })}
                 />
               )}
               {!photo && !l.assetId && l.kind !== "background" && (

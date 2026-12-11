@@ -21,10 +21,12 @@ export function changeLayerFont(item: LayerData, font: LayerData["font"]): Parti
   const patch: Partial<LayerData> = { font };
   if (item.italic) patch.italic = false;
   if (item.wordStyles?.words.some(({ italic }) => italic !== undefined)) {
-    // Una entrada que solo guardaba cursiva deja de aportar un estilo propio.
+    // Una entrada que solo guardaba cursiva deja de aportar un estilo propio; las que conservan tinta, peso, tamaño o resaltado se mantienen.
     const words = item.wordStyles.words
       .map(({ italic: _italic, ...word }) => word)
-      .filter(({ ink, bold, fontSize }) => ink !== undefined || bold !== undefined || fontSize !== undefined);
+      .filter(({ ink, bold, fontSize, highlight }) =>
+        ink !== undefined || bold !== undefined || fontSize !== undefined || highlight !== undefined,
+      );
     patch.wordStyles = words.length ? { ...item.wordStyles, words } : undefined;
   }
   return patch;

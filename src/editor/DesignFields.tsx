@@ -12,10 +12,11 @@ import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
 import { BubbleFields } from "./BubbleFields";
+import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
 import { TextHighlightFields } from "./TextHighlightFields";
-import { acceptsShapeShadow } from "./shapeShadow";
+import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { stripReflectionDesign } from "./photoReflection";
@@ -272,6 +273,10 @@ function GraphicFields({ item, change, palette }: FieldProps) {
         onChange={(density) => change({ design: { ...item.design, density } })} />
       <DesignRange label="Grosor del patrón" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
         onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
+      {pattern.id === "patHalftone" && (
+        <DesignRange label="Dirección" {...designLimits.angle} value={item.design?.angle ?? defaultHalftoneAngle} unit="°"
+          onChange={(angle) => change({ design: { ...item.design, angle } })} />
+      )}
     </>}
     {isArcStyle(item.style) && <ArcFields item={item} change={change} />}
     {isFrameStrokeStyle(item.style) && (
@@ -364,6 +369,20 @@ export function TextEffectFields({ item, change, palette }: FieldProps) {
     <DesignRange label="Intensidad de la sombra" min={shadow.min * 100} max={shadow.max * 100}
       value={Math.round((design?.textShadowOpacity ?? 0) * 100)} unit=" %"
       onChange={(percent) => change({ design: { ...design, textShadowOpacity: percent / 100 } })} />
+    <label>
+      Estilo de sombra
+      <select
+        value={design?.shadowStyle ?? "soft"}
+        onChange={(event) => {
+          const next = shadowStyles.find((option) => option === event.target.value);
+          if (next) change({ design: { ...design, shadowStyle: next } });
+        }}
+      >
+        {shadowStyles.map((option) => (
+          <option key={option} value={option}>{shadowStyleLabels[option]}</option>
+        ))}
+      </select>
+    </label>
     <label className="color-line">
       Color de la sombra
       <input type="color" aria-label="Color de la sombra" value={shadowColor}

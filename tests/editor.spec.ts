@@ -3837,4 +3837,45 @@ test("voltea una foto horizontalmente y ancla un texto dentro del cuerpo de un g
   await expect(clearSlider).toHaveValue("55");
 });
 
+/** Recorre en pantalla la sombra dura cómic, la pastilla por palabra, el semitono patHalftone y las plantillas de meme. */
+test("configura sombra dura cómic, resaltado por palabra, semitono patHalftone y abre una plantilla de meme", async ({ page }) => {
+  await page.goto("/editor/");
+  await showAllDocuments(page);
+  await expect(page.locator("article").filter({ hasText: "Meme cara a cara" })).toBeVisible();
+  await expect(page.locator("article").filter({ hasText: "Meme antes y después" })).toBeVisible();
+  await expect(page.locator("article").filter({ hasText: "Meme expectativa vs realidad" })).toBeVisible();
+
+  await openCurrentEditor(page);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Texto con sombra dura (shadowStyle: "hard") y pastilla de resaltado por palabra.
+  await layers.getByRole("button", { name: "Añadir capa" }).click();
+  await layers.getByRole("button", { name: "Texto", exact: true }).click();
+  await inspector.getByLabel("Contenido", { exact: true }).fill("SOLO HOY");
+  await inspector.getByText("Estilo por palabra", { exact: true }).click();
+  await inspector.getByLabel("Palabra del texto").selectOption("1");
+  await inspector.getByLabel("Resaltar palabra").check();
+  await expect(inspector.getByLabel("Color del resaltado de palabra")).toBeVisible();
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  await inspector.getByLabel("Estilo de sombra").selectOption("hard");
+  await expect(inspector.getByLabel("Estilo de sombra")).toHaveValue("hard");
+
+  // 2. Forma con sombra corta dura (cómic).
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await dialog.getByRole("button", { name: "Globo de diálogo", exact: true }).click();
+  await inspector.getByLabel("Estilo de sombra corta").selectOption("hard");
+  await expect(inspector.getByLabel("Estilo de sombra corta")).toHaveValue("hard");
+
+  // 3. Trama Semitono cómic (patHalftone) desde la categoría Tramas con control de Dirección.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Tramas", exact: true }).click();
+  await dialog.getByRole("button", { name: "Semitono cómic", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("patHalftone");
+  const directionSlider = inspector.getByRole("slider", { name: "Dirección" });
+  await directionSlider.fill("180");
+  await expect(directionSlider).toHaveValue("180");
+});
+
 

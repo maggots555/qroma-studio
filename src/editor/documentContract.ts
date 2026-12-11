@@ -144,6 +144,7 @@ function designContract(shape: Record<string, Readable>) {
   let bubbleTailSide: string[] | null = null;
   let photoFilter: string[] | null = null;
   let verticalAlign: string[] | null = null;
+  let shadowStyle: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -154,14 +155,15 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "bubbleTailSide") bubbleTailSide = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "photoFilter") photoFilter = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "verticalAlign") verticalAlign = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "shadowStyle") shadowStyle = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto o la alineación vertical.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !shadowStyle || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto, la alineación vertical o el estilo de sombra.");
   }
   return {
-    colors, density, intervals, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, booleans,
+    colors, density, intervals, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, booleans,
     fields: Object.keys(shape),
   };
 }

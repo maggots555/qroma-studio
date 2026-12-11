@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
 import { textEffects } from "./textEffects";
-import { textHighlightProps } from "./textHighlight";
+import { highlightPillRect, textHighlightProps } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { layoutWordText } from "./wordTextLayout";
 import { canvasFontSpec } from "./typography";
@@ -17,6 +17,12 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   if (!layout) return null;
   const effects = textEffects(item.design, layout.fontSize);
   const highlight = textHighlightProps(item);
+  // Recolecta las pastillas individuales por palabra en un nodo hermano previo para que el medidor de contraste las lea.
+  const wordPills = layout.lines.flatMap((line) => line.words.flatMap((word) => {
+    if (!word.highlight) return [];
+    const pill = highlightPillRect({ x: line.x + word.x, y: line.y, width: word.width, height: line.height }, word.fontSize, item.width);
+    return pill ? [{ ...pill, color: word.highlight }] : [];
+  }));
   return (
     <>
       {highlight && (
@@ -26,6 +32,26 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           maxWidth={item.width}
           height={item.height}
           highlight={highlight}
+        />
+      )}
+      {wordPills.length > 0 && (
+        <Shape
+          width={item.width}
+          height={item.height}
+          listening={false}
+          sceneFunc={(context) => {
+            context.save();
+            context.beginPath();
+            context.rect(0, 0, item.width, item.height);
+            context.clip();
+            for (const pill of wordPills) {
+              context.beginPath();
+              context.setAttr("fillStyle", pill.color);
+              context.roundRect(pill.x, pill.y, pill.width, pill.height, pill.radius);
+              context.fill();
+            }
+            context.restore();
+          }}
         />
       )}
       <Shape

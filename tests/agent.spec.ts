@@ -2704,4 +2704,65 @@ test("el MCP expone speedLines, cola direccional en shoutBubble y anchor con fit
   }
 });
 
+/** Comprueba por MCP sombra dura, resaltado por palabra con lectura real de contraste, patHalftone y las 3 plantillas de meme. */
+test("el MCP soporta sombra dura, resaltado por palabra, patHalftone y las 3 plantillas nuevas de meme", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    const halftoneCard = await client.callTool({ name: "qroma_catalogo", arguments: { recurso: "patHalftone" } });
+    expect(halftoneCard.isError, JSON.stringify(halftoneCard.content)).not.toBe(true);
+    expect(toolData(halftoneCard)).toMatchObject({ id: "patHalftone", paint: "ink", note: expect.stringContaining("angle") });
+
+    // Las 3 plantillas estructurales de meme deben medirse con cero avisos.
+    for (const id of ["meme-cara-a-cara", "meme-antes-despues", "meme-expectativa-realidad"]) {
+      const measuredTemplate = await client.callTool({
+        name: "qroma_medir",
+        arguments: { receta: { name: id, base: { type: "template", id }, changes: [] } },
+      });
+      expect(measuredTemplate.isError, JSON.stringify(measuredTemplate.content)).not.toBe(true);
+      expect((toolData(measuredTemplate) as { warnings: unknown[] }).warnings).toEqual([]);
+    }
+
+    // Sobre fondo oscuro #0f172a, la palabra oscura #0f172a pasa contraste sin avisos gracias a su pastilla amarilla.
+    const receta = {
+      name: "Cómic duro y palabra",
+      base: { type: "blank", width: 800, height: 800 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#0f172a" } },
+        { op: "add", kind: "graphic", name: "Semitono", set: {
+          style: "patHalftone", x: 0, y: 0, width: 800, height: 800, ink: "#f43f5e", opacity: 0.25,
+          design: { density: 24, stroke: 110, angle: 90 },
+        } },
+        { op: "add", kind: "graphic", name: "Placa dura", set: {
+          style: "plain", x: 100, y: 300, width: 600, height: 200, color: "#f8fafc", shapeShadow: 0.9,
+          design: { frameCut: 10, badgeBorderWidth: 6, badgeBorderColor: "#0f172a", shapeShadowColor: "#facc15", shadowStyle: "hard" },
+        } },
+        { op: "add", kind: "text", name: "Titular", set: {
+          text: "MODO TURBO", x: 60, y: 80, width: 680, height: 110,
+          font: "Anton", fontSize: 64, align: "center", ink: "#f8fafc",
+          design: { textShadowOpacity: 0.9, textShadowColor: "#f43f5e", shadowStyle: "hard" },
+        } },
+        { op: "style-word", layer: "Titular", index: 1, set: { ink: "#0f172a", highlight: "#facc15" } },
+      ],
+    };
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: unknown[]; layers: Array<{ name: string; text?: { words: Array<{ highlight?: string }> } }> };
+    expect(report.warnings).toEqual([]);
+    expect(report.layers.find((entry) => entry.name === "Titular")?.text?.words[1]?.highlight).toBe("#facc15");
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    if (typeof composed.qroma !== "string") throw Error("Faltó el archivo .qroma.");
+    dir = dirname(composed.qroma);
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    expect(opened.layers.find((l) => l.name === "Placa dura")?.design?.shadowStyle).toBe("hard");
+    expect(opened.layers.find((l) => l.name === "Titular")?.wordStyles?.words[0]?.highlight).toBe("#facc15");
+    expect(opened.layers.find((l) => l.name === "Semitono")?.style).toBe("patHalftone");
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 

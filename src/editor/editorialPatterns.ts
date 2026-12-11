@@ -5,6 +5,7 @@
  */
 export const editorialPatterns = [
   { id: "patPolka", label: "Lunares", ratio: 1.4, ink: "#c45c26", group: "Tramas" as const },
+  { id: "patHalftone", label: "Semitono cómic", ratio: 1.4, ink: "#e11d48", group: "Tramas" as const },
   { id: "patStripes", label: "Rayas diagonales", ratio: 1.5, ink: "#475569", group: "Tramas" as const },
   { id: "patNotebook", label: "Cuadrícula editorial", ratio: 1.3, ink: "#64748b", group: "Tramas" as const },
   { id: "patWaves", label: "Ondas suaves", ratio: 2, ink: "#0f766e", group: "Tramas" as const },
@@ -13,7 +14,24 @@ export const editorialPatterns = [
 
 export type EditorialPatternStyle = (typeof editorialPatterns)[number]["id"];
 
+/** Dirección inicial de `patHalftone` en grados (90° hace crecer los puntos hacia abajo, igual que `gradientLinear`). */
+export const defaultHalftoneAngle = 90;
+
 /** Comprueba si un identificador corresponde a una de las tramas editoriales. */
 export function isEditorialPattern(style: string): style is EditorialPatternStyle {
   return editorialPatterns.some(({ id }) => id === style);
+}
+
+/**
+ * Calcula el factor de crecimiento (0 a 1) de un punto de semitono `(x, y)` dentro de `width × height`
+ * proyectado sobre `angle` en grados (0° derecha, 90° abajo, 180° izquierda, 270° arriba).
+ */
+export function halftoneProgress(x: number, y: number, width: number, height: number, angle = defaultHalftoneAngle): number {
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.cos(radians);
+  const dy = Math.sin(radians);
+  const reach = (Math.abs(dx) * width + Math.abs(dy) * height) / 2;
+  if (!(reach > 0)) return 0.5;
+  const projection = (x - width / 2) * dx + (y - height / 2) * dy;
+  return Math.min(1, Math.max(0, (projection + reach) / (2 * reach)));
 }

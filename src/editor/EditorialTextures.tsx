@@ -1,5 +1,5 @@
 import { Group, Shape } from "react-konva";
-import type { EditorialPatternStyle } from "./editorialPatterns";
+import { defaultHalftoneAngle, halftoneProgress, type EditorialPatternStyle } from "./editorialPatterns";
 import type { LayerData } from "./model";
 
 /**
@@ -36,6 +36,38 @@ export function EditorialTexture({ item, style, count, stroke }: {
               const y = (row + 0.5) * cellHeight;
               for (let col = -1; col <= count; col++) {
                 const x = col * cellWidth + offset;
+                context.moveTo(x + radius, y);
+                context.arc(x, y, radius, 0, Math.PI * 2, false);
+              }
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  if (style === "patHalftone") {
+    // Semitono cómic (Ben-Day dots): puntos en tresbolillo que crecen suavemente en la dirección de design.angle.
+    const maxRadius = Math.min(cellWidth, cellHeight) * Math.min(0.48, 0.34 * weight);
+    const angle = design?.angle ?? defaultHalftoneAngle;
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          fill={ink}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let row = -1; row <= rows; row++) {
+              const offset = (Math.abs(row) % 2) * cellWidth * 0.5;
+              const y = (row + 0.5) * cellHeight;
+              for (let col = -1; col <= count; col++) {
+                const x = col * cellWidth + offset;
+                const progress = halftoneProgress(x, y, width, height, angle);
+                const radius = maxRadius * Math.pow(progress, 1.15);
+                if (radius < 0.35) continue;
                 context.moveTo(x + radius, y);
                 context.arc(x, y, radius, 0, Math.PI * 2, false);
               }

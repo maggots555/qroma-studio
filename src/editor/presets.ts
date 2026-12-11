@@ -5,6 +5,7 @@ import { photoSamples } from "./photoCatalog";
 import { publicUrl } from "./publicUrl";
 import { serviceResourcePreset } from "./serviceResourcePreset";
 import { comicMemePoster, memePoster, quotePoster } from "./posterPresets";
+import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "./memePresets";
 import { concertPoster, eventInvitation, eventStory } from "./editorialPresets";
 
 /** Relaciona las fotografías instaladas con sus archivos públicos para la vista y la exportación. */
@@ -125,6 +126,9 @@ export function presets(): TemplateDocument[] {
     eventStory(),
     quotePoster(),
     comicMemePoster(),
+    faceOffMemePreset(),
+    beforeAfterMemePreset(),
+    expectationRealityMemePreset(),
     memePoster(),
     laptopPromotion(),
     equipmentSalePreset(),

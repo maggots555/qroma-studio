@@ -191,7 +191,7 @@ function BadgePlate({ item }: { item: LayerData }) {
   const { width, height, style, color } = item;
   const shortest = Math.min(width, height);
   // La sombra sigue el contorno de la placa y no el texto que va encima.
-  const shadow = shapeShadowProps(item.shapeShadow ?? 0, width, height, { x: 1, y: 1 }, item.design?.shapeShadowColor);
+  const shadow = shapeShadowProps(item.shapeShadow ?? 0, width, height, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle);
   // El borde opcional dibuja un contorno fino sobre cualquier placa rellena sin invertir polígonos en cajas chicas.
   const rawBorder = badgeBorderProps(item);
   const safeStrokeWidth = rawBorder.strokeWidth ? Math.min(rawBorder.strokeWidth, shortest * 0.4) : 0;

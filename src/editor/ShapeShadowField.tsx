@@ -1,18 +1,20 @@
 import { BrandColorChoices } from "./BrandColorChoices";
 import type { PaletteAgreement } from "./model";
-import { shapeShadowLimits } from "./shapeShadow";
+import { shadowStyleLabels, shadowStyles, shapeShadowLimits, type ShadowStyle } from "./shapeShadow";
 
 /**
- * Muestra la fuerza de la sombra corta como un porcentaje y el color que se va a pintar.
+ * Muestra la fuerza de la sombra corta como porcentaje, su color y si se dibuja suave o dura (cómic).
  * La fuerza se guarda de 0 a 1, la misma escala que usa la receta. El color es hexadecimal.
  */
 export function ShapeShadowField({
-  value, color, onChange, onColor, palette,
+  value, color, style = "soft", onChange, onColor, onStyle, palette,
 }: {
   value: number;
   color: string;
+  style?: ShadowStyle;
   onChange: (strength: number) => void;
   onColor: (color: string) => void;
+  onStyle: (style: ShadowStyle) => void;
   palette?: PaletteAgreement;
 }) {
   const percent = Math.round(value * 100);
@@ -33,6 +35,20 @@ export function ShapeShadowField({
           value={percent}
           onChange={(event) => onChange(event.target.valueAsNumber / 100)}
         />
+      </label>
+      <label>
+        Estilo de sombra corta
+        <select
+          value={style}
+          onChange={(event) => {
+            const next = shadowStyles.find((option) => option === event.target.value);
+            if (next) onStyle(next);
+          }}
+        >
+          {shadowStyles.map((option) => (
+            <option key={option} value={option}>{shadowStyleLabels[option]}</option>
+          ))}
+        </select>
       </label>
       <label className="color-line">
         Color de la sombra corta

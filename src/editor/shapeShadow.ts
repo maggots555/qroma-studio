@@ -8,6 +8,16 @@ export const shapeShadowLimits = { min: 0, max: 1 } as const;
 // Si la capa no guardó color, la sombra corta sigue negra para no cambiar las placas que ya existían.
 export const defaultShapeShadowColor = "#000000";
 
+/** Estilos de sombra disponibles: suave (difuminada clásica) o dura (bloque sólido desplazado estilo cómic). */
+export const shadowStyles = ["soft", "hard"] as const;
+export type ShadowStyle = (typeof shadowStyles)[number];
+
+/** Etiquetas visibles para el selector de estilo de sombra en el inspector. */
+export const shadowStyleLabels: Record<ShadowStyle, string> = {
+  soft: "Suave",
+  hard: "Dura (cómic)",
+};
+
 type ShadowLayer = Pick<LayerData, "kind" | "style">;
 
 /**
@@ -26,9 +36,9 @@ export function acceptsShapeShadow(item: ShadowLayer) {
 /**
  * Convierte la fuerza guardada en la sombra que Konva dibuja, en píxeles del anuncio.
  * La fuerza va de 0 a 1, igual que en el inspector y en la receta. 0 no dibuja nada.
- * El lado corto de la capa decide qué tan baja y difusa queda, para que se lea como piso y no como una mancha.
- * scale compensa el aumento de una forma: Konva vuelve a multiplicar el desenfoque por esa escala.
- * color es el hexadecimal guardado. Si no hay, la sombra queda negra.
+ * En modo `"soft"` (defecto) aplica difuminado hacia abajo; en `"hard"` pinta una sombra sólida
+ * sin difuminado desplazada en diagonal abajo-derecha (estilo cómic / neo-brutalismo).
+ * `scale` compensa el aumento de una forma: Konva vuelve a multiplicar el desenfoque y el desplazamiento.
  */
 export function shapeShadowProps(
   strength: number,
@@ -36,15 +46,27 @@ export function shapeShadowProps(
   height: number,
   scale: { x: number; y: number } = { x: 1, y: 1 },
   color = defaultShapeShadowColor,
+  shadowStyle: ShadowStyle = "soft",
 ) {
   if (!(strength > 0) || !(width > 0) || !(height > 0)) return {};
   const short = Math.min(width, height);
-  const offset = Math.min(12, Math.max(2, short * 0.06));
-  const blur = Math.min(18, Math.max(3, short * 0.12));
+  const scaleX = Math.max(Math.abs(scale.x), 0.0001);
   const scaleY = Math.max(Math.abs(scale.y), 0.0001);
-  const blurScale = Math.max(Math.min(Math.abs(scale.x), Math.abs(scale.y)), 0.0001);
   // Un color vacío no debe apagar la sombra: se vuelve al negro de siempre.
   const shadowColor = color || defaultShapeShadowColor;
+  if (shadowStyle === "hard") {
+    const hardOffset = Math.min(14, Math.max(3, short * 0.05));
+    return {
+      shadowColor,
+      shadowOpacity: Math.min(1, strength),
+      shadowBlur: 0,
+      shadowOffsetX: hardOffset / scaleX,
+      shadowOffsetY: hardOffset / scaleY,
+    };
+  }
+  const offset = Math.min(12, Math.max(2, short * 0.06));
+  const blur = Math.min(18, Math.max(3, short * 0.12));
+  const blurScale = Math.max(Math.min(Math.abs(scale.x), Math.abs(scale.y)), 0.0001);
   return {
     shadowColor,
     shadowOpacity: Math.min(0.55, strength * 0.55),
