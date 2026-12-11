@@ -1,17 +1,20 @@
+import { BrandColorChoices } from "./BrandColorChoices";
 import {
-  connectorBendLimits, connectorCaps, connectorEndpointPatch, connectorFraction, connectorPoints, connectorRoutes,
-  connectorSettings, connectorThickness, isConnectorTarget,
-  type ConnectorEnd, type ConnectorPoint,
+  connectorBendLimits, connectorCaps, connectorDashes, connectorEndpointPatch, connectorFraction,
+  connectorOutlineLimits, connectorPoints, connectorRoutes, connectorSettings, connectorThickness,
+  defaultConnectorOutlineColor, isConnectorTarget,
+  type ConnectorDash, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
 import { connectorPortPatch, connectorSideOfEndpoint, connectorSides, type ConnectorSide } from "./connectorPorts";
 import { DesignRange } from "./DesignFields";
-import type { LayerData } from "./model";
+import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
 import "./ConnectorFields.css";
 
-// Las etiquetas nombran los remates, trazados y puertos de anclaje que el lienzo y el MCP guardan en el documento v1.
+// Las etiquetas nombran los remates, trazados, patrones y puertos que el lienzo y el MCP guardan en el documento v1.
 const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha" };
 const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°" };
+const dashLabels: Record<ConnectorDash, string> = { solid: "Continua", dashed: "Guiones", dotted: "Punteada" };
 const sideLabels: Record<ConnectorSide, string> = {
   auto: "Automático (borde más cercano)",
   top: "Borde superior",
@@ -23,10 +26,11 @@ const sideLabels: Record<ConnectorSide, string> = {
 const endLabels = { start: "Inicio", end: "Final" };
 
 /** Da acceso por teclado a los dos extremos, sus puertos de anclaje y la apariencia del conector. */
-export function ConnectorFields({ item, layers, change }: {
+export function ConnectorFields({ item, layers, change, palette }: {
   item: LayerData;
   layers: readonly LayerData[];
   change: (patch: Partial<LayerData>) => void;
+  palette?: PaletteAgreement;
 }) {
   const targets = layers.filter(isConnectorTarget);
   const byId = new Map(targets.map((target) => [target.id, target]));
@@ -60,6 +64,46 @@ export function ConnectorFields({ item, layers, change }: {
     )}
     <NumberField label="Grosor del conector (px)" value={settings.thickness} {...connectorThickness}
       onChange={(thickness) => change({ connector: { thickness } })} />
+    <label>
+      Estilo de línea
+      <select value={settings.dash} onChange={(event) => {
+        const chosen = connectorDashes.find((value) => value === event.target.value);
+        if (chosen) change({ connector: { dash: chosen } });
+      }}>
+        {connectorDashes.map((value) => <option key={value} value={value}>{dashLabels[value]}</option>)}
+      </select>
+    </label>
+    <DesignRange
+      label="Borde del conector"
+      {...connectorOutlineLimits}
+      step={0.5}
+      value={settings.outlineWidth}
+      unit=" px"
+      onChange={(outlineWidth) => change({
+        connector: {
+          outlineWidth,
+          ...(outlineWidth > 0 && !item.connector?.outlineColor && { outlineColor: defaultConnectorOutlineColor }),
+        },
+      })}
+    />
+    {settings.outlineWidth > 0 && (
+      <>
+        <label className="color-line">
+          Color del borde
+          <input
+            type="color"
+            aria-label="Color del borde del conector"
+            value={settings.outlineColor}
+            onChange={(event) => change({ connector: { outlineColor: event.target.value } })}
+          />
+        </label>
+        <BrandColorChoices
+          value={settings.outlineColor}
+          palette={palette}
+          onPick={(outlineColor) => change({ connector: { outlineColor } })}
+        />
+      </>
+    )}
     {(["start", "end"] as const).map((end) => {
       const label = endLabels[end];
       const reference = byId.get(settings[end].layerId ?? "");

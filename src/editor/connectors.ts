@@ -16,8 +16,11 @@ const endpointSchema = z.strictObject({
 
 export const connectorCaps = ["none", "dot", "arrow"] as const;
 export const connectorRoutes = ["straight", "elbow", "chamfer"] as const;
+export const connectorDashes = ["solid", "dashed", "dotted"] as const;
 export const connectorThickness = { min: 0.25, max: 100 };
 export const connectorBendLimits = { min: 0.1, max: 0.9 } as const;
+export const connectorOutlineLimits = { min: 0, max: 16 } as const;
+export const defaultConnectorOutlineColor = "#0f172a";
 export const connectorSchema = z.strictObject({
   start: endpointSchema.optional(),
   end: endpointSchema.optional(),
@@ -29,7 +32,15 @@ export const connectorSchema = z.strictObject({
     .describe("Trazado del conector: straight (recto), elbow (codo a 90°) o chamfer (codo técnico a 45°).").optional(),
   bend: z.number().min(connectorBendLimits.min).max(connectorBendLimits.max)
     .describe("Posición relativa del quiebre de 0.1 a 0.9 (0.5 por defecto) cuando route es elbow o chamfer.").optional(),
+  dash: z.enum(connectorDashes)
+    .describe("Patrón del trazo: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
+  outlineWidth: z.number().min(connectorOutlineLimits.min).max(connectorOutlineLimits.max)
+    .describe("Grosor del borde exterior tipo cómic en píxeles del anuncio (0 lo apaga, máximo 16).").optional(),
+  outlineColor: z.string().regex(/^#[0-9a-f]{6}$/i)
+    .describe("Color hexadecimal del borde exterior del conector cuando outlineWidth es mayor que 0.").optional(),
 });
+
+export type ConnectorDash = (typeof connectorDashes)[number];
 
 export type ConnectorEnd = "start" | "end";
 export type ConnectorPoint = { x: number; y: number };
@@ -51,7 +62,7 @@ export function isConnectorTarget(item: LayerData) {
   return item.kind !== "background" && !isConnector(item);
 }
 
-/** Devuelve los dos extremos, el grosor, los remates y el trazado, incluso si el archivo omite los valores iniciales. */
+/** Devuelve los dos extremos, el grosor, los remates, el trazado y el estilo, incluso si el archivo omite valores iniciales. */
 export function connectorSettings(item: LayerData): Required<z.infer<typeof connectorSchema>> {
   const options = item.connector;
   return {
@@ -62,7 +73,24 @@ export function connectorSettings(item: LayerData): Required<z.infer<typeof conn
     endCap: options?.endCap ?? "arrow",
     route: options?.route ?? "straight",
     bend: options?.bend ?? 0.5,
+    dash: options?.dash ?? "solid",
+    outlineWidth: options?.outlineWidth ?? 0,
+    outlineColor: options?.outlineColor ?? defaultConnectorOutlineColor,
   };
+}
+
+/**
+ * Calcula el patrón `dash` de Konva en píxeles del anuncio según el grosor y el borde exterior.
+ * Deja suficiente separación para que los guiones y puntos no se peguen cuando el borde cómic está activo.
+ */
+export function connectorDashArray(dash: ConnectorDash, thickness: number, outlineWidth = 0): number[] | undefined {
+  if (dash === "solid") return undefined;
+  const pad = Math.max(0, outlineWidth) * 2;
+  if (dash === "dashed") {
+    return [Math.max(thickness * 2.4, 6), Math.max(thickness * 1.6, pad + thickness * 1.2)];
+  }
+  // Un segmento mínimo con lineCap="round" pinta puntos circulares uniformes con hueco suficiente para su contorno.
+  return [0.01, Math.max(thickness * 1.9, thickness + pad + Math.max(3, thickness * 0.7))];
 }
 
 /** Indica si la posición de algún extremo depende de otra capa. */
@@ -187,9 +215,9 @@ export function connectorPathPoints(item: LayerData, { start, end }: ConnectorPo
   return deduped;
 }
 
-/** Calcula el grosor y el tamaño de los remates, en píxeles del anuncio. */
+/** Calcula el grosor, el borde exterior y el tamaño de los remates, en píxeles del anuncio. */
 export function connectorStroke(item: LayerData, points: ConnectorPoints) {
-  const { thickness, startCap, endCap } = connectorSettings(item);
+  const { thickness, startCap, endCap, dash, outlineWidth, outlineColor } = connectorSettings(item);
   const path = connectorPathPoints(item, points);
   const segmentLengths: number[] = [];
   let length = 0;
@@ -206,22 +234,25 @@ export function connectorStroke(item: LayerData, points: ConnectorPoints) {
     if (endCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[segmentLengths.length - 1] ?? 0);
   }
   const pointerLength = Math.min(thickness * 3.5, maxEndReach);
-  return { thickness, startCap, endCap, length, pointerLength, pointerWidth: pointerLength * 2 * pointerSlope,
-    dotRadius: thickness * 1.25 };
+  return {
+    thickness, startCap, endCap, dash, outlineWidth, outlineColor,
+    length, pointerLength, pointerWidth: pointerLength * 2 * pointerSlope,
+    dotRadius: thickness * 1.25,
+  };
 }
 
-/** Mide el trazo completo, incluidos los quiebres, los círculos y las puntas con su contorno. */
+/** Mide el trazo completo, incluidos los quiebres, los círculos, las puntas y su borde exterior opcional. */
 export function connectorBounds(item: LayerData, points: ConnectorPoints) {
   const path = connectorPathPoints(item, points);
   const start = path[0];
   const end = path[path.length - 1];
-  const { thickness, startCap, endCap, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
-  const strokeRadius = thickness / 2;
-  // Todos los vértices intermedios aportan el radio del trazo a la caja envolvente.
+  const { thickness, startCap, endCap, outlineWidth, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
+  const strokeRadius = thickness / 2 + outlineWidth;
+  // Todos los vértices intermedios aportan el radio del trazo (más el borde exterior) a la caja envolvente.
   const extents: { point: ConnectorPoint; radius: number }[] = path.map((point, index) => ({
     point,
-    radius: index === 0 && startCap === "dot" ? dotRadius
-      : index === path.length - 1 && endCap === "dot" ? dotRadius : strokeRadius,
+    radius: index === 0 && startCap === "dot" ? dotRadius + outlineWidth
+      : index === path.length - 1 && endCap === "dot" ? dotRadius + outlineWidth : strokeRadius,
   }));
   const hypotenuse = Math.hypot(1, pointerSlope);
   const tipReach = strokeRadius * hypotenuse / pointerSlope;
@@ -326,11 +357,19 @@ export function remapConnector(item: LayerData, ids: ReadonlyMap<string, string>
   } };
 }
 
-/** Escala el grosor en píxeles al cambiar el tamaño de todo el diseño o grupo. */
+/** Escala el grosor y el borde exterior en píxeles al cambiar el tamaño de todo el diseño o grupo. */
 export function scaledConnector(item: LayerData, scale: number) {
   if (!isConnector(item) || scale === 1) return item.connector;
-  const thickness = Math.min(connectorThickness.max, Math.max(connectorThickness.min, connectorSettings(item).thickness * scale));
-  return { ...item.connector, thickness };
+  const settings = connectorSettings(item);
+  const thickness = Math.min(connectorThickness.max, Math.max(connectorThickness.min, settings.thickness * scale));
+  const outlineWidth = settings.outlineWidth > 0
+    ? Math.min(connectorOutlineLimits.max, Math.max(0.1, Math.round(settings.outlineWidth * scale * 10) / 10))
+    : undefined;
+  return {
+    ...item.connector,
+    thickness,
+    ...(outlineWidth !== undefined && { outlineWidth }),
+  };
 }
 
 /** Conserva la posición de extremos que seguían una capa que cambia a un estilo sin puntos de fijación. */

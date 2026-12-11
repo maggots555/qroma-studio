@@ -375,7 +375,7 @@ export function Inspector({
               {l.kind === "badge" && <BadgeFillFields item={l} change={change} palette={document?.palette} />}
             </Section>
             {isConnector(l) ? <Section name="Extremos del conector">
-              <ConnectorFields key={l.id} item={l} layers={layers ?? []} change={change} />
+              <ConnectorFields key={l.id} item={l} layers={layers ?? []} change={change} palette={document?.palette} />
             </Section> : <Section name="Transformación" defaultOpen={!photo && !text}>
               <TransformFields item={l} patch={change} />
               {layers && (

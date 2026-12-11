@@ -3347,6 +3347,112 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta conector discontinuo con borde exterior tipo cómic (dash, outlineWidth y outlineColor)",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-estilo-valido",
+        "revision": 0,
+        "name": "Conector estilizado",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "c1",
+            "name": "Ruta punteada",
+            "kind": "graphic",
+            "x": 120,
+            "y": 240,
+            "width": 400,
+            "height": 20,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#facc15",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "connector": {
+              "start": { "x": 0, "y": 0.5 },
+              "end": { "x": 1, "y": 0.5 },
+              "thickness": 8,
+              "startCap": "dot",
+              "endCap": "arrow",
+              "dash": "dashed",
+              "outlineWidth": 4,
+              "outlineColor": "#0f172a"
+            },
+            "editable": [],
+            "style": "connector"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza outlineWidth mayor a 16 px en un conector",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-borde-invalido",
+        "revision": 0,
+        "name": "Conector borde gigante",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "c1",
+            "name": "Ruta borde gigante",
+            "kind": "graphic",
+            "x": 120,
+            "y": 240,
+            "width": 400,
+            "height": 20,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#facc15",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "connector": {
+              "start": { "x": 0, "y": 0.5 },
+              "end": { "x": 1, "y": 0.5 },
+              "thickness": 8,
+              "outlineWidth": 25
+            },
+            "editable": [],
+            "style": "connector"
+          }
+        ]
+      }
     }
   ]
 }

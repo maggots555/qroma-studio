@@ -173,6 +173,38 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-garabato-cocina", label: "Garabato cocinando", file: "coleccion/garabato-cocina.webp" },
     ],
   },
+  // El personaje alto tiene su propia familia para encontrar sus poses junto a las del garabato original.
+  {
+    label: "Garabato alto",
+    photos: [
+      { id: "studio-garabato-alto-letrero", label: "Alto con letrero", file: "coleccion/garabato-alto-letrero.webp" },
+      { id: "studio-garabato-alto-megafono", label: "Alto con megáfono", file: "coleccion/garabato-alto-megafono.webp" },
+      { id: "studio-garabato-alto-asomando", label: "Alto asomándose", file: "coleccion/garabato-alto-asomando.webp" },
+      { id: "studio-garabato-alto-equilibrio", label: "Alto en equilibrio", file: "coleccion/garabato-alto-equilibrio.webp" },
+      { id: "studio-garabato-alto-abrazo", label: "Alto ofreciendo un abrazo", file: "coleccion/garabato-alto-abrazo.webp" },
+      { id: "studio-garabato-alto-reverencia", label: "Alto haciendo una reverencia", file: "coleccion/garabato-alto-reverencia.webp" },
+      { id: "studio-garabato-alto-estornudo", label: "Alto estornudando", file: "coleccion/garabato-alto-estornudo.webp" },
+      { id: "studio-garabato-alto-cajas", label: "Alto cargando cajas", file: "coleccion/garabato-alto-cajas.webp" },
+      { id: "studio-garabato-alto-linterna", label: "Alto con linterna", file: "coleccion/garabato-alto-linterna.webp" },
+      { id: "studio-garabato-alto-baile", label: "Alto bailando", file: "coleccion/garabato-alto-baile.webp" },
+    ],
+  },
+  // El moñito rosa identifica al personaje en todas las poses de esta colección.
+  {
+    label: "Garabato con moñito",
+    photos: [
+      { id: "studio-garabato-monito-audio", label: "Moñito grabando un audio", file: "coleccion/garabato-monito-audio.webp" },
+      { id: "studio-garabato-monito-chicle", label: "Moñito con chicle", file: "coleccion/garabato-monito-chicle.webp" },
+      { id: "studio-garabato-monito-avioncito", label: "Moñito lanzando un avioncito", file: "coleccion/garabato-monito-avioncito.webp" },
+      { id: "studio-garabato-monito-rompecabezas", label: "Moñito armando un rompecabezas", file: "coleccion/garabato-monito-rompecabezas.webp" },
+      { id: "studio-garabato-monito-pintando", label: "Moñito pintando", file: "coleccion/garabato-monito-pintando.webp" },
+      { id: "studio-garabato-monito-plantita", label: "Moñito regando una plantita", file: "coleccion/garabato-monito-plantita.webp" },
+      { id: "studio-garabato-monito-meditando", label: "Moñito meditando", file: "coleccion/garabato-monito-meditando.webp" },
+      { id: "studio-garabato-monito-helado", label: "Moñito perdiendo su helado", file: "coleccion/garabato-monito-helado.webp" },
+      { id: "studio-garabato-monito-estrellas", label: "Moñito con ojos de estrella", file: "coleccion/garabato-monito-estrellas.webp" },
+      { id: "studio-garabato-monito-maleta", label: "Moñito de viaje", file: "coleccion/garabato-monito-maleta.webp" },
+    ],
+  },
   {
     label: "Comercio y eventos",
     photos: [

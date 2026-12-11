@@ -17,6 +17,11 @@ const shadowStyleAliases: Record<string, "soft" | "hard"> = {
   soft: "soft", suave: "soft", difuminada: "soft", blur: "soft",
   hard: "hard", dura: "hard", solida: "hard", comic: "hard", brutal: "hard",
 };
+const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
+  solid: "solid", continua: "solid", solida: "solid", normal: "solid",
+  dashed: "dashed", guiones: "dashed", discontinua: "dashed", rayas: "dashed",
+  dotted: "dotted", punteada: "dotted", puntos: "dotted",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
@@ -130,6 +135,12 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.shadowStyle === "string") {
     const mapped = shadowStyleAliases[fold(design.shadowStyle)];
     if (mapped) design.shadowStyle = mapped;
+  }
+  // Acepta alias en español para el patrón de línea dentro de set.connector ("guiones", "punteada", "continua").
+  const connector = asRecord(set.connector);
+  if (connector && typeof connector.dash === "string") {
+    const mapped = connectorDashAliases[fold(connector.dash)];
+    if (mapped) set.connector = { ...connector, dash: mapped };
   }
   // Reemplaza el objeto original aunque quede vacío después de mover su único color a la capa.
   if (originalDesign || Object.keys(design).length) set.design = design;

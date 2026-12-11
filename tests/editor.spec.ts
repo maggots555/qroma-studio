@@ -606,6 +606,25 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
         "garabato-rendicion", "garabato-lectura", "garabato-magia", "garabato-cocina",
       ],
     },
+    {
+      group: "Garabato alto",
+      count: 10,
+      files: [
+        "garabato-alto-letrero", "garabato-alto-megafono", "garabato-alto-asomando",
+        "garabato-alto-equilibrio", "garabato-alto-abrazo",
+        "garabato-alto-reverencia", "garabato-alto-estornudo", "garabato-alto-cajas",
+        "garabato-alto-linterna", "garabato-alto-baile",
+      ],
+    },
+    {
+      group: "Garabato con moñito",
+      count: 10,
+      files: [
+        "garabato-monito-audio", "garabato-monito-chicle", "garabato-monito-avioncito",
+        "garabato-monito-rompecabezas", "garabato-monito-pintando", "garabato-monito-plantita",
+        "garabato-monito-meditando", "garabato-monito-helado", "garabato-monito-estrellas", "garabato-monito-maleta",
+      ],
+    },
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
     { group: "Detalles para collage", count: 4, files: ["marco-instantaneo"] },
   ];
@@ -4075,6 +4094,18 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   await expect(inspector.getByRole("combobox", { name: "Anclaje de inicio", exact: true })).toHaveValue("bottom");
   expect(Number(await inspector.getByLabel("Inicio X (0–1)").inputValue())).toBe(0.5);
   expect(Number(await inspector.getByLabel("Inicio Y (0–1)").inputValue())).toBe(1);
+
+  // 7. Estilo opcional en conector: patrón de línea (guiones / punteada) y borde exterior tipo cómic desde el Inspector.
+  const lineStyle = inspector.getByRole("combobox", { name: "Estilo de línea", exact: true });
+  await expect(lineStyle).toHaveValue("solid");
+  await lineStyle.selectOption("dashed");
+  await expect(lineStyle).toHaveValue("dashed");
+  const connectorBorderSlider = inspector.getByRole("slider", { name: "Borde del conector" });
+  await connectorBorderSlider.fill("4");
+  const connectorBorderColor = inspector.getByLabel("Color del borde del conector", { exact: true });
+  await expect(connectorBorderColor).toBeVisible();
+  await connectorBorderColor.fill("#18181b");
+  await expect(connectorBorderColor).toHaveValue("#18181b");
 });
 
 

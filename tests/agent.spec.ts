@@ -2062,7 +2062,7 @@ test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", asyn
     const collection = (await readdir(new URL("../public/assets/coleccion/", import.meta.url)))
       .filter((file) => file.endsWith(".webp"))
       .map((file) => expect.objectContaining({ id: `studio-${file.slice(0, -5)}`, kind: "photo", background: "transparent" }));
-    expect(collection).toHaveLength(58);
+    expect(collection).toHaveLength(78);
     expect(bundled.partes).toEqual({
       fotos: { parte: "fotos", images: expect.arrayContaining([
         expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) }),
@@ -3126,7 +3126,7 @@ test("MCP reporta contentBox en formas contenedor, ancla por dentro y refleja fo
   }
 });
 
-test("MCP conecta viñetas con side: auto y el conector cambia de borde automáticamente al mover la viñeta", async () => {
+test("MCP conecta viñetas con side: auto y el conector cambia de borde automáticamente al mover la viñeta", async ({ page }) => {
   const client = await connectQroma();
   let dir = "";
   try {
@@ -3134,20 +3134,28 @@ test("MCP conecta viñetas con side: auto y el conector cambia de borde automát
       { op: "edit", layer: "Fondo", set: { color: "#ffffff" } },
       { op: "add", kind: "graphic", name: "Viñeta 1", set: { style: "plain", x: 80, y: 80, width: 200, height: 120, color: "#fef3c7" } },
       { op: "add", kind: "graphic", name: "Viñeta 2", set: { style: "plain", x: 400, y: 80, width: 200, height: 120, color: "#dbeafe" } },
-      { op: "add", kind: "graphic", name: "Flecha flujo", set: { style: "connector", color: "#0f172a", connector: { thickness: 6, endCap: "arrow" } } },
+      {
+        op: "add", kind: "graphic", name: "Flecha flujo",
+        set: {
+          style: "connector", color: "#facc15",
+          connector: { thickness: 8, startCap: "dot", endCap: "arrow", dash: "dashed", outlineWidth: 4, outlineColor: "#0f172a" },
+        },
+      },
       { op: "connect", layer: "Flecha flujo", end: "start", to: "Viñeta 1", side: "auto" },
       // Omitir side, x e y junto a to también conecta en modo borde automático.
       { op: "connect", layer: "Flecha flujo", end: "end", to: "Viñeta 2" },
     ];
 
-    // 1. En horizontal: Viñeta 1 borde derecho (280, 140) -> Viñeta 2 borde izquierdo (400, 140).
+    // 1. En horizontal: Viñeta 1 borde derecho (280, 140) -> Viñeta 2 borde izquierdo (400, 140), con dash y outlineWidth reportados.
     const horizontal = toolData(await client.callTool({
       name: "qroma_medir",
       arguments: { receta: { name: "Flujo horizontal", base: { type: "blank", width: 800, height: 600 }, changes: baseChanges } },
-    })) as { layers: Array<{ name: string; connector?: { start: { x: number; y: number }; end: { x: number; y: number } } }> };
+    })) as { layers: Array<{ name: string; connector?: { start: { x: number; y: number }; end: { x: number; y: number }; dash?: string; outlineWidth?: number } }> };
     const arrowHoriz = horizontal.layers.find((entry) => entry.name === "Flecha flujo")!;
     expect(arrowHoriz.connector?.start).toEqual({ x: 280, y: 140 });
     expect(arrowHoriz.connector?.end).toEqual({ x: 400, y: 140 });
+    expect(arrowHoriz.connector?.dash).toBe("dashed");
+    expect(arrowHoriz.connector?.outlineWidth).toBe(4);
 
     // 2. Al mover Viñeta 2 debajo de Viñeta 1 sin tocar el conector, cambia automáticamente a borde inferior -> superior.
     const movedRecipe = {
@@ -3166,7 +3174,7 @@ test("MCP conecta viñetas con side: auto y el conector cambia de borde automát
     expect(arrowVert.connector?.start).toEqual({ x: 180, y: 200 });
     expect(arrowVert.connector?.end).toEqual({ x: 200, y: 300 });
 
-    // 3. El .qroma conserva auto: true en ambos extremos al guardar y reabrir.
+    // 3. El .qroma conserva auto: true, dash, outlineWidth y outlineColor, y el PNG pinta relleno amarillo, contorno oscuro y huecos.
     const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: movedRecipe } }));
     if (typeof composed.png !== "string" || typeof composed.qroma !== "string") {
       throw Error("Faltan archivos generados para verificar conector automático.");
@@ -3176,6 +3184,35 @@ test("MCP conecta viñetas con side: auto y el conector cambia de borde automát
     const savedArrow = opened.layers.find((entry) => entry.name === "Flecha flujo")!;
     expect(savedArrow.connector?.start?.auto).toBe(true);
     expect(savedArrow.connector?.end?.auto).toBe(true);
+    expect(savedArrow.connector?.dash).toBe("dashed");
+    expect(savedArrow.connector?.outlineWidth).toBe(4);
+    expect(savedArrow.connector?.outlineColor).toBe("#0f172a");
+
+    const pngBase64 = (await readFile(composed.png)).toString("base64");
+    const counts = await page.evaluate(async (b64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${b64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      // Recorre la zona del tramo entre Viñeta 1 (y=200) y Viñeta 2 (y=300) alrededor de x=170..215.
+      const data = ctx.getImageData(170, 210, 45, 80).data;
+      let yellow = 0, dark = 0, white = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+        if (r > 230 && g > 190 && b < 80) yellow += 1;
+        else if (r < 45 && g < 45 && b < 60) dark += 1;
+        else if (r > 245 && g > 245 && b > 245) white += 1;
+      }
+      return { yellow, dark, white };
+    }, pngBase64);
+    // Hay píxeles amarillos del trazo, píxeles oscuros del borde cómic y huecos blancos del patrón discontinuo.
+    expect(counts.yellow).toBeGreaterThan(80);
+    expect(counts.dark).toBeGreaterThan(80);
+    expect(counts.white).toBeGreaterThan(500);
   } finally {
     await client.close();
     if (dir) await rm(dir, { recursive: true, force: true });

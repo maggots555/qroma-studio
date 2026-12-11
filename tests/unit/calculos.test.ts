@@ -7,8 +7,8 @@ import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
 import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
-  autoEdgeFraction, connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
-  detachConnectorEnds,
+  autoEdgeFraction, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints, connectorPoints,
+  connectorStroke, detachConnectorEnds, scaledConnector,
 } from "../../src/editor/connectors";
 import { connectorMagneticSnap, connectorSideOfEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
@@ -1053,4 +1053,47 @@ test("conectores inteligentes: borde automático dinámico, imán de puertos y o
   assert.equal(detached.connector?.start?.layerId, undefined);
   assert.equal(detached.connector?.start?.auto, undefined);
   assert.deepEqual(connectorPoints(detached, new Map([[panelB.id, panelB]])).start, { x: 300, y: 150 });
+
+  // 8. Estilo opcional en conectores: patrón dash (solid/dashed/dotted), borde exterior en bounds, escalado y paleta.
+  assert.deepEqual(documentContract().connector.dashes, ["solid", "dashed", "dotted"]);
+  assert.deepEqual(documentContract().connector.outlineWidth, [0, 16]);
+  assert.equal(connectorDashArray("solid", 8), undefined);
+  const dashed = connectorDashArray("dashed", 8, 4)!;
+  const dotted = connectorDashArray("dotted", 8, 4)!;
+  assert.ok(dashed[0] > 0 && dashed[1] > 8);
+  assert.ok(dotted[0] < 1 && dotted[1] > 16);
+
+  const plainConn = layer("graphic", "C1", {
+    style: "connector", x: 100, y: 100, width: 200, height: 10, color: "#facc15",
+    connector: { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 }, thickness: 8, startCap: "dot", endCap: "none" },
+  });
+  const outlinedConn = {
+    ...plainConn,
+    connector: { ...plainConn.connector, dash: "dashed" as const, outlineWidth: 4, outlineColor: "#0f172a" },
+  };
+  const plainPts = connectorPoints(plainConn, new Map());
+  const plainBounds = connectorBounds(plainConn, plainPts);
+  const outlinedBounds = connectorBounds(outlinedConn, plainPts);
+  // El borde exterior de 4 px expande la caja envolvente 4 px hacia cada lado (+8 px de ancho y alto).
+  assert.equal(Math.round(outlinedBounds.width - plainBounds.width), 8);
+  assert.equal(Math.round(outlinedBounds.height - plainBounds.height), 8);
+
+  // scaledConnector escala tanto thickness como outlineWidth al cambiar de formato.
+  const scaled = scaledConnector(outlinedConn, 0.5);
+  assert.equal(scaled?.thickness, 4);
+  assert.equal(scaled?.outlineWidth, 2);
+
+  // paletteWarnings vigila outlineColor del conector dentro del acuerdo de paleta.
+  const outOfPaletteDoc = {
+    ...blank("Paleta conector", 800, 600),
+    palette: { colors: ["#ffffff", "#facc15"], fonts: ["Arial" as const] },
+    layers: [outlinedConn],
+  };
+  assert.ok(paletteWarnings(outOfPaletteDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#0f172a"));
+
+  // normalizeRecipe traduce alias en español para connector.dash ("guiones", "punteada").
+  const normalizedDash = normalizeRecipe({
+    changes: [{ op: "add", kind: "graphic", name: "R", set: { style: "connector", connector: { dash: "guiones" } } }],
+  }) as { changes: Array<{ set?: { connector?: { dash?: string } } }> };
+  assert.equal(normalizedDash.changes[0].set?.connector?.dash, "dashed");
 });

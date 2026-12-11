@@ -168,7 +168,7 @@ function designContract(shape: Record<string, Readable>) {
   };
 }
 
-/** Lee el grosor, los remates y el trazado. Los dos extremos tienen que ofrecer la misma lista. */
+/** Lee el grosor, los remates, el trazado y el estilo del conector. Los dos extremos ofrecen la misma lista. */
 function connectorContract(shape: Record<string, Readable>) {
   const caps = enumOptions(shape.startCap, "connector.startCap");
   const endCaps = enumOptions(shape.endCap, "connector.endCap");
@@ -180,6 +180,8 @@ function connectorContract(shape: Record<string, Readable>) {
     caps,
     routes: enumOptions(shape.route, "connector.route"),
     bend: bounds(shape.bend, "connector.bend"),
+    dashes: enumOptions(shape.dash, "connector.dash"),
+    outlineWidth: bounds(shape.outlineWidth, "connector.outlineWidth"),
     fields: Object.keys(shape),
   };
 }

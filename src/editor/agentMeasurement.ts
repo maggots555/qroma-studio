@@ -50,6 +50,8 @@ type MeasuredLayer = {
     end: ConnectorPoint;
     thickness: number;
     route?: "straight" | "elbow" | "chamfer";
+    dash?: "solid" | "dashed" | "dotted";
+    outlineWidth?: number;
     points?: ConnectorPoint[];
   };
   safeAreaClearancePx?: Clearance;
@@ -341,6 +343,8 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
           end: roundPoint(end),
           thickness: settings.thickness,
           ...(settings.route !== "straight" && { route: settings.route, points: path.map(roundPoint) }),
+          ...(settings.dash !== "solid" && { dash: settings.dash }),
+          ...(settings.outlineWidth > 0 && { outlineWidth: settings.outlineWidth }),
         };
         connectorNodes.set(index, layerNode);
       }
