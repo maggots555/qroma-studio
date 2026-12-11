@@ -3126,4 +3126,60 @@ test("MCP reporta contentBox en formas contenedor, ancla por dentro y refleja fo
   }
 });
 
+test("MCP conecta viñetas con side: auto y el conector cambia de borde automáticamente al mover la viñeta", async () => {
+  const client = await connectQroma();
+  let dir = "";
+  try {
+    const baseChanges = [
+      { op: "edit", layer: "Fondo", set: { color: "#ffffff" } },
+      { op: "add", kind: "graphic", name: "Viñeta 1", set: { style: "plain", x: 80, y: 80, width: 200, height: 120, color: "#fef3c7" } },
+      { op: "add", kind: "graphic", name: "Viñeta 2", set: { style: "plain", x: 400, y: 80, width: 200, height: 120, color: "#dbeafe" } },
+      { op: "add", kind: "graphic", name: "Flecha flujo", set: { style: "connector", color: "#0f172a", connector: { thickness: 6, endCap: "arrow" } } },
+      { op: "connect", layer: "Flecha flujo", end: "start", to: "Viñeta 1", side: "auto" },
+      // Omitir side, x e y junto a to también conecta en modo borde automático.
+      { op: "connect", layer: "Flecha flujo", end: "end", to: "Viñeta 2" },
+    ];
+
+    // 1. En horizontal: Viñeta 1 borde derecho (280, 140) -> Viñeta 2 borde izquierdo (400, 140).
+    const horizontal = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: { name: "Flujo horizontal", base: { type: "blank", width: 800, height: 600 }, changes: baseChanges } },
+    })) as { layers: Array<{ name: string; connector?: { start: { x: number; y: number }; end: { x: number; y: number } } }> };
+    const arrowHoriz = horizontal.layers.find((entry) => entry.name === "Flecha flujo")!;
+    expect(arrowHoriz.connector?.start).toEqual({ x: 280, y: 140 });
+    expect(arrowHoriz.connector?.end).toEqual({ x: 400, y: 140 });
+
+    // 2. Al mover Viñeta 2 debajo de Viñeta 1 sin tocar el conector, cambia automáticamente a borde inferior -> superior.
+    const movedRecipe = {
+      name: "Flujo vertical automático",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        ...baseChanges,
+        { op: "edit", layer: "Viñeta 2", set: { x: 100, y: 300 } },
+      ],
+    };
+    const vertical = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: movedRecipe },
+    })) as { layers: Array<{ name: string; connector?: { start: { x: number; y: number }; end: { x: number; y: number } } }> };
+    const arrowVert = vertical.layers.find((entry) => entry.name === "Flecha flujo")!;
+    expect(arrowVert.connector?.start).toEqual({ x: 180, y: 200 });
+    expect(arrowVert.connector?.end).toEqual({ x: 200, y: 300 });
+
+    // 3. El .qroma conserva auto: true en ambos extremos al guardar y reabrir.
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta: movedRecipe } }));
+    if (typeof composed.png !== "string" || typeof composed.qroma !== "string") {
+      throw Error("Faltan archivos generados para verificar conector automático.");
+    }
+    dir = dirname(composed.png);
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    const savedArrow = opened.layers.find((entry) => entry.name === "Flecha flujo")!;
+    expect(savedArrow.connector?.start?.auto).toBe(true);
+    expect(savedArrow.connector?.end?.auto).toBe(true);
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 

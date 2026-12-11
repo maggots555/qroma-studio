@@ -209,7 +209,12 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "connector"], message: "Usa el conector en un gráfico sin imagen" });
       }
       for (const end of ["start", "end"] as const) {
-        const targetId = item.connector?.[end]?.layerId;
+        const endpoint = item.connector?.[end];
+        if (endpoint?.auto && !endpoint.layerId) {
+          ctx.addIssue({ code: "custom", path: ["layers", index, "connector", end, "auto"],
+            message: "El borde automático solo se usa cuando el extremo sigue a una capa" });
+        }
+        const targetId = endpoint?.layerId;
         if (!targetId) continue;
         const target = layers.get(targetId);
         if (!target || !isConnectorTarget(target)) {

@@ -1,19 +1,28 @@
 import {
-  connectorBendLimits, connectorCaps, connectorEndpointPatch, connectorPoints, connectorRoutes,
+  connectorBendLimits, connectorCaps, connectorEndpointPatch, connectorFraction, connectorPoints, connectorRoutes,
   connectorSettings, connectorThickness, isConnectorTarget,
   type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
+import { connectorPortPatch, connectorSideOfEndpoint, connectorSides, type ConnectorSide } from "./connectorPorts";
 import { DesignRange } from "./DesignFields";
 import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
 import "./ConnectorFields.css";
 
-// Las etiquetas nombran los remates y trazados que el lienzo y el MCP guardan en el documento v1.
+// Las etiquetas nombran los remates, trazados y puertos de anclaje que el lienzo y el MCP guardan en el documento v1.
 const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha" };
 const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°" };
+const sideLabels: Record<ConnectorSide, string> = {
+  auto: "Automático (borde más cercano)",
+  top: "Borde superior",
+  right: "Borde derecho",
+  bottom: "Borde inferior",
+  left: "Borde izquierdo",
+  center: "Centro",
+};
 const endLabels = { start: "Inicio", end: "Final" };
 
-/** Da acceso por teclado a los dos extremos y a la apariencia del conector. */
+/** Da acceso por teclado a los dos extremos, sus puertos de anclaje y la apariencia del conector. */
 export function ConnectorFields({ item, layers, change }: {
   item: LayerData;
   layers: readonly LayerData[];
@@ -24,9 +33,9 @@ export function ConnectorFields({ item, layers, change }: {
   const points = connectorPoints(item, byId);
   const settings = connectorSettings(item);
 
-  /** Escribe un extremo libre en píxeles o fijo en proporciones de su capa. */
-  function setPoint(end: ConnectorEnd, point: ConnectorPoint, target?: LayerData) {
-    change(connectorEndpointPatch(item, end, point, target));
+  /** Escribe un extremo libre en píxeles o fijo en proporciones (manual o borde automático) de su capa. */
+  function setPoint(end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false) {
+    change(connectorEndpointPatch(item, end, point, target, auto));
   }
 
   return <>
@@ -54,25 +63,44 @@ export function ConnectorFields({ item, layers, change }: {
     {(["start", "end"] as const).map((end) => {
       const label = endLabels[end];
       const reference = byId.get(settings[end].layerId ?? "");
-      const point = reference ? settings[end] : points[end];
+      // En modo automático muestra la proporción real del borde activo para que el usuario vea dónde engancha.
+      const point = reference
+        ? (settings[end].auto ? connectorFraction(reference, points[end]) : settings[end])
+        : points[end];
+      const portMode = reference ? connectorSideOfEndpoint(settings[end]) : null;
       const cap = end === "start" ? "startCap" : "endCap";
       return <div key={end} className="connector-end" role="group" aria-label={label + " del conector"}>
         <label>
           {label} del conector
           <select value={reference?.id ?? ""} onChange={(event) => {
             const target = byId.get(event.target.value);
-            // Una fijación nueva empieza en el centro de la capa. Al liberar, conserva los píxeles actuales.
-            setPoint(end, target ? { x: 0.5, y: 0.5 } : points[end], target);
+            // Al conectar desde el inspector, activa borde automático para salir limpio hacia el otro extremo.
+            setPoint(end, target ? { x: 0.5, y: 0.5 } : points[end], target, Boolean(target));
           }}>
             <option value="">Libre en el lienzo</option>
             {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
           </select>
         </label>
+        {reference && portMode && (
+          <label>
+            Anclaje de {end === "start" ? "inicio" : "final"}
+            <select value={portMode} onChange={(event) => {
+              const chosen = connectorSides.find((value) => value === event.target.value);
+              if (!chosen) return;
+              const port = connectorPortPatch(chosen);
+              setPoint(end, port.point, reference, port.auto);
+            }}>
+              {connectorSides.map((value) => <option key={value} value={value}>{sideLabels[value]}</option>)}
+              {portMode === "custom" && <option value="custom" disabled>Personalizado</option>}
+            </select>
+          </label>
+        )}
         <div className="fields">
           {(["x", "y"] as const).map((axis) => (
             <NumberField key={axis} label={`${label} ${axis.toUpperCase()} (${reference ? "0–1" : "px"})`}
-              value={point[axis]} min={reference ? 0 : -1e9} max={reference ? 1 : 1e9}
-              onChange={(value) => setPoint(end, { ...point, [axis]: value }, reference)} />
+              value={reference && settings[end].auto ? Number(point[axis].toFixed(2)) : point[axis]}
+              min={reference ? 0 : -1e9} max={reference ? 1 : 1e9}
+              onChange={(value) => setPoint(end, { ...point, [axis]: value }, reference, false)} />
           ))}
         </div>
         <label>
@@ -86,7 +114,7 @@ export function ConnectorFields({ item, layers, change }: {
         </label>
       </div>;
     })}
-    <p className="anchor-note">Arrastra un extremo sobre una capa para fijarlo. Usa Alt para dejarlo libre.
-      En una capa, 0 es el borde izquierdo o superior y 1 el derecho o inferior.</p>
+    <p className="anchor-note">Arrastra un extremo sobre una capa para fijarlo a sus bordes o al centro automático.
+      Usa Alt para dejarlo libre. En una capa, 0 es el borde izquierdo o superior y 1 el derecho o inferior.</p>
   </>;
 }

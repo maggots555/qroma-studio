@@ -10,6 +10,8 @@ const endpointSchema = z.strictObject({
   y: fraction.describe("Proporción vertical de la caja, de 0 a 1."),
   layerId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional()
     .describe("Clave de la capa a seguir. Si se omite, usa la caja del conector."),
+  auto: z.boolean().optional()
+    .describe("Si es true junto a layerId, elige automáticamente el borde de la capa orientado al otro extremo."),
 });
 
 export const connectorCaps = ["none", "dot", "arrow"] as const;
@@ -85,17 +87,60 @@ export function connectorLocalPoint(frame: Frame, point: ConnectorPoint): Connec
   return rotate({ x: point.x - frame.x, y: point.y - frame.y }, -frame.rotation);
 }
 
-/** Resuelve ambos extremos en píxeles del anuncio, incluyendo el giro y tamaño de sus capas de referencia. */
-export function connectorPoints(item: LayerData, layers: ReadonlyMap<string, Frame>, frame: Frame = item) {
+/**
+ * Elige la proporción (0 a 1) del punto medio del borde de `frame` orientado hacia `towards`.
+ * Normaliza por semiancho y semialto para que viñetas anchas o altas salgan por el borde más natural.
+ */
+export function autoEdgeFraction(frame: Frame, towards: ConnectorPoint): ConnectorPoint {
+  const local = connectorLocalPoint(frame, towards);
+  const halfW = Math.max(1, frame.width / 2);
+  const halfH = Math.max(1, frame.height / 2);
+  const nx = (local.x - halfW) / halfW;
+  const ny = (local.y - halfH) / halfH;
+  if (Math.abs(nx) >= Math.abs(ny)) {
+    return nx >= 0 ? { x: 1, y: 0.5 } : { x: 0, y: 0.5 };
+  }
+  return ny >= 0 ? { x: 0.5, y: 1 } : { x: 0.5, y: 0 };
+}
+
+/**
+ * Resuelve ambos extremos en píxeles del anuncio, incluyendo el giro, tamaño y borde automático (`auto: true`)
+ * de sus capas de referencia. `override` permite previsualizar un extremo arrastrado mientras el otro en modo
+ * automático gira en tiempo real hacia el puntero.
+ */
+export function connectorPoints(
+  item: LayerData,
+  layers: ReadonlyMap<string, Frame>,
+  frame: Frame = item,
+  override?: { end: ConnectorEnd; point: ConnectorPoint },
+) {
   const { start, end } = connectorSettings(item);
 
-  /** Proyecta la proporción del extremo sobre la caja a la que pertenece. */
-  function resolve(point: Endpoint) {
+  /** Proyecta la proporción del extremo (o el centro si está en modo automático) sobre su caja. */
+  function resolveBase(point: Endpoint, key: ConnectorEnd) {
+    if (override?.end === key) return override.point;
     const reference = layers.get(point.layerId ?? "") ?? frame;
+    if (point.auto && point.layerId && layers.has(point.layerId)) {
+      return onCanvas(reference, { x: reference.width / 2, y: reference.height / 2 });
+    }
     return onCanvas(reference, { x: point.x * reference.width, y: point.y * reference.height });
   }
 
-  return { start: resolve(start), end: resolve(end) };
+  /** Si el extremo usa borde automático, apunta al borde de su capa orientado hacia el extremo contrario. */
+  function resolveFinal(point: Endpoint, key: ConnectorEnd, base: ConnectorPoint, other: ConnectorPoint) {
+    if (override?.end === key) return override.point;
+    const reference = point.layerId ? layers.get(point.layerId) : undefined;
+    if (!point.auto || !reference) return base;
+    const edge = autoEdgeFraction(reference, other);
+    return onCanvas(reference, { x: edge.x * reference.width, y: edge.y * reference.height });
+  }
+
+  const baseStart = resolveBase(start, "start");
+  const baseEnd = resolveBase(end, "end");
+  return {
+    start: resolveFinal(start, "start", baseStart, baseEnd),
+    end: resolveFinal(end, "end", baseEnd, baseStart),
+  };
 }
 
 /**
@@ -207,11 +252,18 @@ export function connectorBounds(item: LayerData, points: ConnectorPoints) {
     height: Math.max(...extents.map(({ point, radius }) => point.y + radius)) - y };
 }
 
-/** Registra un extremo fijo o conserva la posición libre que se dio en píxeles del anuncio. */
+/** Registra un extremo fijo (con puerto manual o borde automático) o conserva una posición libre en píxeles. */
 export function connectorEndpointPatch(
-  item: LayerData, end: ConnectorEnd, point: ConnectorPoint, target?: LayerData,
+  item: LayerData, end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false,
 ): Partial<LayerData> {
-  if (target) return { connector: { ...item.connector, [end]: { ...point, layerId: target.id } } };
+  if (target) {
+    return {
+      connector: {
+        ...item.connector,
+        [end]: { x: point.x, y: point.y, layerId: target.id, ...(auto && { auto: true }) },
+      },
+    };
+  }
 
   const settings = connectorSettings(item);
   const next = connectorLocalPoint(item, point);

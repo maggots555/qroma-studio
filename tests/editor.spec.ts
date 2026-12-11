@@ -4013,6 +4013,68 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   // Sello 200×200 con borde 10 px -> área interior 180×180; contentBox de seal es 60 % × 54 % = 108 × 97.2 px.
   expect(Number(await inspector.getByLabel("Ancho", { exact: true }).inputValue())).toBeCloseTo(108, 1);
   expect(Number(await inspector.getByLabel("Alto", { exact: true }).inputValue())).toBeCloseTo(97.2, 1);
+
+  // 6. Conector inteligente: al enlazar dos cajas desde el inspector usa borde automático y cambia de borde al moverlas.
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Rectángulo", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa", { exact: true }).fill("Caja A");
+  for (const [label, value] of [["X", "100"], ["Y", "100"], ["Ancho", "160"], ["Alto", "100"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Rectángulo", exact: true }).click();
+  await inspector.getByLabel("Nombre de la capa", { exact: true }).fill("Caja B");
+  for (const [label, value] of [["X", "380"], ["Y", "100"], ["Ancho", "160"], ["Alto", "100"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Conector", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Inicio del conector", exact: true }).selectOption({ label: "Caja A" });
+  await inspector.getByRole("combobox", { name: "Final del conector", exact: true }).selectOption({ label: "Caja B" });
+  await expect(inspector.getByRole("combobox", { name: "Anclaje de inicio", exact: true })).toHaveValue("auto");
+  await expect(inspector.getByRole("combobox", { name: "Anclaje de final", exact: true })).toHaveValue("auto");
+  // Con Caja B a la derecha, el borde automático de inicio sale por la derecha (x = 1, y = 0.5).
+  expect(Number(await inspector.getByLabel("Inicio X (0–1)").inputValue())).toBe(1);
+  expect(Number(await inspector.getByLabel("Inicio Y (0–1)").inputValue())).toBe(0.5);
+
+  // Al mover Caja B debajo de Caja A, el conector pasa automáticamente al borde inferior (x = 0.5, y = 1).
+  await layers.getByRole("button", { name: "Caja B", exact: true }).click();
+  for (const [label, value] of [["X", "100"], ["Y", "320"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  await layers.getByRole("button", { name: "Conector", exact: true }).click();
+  expect(Number(await inspector.getByLabel("Inicio X (0–1)").inputValue())).toBe(0.5);
+  expect(Number(await inspector.getByLabel("Inicio Y (0–1)").inputValue())).toBe(1);
+
+  // Elegir un puerto fijo desde el selector ("Borde izquierdo") fija X=0, Y=0.5.
+  await inspector.getByRole("combobox", { name: "Anclaje de inicio", exact: true }).selectOption("left");
+  expect(Number(await inspector.getByLabel("Inicio X (0–1)").inputValue())).toBe(0);
+  expect(Number(await inspector.getByLabel("Inicio Y (0–1)").inputValue())).toBe(0.5);
+
+  // Arrastrar el tirador de inicio sobre el lienzo cerca del borde inferior de Caja A (180, 200) activa el imán al puerto inferior.
+  const canvas = page.locator(".sheet-canvas canvas").first();
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("El lienzo no está visible.");
+  const toScreen = (x: number, y: number) => ({
+    x: box.x + x * box.width / 1080,
+    y: box.y + y * box.height / 1080,
+  });
+  // El tirador de inicio está en el borde izquierdo de Caja A: (100, 150). Lo arrastramos cerca de su borde inferior (183, 196).
+  const from = toScreen(100, 150);
+  const to = toScreen(183, 196);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(inspector.getByRole("combobox", { name: "Anclaje de inicio", exact: true })).toHaveValue("bottom");
+  expect(Number(await inspector.getByLabel("Inicio X (0–1)").inputValue())).toBe(0.5);
+  expect(Number(await inspector.getByLabel("Inicio Y (0–1)").inputValue())).toBe(1);
 });
 
 

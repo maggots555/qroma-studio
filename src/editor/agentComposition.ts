@@ -2,8 +2,9 @@ import { z, ZodError } from "zod";
 import type { AgentArchive } from "./agentArchive";
 import { arcSettings } from "./arcGeometry";
 import {
-  connectorEndpointPatch, connectorIsAttached, isConnector, isConnectorTarget, patchConnectorStyle, updateConnectorReferences,
+  connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences,
 } from "./connectors";
+import { connectorSides, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames,
@@ -119,8 +120,12 @@ const compositionSchema = z.strictObject({
       layer: layerRef,
       end: z.enum(["start", "end"]).describe("Extremo del conector que se va a colocar."),
       to: layerRef.optional().describe("Capa que seguirá el extremo. Omite to para dejarlo libre."),
-      x: z.number().min(-1e9).max(1e9).describe("Posición horizontal. Con to usa 0 a 1 de su caja. Sin to usa píxeles del anuncio."),
-      y: z.number().min(-1e9).max(1e9).describe("Posición vertical. Con to usa 0 a 1 de su caja. Sin to usa píxeles del anuncio."),
+      side: z.enum(connectorSides).optional()
+        .describe("Puerto al fijar con to: auto (borde más cercano dinámico), top, right, bottom, left o center."),
+      x: z.number().min(-1e9).max(1e9).optional()
+        .describe("Posición horizontal. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
+      y: z.number().min(-1e9).max(1e9).optional()
+        .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
     }),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
@@ -384,13 +389,8 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     }
     case "connect": {
       if (!isConnector(item)) throw Error("Coloca los extremos en un gráfico con style connector.");
-      const { x, y, end, to } = change;
-      const target = to === undefined ? undefined : findLayer(layers, to);
-      // Los extremos fijos usan proporciones, incluso si la capa de destino está girada o bloqueada.
-      if (target && (!isConnectorTarget(target) || [x, y].some((value) => value < 0 || value > 1))) {
-        throw Error("Fija el extremo a una capa que no sea fondo ni conector y usa x e y de 0 a 1.");
-      }
-      Object.assign(item, connectorEndpointPatch(item, end, { x, y }, target));
+      const target = change.to === undefined ? undefined : findLayer(layers, change.to);
+      Object.assign(item, resolveConnectChange(item, target, change));
       break;
     }
   }

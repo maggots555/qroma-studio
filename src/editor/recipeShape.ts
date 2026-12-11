@@ -14,7 +14,7 @@ import { graphics, graphicStyles, isGraphicStyle } from "./graphics";
 import { fontNames, kindNames, kinds, type Kind } from "./model";
 import { photoSamples } from "./photoCatalog";
 import { currentBrandKit } from "./brandKit";
-import { foldDesignFields } from "./recipeDesignFields";
+import { foldDesignFields, normalizeSpatialChange } from "./recipeDesignFields";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 
 const layerKeys = new Set([
@@ -458,23 +458,8 @@ function normalizeChange(change: unknown, index: number) {
       next.layer = next.name;
       delete next.name;
     }
-    if (hinted === "anchor") {
-      // El modelo a veces mete el destino dentro de set. La operación los lee en el cambio.
-      for (const key of ["to", "word", "side", "gap", "place", "fit"] as const) {
-        if (next[key] === undefined && set[key] !== undefined) {
-          next[key] = set[key];
-          delete set[key];
-        }
-      }
-      const sides: Record<string, string> = {
-        left: "left", right: "right", top: "top", bottom: "bottom", center: "center",
-        izquierda: "left", derecha: "right", arriba: "top", abajo: "bottom", centro: "center",
-      };
-      const places: Record<string, string> = {
-        outside: "outside", inside: "inside", fuera: "outside", dentro: "inside",
-      };
-      if (typeof next.side === "string" && sides[fold(next.side)]) next.side = sides[fold(next.side)];
-      if (typeof next.place === "string" && places[fold(next.place)]) next.place = places[fold(next.place)];
+    if (hinted === "anchor" || hinted === "connect") {
+      normalizeSpatialChange(hinted, next, set);
     }
   } else if (hasLayerReference) {
     next.op = "edit";

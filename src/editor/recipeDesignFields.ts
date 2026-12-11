@@ -145,3 +145,44 @@ export function resolveRecipeGradient(
   const style = target.style === "gradientLinear" ? "plain" : target.style;
   return { ...set, style, design: { ...set.design, gradientFill: set.design?.gradientFill ?? true } };
 }
+
+const spatialSideAliases: Record<string, string> = {
+  left: "left", right: "right", top: "top", bottom: "bottom", center: "center",
+  izquierda: "left", derecha: "right", arriba: "top", abajo: "bottom", centro: "center",
+  auto: "auto", automatico: "auto",
+};
+const anchorPlaceAliases: Record<string, string> = {
+  outside: "outside", inside: "inside", fuera: "outside", dentro: "inside",
+};
+
+/**
+ * Normaliza los campos de dirección y posición de `anchor` y `connect` en una receta,
+ * subiendo propiedades que el modelo colocó dentro de `set` y traduciendo alias en español.
+ */
+export function normalizeSpatialChange(hinted: string, next: Record<string, unknown>, set: Record<string, unknown>) {
+  if (hinted === "anchor") {
+    for (const key of ["to", "word", "side", "gap", "place", "fit"] as const) {
+      if (next[key] === undefined && set[key] !== undefined) {
+        next[key] = set[key];
+        delete set[key];
+      }
+    }
+    if (typeof next.side === "string") {
+      const mapped = spatialSideAliases[fold(next.side)];
+      if (mapped && mapped !== "auto") next.side = mapped;
+    }
+    if (typeof next.place === "string" && anchorPlaceAliases[fold(next.place)]) {
+      next.place = anchorPlaceAliases[fold(next.place)];
+    }
+  } else if (hinted === "connect") {
+    for (const key of ["end", "to", "side", "x", "y"] as const) {
+      if (next[key] === undefined && set[key] !== undefined) {
+        next[key] = set[key];
+        delete set[key];
+      }
+    }
+    if (typeof next.side === "string" && spatialSideAliases[fold(next.side)]) {
+      next.side = spatialSideAliases[fold(next.side)];
+    }
+  }
+}

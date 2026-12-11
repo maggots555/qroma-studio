@@ -7,8 +7,10 @@ import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
 import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
-  connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
+  autoEdgeFraction, connectorBounds, connectorFraction, connectorPathPoints, connectorPoints, connectorStroke,
+  detachConnectorEnds,
 } from "../../src/editor/connectors";
+import { connectorMagneticSnap, connectorSideOfEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
 import {
   contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
@@ -960,4 +962,95 @@ test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en form
   assert.equal(cleanedDesign?.flip, undefined);
   assert.equal(cleanedDesign?.flipY, undefined);
   assert.equal(cleanedDesign?.badgeBorderWidth, 4);
+});
+
+test("conectores inteligentes: borde automático dinámico, imán de puertos y operación connect con side", () => {
+  const panelA = layer("graphic", "Viñeta A", { style: "plain", x: 100, y: 100, width: 200, height: 100 });
+  const panelB = layer("graphic", "Viñeta B", { style: "plain", x: 420, y: 100, width: 200, height: 100 });
+  const line = layer("graphic", "Flecha", {
+    style: "connector",
+    connector: {
+      start: { x: 0.5, y: 0.5, layerId: panelA.id, auto: true },
+      end: { x: 0.5, y: 0.5, layerId: panelB.id, auto: true },
+      thickness: 6,
+    },
+  });
+
+  // 1. Con B a la derecha de A, el borde automático conecta A.right (300, 150) -> B.left (420, 150).
+  const horiz = connectorPoints(line, new Map([[panelA.id, panelA], [panelB.id, panelB]]));
+  assert.deepEqual(horiz.start, { x: 300, y: 150 });
+  assert.deepEqual(horiz.end, { x: 420, y: 150 });
+
+  // 2. Al mover B debajo de A (incluso ligeramente corrido en X), cambia automáticamente a A.bottom -> B.top.
+  const panelBBelow = { ...panelB, x: 140, y: 280 };
+  const vert = connectorPoints(line, new Map([[panelA.id, panelA], [panelB.id, panelBBelow]]));
+  assert.deepEqual(vert.start, { x: 200, y: 200 });
+  assert.deepEqual(vert.end, { x: 240, y: 280 });
+
+  // 3. En un panel ancho (960×310), un destino debajo pero desplazado 200 px en X igual elige el borde inferior (0.5, 1).
+  assert.deepEqual(
+    autoEdgeFraction({ x: 60, y: 200, width: 960, height: 310, rotation: 0 }, { x: 740, y: 700 }),
+    { x: 0.5, y: 1 },
+  );
+
+  // 4. Con override (arrastre en vivo del extremo final hacia arriba de A), el inicio automático gira a A.top.
+  const dragging = connectorPoints(line, new Map([[panelA.id, panelA], [panelB.id, panelB]]), line, {
+    end: "end",
+    point: { x: 200, y: 20 },
+  });
+  assert.deepEqual(dragging.start, { x: 200, y: 100 });
+  assert.deepEqual(dragging.end, { x: 200, y: 20 });
+
+  // 5. Imán de puertos: atrae cerca de bordes (incluso en halo exterior) y centro (auto), pero respeta puntos manuales.
+  const snapRight = connectorMagneticSnap([panelA], { x: 306, y: 150 }, 1, false);
+  assert.ok(snapRight && snapRight.snapped?.side === "right" && snapRight.auto === false);
+  assert.deepEqual(snapRight.fraction, { x: 1, y: 0.5 });
+
+  const snapAuto = connectorMagneticSnap([panelA], { x: 202, y: 149 }, 1, false);
+  assert.ok(snapAuto && snapAuto.snapped?.side === "auto" && snapAuto.auto === true);
+
+  const manualInside = connectorMagneticSnap([panelA], { x: 140, y: 125 }, 1, false);
+  assert.ok(manualInside && manualInside.snapped === null && manualInside.auto === false);
+  assert.deepEqual(manualInside.fraction, { x: 0.2, y: 0.25 });
+
+  // Un punto fuera de la caja junto a una esquina (sin tocar un puerto) NO debe secuestrar el extremo libre.
+  assert.equal(connectorMagneticSnap([panelA], { x: 92, y: 102 }, 1, false), null);
+  assert.equal(connectorMagneticSnap([panelA], { x: 200, y: 150 }, 1, true), null);
+
+  // normalizeRecipe traduce alias en español para connect.side ("automático", "abajo").
+  const normalizedConnect = normalizeRecipe({
+    changes: [
+      { op: "connect", layer: "Flecha", end: "start", to: "Viñeta A", side: "automático" },
+      { op: "connect", layer: "Flecha", end: "end", to: "Viñeta B", side: "abajo" },
+    ],
+  }) as { changes: Array<{ side?: string }> };
+  assert.equal(normalizedConnect.changes[0].side, "auto");
+  assert.equal(normalizedConnect.changes[1].side, "bottom");
+
+  // 6. resolveConnectChange soporta side ("auto" y fijos), omisión de x/y con to, y rechaza side sin to.
+  const autoPatch = resolveConnectChange(line, panelA, { end: "start", side: "auto" });
+  assert.deepEqual(autoPatch.connector?.start, { x: 0.5, y: 0.5, layerId: panelA.id, auto: true });
+  assert.equal(connectorSideOfEndpoint(autoPatch.connector!.start!), "auto");
+
+  const defaultAutoPatch = resolveConnectChange(line, panelA, { end: "start" });
+  assert.equal(defaultAutoPatch.connector?.start?.auto, true);
+
+  const bottomPatch = resolveConnectChange(line, panelA, { end: "start", side: "bottom" });
+  assert.deepEqual(bottomPatch.connector?.start, { x: 0.5, y: 1, layerId: panelA.id });
+  assert.equal(connectorSideOfEndpoint(bottomPatch.connector!.start!), "bottom");
+  assert.throws(() => resolveConnectChange(line, undefined, { end: "start", side: "top" }), /Usa side solo/);
+
+  // 7. Clonar plantilla conserva auto: true remapeado; soltar referencia guarda el borde resuelto y quita auto.
+  const doc = { ...blank("Diagrama", 800, 600), layers: [panelA, panelB, line] };
+  assert.equal(documentSchema.safeParse(doc).success, true);
+  const cloned = copyTemplate(doc);
+  const clonedLine = cloned.layers.find((entry) => entry.style === "connector")!;
+  const clonedA = cloned.layers.find((entry) => entry.name === "Viñeta A")!;
+  assert.equal(clonedLine.connector?.start?.layerId, clonedA.id);
+  assert.equal(clonedLine.connector?.start?.auto, true);
+
+  const detached = detachConnectorEnds(line, new Map([[panelA.id, panelA], [panelB.id, panelB]]), new Set([panelB.id]));
+  assert.equal(detached.connector?.start?.layerId, undefined);
+  assert.equal(detached.connector?.start?.auto, undefined);
+  assert.deepEqual(connectorPoints(detached, new Map([[panelB.id, panelB]])).start, { x: 300, y: 150 });
 });

@@ -346,9 +346,10 @@ export function Scene({
             stroke={selectionColor} strokeWidth={2} strokeScaleEnabled={false} dash={[5 / scale, 4 / scale]} />
         )}
         {connectorSelection && onChange && (
-          <ConnectorHandles item={connectorSelection} points={connectors.points(connectorSelection)} scale={scale}
-            onPreview={(end, point) => connectors.moveEnd(connectorSelection.id, end, point)}
-            onCommit={(end, point, free) => connectors.commitEnd(connectorSelection, end, point, free)} />
+          <ConnectorHandles item={connectorSelection} points={connectors.handlePoints(connectorSelection)} scale={scale}
+            snap={connectors.snapFor(connectorSelection.id)}
+            onPreview={(end, point, free) => connectors.moveEnd(connectorSelection.id, end, point, scale, free)}
+            onCommit={(end, point, free) => connectors.commitEnd(connectorSelection, end, point, scale, free)} />
         )}
       </Layer>
       {(activeGuides || safeArea) && (
