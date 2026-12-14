@@ -4,7 +4,8 @@ import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
-import { compactMeasurementReport } from "./compactMeasurement";
+import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "./compactMeasurement";
+import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
 import { renderContactSheet, type ContactSheetEntry } from "./contactSheet";
 import { describeResource } from "./resourcePreview";
@@ -14,6 +15,22 @@ import { download, pack } from "./storage";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 
+/**
+ * Aplica el nivel de detalle solicitado al informe de medición, garantizando que `warnings` vaya primero
+ * tanto en MCP como en el chat BYOK del navegador.
+ */
+function formatMeasurementOutput(
+  report: Awaited<ReturnType<typeof measureDocument>>,
+  warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"],
+  preview: string | undefined,
+  compact: boolean,
+  warningsOnly: boolean,
+) {
+  const full = orderMeasurementReport({ ...report, warnings, ...(preview && { preview }) });
+  if (warningsOnly) return warningsOnlyMeasurementReport(full);
+  return compact ? compactMeasurementReport(full) : full;
+}
+
 /** Aplica una receta con sus imágenes y devuelve las medidas junto con las claves que conserva el origen. */
 export async function measureComposition(
   input: unknown,
@@ -21,6 +38,7 @@ export async function measureComposition(
   includePreview = false,
   imageSources: readonly AgentImageSource[] = [],
   compact = false,
+  warningsOnly = false,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   // Se toman las claves antes de componer porque las capas nuevas reciben un id distinto por llamada.
@@ -30,8 +48,7 @@ export async function measureComposition(
   // El aviso nombra la capa ya compuesta. No impide exportar: informa, como el texto recortado.
   const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  const full = { ...report, warnings, ...(preview && { preview }) };
-  return compact ? compactMeasurementReport(full) : full;
+  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
 }
 
 // Son las secciones consultables por Gemini y el MCP. Todas salen del catálogo del editor.
@@ -148,16 +165,16 @@ export async function measureTextPhrase(input: PhraseMeasure) {
   return measurePhrase(input);
 }
 
-/** Devuelve una miniatura PNG de hasta 640 píxeles por lado para que el agente revise la composición. */
+/**
+ * Devuelve una miniatura PNG adaptada al formato del diseño (hasta 1440 px de lado y ~0.92 MP)
+ * para que el agente pueda leer texto pequeño incluso en formatos verticales largos como 1080×1920.
+ */
 async function previewOf(png: Blob) {
   const image = await createImageBitmap(png);
   try {
-    // Solo la miniatura cambia de tamaño. La descarga conserva las medidas de la receta.
-    const ratio = Math.min(1, 640 / Math.max(image.width, image.height));
-    const canvas = surface(
-      Math.max(1, Math.round(image.width * ratio)),
-      Math.max(1, Math.round(image.height * ratio)),
-    );
+    // Solo la miniatura cambia de tamaño. La descarga conserva las medidas originales de la receta.
+    const size = previewDimensions(image.width, image.height);
+    const canvas = surface(size.width, size.height);
     canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
   } finally {
@@ -199,14 +216,14 @@ export async function measureInBrowser(
   currentDoc?: TemplateDocument,
   includePreview = false,
   compact = false,
+  warningsOnly = false,
 ) {
   const originalLayerIds = currentDoc && new Set(currentDoc.layers.map(({ id }) => id));
   const doc = await compose(input, undefined, undefined, currentDoc);
   const report = await measureDocument(doc, originalLayerIds);
   const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  const full = { ...report, warnings, ...(preview && { preview }) };
-  return compact ? compactMeasurementReport(full) : full;
+  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
 }
 
 /**

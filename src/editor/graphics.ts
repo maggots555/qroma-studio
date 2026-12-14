@@ -1,6 +1,7 @@
 import { arcPath, arcStyles } from "./arcGeometry";
 import { bubblePath } from "./bubbleGeometry";
 import { generalGraphicGroups, generalGraphics, generalGraphicStyles } from "./generalGraphics";
+import { infographicGraphicGroups, infographicGraphics, infographicGraphicStyles } from "./infographicGraphics";
 import { reactionGraphicGroups, reactionGraphics, reactionGraphicStyles } from "./reactionGraphics";
 import { speedLinesPath } from "./speedLinesGeometry";
 
@@ -16,12 +17,13 @@ export const graphicStyles = [
   "steppedAccentLine",
   ...generalGraphicStyles,
   ...reactionGraphicStyles,
+  ...infographicGraphicStyles,
 ] as const;
 export type GraphicStyle = (typeof graphicStyles)[number];
 
 // Orden compartido por la galería y el selector de formas del inspector.
 export const graphicGroups = [
-  "Gráficos", ...generalGraphicGroups, ...reactionGraphicGroups, "Tramas", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas",
+  "Gráficos", ...generalGraphicGroups, ...reactionGraphicGroups, ...infographicGraphicGroups, "Tramas", "Tecnología", "Equipos", "Venta y servicio", "Pinceladas",
 ] as const;
 
 /** Cada recurso tiene un nombre visible, una categoría y un contorno SVG dibujado en su propia caja de ancho y alto. */
@@ -261,6 +263,7 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   },
   ...generalGraphics,
   ...reactionGraphics,
+  ...infographicGraphics,
 };
 
 /** Comprueba si el estilo guardado en una capa tiene un dibujo en el catálogo. */

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectQromaFile, readCatalog, readMeasurement, writeComposition } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] [--compacto] | componer <receta.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] [--compacto] [--solo-avisos] | componer <receta.json> [directorio-de-salida]";
 
 /**
  * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
@@ -11,11 +11,15 @@ const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recur
  */
 function readArgs(args) {
   const positional = [];
-  const options = { vista: false, compacto: false, recurso: undefined, recursos: undefined, parte: undefined, partes: undefined };
+  const options = {
+    vista: false, compacto: false, soloAvisos: false,
+    recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
+  };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
     else if (arg === "--compacto") options.compacto = true;
+    else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
@@ -53,7 +57,7 @@ async function main(argv) {
   }
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos) && command !== "catalogo") throw Error(help);
-  if (options.compacto && command !== "medir") throw Error(help);
+  if ((options.compacto || options.soloAvisos) && command !== "medir") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
     if ((options.recurso || options.recursos || options.parte || options.partes) && positional.length) throw Error(help);
@@ -68,7 +72,9 @@ async function main(argv) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
     const recipe = JSON.parse(await readFile(positional[0], "utf8"));
-    await printResult(await readMeasurement(recipe, { includePreview: options.vista, compact: options.compacto }));
+    await printResult(await readMeasurement(recipe, {
+      includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos,
+    }));
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {
     const recipe = JSON.parse(await readFile(positional[0], "utf8"));
     console.log(JSON.stringify(await writeComposition(recipe, { output: positional[1] }), null, 2));

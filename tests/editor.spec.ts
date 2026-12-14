@@ -4113,4 +4113,22 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   await expect(connectorBorderColor).toHaveValue("#18181b");
 });
 
+/** Comprueba que la galería de formas expone la categoría Infografía con íconos compatibles con borde cómic. */
+test("inserta íconos vectoriales de naturaleza e infografía desde la galería con borde cómic", async ({ page }) => {
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Infografía", exact: true }).click();
+  await dialog.getByRole("button", { name: "Hoja", exact: true }).click();
+
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("leafIcon");
+  const borderSlider = inspector.getByRole("slider", { name: "Grosor del borde" });
+  await borderSlider.fill("4");
+  await expect(borderSlider).toHaveValue("4");
+  await expect(inspector.getByLabel("Color del borde")).toBeVisible();
+});
+
 

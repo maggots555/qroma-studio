@@ -94,19 +94,23 @@ async function main() {
       }).optional().describe("Mide una frase sin diseño. No la combines con receta."),
       vistaPrevia: z.boolean().optional().describe("Con receta, adjunta la miniatura del diseño. No escribe archivos."),
       compacto: z.boolean().optional().describe("Con receta, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
+      soloAvisos: z.boolean().optional().describe("Con receta, devuelve solo warnings al inicio, dimensiones, safeArea y layerCount (sin el listado de capas) para iterar rápido."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ receta, frase, vistaPrevia, compacto, imagenes }) => {
+  }, async ({ receta, frase, vistaPrevia, compacto, soloAvisos, imagenes }) => {
     if (frase && receta) throw Error("Indica receta o frase, no las dos.");
     if (!frase && !receta) throw Error("Indica receta o frase.");
     if (frase) {
       if (imagenes) throw Error("Usa imagenes junto con receta.");
       if (vistaPrevia) throw Error("La frase no tiene vista previa.");
       if (compacto) throw Error("Usa compacto junto con receta.");
+      if (soloAvisos) throw Error("Usa soloAvisos junto con receta.");
       return result(await measureTextPhrase(frase));
     }
     const images = await readLocalImages(imagenes);
-    const data = await readMeasurement(receta, { includePreview: vistaPrevia, images, compact: Boolean(compacto) });
+    const data = await readMeasurement(receta, {
+      includePreview: vistaPrevia, images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
+    });
     return vistaPrevia ? resultWithPreview(data) : result(data);
   });
 

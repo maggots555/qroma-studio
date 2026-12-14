@@ -20,7 +20,7 @@ import {
   renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
 } from "./layerGroups";
 import {
-  assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, wordStyleSchema,
+  assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid,
   type LayerData, type TemplateDocument,
 } from "./model";
 import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
@@ -33,7 +33,9 @@ import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
 import { safeAreaForDocument } from "./safeArea";
 import { assets } from "./storage";
+import { addLayerChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
 import { styleWord } from "./wordStyles";
+import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { resolveRecipeGradient } from "./recipeDesignFields";
@@ -76,18 +78,8 @@ const compositionSchema = z.strictObject({
   size: z.strictObject({ width: documentSchema.shape.width, height: documentSchema.shape.height }).optional(),
   changes: z.array(z.discriminatedUnion("op", [
     z.strictObject({ op: z.literal("edit"), layer: layerRef, set: layerProperties }),
-    z.strictObject({
-      op: z.literal("style-word"), layer: layerRef, index: wordStyleSchema.shape.index,
-      set: z.strictObject({
-        ink: wordStyleSchema.shape.ink.nullable(),
-        bold: wordStyleSchema.shape.bold.nullable(),
-        italic: wordStyleSchema.shape.italic.nullable().describe("true activa cursiva, false deja la palabra recta y null hereda el estilo de la capa."),
-        fontSize: wordStyleSchema.shape.fontSize.nullable(),
-        highlight: wordStyleSchema.shape.highlight.nullable().describe("Color hex de la pastilla detrás de esta palabra, o null para quitarla."),
-        shadowColor: wordStyleSchema.shape.shadowColor.nullable().describe("Color hex de sombra para esta palabra, \"none\" para apagarla sobre una pastilla, o null para heredar la de la capa."),
-      }).nullable().describe("Ajustes de la palabra. Usa null para restaurar toda la palabra o una propiedad."),
-    }),
-    z.strictObject({ op: z.literal("add"), kind: layerSchema.shape.kind, name: layerName, set: layerProperties.optional() }),
+    styleWordChangeSchema(layerRef),
+    addLayerChangeSchema(layerRef, layerName, layerProperties),
     z.strictObject({ op: z.literal("remove"), layer: layerRef }),
     z.strictObject({ op: z.literal("move"), layer: layerRef, index: z.number().int().min(0) }),
     z.strictObject({ op: z.literal("align"), layers: z.array(layerRef).min(2).max(200), axis, fraction: z.union([z.literal(0), z.literal(0.5), z.literal(1)]) }),
@@ -320,9 +312,14 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     return;
   }
   if (change.op === "add") {
-    // Como en el editor, los fondos nuevos van debajo del contenido y las demás capas encima.
+    // Como en el editor, los fondos nuevos van debajo del contenido salvo que before/after fijen un lugar exacto.
     if (layers.length >= 200) throw Error("Se alcanzó el máximo de 200 capas.");
-    const index = change.kind === "background" ? layers.findLastIndex(({ kind }) => kind === "background") + 1 : layers.length;
+    const reference = change.before !== undefined
+      ? { index: layers.indexOf(findLayer(layers, change.before)), placement: "before" as const }
+      : change.after !== undefined
+        ? { index: layers.indexOf(findLayer(layers, change.after)), placement: "after" as const }
+        : undefined;
+    const index = resolveAddLayerIndex(layers, change.kind, reference?.index, reference?.placement);
     layers.splice(index, 0, addLayer(doc, change));
     return;
   }
@@ -364,8 +361,8 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       break;
     }
     case "style-word":
-      // La operación guarda la apariencia sobre el texto actual sin repartir el título en varias capas.
-      item.wordStyles = styleWord(item, change.index, change.set);
+      // La operación guarda la apariencia sobre el texto actual (por índice o palabra buscada) sin dividir la capa.
+      item.wordStyles = styleWord(item, change, change.set);
       break;
     case "remove":
       Object.assign(doc, removeLayerFromDocument(doc, item.id));

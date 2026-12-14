@@ -63,9 +63,82 @@ export function resolveWordStyles(text: string, stored?: StoredStyles) {
   return styles;
 }
 
-/** Guarda el estilo de una palabra sobre el texto actual. Un valor nulo restaura el ajuste de la capa. */
-export function styleWord(item: LayerData, index: number, patch: WordFormatPatch | null): StoredStyles | undefined {
+/** Selector admitido por la operación `style-word`: posición numérica o palabra buscada. */
+export type StyleWordSelector = {
+  index?: number;
+  match?: string;
+  occurrence?: number;
+};
+
+/** Quita signos de puntuación y símbolos solo en los extremos de una palabra, conservando su cuerpo. */
+function stripEdgePunctuation(word: string): string {
+  return word.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, "");
+}
+
+/** Normaliza una palabra a minúsculas sin puntuación en los extremos para comparaciones flexibles. */
+function normalizeMatchToken(word: string): string {
+  return stripEdgePunctuation(word).toLocaleLowerCase("es");
+}
+
+/**
+ * Resuelve el índice de palabra (base cero) a partir de `index` o de `match` (+ `occurrence` opcional, base 1).
+ * Si `match` incluye puntuación en sus extremos (p. ej. `"agua,"`), exige esa forma; si no, compara la palabra
+ * sin puntuación de borde (así `"agua"` encuentra tanto `"agua,"` como `"agua"` en orden) respetando mayúsculas
+ * primero y flexibilizando a minúsculas solo si no hubo coincidencias con esa capitalización.
+ */
+export function resolveStyleWordIndex(text: string, selector: StyleWordSelector): number {
+  if (selector.index !== undefined) return selector.index;
+  const query = selector.match?.trim() ?? "";
+  if (!query) throw Error("Indica index o match para elegir la palabra.");
+  if (/\s/u.test(query)) throw Error("match busca una sola palabra sin espacios.");
+  const occurrence = selector.occurrence ?? 1;
+  if (!Number.isInteger(occurrence) || occurrence < 1) {
+    throw Error("occurrence debe ser un entero mayor o igual a 1.");
+  }
+  const words = textWords(text);
+  const strippedQuery = stripEdgePunctuation(query);
+  const queryHasEdgePunctuation = strippedQuery !== query;
+
+  // Elige una sola lista coherente de coincidencias para que `occurrence` nunca mezcle criterios distintos.
+  let matches: number[] = [];
+  if (queryHasEdgePunctuation) {
+    for (let i = 0; i < words.length; i++) {
+      if (words[i] === query) matches.push(i);
+    }
+    if (!matches.length) {
+      const lowerQuery = query.toLocaleLowerCase("es");
+      for (let i = 0; i < words.length; i++) {
+        if (words[i].toLocaleLowerCase("es") === lowerQuery) matches.push(i);
+      }
+    }
+  } else {
+    for (let i = 0; i < words.length; i++) {
+      if (stripEdgePunctuation(words[i]) === query) matches.push(i);
+    }
+    if (!matches.length) {
+      const normalizedQuery = normalizeMatchToken(query);
+      for (let i = 0; i < words.length; i++) {
+        if (normalizeMatchToken(words[i]) === normalizedQuery) matches.push(i);
+      }
+    }
+  }
+
+  if (matches.length >= occurrence) return matches[occurrence - 1];
+  if (matches.length === 0) throw Error(`No se encontró la palabra «${query}» en el texto de la capa.`);
+  throw Error(`Solo hay ${matches.length} coincidencia${matches.length === 1 ? "" : "s"} de «${query}» en el texto de la capa.`);
+}
+
+/**
+ * Guarda el estilo de una palabra sobre el texto actual (elegida por índice o por `match`/`occurrence`).
+ * Valida primero que la capa sea de texto y un valor nulo restaura el ajuste de la capa.
+ */
+export function styleWord(
+  item: LayerData,
+  target: number | StyleWordSelector,
+  patch: WordFormatPatch | null,
+): StoredStyles | undefined {
   if (item.kind !== "text" || item.assetId) throw Error("El estilo por palabra se aplica a una capa de texto.");
+  const index = typeof target === "number" ? target : resolveStyleWordIndex(item.text, target);
   if (!Number.isInteger(index) || index < 0 || index >= textWords(item.text).length) {
     throw Error("No existe esa palabra en el texto de la capa.");
   }

@@ -453,7 +453,7 @@ test("el MCP enumera recursos, acerca y retoca una foto y devuelve los archivos 
     expect([pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)]).toEqual([760, 360]);
     const preview = result.content.find((content) => content.type === "image");
     expect(preview?.mimeType).toBe("image/png");
-    expect(Buffer.from(preview?.data ?? "", "base64").readUInt32BE(16)).toBe(640);
+    expect(Buffer.from(preview?.data ?? "", "base64").readUInt32BE(16)).toBe(760);
 
     // Una clave con forma válida sigue requiriendo que Qroma tenga ese recurso instalado.
     const rejected = await client.callTool({
@@ -3366,6 +3366,167 @@ test("el MCP admite compacto en qroma_medir y expone los nuevos recortes diverso
     expect(coverCheck.warnings.some((w) => w.code === "TEXT_COVERED" && w.layer === "Texto en aire")).toBe(false);
     expect(coverCheck.warnings.some((w) => w.code === "TEXT_COVERED" && w.layer === "Texto tapado")).toBe(true);
   } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba warnings primero, soloAvisos, vista previa nítida en 1080×1920 y style-word con match/occurrence. */
+test("el MCP expone warnings primero, soloAvisos, vista previa alta en 1080×1920 y style-word por texto", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Infografía vertical con match",
+      base: { type: "blank", width: 1080, height: 1920 },
+      changes: [
+        { op: "edit", layer: "Fondo", set: { color: "#15241b" } },
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular",
+          set: {
+            x: 80, y: 120, width: 920, height: 160, fontSize: 52, bold: true,
+            ink: "#f7f3e8", text: "Cuida el agua, ahorra agua hoy.",
+          },
+        },
+        { op: "style-word", layer: "Titular", match: "agua", occurrence: 2, set: { ink: "#7ee0a0" } },
+        { op: "style-word", layer: "Titular", match: "HOY", set: { ink: "#f4c430" } },
+      ],
+    };
+
+    // 1. qroma_medir coloca warnings primero y soloAvisos omite el listado de capas conservando vista previa nítida.
+    const summaryRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta, soloAvisos: true, vistaPrevia: true },
+    });
+    expect(summaryRes.isError, JSON.stringify(summaryRes.content)).not.toBe(true);
+    const summaryData = toolData(summaryRes) as Record<string, unknown>;
+    expect(Object.keys(summaryData)[0]).toBe("warnings");
+    expect(summaryData.warnings).toEqual([]);
+    expect(summaryData.layerCount).toBe(2);
+    expect("layers" in summaryData).toBe(false);
+
+    // 2. La vista previa en 1080×1920 sale a 720×1280 en lugar de reducirse a 360×640.
+    const preview = (summaryRes.content as Array<{ type: string; mimeType?: string; data?: string }>)
+      .find((content) => content.type === "image");
+    expect(preview?.mimeType).toBe("image/png");
+    const previewBytes = Buffer.from(preview?.data ?? "", "base64");
+    expect([previewBytes.readUInt32BE(16), previewBytes.readUInt32BE(20)]).toEqual([720, 1280]);
+
+    // 3. soloAvisos no se admite junto con frase.
+    const badPhrase = await client.callTool({
+      name: "qroma_medir",
+      arguments: { frase: { text: "Hola", font: "Arial", fontSize: 32, bold: true }, soloAvisos: true },
+    });
+    expect(badPhrase.isError).toBe(true);
+
+    // 4. Al componer, style-word con match/occurrence se guarda como índices reales (4 = segunda "agua", 5 = "hoy.").
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed) as { qroma: string };
+    output = dirname(qroma);
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    const titular = doc.layers.find((layer) => layer.name === "Titular");
+    expect(titular?.wordStyles?.words).toEqual([
+      { index: 4, ink: "#7ee0a0" },
+      { index: 5, ink: "#f4c430" },
+    ]);
+
+    // 5. Combinar index y match en style-word se rechaza claramente.
+    const invalidMatch = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...receta,
+          changes: [
+            ...receta.changes.slice(0, 2),
+            { op: "style-word", layer: "Titular", index: 0, match: "Cuida", set: { bold: true } },
+          ],
+        },
+      },
+    });
+    expect(invalidMatch.isError).toBe(true);
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+/** Comprueba before/after en add y el catálogo de los 8 íconos vectoriales de naturaleza e infografía. */
+test("el MCP ordena capas nuevas con before/after en add y expone los íconos de Infografía", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    // 1. Los 8 íconos de Infografía aparecen en el catálogo de formas.
+    const formas = toolData(await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "formas" },
+    })) as { styles: { graphic: Array<{ id: string; group?: string }> } };
+    const infoIds = formas.styles.graphic.filter((item) => item.group === "Infografía").map((item) => item.id);
+    expect(infoIds).toEqual([
+      "leafIcon", "globeIcon", "waterDrop", "sunIcon", "recycleIcon", "sproutIcon", "barChartIcon", "trendUpIcon",
+    ]);
+
+    // 2. Inserta un conector detrás de Tarjeta A usando before y un ícono Hoja justo después con after.
+    const receta = {
+      name: "Orden de capas e íconos",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "add", kind: "graphic", name: "Tarjeta A", set: { style: "plain", x: 80, y: 120, width: 220, height: 140, color: "#e4f6ea" } },
+        { op: "add", kind: "graphic", name: "Tarjeta B", set: { style: "plain", x: 500, y: 120, width: 220, height: 140, color: "#fff8db" } },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Conector trasero",
+          before: "Tarjeta A",
+          set: { style: "connector", x: 300, y: 180, width: 200, height: 20, color: "#1f7a4c" },
+        },
+        { op: "connect", layer: "Conector trasero", end: "start", to: "Tarjeta A", side: "right" },
+        { op: "connect", layer: "Conector trasero", end: "end", to: "Tarjeta B", side: "left" },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Hoja ecológica",
+          after: "Tarjeta A",
+          set: {
+            style: "leafIcon", x: 140, y: 145, width: 80, height: 84, color: "#1f7a4c",
+            design: { badgeBorderWidth: 3, badgeBorderColor: "#15241b" },
+          },
+        },
+      ],
+    };
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed) as { qroma: string };
+    output = dirname(qroma);
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    expect(doc.layers.map((item) => item.name)).toEqual([
+      "Fondo",
+      "Conector trasero",
+      "Tarjeta A",
+      "Hoja ecológica",
+      "Tarjeta B",
+    ]);
+
+    // 3. Combinar before y after en el mismo add se rechaza.
+    const invalidOrder = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...receta,
+          changes: [
+            receta.changes[0],
+            { op: "add", kind: "graphic", name: "Conflicto", before: "Tarjeta A", after: "Tarjeta A", set: { style: "sunIcon" } },
+          ],
+        },
+      },
+    });
+    expect(invalidOrder.isError).toBe(true);
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
     await client.close();
   }
 });

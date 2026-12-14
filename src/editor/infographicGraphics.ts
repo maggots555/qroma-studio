@@ -1,0 +1,106 @@
+/**
+ * Catálogo de íconos vectoriales de naturaleza, ecología y datos para infografías y carteles educativos.
+ * Cada contorno se define en su propia caja SVG y se pinta con el color principal de la capa.
+ * Los huecos internos se recorren en sentido antihorario para recortar limpiamente en Konva y SVG.
+ */
+
+export const infographicGraphicGroups = ["Infografía"] as const;
+export type InfographicGraphicGroup = (typeof infographicGraphicGroups)[number];
+
+/** Claves de íconos de naturaleza e infografía en el orden en que aparecen en la galería y el inspector. */
+export const infographicGraphicStyles = [
+  "leafIcon",
+  "globeIcon",
+  "waterDrop",
+  "sunIcon",
+  "recycleIcon",
+  "sproutIcon",
+  "barChartIcon",
+  "trendUpIcon",
+] as const;
+
+export type InfographicGraphicStyle = (typeof infographicGraphicStyles)[number];
+
+/** Comprueba si el estilo corresponde a uno de los íconos vectoriales de naturaleza e infografía. */
+export function isInfographicGraphicStyle(style: string): style is InfographicGraphicStyle {
+  return (infographicGraphicStyles as readonly string[]).includes(style);
+}
+
+type InfographicGraphic = {
+  name: string;
+  group: InfographicGraphicGroup;
+  width: number;
+  height: number;
+  path: string;
+};
+
+/**
+ * Definición vectorial de los íconos de naturaleza e infografía.
+ * La consumen graphics.ts, badgeBorder.ts, la galería de formas, el inspector, las recetas y el catálogo MCP.
+ */
+export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGraphic> = {
+  leafIcon: {
+    name: "Hoja",
+    group: "Infografía",
+    width: 92,
+    height: 96,
+    // Hoja inclinada en sentido antihorario con tallo inferior y nervadura central perforada en sentido horario.
+    path: "M84 4C52 4 22 20 14 52C11 63 13 73 19 81L6 91L12 96L25 86C34 90 45 91 56 86C82 74 92 42 88 10C88 6 86 4 84 4Z M72 22L34 60L30 56L68 18Z",
+  },
+  globeIcon: {
+    name: "Planeta",
+    group: "Infografía",
+    width: 100,
+    height: 100,
+    // Globo terráqueo con ecuador horizontal y meridiano elíptico, recortando seis ventanas en sentido antihorario.
+    path: "M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z M50 10C36 10 30 26 30 46H70C70 26 64 10 50 10Z M30 54C30 74 36 90 50 90C64 90 70 74 70 54Z M33 13A41 41 0 0 0 9 46H22C22 30 26 19 33 13Z M9 54A41 41 0 0 0 33 87C26 81 22 70 22 54Z M78 46H91A41 41 0 0 0 67 13C74 19 78 30 78 46Z M67 87A41 41 0 0 0 91 54H78C78 70 74 81 67 87Z",
+  },
+  waterDrop: {
+    name: "Gota de agua",
+    group: "Infografía",
+    width: 72,
+    height: 100,
+    // Gota simétrica con brillo curvo interior perforado en sentido antihorario.
+    path: "M36 0C48 24 72 45 72 66C72 86 56 100 36 100C16 100 0 86 0 66C0 45 24 24 36 0Z M24 54C18 62 18 73 24 81C27 85 32 82 29 76C25 69 25 62 29 56C32 51 27 49 24 54Z",
+  },
+  sunIcon: {
+    name: "Sol",
+    group: "Infografía",
+    width: 100,
+    height: 100,
+    // Disco solar central rodeado por ocho rayos independientes para máxima legibilidad en tamaños chicos.
+    path: "M50 24A26 26 0 1 1 50 76A26 26 0 1 1 50 24Z M45 0H55V16H45Z M45 84H55V100H45Z M0 45H16V55H0Z M84 45H100V55H84Z M14 19L21 12L32 23L25 30Z M68 77L75 70L86 81L79 88Z M79 12L86 19L75 30L68 23Z M25 70L32 77L21 88L14 81Z",
+  },
+  recycleIcon: {
+    name: "Reciclaje",
+    group: "Infografía",
+    width: 100,
+    height: 94,
+    // Tres flechas gruesas en ciclo triangular (arriba derecha, abajo derecha y subida izquierda).
+    path: "M42 4H62L76 28L85 23L78 44L56 39L65 34L54 16H36Z M90 52L80 70L68 90H44V94L28 80L44 66V74H62L74 52Z M10 74L0 56L16 28L7 23L29 18L36 39L27 34L16 54L24 68Z",
+  },
+  sproutIcon: {
+    name: "Brote",
+    group: "Infografía",
+    width: 96,
+    height: 96,
+    // Dos hojas opuestas que nacen de un tallo central firme sobre una base curva de tierra.
+    path: "M44 42C44 20 26 6 6 8C6 28 20 44 44 44V80H18Q12 80 12 88V94H84V88Q84 80 78 80H52V52C76 52 90 36 90 16C70 14 52 24 52 44V42Z",
+  },
+  barChartIcon: {
+    name: "Gráfica de barras",
+    group: "Infografía",
+    width: 100,
+    height: 88,
+    // Tres barras ascendentes con línea base sólida debajo para datos y comparativas.
+    path: "M8 46H28V72H8Z M40 24H60V72H40Z M72 0H92V72H72Z M0 78H100V88H0Z",
+  },
+  trendUpIcon: {
+    name: "Tendencia",
+    group: "Infografía",
+    width: 100,
+    height: 84,
+    // Curva quebrada en ascenso con cabeza de flecha gruesa hacia arriba a la derecha.
+    path: "M0 74L32 42L52 60L78 24L64 20L98 2L94 38L84 30L54 74L32 54L8 84Z",
+  },
+};

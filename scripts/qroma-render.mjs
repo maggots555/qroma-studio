@@ -215,13 +215,16 @@ export async function compareQromaFiles(originalPath, revisedPath) {
 }
 
 /** Ejecuta la misma receta que el renderizador y devuelve su informe en píxeles sin crear una carpeta de salida. */
-export async function readMeasurement(input, { includePreview = false, archive, phrase, images, compact = false } = {}) {
+export async function readMeasurement(
+  input,
+  { includePreview = false, archive, phrase, images, compact = false, warningsOnly = false } = {},
+) {
   if (phrase) return measureTextPhrase(phrase);
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact }) =>
-      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact),
-    { entry, input, archiveUrl, includePreview, imageSources, compact },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly }) =>
+      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly },
   ), { archive: opened, images });
 }
 

@@ -16,7 +16,7 @@ import {
   contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
-import { resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import { resolveStyleWordIndex, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
 import { contactSheetLayout } from "../../src/editor/contactSheet";
@@ -44,7 +44,10 @@ import { editorialPatterns, halftoneProgress } from "../../src/editor/editorialP
 import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "../../src/editor/memePresets";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
 import { normalizedRatio, photoVisibleBounds } from "../../src/editor/opaqueBounds";
-import { compactMeasurementReport } from "../../src/editor/compactMeasurement";
+import { resolveAddLayerIndex } from "../../src/editor/addLayerOrder";
+import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
+import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
+import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSamples } from "../../src/editor/photoCatalog";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
@@ -1261,4 +1264,87 @@ test("normalizeRecipe normaliza ángulos negativos y mayores a 360 en design.ang
   assert.equal(normalized.changes[1].set?.design?.arcStart, 315);
   assert.equal(normalized.changes[2].set?.design?.angle, 45);
   assert.equal(normalized.changes[3].set?.design?.angle, 360);
+});
+
+test("orderMeasurementReport coloca warnings primero y warningsOnlyMeasurementReport omite capas", () => {
+  const full = {
+    name: "Infografía",
+    width: 1080,
+    height: 1920,
+    safeArea: { left: 54, top: 96, right: 54, bottom: 96 },
+    layers: [
+      { index: 0, name: "Fondo", kind: "background" },
+      { index: 1, name: "Titular", kind: "text" },
+    ],
+    warnings: [{ layer: "Titular", index: 1, code: "LOW_CONTRAST", ratio: 3.1, minimum: 4.5 }],
+    preview: "abc123",
+  };
+
+  const ordered = orderMeasurementReport(full);
+  assert.equal(Object.keys(ordered)[0], "warnings");
+
+  const summary = warningsOnlyMeasurementReport(ordered);
+  assert.equal(Object.keys(summary)[0], "warnings");
+  assert.deepEqual(summary.warnings, full.warnings);
+  assert.equal(summary.layerCount, 2);
+  assert.equal("layers" in summary, false);
+  assert.equal(summary.preview, "abc123");
+});
+
+test("previewDimensions conserva nitidez en formatos altos y respeta topes de lado, área y entradas inválidas", () => {
+  assert.deepEqual(previewDimensions(1080, 1920), { width: 720, height: 1280 });
+  assert.deepEqual(previewDimensions(1080, 1080), { width: 960, height: 960 });
+  assert.deepEqual(previewDimensions(760, 360), { width: 760, height: 360 });
+  const extraTall = previewDimensions(1080, 3000);
+  assert.equal(extraTall.height, maxPreviewSide);
+  assert.ok(extraTall.width > 500);
+  assert.deepEqual(previewDimensions(0, -10), { width: 1, height: 1 });
+  assert.deepEqual(previewDimensions(Number.NaN, Number.POSITIVE_INFINITY), { width: 1, height: 1 });
+});
+
+test("resolveStyleWordIndex resuelve por index, match con puntuación en bordes, mayúsculas y occurrence sin mezclar criterios", () => {
+  const frase = "Cuida el agua, ahorra agua hoy.";
+  assert.equal(resolveStyleWordIndex(frase, { index: 2 }), 2);
+  // Sin puntuación en match, cuenta tanto "agua," como "agua" en orden natural.
+  assert.equal(resolveStyleWordIndex(frase, { match: "agua", occurrence: 1 }), 2);
+  assert.equal(resolveStyleWordIndex(frase, { match: "agua", occurrence: 2 }), 4);
+  // Con puntuación explícita en match, busca esa forma exacta.
+  assert.equal(resolveStyleWordIndex(frase, { match: "agua," }), 2);
+  // Insensible a mayúsculas y puntuación en bordes cuando no existe la capitalización exacta.
+  assert.equal(resolveStyleWordIndex(frase, { match: "HOY" }), 5);
+
+  const repetida = "El agua cuida el agua y nuestra salud.";
+  assert.equal(resolveStyleWordIndex(repetida, { match: "el", occurrence: 1 }), 3);
+  assert.throws(() => resolveStyleWordIndex(repetida, { match: "el", occurrence: 2 }), /Solo hay 1 coincidencia/);
+  assert.equal(resolveStyleWordIndex(repetida, { match: "EL", occurrence: 1 }), 0);
+  assert.equal(resolveStyleWordIndex(repetida, { match: "EL", occurrence: 2 }), 3);
+  assert.throws(() => resolveStyleWordIndex(repetida, { match: "fuego" }), /No se encontró la palabra/);
+  assert.throws(() => resolveStyleWordIndex(repetida, { match: "agua", occurrence: 3 }), /Solo hay 2 coincidencias/);
+  assert.throws(() => resolveStyleWordIndex(repetida, { match: "el agua" }), /una sola palabra sin espacios/);
+
+  // Si se aplica sobre una capa que no es de texto, falla por tipo de capa antes que por palabra ausente.
+  assert.throws(
+    () => styleWord(layer("graphic", "Caja"), { match: "agua" }, { bold: true }),
+    /capa de texto/,
+  );
+});
+
+test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before y after", () => {
+  const stack = [{ kind: "background" as const }, { kind: "graphic" as const }, { kind: "text" as const }];
+  assert.equal(resolveAddLayerIndex(stack, "background"), 1);
+  assert.equal(resolveAddLayerIndex(stack, "graphic"), 3);
+  assert.equal(resolveAddLayerIndex(stack, "graphic", 1, "before"), 1);
+  assert.equal(resolveAddLayerIndex(stack, "graphic", 1, "after"), 2);
+  assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
+});
+
+test("los 8 íconos de naturaleza e infografía están registrados en graphics y admiten borde cómic", () => {
+  assert.equal(infographicGraphicStyles.length, 8);
+  for (const style of infographicGraphicStyles) {
+    const entry = graphics[style];
+    assert.ok(entry, `Falta el gráfico ${style}`);
+    assert.equal(entry.group, "Infografía");
+    assert.ok(entry.width > 0 && entry.height > 0 && entry.path.length > 10);
+    assert.equal(acceptsBadgeBorder({ kind: "graphic", style, assetId: null }), true);
+  }
 });

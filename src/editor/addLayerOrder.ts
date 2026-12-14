@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { layerSchema, type LayerData } from "./model";
+
+/**
+ * Construye el esquema Zod de la operación `add` para recetas de composición.
+ * Permite insertar la nueva capa justo detrás (`before`) o delante (`after`) de otra capa existente,
+ * útil por ejemplo para conectores que se enlazan después de sus tarjetas pero deben dibujarse detrás.
+ */
+export function addLayerChangeSchema<
+  TRef extends z.ZodType,
+  TName extends z.ZodType,
+  TProps extends z.ZodType,
+>(layerRef: TRef, layerName: TName, layerProperties: TProps) {
+  return z.strictObject({
+    op: z.literal("add"),
+    kind: layerSchema.shape.kind,
+    name: layerName,
+    before: layerRef.optional()
+      .describe("Capa existente detrás de la cual se inserta la nueva capa. No combinar con after."),
+    after: layerRef.optional()
+      .describe("Capa existente delante de la cual se inserta la nueva capa. No combinar con before."),
+    set: layerProperties.optional(),
+  }).superRefine((change, ctx) => {
+    // Exige como máximo una referencia de orden para evitar ambigüedad en el apilamiento.
+    if (change.before !== undefined && change.after !== undefined) {
+      ctx.addIssue({ code: "custom", message: "Indica before o after en add, no los dos.", path: ["after"] });
+    }
+  });
+}
+
+/**
+ * Calcula la posición en el arreglo `layers` donde debe insertarse una capa nueva.
+ * Sin `placement`, los fondos van tras el último fondo y el resto arriba; con `before` o `after`,
+ * la capa entra justo detrás o justo delante del índice de referencia.
+ */
+export function resolveAddLayerIndex(
+  layers: readonly Pick<LayerData, "kind">[],
+  kind: LayerData["kind"],
+  referenceIndex?: number,
+  placement?: "before" | "after",
+): number {
+  if (placement && referenceIndex !== undefined) {
+    if (!Number.isInteger(referenceIndex) || referenceIndex < 0 || referenceIndex >= layers.length) {
+      throw Error("La capa de referencia para ordenar queda fuera de la lista.");
+    }
+    return placement === "before" ? referenceIndex : referenceIndex + 1;
+  }
+  return kind === "background"
+    ? layers.findLastIndex((item) => item.kind === "background") + 1
+    : layers.length;
+}
