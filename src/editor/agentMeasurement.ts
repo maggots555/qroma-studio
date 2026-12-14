@@ -21,13 +21,14 @@ import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
 import { recommendTextBox, type TextBoxRecommendation } from "./textFit";
+import { highlightSplitWarnings, type HighlightSplitWarning } from "./highlightSplitWarning";
 import { wordBreakWarnings, type WordBreakWarning } from "./wordBreakWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | (LayerReference & (
   | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
@@ -404,6 +405,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
         warnings.push(...wordBreakWarnings(item.name, index, item.text, text.lines));
+        warnings.push(...highlightSplitWarnings(item.name, index, item.text, text.words));
       }
 
       // El texto usa sus renglones. En logos y distintivos importa toda la caja, incluido su gráfico.

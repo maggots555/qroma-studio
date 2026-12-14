@@ -28,6 +28,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   progress: number.min(progressBarLimits.progress.min).max(progressBarLimits.progress.max)
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
+  segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
+    .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
   trackColor: hex.describe("Color hexadecimal de la pista de fondo de una barra de progreso (style progressBar).").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),

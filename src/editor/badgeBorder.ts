@@ -1,4 +1,5 @@
 import { acceptsBubbleTail } from "./bubbleGeometry";
+import { isEditorialGraphicStyle } from "./editorialGraphics";
 import type { LayerData } from "./model";
 import { isInfographicGraphicStyle } from "./infographicGraphics";
 import { isReactionGraphicStyle } from "./reactionGraphics";
@@ -59,9 +60,12 @@ export const borderedGraphicStyles = new Set<LayerData["style"]>([
   "quoteMarks",
 ]);
 
-/** Indica si una forma vectorial del catálogo (reacción, infografía o forma geométrica/editorial rellena) pinta borde cómic. */
+/** Indica si una forma vectorial del catálogo (reacción, infografía, editorial o geométrica rellena) pinta borde cómic. */
 export function isBorderedGraphicStyle(style: LayerData["style"]) {
-  return isReactionGraphicStyle(style) || isInfographicGraphicStyle(style) || borderedGraphicStyles.has(style);
+  return isReactionGraphicStyle(style)
+    || isInfographicGraphicStyle(style)
+    || isEditorialGraphicStyle(style)
+    || borderedGraphicStyles.has(style);
 }
 
 /** Indica si un distintivo relleno, rectángulo gráfico, globo o forma vectorial rellena admite un borde configurable alrededor. */

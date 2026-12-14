@@ -26,7 +26,7 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash",
-  "progress", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
+  "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",

@@ -46,8 +46,9 @@ async function main() {
 
   // Los selectores simples y agrupados consultan las mismas secciones del catálogo.
   const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
+  const photoCategory = z.enum(["tecnologia", "reparacion", "memes", "garabatos", "collage", "estilo-de-vida"]);
   register("qroma_catalogo", {
-    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note, crop y, si tiene fondo transparente, opaqueBounds (caja visible sin aire transparente, de 0 a 1). Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
+    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note, crop y, si tiene fondo transparente, opaqueBounds (caja visible sin aire transparente, de 0 a 1). Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas, y categoria para filtrar fotos por familia y reducir el JSON. Elige un solo selector.",
     inputSchema: z.strictObject({
       id: z.string().optional().describe("Identificador de una plantilla del catálogo."),
       recurso: z.string().optional().describe("Identificador de una foto, un logo, un gráfico o una forma. No es una plantilla."),
@@ -56,13 +57,15 @@ async function main() {
       parte: catalogSection.optional()
         .describe("Trozo del catálogo. No lo combines con id ni con recurso."),
       partes: z.array(catalogSection).min(2).max(5).optional().describe("Dos a cinco secciones distintas, sin otro selector."),
+      categoria: photoCategory.optional()
+        .describe("Filtra la sección fotos por familia (tecnologia, reparacion, memes, garabatos, collage o estilo-de-vida) para reducir el tamaño de la respuesta."),
       vistaPrevia: z.boolean().optional().describe("Con recurso adjunta su miniatura; con recursos adjunta una sola hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ id, recurso, recursos, parte, partes, vistaPrevia }) => {
+  }, async ({ id, recurso, recursos, parte, partes, categoria, vistaPrevia }) => {
     // El mismo dibujante arma las secciones y conserva la miniatura de un recurso o la hoja de contacto de un lote.
     const data = await readCatalog({
-      id, resource: recurso, resources: recursos, part: parte, parts: partes, includePreview: vistaPrevia,
+      id, resource: recurso, resources: recursos, part: parte, parts: partes, category: categoria, includePreview: vistaPrevia,
     });
     return (recurso || recursos) && vistaPrevia ? resultWithPreview(data) : result(data);
   });
@@ -83,7 +86,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si una pastilla continua de marcador quedó partida entre dos o más renglones (HIGHLIGHT_SPLIT, con highlight, words, text, parts y lines), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),

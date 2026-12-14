@@ -27,16 +27,24 @@ export type ExpandedSlideRecipe = {
 /**
  * Genera un nombre de archivo seguro y ordenado para una lámina (ej. "01-portada-salud-mental").
  * Elimina acentos, espacios y caracteres especiales para evitar rutas problemáticas en cualquier sistema.
+ * Si el nombre ya comienza con el número de esta lámina (ej. "01-portada" o "1. Portada" en el índice 0),
+ * retira el prefijo repetido para no producir nombres como "01-01-portada".
  */
 export function slideFileSlug(name: string, index: number): string {
-  const prefix = String(index + 1).padStart(2, "0");
-  const clean = name
+  const slideNumber = index + 1;
+  const prefix = String(slideNumber).padStart(2, "0");
+  const normalized = name
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
+    .replace(/^-+|-+$/g, "");
+  // Solo retira el prefijo numérico inicial cuando coincide con el índice de la lámina actual;
+  // así conserva años ("2026-guia") o capítulos con otra numeración ("01-tema" en la lámina 02).
+  const leadingMatch = /^0*(\d+)(?:-(.*))?$/.exec(normalized);
+  const withoutDuplicatePrefix =
+    leadingMatch && Number(leadingMatch[1]) === slideNumber ? (leadingMatch[2] ?? "") : normalized;
+  const clean = withoutDuplicatePrefix.slice(0, 48).replace(/-+$/g, "");
   return clean ? `${prefix}-${clean}` : `${prefix}-lamina`;
 }
 

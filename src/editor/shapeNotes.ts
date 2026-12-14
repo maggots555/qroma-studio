@@ -20,7 +20,7 @@ export const shapeNotes: Record<string, string> = {
   polaroidFrame: "Marco polaroid con ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
   arrowThin: "Flecha fina que apunta a la derecha. Ideal para señalizar detalles en carteles e invitaciones.",
   megaphoneIcon: "Apunta hacia la derecha. Es solo el icono; el texto va en otra capa.",
-  progressBar: "Barra de progreso paramétrica. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
+  progressBar: "Barra de progreso paramétrica. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
 };
 
 export const arcNote = "Arco horario desde arriba. Una apertura de 360° dibuja un anillo cerrado.";

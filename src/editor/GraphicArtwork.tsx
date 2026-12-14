@@ -74,7 +74,43 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
   }
   if (isProgressBarStyle(style)) {
     // La barra de progreso dibuja pista de fondo, relleno activo (sólido o degradado) y contorno opcional por encima.
+    // Cuando `design.segments` está entre 2 y 12, dibuja bloques iguales estilo historias con relleno progresivo.
     const bar = progressBarGeometry(item);
+    const shadow = shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle);
+    if (bar.segmentBoxes.length > 0) {
+      return <Group>
+        {bar.segmentBoxes.map((seg) => <Group key={seg.index}>
+          <Rect
+            x={seg.trackX}
+            y={bar.inset}
+            width={seg.trackWidth}
+            height={seg.trackHeight}
+            fill={bar.trackColor}
+            cornerRadius={seg.radius}
+            {...shadow}
+          />
+          {seg.fillWidth > 0 && <Rect
+            x={seg.innerX}
+            y={bar.innerInset}
+            width={seg.fillWidth}
+            height={seg.innerHeight}
+            {...shapeFillProps(item, seg.innerWidth, seg.innerHeight)}
+            cornerRadius={seg.fillRadius}
+          />}
+          {bar.strokeWidth > 0 && <Rect
+            x={seg.trackX}
+            y={bar.inset}
+            width={seg.trackWidth}
+            height={seg.trackHeight}
+            cornerRadius={seg.radius}
+            stroke={bar.stroke}
+            strokeWidth={bar.strokeWidth}
+            lineJoin="round"
+            {...(bar.dash ? { dash: bar.dash, lineCap: "round" as const } : {})}
+          />}
+        </Group>)}
+      </Group>;
+    }
     return <Group>
       <Rect
         x={bar.inset}
@@ -83,7 +119,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
         height={bar.trackHeight}
         fill={bar.trackColor}
         cornerRadius={bar.radius}
-        {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+        {...shadow}
       />
       {bar.fillWidth > 0 && <Rect
         x={bar.innerInset}

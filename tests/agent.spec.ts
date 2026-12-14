@@ -3715,4 +3715,169 @@ test("el MCP mide y compone una serie de láminas con base.blank.color y conecto
   }
 });
 
+/** Comprueba filtro de fotos por categoría en qroma_catalogo, HIGHLIGHT_SPLIT en qroma_medir y slugs sin prefijo duplicado en serie. */
+test("el MCP filtra fotos por categoría, avisa HIGHLIGHT_SPLIT y no duplica prefijos numéricos en serie", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. qroma_catalogo con categoria devuelve solo esa familia de fotos junto con el resumen de categorías.
+    const filtered = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "fotos", categoria: "memes" },
+    });
+    expect(filtered.isError, JSON.stringify(filtered.content)).not.toBe(true);
+    const catalogData = toolData(filtered) as {
+      parte: string;
+      category: string;
+      categories: Record<string, number>;
+      images: { id: string }[];
+    };
+    expect(catalogData.parte).toBe("fotos");
+    expect(catalogData.category).toBe("memes");
+    expect(catalogData.images.length).toBe(catalogData.categories.memes);
+    expect(catalogData.images.some((image) => image.id === "studio-gato-sorprendido")).toBe(true);
+    expect(catalogData.images.some((image) => image.id === "studio-laptop")).toBe(false);
+
+    // Combinar categoria con una sección que no incluye fotos debe fallar con error claro.
+    const invalidFilter = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "fuentes", categoria: "memes" },
+    });
+    expect(invalidFilter.isError).toBe(true);
+
+    // 2. qroma_medir detecta HIGHLIGHT_SPLIT cuando una pastilla continua se parte entre dos renglones.
+    const splitRecipe = {
+      name: "Pastilla partida",
+      base: { type: "blank", width: 800, height: 600, color: "#f5efe6" },
+      changes: [
+        {
+          op: "add",
+          kind: "text",
+          name: "Frase",
+          set: {
+            text: "Vivir sin un guion escrito de antemano",
+            x: 80,
+            y: 120,
+            width: 320,
+            height: 220,
+            font: "Inter Variable",
+            fontSize: 34,
+            ink: "#1b1f2a",
+          },
+        },
+        {
+          op: "style-word",
+          layer: "Frase",
+          match: "guion escrito de antemano",
+          set: { highlight: "#e8c547", ink: "#1b1f2a", bold: true },
+        },
+      ],
+    };
+    const splitMeasured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: splitRecipe, soloAvisos: true },
+    });
+    expect(splitMeasured.isError, JSON.stringify(splitMeasured.content)).not.toBe(true);
+    const splitReport = toolData(splitMeasured) as {
+      warnings: Array<{ code: string; layer?: string; highlight?: string; text?: string; parts?: string[]; lines?: number[] }>;
+    };
+    const splitWarning = splitReport.warnings.find((warning) => warning.code === "HIGHLIGHT_SPLIT" && warning.layer === "Frase");
+    expect(splitWarning).toMatchObject({
+      code: "HIGHLIGHT_SPLIT",
+      layer: "Frase",
+      highlight: "#e8c547",
+      text: "guion escrito de antemano",
+    });
+    expect((splitWarning?.parts?.length ?? 0)).toBeGreaterThanOrEqual(2);
+    expect((splitWarning?.lines?.length ?? 0)).toBeGreaterThanOrEqual(2);
+
+    // 3. Una serie cuyas láminas ya comienzan con "01-" y "02-" no duplica el prefijo en slug.
+    const seriesMeasured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        serie: {
+          base: { type: "blank", width: 600, height: 600, color: "#f5efe6" },
+          shared: [],
+          slides: [
+            { name: "01-portada", changes: [] },
+            { name: "02-cierre", changes: [] },
+          ],
+        },
+      },
+    });
+    expect(seriesMeasured.isError, JSON.stringify(seriesMeasured.content)).not.toBe(true);
+    const seriesReport = toolData(seriesMeasured) as { slides: { slug: string }[] };
+    expect(seriesReport.slides.map((slide) => slide.slug)).toEqual(["01-portada", "02-cierre"]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba los 7 íconos editoriales conceptuales y la barra de progreso segmentada (design.segments) por MCP. */
+test("el MCP expone íconos editoriales conceptuales y compone progressBar segmentada", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const forms = await client.callTool({ name: "qroma_catalogo", arguments: { parte: "formas" } });
+    expect(forms.isError, JSON.stringify(forms.content)).not.toBe(true);
+    const formIds = (toolData(forms) as { styles: { graphic: { id: string }[] } }).styles.graphic.map(({ id }) => id);
+    for (const id of ["compassIcon", "hourglassIcon", "scaleIcon", "eyeIcon", "lightbulbIcon", "brainIcon", "keyIcon"]) {
+      expect(formIds).toContain(id);
+    }
+
+    const receta = {
+      name: "Carrusel editorial",
+      base: { type: "blank", width: 800, height: 800, color: "#f5efe6" },
+      palette: { colors: ["#f5efe6", "#1b1f2a", "#e8c547", "#3b556e"], fonts: ["Fraunces", "Inter Variable"] },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Avance",
+          set: {
+            style: "progressBar",
+            x: 80,
+            y: 72,
+            width: 640,
+            height: 16,
+            color: "#e8c547",
+            design: { progress: 60, segments: 5, trackColor: "#3b556e", badgeBorderWidth: 2, badgeBorderColor: "#1b1f2a" },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Brújula",
+          set: {
+            style: "compassIcon",
+            x: 320,
+            y: 260,
+            width: 160,
+            height: 160,
+            color: "#3b556e",
+            design: { badgeBorderWidth: 3, badgeBorderColor: "#1b1f2a" },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    expect((toolData(measured) as { warnings: unknown[] }).warnings).toEqual([]);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const files = toolData(composed) as { directory: string; qroma: string; png: string };
+    output = files.directory;
+    const savedDoc: TemplateDocument = JSON.parse(strFromU8(unzipSync(await readFile(files.qroma))["template.json"]));
+    const barLayer = savedDoc.layers.find((layer) => layer.name === "Avance");
+    const iconLayer = savedDoc.layers.find((layer) => layer.name === "Brújula");
+    expect(barLayer?.design?.segments).toBe(5);
+    expect(iconLayer?.style).toBe("compassIcon");
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
 

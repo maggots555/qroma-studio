@@ -4145,12 +4145,22 @@ test("inserta íconos vectoriales de naturaleza e infografía desde la galería 
   const progressSlider = inspector.getByRole("slider", { name: "Progreso" });
   await progressSlider.fill("80");
   await expect(progressSlider).toHaveValue("80");
+  const segmentsSlider = inspector.getByRole("slider", { name: "Segmentos" });
+  await segmentsSlider.fill("5");
+  await expect(segmentsSlider).toHaveValue("5");
   await inspector.getByRole("combobox", { name: "Relleno de la forma" }).selectOption("gradient");
   await expect(inspector.getByLabel("Color final")).toBeVisible();
   await inspector.getByRole("slider", { name: "Grosor del borde" }).fill("3");
   const dashSelect = inspector.getByRole("combobox", { name: "Estilo del borde" });
   await dashSelect.selectOption("dashed");
   await expect(dashSelect).toHaveValue("dashed");
+
+  // Comprueba un ícono editorial conceptual (Brújula) y su compatibilidad con borde desde la galería.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Editorial", exact: true }).click();
+  await dialog.getByRole("button", { name: "Brújula", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("compassIcon");
+  await expect(inspector.getByRole("slider", { name: "Grosor del borde" })).toBeVisible();
 
   // Comprueba también una forma orgánica (Mancha suave) y la textura Grano de papel en la galería.
   await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();

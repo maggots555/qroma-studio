@@ -12,6 +12,13 @@ import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
 import { download, pack } from "./storage";
+import {
+  filterCatalogImagesByCategory,
+  isPhotoCatalogCategory,
+  photoCatalogCategories,
+  photoCategoryCounts,
+  type PhotoCatalogCategory,
+} from "./photoCatalogFilter";
 import { expandSeriesRecipe } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
@@ -61,20 +68,32 @@ const maxResourceBatch = 8;
 
 /**
  * Entrega secciones del catálogo, una plantilla, una ficha o varias fichas.
- * Reutiliza las fichas de foto que el dibujante ya calculó.
+ * Reutiliza las fichas de foto que el dibujante ya calculó y admite filtrar `fotos` por `category`.
  * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
-  id, resource, resources, part, parts, includePreview = false, cards,
+  id, resource, resources, part, parts, category, includePreview = false, cards,
 }: {
   id?: string;
   resource?: string;
   resources?: string[];
   part?: CatalogPart;
   parts?: CatalogPart[];
+  category?: PhotoCatalogCategory;
   includePreview?: boolean;
   cards?: Record<string, PhotoCard> | null;
 }) {
+  if (category !== undefined) {
+    if (!isPhotoCatalogCategory(category)) {
+      throw Error(`La categoría de fotos no existe. Usa: ${photoCatalogCategories.join(", ")}.`);
+    }
+    if (id !== undefined || resource !== undefined || resources !== undefined) {
+      throw Error("Usa categoria junto con la sección fotos, no con id, recurso ni recursos.");
+    }
+    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
+      throw Error("Usa categoria solo cuando consultes la sección fotos.");
+    }
+  }
   if (resources !== undefined && (resource !== undefined || part !== undefined || parts !== undefined || id !== undefined)) {
     throw Error("Usa recursos por separado de recurso, parte, partes e id.");
   }
@@ -137,27 +156,30 @@ export async function agentCatalog({
   const catalog = compositionCatalog();
   if (!catalog.images) throw Error("El catálogo no devolvió las secciones pedidas.");
   const requested = parts ?? (part ? [part] : []);
+  // Si se pidió una categoría, filtra antes de abrir las fotos para ahorrar tanto tiempo de lectura como tamaño de JSON.
+  const selectedImages = category ? filterCatalogImagesByCategory(catalog.images, category) : catalog.images;
   // Abrir las fotos del catálogo instalado es el paso caro. Las fotos del Brand Kit ya traen dimensiones
   // y viven en IndexedDB, por lo que solo se analizan las instaladas para que una imagen local ausente no bloquee el catálogo.
   const nextCards = !requested.length || requested.includes("fotos")
     ? await photoCardMap(
-      catalog.images.flatMap((image) => image.kind === "photo" && libraryPhoto(image.id) ? [image.id] : []),
+      selectedImages.flatMap((image) => image.kind === "photo" && libraryPhoto(image.id) ? [image.id] : []),
       cards ?? {},
     )
     : undefined;
   const images = nextCards
-    ? catalog.images.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
-    : catalog.images;
+    ? selectedImages.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
+    : selectedImages;
+  const categories = photoCategoryCounts();
   // Cada sección conserva la estructura que tenía al pedirse por separado.
   const sections = {
     plantillas: { parte: "plantillas", templates: catalog.templates },
     fuentes: { parte: "fuentes", fonts: catalog.fonts, italicFonts: catalog.italicFonts },
     formas: { parte: "formas", styles: catalog.styles },
     esquema: { parte: "esquema", schema: catalog.schema },
-    fotos: { parte: "fotos", images },
+    fotos: { parte: "fotos", ...(category && { category }), categories, images },
   };
   const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
-    : part ? sections[part] : { ...catalog, images };
+    : part ? sections[part] : { ...catalog, ...(category && { category }), categories, images };
   return nextCards ? { ...payload, cards: nextCards } : payload;
 }
 

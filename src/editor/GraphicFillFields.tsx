@@ -5,7 +5,7 @@ import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
 import type { LayerData, PaletteAgreement } from "./model";
 import {
-  defaultProgress, defaultProgressBarCut, defaultTrackColor, isProgressBarStyle, progressBarLimits,
+  defaultProgress, defaultProgressBarCut, defaultProgressSegments, defaultTrackColor, isProgressBarStyle, progressBarLimits,
 } from "./progressBarGeometry";
 
 /**
@@ -35,6 +35,12 @@ export function GraphicFillFields({ item, change, palette }: {
         value={design?.progress ?? defaultProgress}
         unit=" %"
         onChange={(progress) => change({ design: { ...design, progress } })}
+      />
+      <DesignRange
+        label="Segmentos"
+        {...progressBarLimits.segments}
+        value={design?.segments ?? defaultProgressSegments}
+        onChange={(segments) => change({ design: { ...design, segments } })}
       />
       <label className="color-line">
         Color de pista

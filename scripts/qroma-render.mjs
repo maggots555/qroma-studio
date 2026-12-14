@@ -172,14 +172,22 @@ function withoutRememberedCards(payload) {
 }
 
 /** Consulta secciones, una plantilla, una ficha o varias fichas en una sola página del dibujante. */
-export async function readCatalog({ id, resource, resources, part, parts, includePreview = false } = {}) {
+export async function readCatalog({ id, resource, resources, part, parts, category, includePreview = false } = {}) {
   if (id && resource) throw Error("Elige una plantilla con id o un recurso, no las dos.");
   if (part && (id || resource)) throw Error("No combines parte con id o recurso.");
+  if (category !== undefined) {
+    if (id !== undefined || resource !== undefined || resources !== undefined) {
+      throw Error("Usa categoria junto con la sección fotos, no con id, recurso ni recursos.");
+    }
+    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
+      throw Error("Usa categoria solo cuando consultes la sección fotos.");
+    }
+  }
   const payload = await withRenderer((page, entry) => page.evaluate(
-    async ({ entry, id, resource, resources, part, parts, includePreview, cards }) => (await import(entry)).agentCatalog({
-      id, resource, resources, part, parts, includePreview, cards,
+    async ({ entry, id, resource, resources, part, parts, category, includePreview, cards }) => (await import(entry)).agentCatalog({
+      id, resource, resources, part, parts, category, includePreview, cards,
     }),
-    { entry, id, resource, resources, part, parts, includePreview, cards: rememberedCards },
+    { entry, id, resource, resources, part, parts, category, includePreview, cards: rememberedCards },
   ));
   return withoutRememberedCards(payload);
 }

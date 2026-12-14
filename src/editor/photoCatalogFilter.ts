@@ -1,0 +1,92 @@
+import { photoSampleGroups } from "./photoCatalog";
+
+/** Categorías consultables al filtrar la sección `fotos` del catálogo (MCP, CLI y chat BYOK). */
+export const photoCatalogCategories = [
+  "tecnologia",
+  "reparacion",
+  "memes",
+  "garabatos",
+  "collage",
+  "estilo-de-vida",
+] as const;
+
+export type PhotoCatalogCategory = (typeof photoCatalogCategories)[number];
+
+// Relaciona cada grupo visible del selector de fotos con su categoría de consulta compacta.
+// Lo usan `agentCatalog`, el MCP, la CLI y las pruebas unitarias para evitar descargar todo el catálogo cuando solo hace falta una familia.
+const groupToCategory: Record<string, PhotoCatalogCategory> = {
+  "Equipo de cómputo": "tecnologia",
+  "Energía": "tecnologia",
+  "Accesorios": "tecnologia",
+  "Refacciones": "tecnologia",
+  "Electrónica y entretenimiento": "tecnologia",
+  "Pantallas dañadas": "reparacion",
+  "Humedad y corrosión": "reparacion",
+  "Polvo y desgaste": "reparacion",
+  "Personas y manos": "reparacion",
+  "Memes y reacciones": "memes",
+  "Garabatos de reacción": "garabatos",
+  "Garabato alto": "garabatos",
+  "Garabato con moñito": "garabatos",
+  "Detalles para collage": "collage",
+  "Comercio y eventos": "collage",
+  "Gastronomía": "estilo-de-vida",
+  "Mascotas": "estilo-de-vida",
+  "Salud, deporte y cultura": "estilo-de-vida",
+  "Moda, viajes y hogar": "estilo-de-vida",
+};
+
+// Índice precalculado `id de foto -> categoría` para consultas rápidas en O(1) sin recorrer los grupos cada vez.
+const photoCategoryIndex: ReadonlyMap<string, PhotoCatalogCategory> = (() => {
+  const map = new Map<string, PhotoCatalogCategory>();
+  for (const group of photoSampleGroups) {
+    const category = groupToCategory[group.label];
+    if (!category) continue;
+    for (const photo of group.photos) {
+      map.set(photo.id, category);
+    }
+  }
+  return map;
+})();
+
+/** Comprueba si un texto corresponde a una categoría válida del catálogo de fotos. */
+export function isPhotoCatalogCategory(value: unknown): value is PhotoCatalogCategory {
+  return typeof value === "string" && (photoCatalogCategories as readonly string[]).includes(value);
+}
+
+/** Devuelve la categoría de una foto instalada por su `id`, o `undefined` si no pertenece al catálogo base. */
+export function photoCategoryOf(id: string): PhotoCatalogCategory | undefined {
+  return photoCategoryIndex.get(id);
+}
+
+/** Devuelve la categoría asignada a una etiqueta de grupo del selector, útil para verificar cobertura en pruebas. */
+export function categoryForPhotoGroup(groupLabel: string): PhotoCatalogCategory | undefined {
+  return groupToCategory[groupLabel];
+}
+
+/** Cuenta cuántas fotos instaladas tiene cada categoría para anunciarlo en la respuesta de `qroma_catalogo`. */
+export function photoCategoryCounts(): Record<PhotoCatalogCategory, number> {
+  const counts: Record<PhotoCatalogCategory, number> = {
+    tecnologia: 0,
+    reparacion: 0,
+    memes: 0,
+    garabatos: 0,
+    collage: 0,
+    "estilo-de-vida": 0,
+  };
+  for (const category of photoCategoryIndex.values()) {
+    counts[category] += 1;
+  }
+  return counts;
+}
+
+/**
+ * Filtra una lista de imágenes del catálogo conservando únicamente las que pertenecen a la categoría pedida.
+ * Se aplica antes de analizar fichas de imagen (`photoCardMap`) para ahorrar tanto tiempo de lectura como tamaño de JSON.
+ */
+export function filterCatalogImagesByCategory<T extends { id: string }>(
+  images: readonly T[],
+  category: PhotoCatalogCategory,
+): T[] {
+  return images.filter((image) => photoCategoryIndex.get(image.id) === category);
+}

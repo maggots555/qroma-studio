@@ -48,12 +48,21 @@ import { normalizedRatio, photoVisibleBounds } from "../../src/editor/opaqueBoun
 import { resolveAddLayerIndex } from "../../src/editor/addLayerOrder";
 import { borderDashPattern } from "../../src/editor/badgeBorder";
 import { acceptsBadgeGradient, shapeFillProps } from "../../src/editor/gradientFill";
+import { editorialGraphicStyles, isEditorialGraphicStyle } from "../../src/editor/editorialGraphics";
 import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
 import { arrangeLayerPositions } from "../../src/editor/layerLayout";
 import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
-import { photoSamples } from "../../src/editor/photoCatalog";
+import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
+import {
+  categoryForPhotoGroup,
+  filterCatalogImagesByCategory,
+  isPhotoCatalogCategory,
+  photoCategoryCounts,
+  photoCategoryOf,
+} from "../../src/editor/photoCatalogFilter";
+import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
@@ -1564,4 +1573,137 @@ test("expandSeriesRecipe combina base, palette y shared con cada lámina y gener
   assert.equal(wideSlides.rows, 1);
   assert.equal(wideSlides.cells[0].imageBox.width, 320);
   assert.equal(wideSlides.cells[0].imageBox.height, 120);
+});
+
+test("slideFileSlug evita duplicar prefijos numéricos que coinciden con el índice de la lámina", () => {
+  // Cuando el nombre ya comienza con el número de la lámina actual, no genera 01-01-... ni 02-2-...
+  assert.equal(slideFileSlug("01-portada-nihilismo", 0), "01-portada-nihilismo");
+  assert.equal(slideFileSlug("1. Portada editorial", 0), "01-portada-editorial");
+  assert.equal(slideFileSlug("02 · El sentido", 1), "02-el-sentido");
+  assert.equal(slideFileSlug("01", 0), "01-lamina");
+  // Si el prefijo numérico es otro (como un año o un capítulo distinto), se conserva intacto.
+  assert.equal(slideFileSlug("2026-tendencias", 0), "01-2026-tendencias");
+  assert.equal(slideFileSlug("01-el-sentido", 1), "02-01-el-sentido");
+});
+
+test("photoCatalogFilter clasifica todos los grupos de fotos y filtra por categoría sin pérdidas", () => {
+  for (const group of photoSampleGroups) {
+    assert.ok(categoryForPhotoGroup(group.label), `Falta asignar categoría al grupo "${group.label}"`);
+  }
+  const counts = photoCategoryCounts();
+  const totalCounted = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  assert.equal(totalCounted, photoSamples.length);
+  assert.equal(isPhotoCatalogCategory("garabatos"), true);
+  assert.equal(isPhotoCatalogCategory("inexistente"), false);
+  assert.equal(photoCategoryOf("studio-garabato-telescopio"), "garabatos");
+  assert.equal(photoCategoryOf("studio-gato-sorprendido"), "memes");
+
+  const garabatos = filterCatalogImagesByCategory(photoSamples, "garabatos");
+  assert.equal(garabatos.length, counts.garabatos);
+  assert.ok(garabatos.length > 0 && garabatos.length < photoSamples.length);
+  assert.ok(garabatos.every((photo) => photoCategoryOf(photo.id) === "garabatos"));
+});
+
+test("highlightSplitWarnings detecta pastillas continuas partidas entre renglones y respeta saltos explícitos", () => {
+  // Una pastilla continua en un solo renglón no genera aviso.
+  assert.deepEqual(
+    highlightSplitWarnings("Cuerpo", 3, "Vive sin guion", [
+      { index: 0, text: "Vive", line: 0 },
+      { index: 1, text: "sin", line: 0, highlight: "#e8c547" },
+      { index: 2, text: "guion", line: 0, highlight: "#e8c547" },
+    ]),
+    [],
+  );
+
+  // Un salto de línea explícito (\n) escrito por la persona separa dos pastillas intencionales, no un corte por ancho.
+  assert.deepEqual(
+    highlightSplitWarnings("Titular", 4, "SOLO\nHOY", [
+      { index: 0, text: "SOLO", line: 0, highlight: "#e8c547" },
+      { index: 1, text: "HOY", line: 1, highlight: "#e8c547" },
+    ]),
+    [],
+  );
+
+  // Cuando la misma pastilla cruza del renglón 0 al renglón 1 por ajuste automático, reporta color, palabras, segmentos y renglones.
+  assert.deepEqual(
+    highlightSplitWarnings("Ficha 2", 8, "Momentos porque son finitos, no eternos.", [
+      { index: 0, text: "Momentos", line: 0 },
+      { index: 1, text: "porque", line: 0, highlight: "#e8c547" },
+      { index: 2, text: "son", line: 0, highlight: "#e8c547" },
+      { index: 3, text: "finitos,", line: 1, highlight: "#e8c547" },
+      { index: 4, text: "no", line: 1 },
+      { index: 5, text: "eternos.", line: 1, highlight: "#b84a2e" },
+    ]),
+    [
+      {
+        layer: "Ficha 2",
+        index: 8,
+        code: "HIGHLIGHT_SPLIT",
+        highlight: "#e8c547",
+        words: [1, 2, 3],
+        text: "porque son finitos,",
+        parts: ["porque son", "finitos,"],
+        lines: [0, 1],
+      },
+    ],
+  );
+});
+
+test("los 7 íconos editoriales conceptuales están registrados y progressBarGeometry soporta modo segmentado", () => {
+  assert.equal(editorialGraphicStyles.length, 7);
+  for (const style of editorialGraphicStyles) {
+    assert.equal(isEditorialGraphicStyle(style), true);
+    const entry = graphics[style];
+    assert.ok(entry, `Falta el ícono editorial "${style}" en graphics`);
+    assert.equal(entry.group, "Editorial");
+    assert.ok(entry.width > 0 && entry.height > 0 && entry.path.length > 10);
+    const sample = layer("graphic", entry.name, { style, x: 40, y: 40, width: 100, height: 100, color: "#1b1f2a" });
+    assert.equal(acceptsBadgeBorder(sample), true);
+    assert.equal(acceptsBadgeGradient(sample), true);
+  }
+
+  // En modo continuo (segments = 1 por defecto), segmentBoxes queda vacío.
+  const continuous = progressBarGeometry({ width: 500, height: 16, ink: "#1b1f2a", design: { progress: 60 } });
+  assert.equal(continuous.segments, 1);
+  assert.deepEqual(continuous.segmentBoxes, []);
+
+  // En modo segmentado (5 bloques al 50 %), los 2 primeros van al 100 %, el 3.° al 50 % y los 2 últimos al 0 %.
+  const segmented = progressBarGeometry({
+    width: 500,
+    height: 16,
+    ink: "#1b1f2a",
+    design: { progress: 50, segments: 5, badgeBorderWidth: 2, trackColor: "#3b556e" },
+  });
+  assert.equal(segmented.segments, 5);
+  assert.equal(segmented.segmentBoxes.length, 5);
+  assert.deepEqual(
+    segmented.segmentBoxes.map((segment) => Number(segment.fraction.toFixed(2))),
+    [1, 1, 0.5, 0, 0],
+  );
+  const last = segmented.segmentBoxes[4];
+  assert.ok(Math.abs((last.x + last.width) - 500) < 0.01);
+
+  // Incluso en barras muy angostas con muchos segmentos y borde grueso, nunca desborda el ancho ni anula el relleno.
+  const cramped = progressBarGeometry({
+    width: 24,
+    height: 40,
+    ink: "#1b1f2a",
+    design: { progress: 100, segments: 12, badgeBorderWidth: 12 },
+  });
+  const lastCramped = cramped.segmentBoxes[11];
+  assert.ok(Math.abs((lastCramped.x + lastCramped.width) - 24) < 0.01);
+  assert.ok(cramped.strokeWidth <= lastCramped.width * 0.35 + 0.001);
+  assert.ok(lastCramped.fillWidth > 0);
+
+  // Contrato del documento v1: acepta compassIcon y progressBar con segments 1..12, y rechaza fuera de rango.
+  const validDoc = blank("Carrusel", 1080, 1350);
+  validDoc.layers.push(
+    layer("graphic", "Brújula", { style: "compassIcon", x: 100, y: 200, width: 120, height: 120, color: "#1b1f2a" }),
+    layer("graphic", "Barra", { style: "progressBar", x: 80, y: 70, width: 920, height: 16, color: "#e8c547", design: { progress: 40, segments: 5 } }),
+  );
+  assert.equal(documentSchema.safeParse(validDoc).success, true);
+
+  const invalidSegmentsDoc = structuredClone(validDoc);
+  invalidSegmentsDoc.layers[2].design = { progress: 40, segments: 13 };
+  assert.equal(documentSchema.safeParse(invalidSegmentsDoc).success, false);
 });
