@@ -67,7 +67,7 @@ import {
 import { GroupList } from "./GroupPanels";
 import { safeAreaForDocument } from "./safeArea";
 import { brandColorTargets, brandKitLayer, type BrandKitPick } from "./brandKit";
-
+import { duplicateAsNextSlide } from "./seriesPlan";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { EditorDialogs, type EditorDialog } from "./EditorDialogs";
 
@@ -1253,7 +1253,7 @@ export default function Editor() {
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
               onRename={(name) => edit({ ...doc, name })}
-              onShare={() => share(doc).catch(report)}
+              onShare={() => share(doc).catch(report)} onDuplicateSlide={() => beginScratch(duplicateAsNextSlide(doc), false)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}
               undo={undo} redo={redo}
               scene={{
@@ -1321,7 +1321,7 @@ export default function Editor() {
           setDialog("");
         }}
         onBrandKit={applyBrandKit}
-        onNewDocument={(name, width, height, chat) => beginScratch(blank(name, width, height), chat)}
+        onNewDocument={(name, width, height, chat, color) => beginScratch(blank(name, width, height, color), chat)}
         onRetouch={(photo, maskId) => {
           // Una carga puede reemplazar la foto mientras se guarda la máscara. Se cotejan documento, capa e imagen.
           const active = current.current;

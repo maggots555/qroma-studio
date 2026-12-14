@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { AiButtonMark } from "./AiButtonMark";
+import { BrandColorChoices } from "./BrandColorChoices";
 import { CanvasSizeFields } from "./CanvasSizeFields";
 import { Scene } from "./Scene";
 import { LogoCoverageNotice } from "./LogoCoverageNotice";
@@ -135,15 +136,16 @@ export function UnsavedLeaveDialog({
   );
 }
 
-/** Recoge el nombre, las medidas elegidas o ajustadas y si el lienzo abre con el chat. */
+/** Recoge el nombre, las medidas, el color inicial de fondo y si el lienzo abre con el chat. */
 export function NewDocument({
   onClose,
   onCreate,
 }: {
   onClose: () => void;
-  onCreate: (n: string, w: number, h: number, chat: boolean) => void;
+  onCreate: (n: string, w: number, h: number, chat: boolean, color: string) => void;
 }) {
   const [chat, setChat] = useState(false);
+  const [color, setColor] = useState("#ffffff");
   return (
     <Dialog title="Crear plantilla" className="create-template-dialog" onClose={onClose}>
       <form
@@ -155,6 +157,7 @@ export function NewDocument({
             Number(f.get("width")),
             Number(f.get("height")),
             chat,
+            color,
           );
         }}
       >
@@ -170,6 +173,20 @@ export function NewDocument({
           />
         </label>
         <CanvasSizeFields />
+        <label>
+          Color de fondo
+          <div className="row">
+            <input
+              type="color"
+              name="backgroundColor"
+              aria-label="Color de fondo"
+              value={color}
+              onChange={(e) => setColor(e.target.value.toLowerCase())}
+            />
+            <span className="muted">{color.toUpperCase()}</span>
+          </div>
+        </label>
+        <BrandColorChoices value={color} onPick={setColor} />
         <div className="segments create-chat-pill" role="group" aria-label="Cómo abrir el lienzo">
           <button type="button" aria-pressed={!chat} onClick={() => setChat(false)}>
             A mano

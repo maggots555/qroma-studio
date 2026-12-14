@@ -16,6 +16,7 @@ import {
   contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
+import { expandSeriesRecipe, slideFileSlug } from "../../src/editor/seriesComposition";
 import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
@@ -218,6 +219,69 @@ test("los conectores con codo calculan vértices a 90° y 45° y su caja los inc
 
   const elbow = connectorPathPoints({ connector: { route: "elbow", bend: 0.5 } } as LayerData, endpoints);
   assert.deepEqual(elbow, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 200, y: 100 }]);
+
+  // Con puertos right -> left, el codo respeta la salida horizontal incluso cuando la distancia vertical es mayor.
+  const rightToLeft = connectorPathPoints(
+    {
+      connector: {
+        route: "elbow",
+        bend: 0.5,
+        start: { x: 1, y: 0.5, layerId: "origen" },
+        end: { x: 0, y: 0.5, layerId: "destino" },
+      },
+    } as LayerData,
+    { start: { x: 100, y: 300 }, end: { x: 180, y: 100 } },
+  );
+  assert.deepEqual(rightToLeft, [
+    { x: 100, y: 300 }, { x: 140, y: 300 }, { x: 140, y: 100 }, { x: 180, y: 100 },
+  ]);
+
+  // Con puertos bottom -> top, el codo respeta la salida vertical incluso cuando la distancia horizontal es mayor.
+  const bottomToTop = connectorPathPoints(
+    {
+      connector: {
+        route: "elbow",
+        bend: 0.5,
+        start: { x: 0.5, y: 1, layerId: "origen" },
+        end: { x: 0.5, y: 0, layerId: "destino" },
+      },
+    } as LayerData,
+    { start: { x: 100, y: 100 }, end: { x: 400, y: 180 } },
+  );
+  assert.deepEqual(bottomToTop, [
+    { x: 100, y: 100 }, { x: 100, y: 140 }, { x: 400, y: 140 }, { x: 400, y: 180 },
+  ]);
+
+  // Con puertos perpendiculares (right -> top), traza una esquina limpia en L de un solo quiebre.
+  const cornerL = connectorPathPoints(
+    {
+      connector: {
+        route: "elbow",
+        start: { x: 1, y: 0.5, layerId: "origen" },
+        end: { x: 0.5, y: 0, layerId: "destino" },
+      },
+    } as LayerData,
+    { start: { x: 100, y: 100 }, end: { x: 260, y: 220 } },
+  );
+  assert.deepEqual(cornerL, [{ x: 100, y: 100 }, { x: 260, y: 100 }, { x: 260, y: 220 }]);
+
+  // Con connectorPoints y auto: true, también se preserva el eje elegido automáticamente.
+  const autoConnector = {
+    x: 0, y: 0, width: 100, height: 100, rotation: 0, kind: "graphic", style: "connector",
+    connector: {
+      route: "elbow",
+      bend: 0.5,
+      start: { x: 0.5, y: 0.5, layerId: "a", auto: true },
+      end: { x: 0.5, y: 0.5, layerId: "b", auto: true },
+    },
+  } as LayerData;
+  const frames = new Map([
+    ["a", { x: 0, y: 200, width: 100, height: 100, rotation: 0 }],
+    ["b", { x: 160, y: 20, width: 100, height: 300, rotation: 0 }],
+  ]);
+  const autoPoints = connectorPoints(autoConnector, frames);
+  assert.equal(autoPoints.axes?.start, "horizontal");
+  assert.equal(autoPoints.axes?.end, "horizontal");
 
   // Con dx=200 y dy=100, el tramo a 45° avanza 100 en X y 100 en Y; con bend=0.2, el tramo inicial mide 20 px.
   const chamfer = connectorPathPoints({ connector: { route: "chamfer", bend: 0.2 } } as LayerData, endpoints);
@@ -1437,4 +1501,46 @@ test("wordHighlightPills fusiona palabras consecutivas del mismo color, patGrain
     { id: cards[2].id, x: 174 },
     { id: cards[1].id, x: 278 },
   ]);
+});
+
+test("blank acepta color inicial de fondo y normalizeRecipe traduce alias en base.blank", () => {
+  const coloredBlank = blank("Papel", 1080, 1350, "#f7f3eb");
+  assert.equal(coloredBlank.layers[0]?.name, "Fondo");
+  assert.equal(coloredBlank.layers[0]?.color, "#f7f3eb");
+  assert.equal(blank("Default", 1080, 1080).layers[0]?.color, "#ffffff");
+
+  const normalized = normalizeRecipe({
+    name: "Carrusel",
+    base: { type: "blank", width: 1080, height: 1350, backgroundColor: " #F7F3EB " },
+    changes: [],
+  }) as { base: { type: string; width: number; height: number; color?: string } };
+  assert.deepEqual(normalized.base, { type: "blank", width: 1080, height: 1350, color: "#f7f3eb" });
+});
+
+test("expandSeriesRecipe combina base, palette y shared con cada lámina y genera slugs ordenados", () => {
+  assert.equal(slideFileSlug("Lámina 01 - Portada & Guía", 0), "01-lamina-01-portada-guia");
+  const expanded = expandSeriesRecipe({
+    base: { type: "blank", width: 1080, height: 1350, backgroundColor: "#F7F3EB" },
+    palette: { colors: ["#f7f3eb", "#1b2e2a"], fonts: ["Fraunces", "Inter Variable"] },
+    shared: [
+      { op: "add", kind: "graphic", name: "Barra", set: { style: "progressBar", x: 96, y: 76, width: 888, height: 18, color: "#1b2e2a" } },
+    ],
+    slides: [
+      { name: "Portada", changes: [{ op: "edit", layer: "Barra", set: { design: { progress: 50 } } }] },
+      { name: "Cierre", changes: [{ op: "edit", layer: "Barra", set: { design: { progress: 100 } } }] },
+    ],
+  });
+  assert.equal(expanded.length, 2);
+  assert.equal(expanded[0].slug, "01-portada");
+  assert.equal(expanded[1].slug, "02-cierre");
+  assert.deepEqual(expanded[0].recipe.base, { type: "blank", width: 1080, height: 1350, color: "#f7f3eb" });
+  assert.equal((expanded[0].recipe.changes as unknown[]).length, 2);
+  assert.equal((expanded[1].recipe.changes as unknown[]).length, 2);
+  assert.throws(() => expandSeriesRecipe({ base: { type: "blank", width: 1080, height: 1350 }, slides: [{ name: "Solo una", changes: [] }] }));
+  // Campos desconocidos en la raíz de una serie se rechazan con esquema estricto (no se ignoran en silencio).
+  assert.throws(() => expandSeriesRecipe({
+    base: { type: "blank", width: 1080, height: 1350 },
+    compartido: [],
+    slides: [{ name: "A", changes: [] }, { name: "B", changes: [] }],
+  }));
 });

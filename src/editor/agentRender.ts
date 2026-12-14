@@ -12,6 +12,7 @@ import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
 import { download, pack } from "./storage";
+import { expandSeriesRecipe } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 
@@ -240,4 +241,41 @@ export async function composeInBrowser(
   const preview = await previewOf(png);
   const archive = await pack(doc);
   return { doc, preview, archive };
+}
+
+/**
+ * Expande una receta de serie (`base`, `palette`, `shared`, `slides`) en recetas individuales listas
+ * para medir o componer con el mismo motor sin repetir las capas comunes en cada lámina.
+ */
+export function expandSeries(input: unknown) {
+  return expandSeriesRecipe(input);
+}
+
+/**
+ * Mide todas las láminas de una serie dentro de la misma sesión de navegador.
+ * Reutiliza el archivo de origen y las imágenes locales una sola vez y devuelve el informe por lámina.
+ */
+export async function measureSeries(
+  input: unknown,
+  archiveUrl?: string,
+  imageSources: readonly AgentImageSource[] = [],
+  compact = false,
+  warningsOnly = false,
+) {
+  const expanded = expandSeriesRecipe(input);
+  // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
+  const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
+  const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
+  const localIds = await stageAgentImages(imageSources, archive);
+  const slides = [];
+  let totalWarnings = 0;
+  for (const item of expanded) {
+    const doc = await compose(item.recipe, archive, localIds);
+    const report = await measureDocument(doc, originalLayerIds);
+    const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
+    totalWarnings += warnings.length;
+    const formatted = formatMeasurementOutput(report, warnings, undefined, compact, warningsOnly);
+    slides.push({ index: item.index + 1, slug: item.slug, ...formatted });
+  }
+  return { count: slides.length, totalWarnings, slides };
 }

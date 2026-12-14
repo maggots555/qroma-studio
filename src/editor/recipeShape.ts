@@ -13,6 +13,7 @@ import { diagonalBandStyles } from "./diagonals";
 import { graphics, graphicStyles, isGraphicStyle } from "./graphics";
 import { fontNames, kindNames, kinds, type Kind } from "./model";
 import { photoSamples } from "./photoCatalog";
+import { normalizeBlankBase } from "./recipeBaseNormalize";
 import { currentBrandKit } from "./brandKit";
 import { foldDesignFields, normalizeSpatialChange } from "./recipeDesignFields";
 import { aliasKey, asRecord, fold } from "./recipeValues";
@@ -487,12 +488,7 @@ function normalizeBase(recipe: Record<string, unknown>) {
   const type = typeof next.type === "string" ? fold(next.type) : "";
   if (["empty", "nuevo", "new", "blanco", "blank"].includes(type)) next.type = "blank";
   if (!next.type && (next.width !== undefined || next.height !== undefined)) next.type = "blank";
-  if (next.type === "blank") {
-    const width = asNumber(next.width);
-    const height = asNumber(next.height);
-    if (width) next.width = Math.round(width);
-    if (height) next.height = Math.round(height);
-  }
+  if (next.type === "blank") normalizeBlankBase(next);
   recipe.base = next;
 }
 

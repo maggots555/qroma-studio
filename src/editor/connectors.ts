@@ -43,8 +43,11 @@ export const connectorSchema = z.strictObject({
 export type ConnectorDash = (typeof connectorDashes)[number];
 
 export type ConnectorEnd = "start" | "end";
+export type ConnectorAxis = "horizontal" | "vertical";
 export type ConnectorPoint = { x: number; y: number };
-export type ConnectorPoints = Record<ConnectorEnd, ConnectorPoint>;
+export type ConnectorPoints = Record<ConnectorEnd, ConnectorPoint> & {
+  axes?: Partial<Record<ConnectorEnd, ConnectorAxis>>;
+};
 type Endpoint = z.infer<typeof endpointSchema>;
 type Frame = Pick<LayerData, "x" | "y" | "width" | "height" | "rotation">;
 
@@ -132,16 +135,32 @@ export function autoEdgeFraction(frame: Frame, towards: ConnectorPoint): Connect
 }
 
 /**
- * Resuelve ambos extremos en píxeles del anuncio, incluyendo el giro, tamaño y borde automático (`auto: true`)
- * de sus capas de referencia. `override` permite previsualizar un extremo arrastrado mientras el otro en modo
- * automático gira en tiempo real hacia el puntero.
+ * Deduce el eje de salida o entrada (horizontal o vertical) de un punto anclado a un borde de una capa.
+ * Considera el giro de la capa en grados; devuelve undefined si el punto está en una esquina o en el interior.
+ */
+function edgeAxis(fractionPoint: ConnectorPoint, rotation = 0): ConnectorAxis | undefined {
+  const onHorizontalEdge = fractionPoint.x <= 0.01 || fractionPoint.x >= 0.99;
+  const onVerticalEdge = fractionPoint.y <= 0.01 || fractionPoint.y >= 0.99;
+  // Si el punto está en una esquina exacta o en el interior (como center), no impone un eje único.
+  if (onHorizontalEdge === onVerticalEdge) return undefined;
+  const localNormal: ConnectorPoint = onHorizontalEdge
+    ? { x: fractionPoint.x <= 0.01 ? -1 : 1, y: 0 }
+    : { x: 0, y: fractionPoint.y <= 0.01 ? -1 : 1 };
+  const worldNormal = rotation ? rotate(localNormal, rotation) : localNormal;
+  return Math.abs(worldNormal.x) >= Math.abs(worldNormal.y) ? "horizontal" : "vertical";
+}
+
+/**
+ * Resuelve ambos extremos en píxeles del anuncio, incluyendo el giro, tamaño, eje de puerto y borde automático
+ * (`auto: true`) de sus capas de referencia. `override` permite previsualizar un extremo arrastrado mientras
+ * el otro en modo automático gira en tiempo real hacia el puntero.
  */
 export function connectorPoints(
   item: LayerData,
   layers: ReadonlyMap<string, Frame>,
   frame: Frame = item,
   override?: { end: ConnectorEnd; point: ConnectorPoint },
-) {
+): ConnectorPoints {
   const { start, end } = connectorSettings(item);
 
   /** Proyecta la proporción del extremo (o el centro si está en modo automático) sobre su caja. */
@@ -154,29 +173,39 @@ export function connectorPoints(
     return onCanvas(reference, { x: point.x * reference.width, y: point.y * reference.height });
   }
 
-  /** Si el extremo usa borde automático, apunta al borde de su capa orientado hacia el extremo contrario. */
+  /** Resuelve la posición final en el lienzo y el eje perpendicular al borde de la capa conectada. */
   function resolveFinal(point: Endpoint, key: ConnectorEnd, base: ConnectorPoint, other: ConnectorPoint) {
-    if (override?.end === key) return override.point;
+    if (override?.end === key) return { point: override.point, axis: undefined };
     const reference = point.layerId ? layers.get(point.layerId) : undefined;
-    if (!point.auto || !reference) return base;
-    const edge = autoEdgeFraction(reference, other);
-    return onCanvas(reference, { x: edge.x * reference.width, y: edge.y * reference.height });
+    if (!reference) return { point: base, axis: undefined };
+    const frac = point.auto ? autoEdgeFraction(reference, other) : { x: point.x, y: point.y };
+    return {
+      point: point.auto ? onCanvas(reference, { x: frac.x * reference.width, y: frac.y * reference.height }) : base,
+      axis: edgeAxis(frac, reference.rotation),
+    };
   }
 
   const baseStart = resolveBase(start, "start");
   const baseEnd = resolveBase(end, "end");
+  const finalStart = resolveFinal(start, "start", baseStart, baseEnd);
+  const finalEnd = resolveFinal(end, "end", baseEnd, baseStart);
+  const axes: Partial<Record<ConnectorEnd, ConnectorAxis>> = {};
+  if (finalStart.axis) axes.start = finalStart.axis;
+  if (finalEnd.axis) axes.end = finalEnd.axis;
   return {
-    start: resolveFinal(start, "start", baseStart, baseEnd),
-    end: resolveFinal(end, "end", baseEnd, baseStart),
+    start: finalStart.point,
+    end: finalEnd.point,
+    ...(axes.start || axes.end ? { axes } : {}),
   };
 }
 
 /**
  * Calcula la secuencia completa de vértices del conector en píxeles del anuncio.
- * straight une ambos extremos directo; elbow quiebra en ángulo recto; chamfer usa un tramo a 45° más tramos rectos.
+ * straight une ambos extremos directo; elbow quiebra en ángulo recto respetando la dirección de los puertos
+ * conectados (left/right salen en horizontal, top/bottom en vertical); chamfer usa un tramo a 45° más tramos rectos.
  */
-export function connectorPathPoints(item: LayerData, { start, end }: ConnectorPoints): ConnectorPoint[] {
-  const { route, bend } = connectorSettings(item);
+export function connectorPathPoints(item: LayerData, { start, end, axes }: ConnectorPoints): ConnectorPoint[] {
+  const { route, bend, start: startConfig, end: endConfig } = connectorSettings(item);
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const adx = Math.abs(dx);
@@ -186,12 +215,28 @@ export function connectorPathPoints(item: LayerData, { start, end }: ConnectorPo
 
   let raw: ConnectorPoint[];
   if (route === "elbow") {
-    if (adx >= ady) {
-      const midX = start.x + dx * bend;
-      raw = [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
+    // Si no llegaron ejes precalculados (por ejemplo, en llamadas directas), se infieren de puertos fijos sin giro.
+    const startAxis = axes?.start ?? (startConfig.layerId && !startConfig.auto ? edgeAxis(startConfig) : undefined);
+    const endAxis = axes?.end ?? (endConfig.layerId && !endConfig.auto ? edgeAxis(endConfig) : undefined);
+    if (startAxis === "horizontal" && endAxis === "vertical") {
+      // Un extremo sale en horizontal y el otro entra en vertical: una esquina limpia en L.
+      raw = [start, { x: end.x, y: start.y }, end];
+    } else if (startAxis === "vertical" && endAxis === "horizontal") {
+      raw = [start, { x: start.x, y: end.y }, end];
     } else {
-      const midY = start.y + dy * bend;
-      raw = [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
+      // Si algún puerto define eje, se respeta; si ambos son libres o centrados, decide la mayor distancia.
+      const horizontalFirst = startAxis === "horizontal" || endAxis === "horizontal"
+        ? true
+        : startAxis === "vertical" || endAxis === "vertical"
+          ? false
+          : adx >= ady;
+      if (horizontalFirst) {
+        const midX = start.x + dx * bend;
+        raw = [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
+      } else {
+        const midY = start.y + dy * bend;
+        raw = [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
+      }
     }
   } else if (adx >= ady) {
     // Recorre primero una fracción del tramo horizontal sobrante y luego gira exactamente 45° hacia end.y.

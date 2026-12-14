@@ -1,6 +1,6 @@
 import { useRef, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 import {
-  ChevronRight, FileDown, Grid2x2, Layers3, Magnet, Maximize, Minus, Plus, Redo2, Scan, SquareDashed, Undo2,
+  ChevronRight, CopyPlus, FileDown, Grid2x2, Layers3, Magnet, Maximize, Minus, Plus, Redo2, Scan, SquareDashed, Undo2,
 } from "lucide-react";
 import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
@@ -31,6 +31,7 @@ type Props = {
   onLibrary: () => void;
   onRename: (name: string) => void;
   onShare: () => void;
+  onDuplicateSlide?: () => void;
   canUndo: boolean;
   canRedo: boolean;
   undo: () => void;
@@ -44,7 +45,7 @@ type Props = {
 export function EditorWorkspace({
   doc, aiWorking, aiPhase, pieceLayers, showPieceLayers, zoom, grid, setGrid, hand, canSelectCanvas,
   snapGuides, setSnapGuides, safeArea, showSafeArea, setShowSafeArea, scene, draftActions, onLibrary,
-  onRename, onShare, canUndo, canRedo, undo, redo,
+  onRename, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
 }: Props) {
   const piece = doc.type === "piece";
   const { viewport, canvas, scale, fitted, stepZoom, fitCanvas } = zoom;
@@ -107,6 +108,11 @@ export function EditorWorkspace({
             >
               <Layers3 /> Capas
             </button>
+          )}
+          {!piece && onDuplicateSlide && (
+            <IconBtn title="Duplicar como nueva lámina" onClick={onDuplicateSlide}>
+              <CopyPlus />
+            </IconBtn>
           )}
           <IconBtn title="Compartir archivo .qroma" onClick={onShare}>
             <FileDown />

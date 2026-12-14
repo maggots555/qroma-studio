@@ -71,7 +71,10 @@ const compositionSchema = z.strictObject({
   name: z.string().min(1).max(160),
   base: z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("template"), id: documentSchema.shape.id }),
-    z.strictObject({ type: z.literal("blank"), width: documentSchema.shape.width, height: documentSchema.shape.height }),
+    z.strictObject({
+      type: z.literal("blank"), width: documentSchema.shape.width, height: documentSchema.shape.height,
+      color: layerSchema.shape.color.optional().describe("Color hex inicial de la capa Fondo (#rrggbb, defecto #ffffff)."),
+    }),
     z.strictObject({ type: z.literal("qroma"), path: z.string().min(1).describe("Ruta local del archivo .qroma de origen.") }),
     z.strictObject({ type: z.literal("current") }).describe("Continúa a partir del diseño actualmente abierto en el lienzo."),
   ]),
@@ -467,7 +470,7 @@ export async function compose(
       createdAt: new Date().toISOString(),
     };
   } else {
-    doc = base.type === "blank" ? blank(name, base.width, base.height) : copyTemplate(template(base.id));
+    doc = base.type === "blank" ? blank(name, base.width, base.height, base.color) : copyTemplate(template(base.id));
   }
   if (size) doc = resizeCanvas(doc, size.width, size.height);
   doc.name = name.trim();

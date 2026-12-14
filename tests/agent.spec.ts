@@ -3652,4 +3652,65 @@ test("el MCP soporta frase continua en style-word, blobs orgánicos, patGrain y 
   }
 });
 
+/** Comprueba base.blank.color, conectores elbow orientados por puerto y el modo serie en qroma_medir y qroma_componer. */
+test("el MCP mide y compone una serie de láminas con base.blank.color y conectores elbow por puerto", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const serie = {
+      base: { type: "blank", width: 720, height: 900, color: "#f7f3eb" },
+      palette: { colors: ["#f7f3eb", "#1b2e2a", "#2e6f65"], fonts: ["Fraunces", "Inter Variable"] },
+      shared: [
+        {
+          op: "add", kind: "graphic", name: "Barra",
+          set: { style: "progressBar", x: 60, y: 50, width: 600, height: 16, color: "#2e6f65", design: { progress: 50, trackColor: "#f7f3eb" } },
+        },
+      ],
+      slides: [
+        {
+          name: "Portada",
+          changes: [
+            { op: "add", kind: "text", name: "Titular", set: { x: 60, y: 120, width: 600, height: 80, font: "Fraunces", fontSize: 44, bold: true, ink: "#1b2e2a", text: "Lámina uno" } },
+          ],
+        },
+        {
+          name: "Diagrama",
+          changes: [
+            { op: "edit", layer: "Barra", set: { design: { progress: 100 } } },
+            { op: "add", kind: "graphic", name: "Origen", set: { style: "plain", x: 60, y: 400, width: 120, height: 120, color: "#2e6f65" } },
+            { op: "add", kind: "graphic", name: "Destino", set: { style: "plain", x: 260, y: 140, width: 200, height: 120, color: "#1b2e2a" } },
+            { op: "add", kind: "graphic", name: "Enlace", set: { style: "connector", x: 180, y: 200, width: 80, height: 260, color: "#1b2e2a", connector: { route: "elbow", bend: 0.5, thickness: 4 } } },
+            { op: "connect", layer: "Enlace", end: "start", to: "Origen", side: "right" },
+            { op: "connect", layer: "Enlace", end: "end", to: "Destino", side: "left" },
+          ],
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { serie, compacto: true } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { count: number; totalWarnings: number; slides: { index: number; slug: string; warnings: unknown[]; layers: { name: string; connector?: { points?: { x: number; y: number }[] } }[] }[] };
+    expect(report.count).toBe(2);
+    expect(report.totalWarnings).toBe(0);
+    // El conector right -> left con distancia vertical mayor sale primero en horizontal hacia midX = 220.
+    const enlace = report.slides[1].layers.find((layer) => layer.name === "Enlace");
+    expect(enlace?.connector?.points).toEqual([
+      { x: 180, y: 460 }, { x: 220, y: 460 }, { x: 220, y: 200 }, { x: 260, y: 200 },
+    ]);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { serie } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const data = toolData(composed) as { directory: string; count: number; slides: { index: number; qroma: string; png: string }[] };
+    output = data.directory;
+    expect(data.count).toBe(2);
+    expect(data.slides[0].png).toMatch(/01-portada\.png$/);
+    expect(data.slides[1].qroma).toMatch(/02-diagrama\.qroma$/);
+    const doc1: TemplateDocument = JSON.parse(strFromU8(unzipSync(await readFile(data.slides[0].qroma))["template.json"]));
+    expect(doc1.layers[0]?.color).toBe("#f7f3eb");
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
 

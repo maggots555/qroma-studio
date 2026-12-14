@@ -389,11 +389,12 @@ export function layer(
     ...props,
   };
 }
-/** Crea una plantilla en revisión cero con un fondo blanco editable del tamaño solicitado en píxeles. */
+/** Crea una plantilla en revisión cero con un fondo editable del tamaño solicitado en píxeles y color opcional. */
 export function blank(
   name: string,
   width: number,
   height: number,
+  color = "#ffffff",
 ): TemplateDocument {
   return {
     schemaVersion: 1,
@@ -410,7 +411,7 @@ export function blank(
       layer("background", "Fondo", {
         width,
         height,
-        color: "#ffffff",
+        color,
       }),
     ],
   };

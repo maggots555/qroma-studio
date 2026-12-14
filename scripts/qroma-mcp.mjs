@@ -21,11 +21,15 @@ async function main() {
     import("@modelcontextprotocol/server"), import("@modelcontextprotocol/server/stdio"),
     import("zod"), import("./qroma-render.mjs"),
   ]), "Si falta un paquete, ejecuta pnpm install --frozen-lockfile en Qroma.");
-  const { compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog, readMeasurement, writeComposition } = renderer;
+  const {
+    compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog,
+    readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
+  } = renderer;
   const server = new McpServer({ name: "qroma", version: "1.0.0" });
   const pending = new Set();
   // Medir y componer reciben la misma receta para que el cliente pueda corregirla y reenviarla.
   const receta = z.record(z.string(), z.json()).describe("Objeto con name, base, changes y opcionalmente palette según el esquema de qroma_catalogo.");
+  const serie = z.record(z.string(), z.json()).describe("Serie de 2 a 12 láminas con base compartida, palette opcional, shared (cambios comunes) y slides ([{ name, changes }]).");
   // Las rutas son argumentos del MCP. La receta sigue usando assetId para referirse a cualquier imagen.
   const imagenes = z.array(z.strictObject({
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).describe("Clave única para usar como assetId en la receta."),
@@ -82,6 +86,7 @@ async function main() {
     description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
+      serie: serie.optional(),
       frase: z.strictObject({
         text: z.string().min(1),
         font: z.string().min(1).describe("Nombre de una fuente del catálogo."),
@@ -91,23 +96,29 @@ async function main() {
         width: z.number().positive().max(8192).optional().describe("Ancho en píxeles. Si se omite, solo parten los saltos escritos."),
         tracking: z.number().min(0).max(30).optional(),
         leading: z.number().min(0.8).max(2.5).optional(),
-      }).optional().describe("Mide una frase sin diseño. No la combines con receta."),
+      }).optional().describe("Mide una frase sin diseño. No la combines con receta ni serie."),
       vistaPrevia: z.boolean().optional().describe("Con receta, adjunta la miniatura del diseño. No escribe archivos."),
-      compacto: z.boolean().optional().describe("Con receta, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
-      soloAvisos: z.boolean().optional().describe("Con receta, devuelve solo warnings al inicio, dimensiones, safeArea y layerCount (sin el listado de capas) para iterar rápido."),
+      compacto: z.boolean().optional().describe("Con receta o serie, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
+      soloAvisos: z.boolean().optional().describe("Con receta o serie, devuelve solo warnings al inicio, dimensiones, safeArea y layerCount (sin el listado de capas) para iterar rápido."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ receta, frase, vistaPrevia, compacto, soloAvisos, imagenes }) => {
-    if (frase && receta) throw Error("Indica receta o frase, no las dos.");
-    if (!frase && !receta) throw Error("Indica receta o frase.");
+  }, async ({ receta, serie, frase, vistaPrevia, compacto, soloAvisos, imagenes }) => {
+    const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(frase));
+    if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o frase.");
     if (frase) {
-      if (imagenes) throw Error("Usa imagenes junto con receta.");
+      if (imagenes) throw Error("Usa imagenes junto con receta o serie.");
       if (vistaPrevia) throw Error("La frase no tiene vista previa.");
-      if (compacto) throw Error("Usa compacto junto con receta.");
-      if (soloAvisos) throw Error("Usa soloAvisos junto con receta.");
+      if (compacto) throw Error("Usa compacto junto con receta o serie.");
+      if (soloAvisos) throw Error("Usa soloAvisos junto con receta o serie.");
       return result(await measureTextPhrase(frase));
     }
     const images = await readLocalImages(imagenes);
+    if (serie) {
+      if (vistaPrevia) throw Error("serie no adjunta vista previa; mide una lámina individual si necesitas ver su miniatura.");
+      return result(await readSeriesMeasurement(serie, {
+        images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
+      }));
+    }
     const data = await readMeasurement(receta, {
       includePreview: vistaPrevia, images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
     });
@@ -115,13 +126,19 @@ async function main() {
   });
 
   register("qroma_componer", {
-    description: "Dibuja una receta con Qroma y devuelve su PNG, su archivo .qroma editable y una miniatura. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente.",
+    description: "Dibuja una receta (o una serie de 2 a 12 láminas con base compartida) en Qroma y devuelve sus PNG y archivos .qroma editables. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente.",
     inputSchema: recipeInput.extend({
+      receta: receta.optional(),
+      serie: serie.optional(),
       directorio: z.string().min(1).optional().describe("Carpeta existente. Cada ejecución crea dentro una subcarpeta nueva."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, directorio, imagenes }) => {
+  }, async ({ receta, serie, directorio, imagenes }) => {
+    if (Boolean(receta) === Boolean(serie)) throw Error("Indica receta o serie, no las dos.");
     const images = await readLocalImages(imagenes);
+    if (serie) {
+      return result(await writeSeriesComposition(serie, { output: directorio, images }));
+    }
     return resultWithPreview(await writeComposition(receta, {
       output: directorio, includePreview: true, images,
     }));

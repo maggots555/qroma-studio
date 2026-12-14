@@ -1,7 +1,9 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inspectQromaFile, readCatalog, readMeasurement, writeComposition } from "./qroma-render.mjs";
+import {
+  inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
+} from "./qroma-render.mjs";
 
 const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] [--compacto] [--solo-avisos] | componer <receta.json> [directorio-de-salida]";
 
@@ -72,12 +74,23 @@ async function main(argv) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
     const recipe = JSON.parse(await readFile(positional[0], "utf8"));
-    await printResult(await readMeasurement(recipe, {
-      includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos,
-    }));
+    // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP.
+    if (recipe && typeof recipe === "object" && Array.isArray(recipe.slides)) {
+      if (options.vista) throw Error("Una serie no genera vista previa única; mide una lámina individual si la necesitas.");
+      await printResult(await readSeriesMeasurement(recipe, {
+        compact: options.compacto, warningsOnly: options.soloAvisos,
+      }));
+    } else {
+      await printResult(await readMeasurement(recipe, {
+        includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos,
+      }));
+    }
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {
     const recipe = JSON.parse(await readFile(positional[0], "utf8"));
-    console.log(JSON.stringify(await writeComposition(recipe, { output: positional[1] }), null, 2));
+    const composed = recipe && typeof recipe === "object" && Array.isArray(recipe.slides)
+      ? await writeSeriesComposition(recipe, { output: positional[1] })
+      : await writeComposition(recipe, { output: positional[1] });
+    console.log(JSON.stringify(composed, null, 2));
   } else {
     throw Error(help);
   }

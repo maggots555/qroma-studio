@@ -229,7 +229,7 @@ export async function readMeasurement(
 }
 
 /** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
-async function freshOutputDirectory(output = tmpdir()) {
+async function freshOutputDirectory(output = tmpdir(), prefix = "qroma-arte-") {
   const parent = resolve(output);
   let info;
   try {
@@ -241,7 +241,7 @@ async function freshOutputDirectory(output = tmpdir()) {
     throw error;
   }
   if (!info.isDirectory()) throw Error("El directorio de salida debe ser una carpeta.");
-  return mkdtemp(join(parent, "qroma-arte-"));
+  return mkdtemp(join(parent, prefix));
 }
 
 /**
@@ -276,6 +276,67 @@ export async function writeComposition(input, { output = tmpdir(), includePrevie
     }, { archive: opened, images });
   } catch (error) {
     // El directorio es exclusivo de esta ejecución. Una falla no deja un solo archivo suelto.
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/**
+ * Mide una serie completa de láminas en una sola sesión de navegador, sin escribir archivos.
+ * Reutiliza la misma base, archivo .qroma e imágenes locales en todas las láminas.
+ */
+export async function readSeriesMeasurement(
+  input,
+  { archive, images, compact = false, warningsOnly = false } = {},
+) {
+  const opened = archive ?? await archiveForRecipe(input);
+  return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
+    async ({ entry, input, archiveUrl, imageSources, compact, warningsOnly }) =>
+      (await import(entry)).measureSeries(input, archiveUrl, imageSources, compact, warningsOnly),
+    { entry, input, archiveUrl, imageSources, compact, warningsOnly },
+  ), { archive: opened, images });
+}
+
+/**
+ * Compone todas las láminas de una serie en una sola carpeta (`qroma-serie-XXXXXX/`) y una sola sesión
+ * de navegador, guardando cada lámina ordenada por índice (`01-...png` y `01-...qroma`).
+ */
+export async function writeSeriesComposition(
+  input,
+  { output = tmpdir(), archive, generatedWithAi = false, images } = {},
+) {
+  const opened = archive ?? await archiveForRecipe(input);
+  const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, "qroma-serie-"));
+  try {
+    return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
+      const expanded = await page.evaluate(
+        async ({ entry, input }) => (await import(entry)).expandSeries(input),
+        { entry, input },
+      );
+      const slides = [];
+      // Renderiza cada lámina en orden dentro de la misma página para evitar reiniciar Chromium por lámina.
+      for (const item of expanded) {
+        const [editable, image, design] = await Promise.all([
+          page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.qroma"),
+          page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.png"),
+          page.evaluate(async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources }) =>
+            (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources),
+          { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources }),
+        ]);
+        const qroma = join(directory, `${item.slug}.qroma`);
+        const png = join(directory, `${item.slug}.png`);
+        await inPhase(`guardar lámina ${item.index + 1}`, async () => {
+          const saved = await Promise.allSettled([editable.saveAs(qroma), image.saveAs(png)]);
+          for (const result of saved) {
+            if (result.status === "rejected") throw result.reason;
+          }
+        });
+        slides.push({ index: item.index + 1, name: design.name, width: design.width, height: design.height, qroma, png });
+      }
+      return { directory, count: slides.length, slides };
+    }, { archive: opened, images });
+  } catch (error) {
+    // Si una lámina falla, se retira la carpeta completa para no entregar una serie incompleta.
     await rm(directory, { recursive: true, force: true });
     throw error;
   }

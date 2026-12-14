@@ -7,6 +7,7 @@ import {
   baseWaitingConfirm, canSendNow, composerSendBlocked, planBoundOpen,
 } from "../../src/editor/pendingResultPlan";
 import { planChatOpen } from "../../src/editor/openConversation";
+import { duplicateAsNextSlide, nextSlideName } from "../../src/editor/seriesPlan";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
   assert.equal(planStartup({
@@ -70,4 +71,19 @@ test("abrir una conversación local solo apunta al borrador abierto o a una plan
   assert.deepEqual(planChatOpen(row, new Set(["doc-1"]), null), { kind: "library", documentId: "doc-1" });
   assert.deepEqual(planChatOpen(row, new Set(), "doc-1"), { kind: "current" });
   assert.deepEqual(planChatOpen(row, new Set(), null), { kind: "missing" });
+});
+
+test("duplicar como nueva lámina incrementa la numeración y crea una copia independiente", () => {
+  assert.equal(nextSlideName("Salud mental 01"), "Salud mental 02");
+  assert.equal(nextSlideName("Lámina 9"), "Lámina 10");
+  assert.equal(nextSlideName("Carrusel"), "Carrusel (2)");
+  assert.equal(nextSlideName("Carrusel (2)"), "Carrusel (3)");
+
+  const original = blank("Guía 01", 1080, 1350, "#f7f3eb");
+  const next = duplicateAsNextSlide(original);
+  assert.notEqual(next.id, original.id);
+  assert.equal(next.name, "Guía 02");
+  assert.equal(next.type, "template");
+  assert.equal(next.revision, 0);
+  assert.equal(next.layers[0]?.color, "#f7f3eb");
 });

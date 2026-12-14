@@ -90,7 +90,7 @@ const agentTools: readonly AgentToolSpec[] = [
         receta: {
           type: "object",
           description:
-            "Objeto receta con name, base ({ type: 'blank', width, height }, { type: 'template', id } o { type: 'current' }) y changes (arreglo de operaciones add, edit, remove, move, style-word, align, distribute, anchor, connect, retouch, group, etc.).",
+            "Objeto receta con name, base ({ type: 'blank', width, height, color? }, { type: 'template', id } o { type: 'current' }) y changes (arreglo de operaciones add, edit, remove, move, style-word, align, distribute, anchor, connect, retouch, group, etc.).",
         },
         vistaPrevia: {
           type: "boolean",
@@ -135,7 +135,7 @@ REGLAS DE RESPUESTA
 
 ORDEN DE TRABAJO
 1. Si necesitas ver plantillas, fotos, formas o fuentes disponibles, consulta qroma_catalogo agrupando secciones en partes (por ejemplo ["plantillas", "fuentes"]). Para revisar visualmente de 2 a 8 fotos, garabatos o formas de golpe, usa recursos con vistaPrevia: true (devuelve una sola hoja de contacto PNG etiquetada). No pidas "esquema" salvo que necesites una operación avanzada que no aparezca abajo.
-2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ... } o parte de una plantilla con base: { "type": "template", "id": "..." }.
+2. Si el usuario ya tiene un diseño en el lienzo y pide modificarlo, usa base: { "type": "current" }. Si pide algo desde cero con dimensiones específicas, usa base: { "type": "blank", "width": ..., "height": ..., "color": "#rrggbb" } (blank ya crea la capa "Fondo" con ese color, o #ffffff si se omite; no agregues otro background encima) o parte de una plantilla con base: { "type": "template", "id": "..." }.
 3. Antes de entregar, llama SIEMPRE a qroma_medir con vistaPrevia: true.
 4. Revisa todos los avisos de qroma_medir (y la vista previa PNG si tu modelo soporta visión):
    - TEXT_SHRUNK / TEXT_CLIPPED: agranda la caja (usa recommendedBox si aparece; si el texto vive en un globo y llega recommendedBubble, agranda también el globo a ese tamaño) o ajusta fontSize/texto.

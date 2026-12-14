@@ -4158,4 +4158,32 @@ test("inserta íconos vectoriales de naturaleza e infografía desde la galería 
   await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("patGrain");
 });
 
+/** Comprueba que Crear plantilla permita elegir color inicial de fondo y Duplicar como nueva lámina incremente la serie. */
+test("crea una plantilla con color inicial de fondo y la duplica como nueva lámina", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Crear plantilla" });
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Carrusel 01");
+  await dialog.getByLabel("Ancho (px)").fill("1080");
+  await dialog.getByLabel("Alto (px)").fill("1350");
+  await dialog.getByLabel("Color de fondo", { exact: true }).fill("#f7f3eb");
+  await dialog.getByRole("button", { name: "Crear plantilla" }).click();
+  await saveCurrentTemplate(page);
+
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Carrusel 01");
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await layers.getByRole("button", { name: "Fondo", exact: true }).click();
+  await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#f7f3eb");
+
+  // Duplicar como nueva lámina abre un borrador independiente numerado "Carrusel 02" con el mismo fondo.
+  await page.getByRole("button", { name: "Duplicar como nueva lámina" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Carrusel 02");
+  await layers.getByRole("button", { name: "Fondo", exact: true }).click();
+  await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#f7f3eb");
+});
+
 
