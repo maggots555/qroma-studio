@@ -596,7 +596,7 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
     },
     {
       group: "Garabatos de reacción",
-      count: 30,
+      count: 40,
       files: [
         "garabato-ok", "garabato-llanto", "garabato-amor", "garabato-orgullo", "garabato-flor", "garabato-angelito",
         "garabato-carcajada", "garabato-susto", "garabato-confundido", "garabato-festejo", "garabato-cafecito", "garabato-sueno",
@@ -604,25 +604,31 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
         "garabato-trabajo", "garabato-espera", "garabato-negativa", "garabato-audifonos", "garabato-carrera",
         "garabato-idea", "garabato-lluvia", "garabato-frio", "garabato-foto",
         "garabato-rendicion", "garabato-lectura", "garabato-magia", "garabato-cocina",
+        "garabato-agua", "garabato-alcancia", "garabato-calculadora", "garabato-cepillo", "garabato-choque",
+        "garabato-equipo", "garabato-lista", "garabato-matraz", "garabato-notas", "garabato-telescopio",
       ],
     },
     {
       group: "Garabato alto",
-      count: 10,
+      count: 15,
       files: [
         "garabato-alto-letrero", "garabato-alto-megafono", "garabato-alto-asomando",
         "garabato-alto-equilibrio", "garabato-alto-abrazo",
         "garabato-alto-reverencia", "garabato-alto-estornudo", "garabato-alto-cajas",
         "garabato-alto-linterna", "garabato-alto-baile",
+        "garabato-alto-calendario", "garabato-alto-carpeta", "garabato-alto-estiramiento",
+        "garabato-alto-grafica", "garabato-alto-microscopio",
       ],
     },
     {
       group: "Garabato con moñito",
-      count: 10,
+      count: 15,
       files: [
         "garabato-monito-audio", "garabato-monito-chicle", "garabato-monito-avioncito",
         "garabato-monito-rompecabezas", "garabato-monito-pintando", "garabato-monito-plantita",
         "garabato-monito-meditando", "garabato-monito-helado", "garabato-monito-estrellas", "garabato-monito-maleta",
+        "garabato-monito-cartera", "garabato-monito-manzana", "garabato-monito-plan",
+        "garabato-monito-probeta", "garabato-monito-temporizador",
       ],
     },
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
