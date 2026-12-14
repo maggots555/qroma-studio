@@ -1236,3 +1236,19 @@ test("el catálogo nativo incluye los 10 nuevos recortes diversos con ids único
     assert.ok(ids.includes(id), `Falta el recurso ${id} en photoCatalog.ts`);
   }
 });
+
+test("normalizeRecipe normaliza ángulos negativos y mayores a 360 en design.angle y design.arcStart", () => {
+  const normalized = normalizeRecipe({
+    changes: [
+      { op: "add", kind: "graphic", name: "Ondas", set: { style: "patWaves", design: { angle: -18 } } },
+      { op: "add", kind: "graphic", name: "Arco", set: { style: "arc", design: { arcStart: -45 } } },
+      { op: "add", kind: "background", name: "Fondo", set: { style: "gradientLinear", design: { angle: 405 } } },
+      { op: "add", kind: "background", name: "Exacto", set: { style: "gradientLinear", design: { angle: 360 } } },
+    ],
+  }) as { changes: Array<{ set?: { design?: { angle?: number; arcStart?: number } } }> };
+
+  assert.equal(normalized.changes[0].set?.design?.angle, 342);
+  assert.equal(normalized.changes[1].set?.design?.arcStart, 315);
+  assert.equal(normalized.changes[2].set?.design?.angle, 45);
+  assert.equal(normalized.changes[3].set?.design?.angle, 360);
+});

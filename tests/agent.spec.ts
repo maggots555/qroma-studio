@@ -3341,6 +3341,30 @@ test("el MCP admite compacto en qroma_medir y expone los nuevos recortes diverso
     expect(compactData.layers.find((l) => l.name === "Titular")?.text?.lines?.length).toBeGreaterThan(0);
     expect(compactData.layers.find((l) => l.name === "Cachorro")?.opaqueBounds).toBeDefined();
     expect(JSON.stringify(compactData).length).toBeLessThan(JSON.stringify(fullData).length);
+
+    // 3. TEXT_COVERED usa opaqueBounds en fotos transparentes y design.angle acepta negativos (-18 -> 342).
+    // La rebanada de pizza tiene aire transparente arriba (top=0.156 -> ~78 px en caja 500x500).
+    const coverCheck = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        compacto: true,
+        receta: {
+          name: "Silueta y ángulo negativo",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [
+            { op: "add", kind: "graphic", name: "Ondas", set: { style: "patWaves", x: 0, y: 0, width: 800, height: 600, design: { angle: -18 } } },
+            // Detrás del aire transparente superior de la pizza (y=60..96, mientras opaqueBounds empieza cerca de y=128).
+            { op: "add", kind: "text", name: "Texto en aire", set: { x: 250, y: 60, width: 300, height: 36, fontSize: 24, text: "Recién horneada", ink: "#16362e" } },
+            // Detrás del centro opaco de la pizza (y=260..300).
+            { op: "add", kind: "text", name: "Texto tapado", set: { x: 250, y: 260, width: 300, height: 40, fontSize: 24, text: "Tapado real", ink: "#16362e" } },
+            { op: "add", kind: "photo", name: "Pizza", set: { x: 150, y: 50, width: 500, height: 500, assetId: "studio-rebanada-pizza", fit: "contain" } },
+          ],
+        },
+      },
+    })) as { warnings: Array<{ code: string; layer?: string }> };
+
+    expect(coverCheck.warnings.some((w) => w.code === "TEXT_COVERED" && w.layer === "Texto en aire")).toBe(false);
+    expect(coverCheck.warnings.some((w) => w.code === "TEXT_COVERED" && w.layer === "Texto tapado")).toBe(true);
   } finally {
     await client.close();
   }

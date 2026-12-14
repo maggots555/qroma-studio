@@ -283,7 +283,8 @@ function coveredTextWarnings(layers: readonly MeasuredLayer[], connectors: Reado
       const box = { x: word.x, y: word.y, width: word.width, height: word.height };
       for (const cover of layers) {
         if (cover.index <= textLayer.index) continue;
-        const overlap = overlapSize(box, cover.bounds);
+        // En recortes transparentes compara contra su silueta visible real para que el aire vacío no dispare falsos positivos.
+        const overlap = overlapSize(box, cover.opaqueBounds ?? cover.bounds);
         if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
         const connector = connectors.get(cover.index);
         if (connector && !connectorCoversWord(connector, box, coverMinimumPx)) continue;

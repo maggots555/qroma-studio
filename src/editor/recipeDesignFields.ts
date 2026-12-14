@@ -105,6 +105,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
   // La sombra corta vive en la capa, como la de la foto. Si llegó dentro de design, se sube antes de validar.
   if (design.shapeShadow !== undefined && set.shapeShadow === undefined) set.shapeShadow = design.shapeShadow;
   delete design.shapeShadow;
+  // Normaliza ángulos negativos o mayores a una vuelta al rango canónico 0..360 del documento v1 (ej. -18 -> 342).
+  for (const angleKey of ["angle", "arcStart"] as const) {
+    const raw = design[angleKey];
+    if (typeof raw === "number" && Number.isFinite(raw) && (raw < 0 || raw > 360)) {
+      design[angleKey] = ((raw % 360) + 360) % 360;
+    }
+  }
   // Si el velo de color llegó como texto numérico o porcentaje (por ejemplo "45" o 45), se normaliza a 0..1.
   if (typeof design.photoOverlayOpacity === "string") {
     const parsed = Number(design.photoOverlayOpacity.trim().replace(/%$/, ""));
