@@ -3687,8 +3687,10 @@ test("el MCP mide y compone una serie de láminas con base.blank.color y conecto
       ],
     };
 
-    const measured = await client.callTool({ name: "qroma_medir", arguments: { serie, compacto: true } });
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { serie, compacto: true, vistaPrevia: true } });
     expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    // Con vistaPrevia: true, medir una serie adjunta una sola hoja de contacto PNG con todas las láminas.
+    expect(measured.content.some((part) => part.type === "image" && part.mimeType === "image/png")).toBe(true);
     const report = toolData(measured) as { count: number; totalWarnings: number; slides: { index: number; slug: string; warnings: unknown[]; layers: { name: string; connector?: { points?: { x: number; y: number }[] } }[] }[] };
     expect(report.count).toBe(2);
     expect(report.totalWarnings).toBe(0);

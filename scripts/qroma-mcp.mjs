@@ -97,7 +97,7 @@ async function main() {
         tracking: z.number().min(0).max(30).optional(),
         leading: z.number().min(0.8).max(2.5).optional(),
       }).optional().describe("Mide una frase sin diseño. No la combines con receta ni serie."),
-      vistaPrevia: z.boolean().optional().describe("Con receta, adjunta la miniatura del diseño. No escribe archivos."),
+      vistaPrevia: z.boolean().optional().describe("Con receta adjunta la miniatura del diseño; con serie adjunta una sola hoja de contacto PNG con todas las láminas etiquetadas. No escribe archivos."),
       compacto: z.boolean().optional().describe("Con receta o serie, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
       soloAvisos: z.boolean().optional().describe("Con receta o serie, devuelve solo warnings al inicio, dimensiones, safeArea y layerCount (sin el listado de capas) para iterar rápido."),
     }),
@@ -114,10 +114,10 @@ async function main() {
     }
     const images = await readLocalImages(imagenes);
     if (serie) {
-      if (vistaPrevia) throw Error("serie no adjunta vista previa; mide una lámina individual si necesitas ver su miniatura.");
-      return result(await readSeriesMeasurement(serie, {
-        images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
-      }));
+      const data = await readSeriesMeasurement(serie, {
+        includePreview: Boolean(vistaPrevia), images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
+      });
+      return vistaPrevia ? resultWithPreview(data) : result(data);
     }
     const data = await readMeasurement(receta, {
       includePreview: vistaPrevia, images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),

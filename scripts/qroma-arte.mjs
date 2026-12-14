@@ -5,7 +5,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta.json> [--vista] [--compacto] [--solo-avisos] | componer <receta.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> | catalogo --partes fotos,formas,fuentes | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] | componer <receta-o-serie.json> [directorio-de-salida]";
 
 /**
  * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
@@ -74,11 +74,10 @@ async function main(argv) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
     const recipe = JSON.parse(await readFile(positional[0], "utf8"));
-    // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP.
+    // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP (con hoja de contacto si se pide --vista).
     if (recipe && typeof recipe === "object" && Array.isArray(recipe.slides)) {
-      if (options.vista) throw Error("Una serie no genera vista previa única; mide una lámina individual si la necesitas.");
       await printResult(await readSeriesMeasurement(recipe, {
-        compact: options.compacto, warningsOnly: options.soloAvisos,
+        includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos,
       }));
     } else {
       await printResult(await readMeasurement(recipe, {

@@ -194,3 +194,162 @@ export async function renderContactSheet(entries: readonly ContactSheetEntry[]):
 
   return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
 }
+
+/** Entrada individual de una lámina para la hoja de contacto previa de una serie o carrusel. */
+export type SeriesContactEntry = {
+  label: string;
+  preview: string;
+  warningCount?: number;
+};
+
+// Cotas de cada tarjeta de serie para que los titulares se lean con claridad manteniendo la hoja compacta.
+const seriesSheetPadding = 18;
+const seriesCellGap = 16;
+const seriesImagePadding = 10;
+const seriesLabelHeight = 32;
+const seriesTargetImageWidth = 320;
+// Permite series panorámicas (como banners 1200×450) sin inflar espacio vacío vertical.
+const seriesMinImageHeight = 80;
+const seriesMaxImageHeight = 440;
+const warningLabelColor = "#b91c1c";
+
+/**
+ * Calcula la cuadrícula en píxeles para una hoja de contacto de 2 a 12 láminas de una serie,
+ * adaptando el alto de cada celda a la proporción real del diseño (`slideWidth × slideHeight`).
+ * Es un cálculo puro sin DOM para probarlo en `test:rapido` y compartir cotas exactas al dibujar.
+ */
+export function seriesContactSheetLayout(
+  count: number,
+  slideWidth: number,
+  slideHeight: number,
+): ContactSheetLayout {
+  const safeCount = Math.max(1, Math.floor(count));
+  // 2-3 láminas van en 1 fila; 4 en 2×2; 5-6 en 3×2; 7-12 en 4 columnas.
+  const columns = safeCount <= 3 ? safeCount : safeCount === 4 ? 2 : safeCount <= 6 ? 3 : 4;
+  const rows = Math.ceil(safeCount / columns);
+  const ratio = Math.max(1, slideHeight) / Math.max(1, slideWidth);
+  const rawImageHeight = Math.round(seriesTargetImageWidth * ratio);
+  const imageHeight = Math.max(seriesMinImageHeight, Math.min(seriesMaxImageHeight, rawImageHeight));
+  // Si el formato es muy alto (como 9:16), ajusta el ancho para conservar la proporción dentro del tope vertical.
+  const imageWidth = rawImageHeight > seriesMaxImageHeight
+    ? Math.max(160, Math.round(seriesMaxImageHeight / ratio))
+    : seriesTargetImageWidth;
+  const cardWidth = imageWidth + seriesImagePadding * 2;
+  const cardHeight = imageHeight + seriesImagePadding * 2 + seriesLabelHeight;
+  const width = seriesSheetPadding * 2 + columns * cardWidth + (columns - 1) * seriesCellGap;
+  const height = seriesSheetPadding * 2 + rows * cardHeight + (rows - 1) * seriesCellGap;
+  const cells: ContactSheetCell[] = [];
+
+  for (let index = 0; index < safeCount; index += 1) {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = seriesSheetPadding + column * (cardWidth + seriesCellGap);
+    const y = seriesSheetPadding + row * (cardHeight + seriesCellGap);
+    cells.push({
+      x,
+      y,
+      width: cardWidth,
+      height: cardHeight,
+      imageBox: {
+        x: x + seriesImagePadding,
+        y: y + seriesImagePadding,
+        width: imageWidth,
+        height: imageHeight,
+      },
+      labelY: y + cardHeight - seriesLabelHeight / 2,
+    });
+  }
+  return { columns, rows, cellWidth: cardWidth, cellHeight: cardHeight, width, height, cells };
+}
+
+/**
+ * Compone una hoja de contacto PNG (base64 sin prefijo) con todas las láminas de una serie
+ * etiquetadas en orden para revisar ritmo visual, jerarquía y avisos antes de exportar.
+ */
+export async function renderSeriesContactSheet(
+  entries: readonly SeriesContactEntry[],
+  slideWidth: number,
+  slideHeight: number,
+): Promise<string> {
+  if (!entries.length) throw Error("Se necesita al menos una lámina para la hoja de contacto de la serie.");
+  const layout = seriesContactSheetLayout(entries.length, slideWidth, slideHeight);
+  const images = await Promise.all(entries.map((entry) => decodePreviewImage(entry.preview)));
+  const canvas = surface(layout.width, layout.height);
+  const context = canvas.getContext("2d");
+  if (!context) throw Error("No se pudo preparar la hoja de contacto de la serie.");
+
+  context.fillStyle = sheetBg;
+  context.fillRect(0, 0, layout.width, layout.height);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const cell = layout.cells[index];
+    const image = images[index];
+    const hasWarnings = (entry.warningCount ?? 0) > 0;
+
+    // Tarjeta blanca; si la lámina tiene avisos de medición, su borde se marca en rojo suave para ubicarla al instante.
+    context.fillStyle = cardBg;
+    context.fillRect(cell.x, cell.y, cell.width, cell.height);
+    context.strokeStyle = hasWarnings ? warningLabelColor : cardBorder;
+    context.lineWidth = hasWarnings ? 2 : 1;
+    context.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.width - 1, cell.height - 1);
+
+    const scale = Math.min(
+      cell.imageBox.width / Math.max(1, image.naturalWidth),
+      cell.imageBox.height / Math.max(1, image.naturalHeight),
+    );
+    const drawnWidth = Math.max(1, image.naturalWidth * scale);
+    const drawnHeight = Math.max(1, image.naturalHeight * scale);
+    const drawX = cell.imageBox.x + (cell.imageBox.width - drawnWidth) / 2;
+    const drawY = cell.imageBox.y + (cell.imageBox.height - drawnHeight) / 2;
+    context.drawImage(image, drawX, drawY, drawnWidth, drawnHeight);
+    // Un marco sutil alrededor de la lámina evita que diseños con fondo #ffffff se confundan con la tarjeta blanca.
+    context.strokeStyle = cardBorder;
+    context.lineWidth = 1;
+    context.strokeRect(drawX + 0.5, drawY + 0.5, Math.max(1, drawnWidth - 1), Math.max(1, drawnHeight - 1));
+
+    const suffix = hasWarnings
+      ? ` (${entry.warningCount} ${entry.warningCount === 1 ? "aviso" : "avisos"})`
+      : "";
+    context.fillStyle = hasWarnings ? warningLabelColor : labelColor;
+    // Si hay avisos, el sufijo nunca se trunca: solo se recorta el nombre de la lámina si excede el ancho.
+    if (suffix) {
+      drawFittedLabelWithSuffix(context, entry.label, suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
+    } else {
+      drawFittedLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
+    }
+  }
+
+  return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+}
+
+/**
+ * Dibuja una etiqueta con sufijo fijo (como "(2 avisos)") garantizando que el sufijo siempre
+ * permanezca visible aunque el nombre de la lámina tenga que acortarse con puntos suspensivos.
+ */
+function drawFittedLabelWithSuffix(
+  context: CanvasRenderingContext2D,
+  label: string,
+  suffix: string,
+  centerX: number,
+  centerY: number,
+  maxWidth: number,
+) {
+  const family = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  const full = `${label}${suffix}`;
+  for (const size of [11, 10, 9]) {
+    context.font = `600 ${size}px ${family}`;
+    if (context.measureText(full).width <= maxWidth) {
+      context.fillText(full, centerX, centerY);
+      return;
+    }
+  }
+  const ellipsis = "…";
+  let cut = label.length;
+  while (cut > 1 && context.measureText(`${label.slice(0, cut)}${ellipsis}${suffix}`).width > maxWidth) {
+    cut -= 1;
+  }
+  context.fillText(`${label.slice(0, cut)}${ellipsis}${suffix}`, centerX, centerY);
+}

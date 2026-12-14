@@ -20,7 +20,7 @@ import { expandSeriesRecipe, slideFileSlug } from "../../src/editor/seriesCompos
 import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
-import { contactSheetLayout } from "../../src/editor/contactSheet";
+import { contactSheetLayout, seriesContactSheetLayout } from "../../src/editor/contactSheet";
 import {
   acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
   detachClipTargets, effectiveLayerBounds, remapClipTarget, updateClipReferences,
@@ -1543,4 +1543,25 @@ test("expandSeriesRecipe combina base, palette y shared con cada lámina y gener
     compartido: [],
     slides: [{ name: "A", changes: [] }, { name: "B", changes: [] }],
   }));
+
+  // Hoja de contacto de series adapta la proporción de cada celda al formato (4:5, 1:1, 9:16) y organiza de 2 a 12 láminas.
+  const fiveSlides = seriesContactSheetLayout(5, 1080, 1350);
+  assert.equal(fiveSlides.columns, 3);
+  assert.equal(fiveSlides.rows, 2);
+  assert.equal(fiveSlides.cells.length, 5);
+  assert.equal(fiveSlides.cells[0].imageBox.width, 320);
+  assert.equal(fiveSlides.cells[0].imageBox.height, 400);
+
+  const tallSlides = seriesContactSheetLayout(8, 1080, 1920);
+  assert.equal(tallSlides.columns, 4);
+  assert.equal(tallSlides.rows, 2);
+  assert.equal(tallSlides.cells[0].imageBox.height, 440);
+  assert.ok(tallSlides.cells[0].imageBox.width < 320);
+
+  // Series panorámicas (como banners 1200×450) conservan su proporción sin inflar un alto mínimo excesivo.
+  const wideSlides = seriesContactSheetLayout(3, 1200, 450);
+  assert.equal(wideSlides.columns, 3);
+  assert.equal(wideSlides.rows, 1);
+  assert.equal(wideSlides.cells[0].imageBox.width, 320);
+  assert.equal(wideSlides.cells[0].imageBox.height, 120);
 });

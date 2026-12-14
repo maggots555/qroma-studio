@@ -283,17 +283,18 @@ export async function writeComposition(input, { output = tmpdir(), includePrevie
 
 /**
  * Mide una serie completa de láminas en una sola sesión de navegador, sin escribir archivos.
- * Reutiliza la misma base, archivo .qroma e imágenes locales en todas las láminas.
+ * Reutiliza la misma base, archivo .qroma e imágenes locales en todas las láminas y, si `includePreview`
+ * es true, adjunta una sola hoja de contacto PNG con todas las láminas etiquetadas.
  */
 export async function readSeriesMeasurement(
   input,
-  { archive, images, compact = false, warningsOnly = false } = {},
+  { includePreview = false, archive, images, compact = false, warningsOnly = false } = {},
 ) {
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, imageSources, compact, warningsOnly }) =>
-      (await import(entry)).measureSeries(input, archiveUrl, imageSources, compact, warningsOnly),
-    { entry, input, archiveUrl, imageSources, compact, warningsOnly },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly }) =>
+      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly },
   ), { archive: opened, images });
 }
 

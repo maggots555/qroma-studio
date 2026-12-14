@@ -7,7 +7,7 @@ import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "./compactMeasurement";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
-import { renderContactSheet, type ContactSheetEntry } from "./contactSheet";
+import { renderContactSheet, renderSeriesContactSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
@@ -253,11 +253,13 @@ export function expandSeries(input: unknown) {
 
 /**
  * Mide todas las láminas de una serie dentro de la misma sesión de navegador.
- * Reutiliza el archivo de origen y las imágenes locales una sola vez y devuelve el informe por lámina.
+ * Reutiliza el archivo de origen y las imágenes locales una sola vez y, si `includePreview` es true,
+ * adjunta una sola hoja de contacto PNG con todas las láminas etiquetadas en orden.
  */
 export async function measureSeries(
   input: unknown,
   archiveUrl?: string,
+  includePreview = false,
   imageSources: readonly AgentImageSource[] = [],
   compact = false,
   warningsOnly = false,
@@ -268,14 +270,28 @@ export async function measureSeries(
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
   const localIds = await stageAgentImages(imageSources, archive);
   const slides = [];
+  const sheetEntries: SeriesContactEntry[] = [];
   let totalWarnings = 0;
+  let slideWidth = 1080;
+  let slideHeight = 1080;
   for (const item of expanded) {
     const doc = await compose(item.recipe, archive, localIds);
+    slideWidth = doc.width;
+    slideHeight = doc.height;
     const report = await measureDocument(doc, originalLayerIds);
     const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
     totalWarnings += warnings.length;
+    if (includePreview) {
+      const label = `${String(item.index + 1).padStart(2, "0")} · ${doc.name}`;
+      sheetEntries.push({
+        label,
+        preview: await previewOf(await renderPNG(doc)),
+        warningCount: warnings.length,
+      });
+    }
     const formatted = formatMeasurementOutput(report, warnings, undefined, compact, warningsOnly);
     slides.push({ index: item.index + 1, slug: item.slug, ...formatted });
   }
-  return { count: slides.length, totalWarnings, slides };
+  const preview = includePreview ? await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight) : undefined;
+  return { count: slides.length, totalWarnings, slides, ...(preview ? { preview } : {}) };
 }
