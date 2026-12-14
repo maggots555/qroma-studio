@@ -234,6 +234,7 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-hamburguesa-artesanal", label: "Hamburguesa artesanal", file: "coleccion/hamburguesa-artesanal.webp" },
       { id: "studio-rebanada-pizza", label: "Rebanada de pizza", file: "coleccion/rebanada-pizza.webp" },
       { id: "studio-pastel-rebanada", label: "Rebanada de pastel con frutos rojos", file: "coleccion/pastel-rebanada.webp" },
+      { id: "studio-tacos", label: "Orden de tacos", file: "coleccion/tacos.webp" },
     ],
   },
   {
@@ -251,6 +252,25 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-ramo-flores", label: "Ramo de flores frescas", file: "coleccion/ramo-flores.webp" },
       { id: "studio-pila-libros", label: "Pila de libros", file: "coleccion/pila-libros.webp" },
       { id: "studio-guitarra-acustica", label: "Guitarra acústica", file: "coleccion/guitarra-acustica.webp" },
+      { id: "studio-camara-fotografica", label: "Cámara fotográfica", file: "coleccion/camara-fotografica.webp" },
+    ],
+  },
+  {
+    label: "Moda, viajes y hogar",
+    photos: [
+      { id: "studio-tenis-deportivos", label: "Tenis deportivos", file: "coleccion/tenis-deportivos.webp" },
+      { id: "studio-maleta-cabina", label: "Maleta de cabina", file: "coleccion/maleta-cabina.webp" },
+      { id: "studio-cactus-maceta", label: "Cactus en maceta", file: "coleccion/cactus-maceta.webp" },
+      { id: "studio-lampara-escritorio", label: "Lámpara de escritorio", file: "coleccion/lampara-escritorio.webp" },
+    ],
+  },
+  {
+    label: "Electrónica y entretenimiento",
+    photos: [
+      { id: "studio-smartphone", label: "Smartphone", file: "coleccion/smartphone.webp" },
+      { id: "studio-tableta", label: "Tableta", file: "coleccion/tableta.webp" },
+      { id: "studio-bocina-bluetooth", label: "Bocina Bluetooth", file: "coleccion/bocina-bluetooth.webp" },
+      { id: "studio-control-videojuego", label: "Control de videojuego", file: "coleccion/control-videojuego.webp" },
     ],
   },
 ];

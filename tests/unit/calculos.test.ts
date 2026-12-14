@@ -1217,11 +1217,12 @@ test("compactMeasurementReport omite text.words sin perder avisos, renglones ni 
   assert.equal(full.layers[1].text?.words.length, 2);
 });
 
-test("el catálogo nativo incluye los 10 nuevos recortes diversos con ids únicos", () => {
+test("el catálogo nativo incluye los 20 nuevos recortes diversos con ids únicos", () => {
   const expectedIds = [
     "studio-hamburguesa-artesanal",
     "studio-rebanada-pizza",
     "studio-pastel-rebanada",
+    "studio-tacos",
     "studio-cachorro-feliz",
     "studio-gatito-tierno",
     "studio-estetoscopio",
@@ -1229,6 +1230,15 @@ test("el catálogo nativo incluye los 10 nuevos recortes diversos con ids único
     "studio-ramo-flores",
     "studio-pila-libros",
     "studio-guitarra-acustica",
+    "studio-camara-fotografica",
+    "studio-tenis-deportivos",
+    "studio-maleta-cabina",
+    "studio-cactus-maceta",
+    "studio-lampara-escritorio",
+    "studio-smartphone",
+    "studio-tableta",
+    "studio-bocina-bluetooth",
+    "studio-control-videojuego",
   ];
   const ids = photoSamples.map((entry) => entry.id);
   assert.equal(new Set(ids).size, ids.length);
