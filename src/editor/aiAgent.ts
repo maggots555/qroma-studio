@@ -83,7 +83,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_medir",
     description:
-      "Aplica una receta en memoria y devuelve cajas, renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
+      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en píxeles para recortes transparentes), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
     parameters: {
       type: "object",
       properties: {
@@ -95,6 +95,10 @@ const agentTools: readonly AgentToolSpec[] = [
         vistaPrevia: {
           type: "boolean",
           description: "true para adjuntar una miniatura PNG y revisar el resultado visualmente antes de componer.",
+        },
+        compacto: {
+          type: "boolean",
+          description: "true para omitir text.words y reducir el JSON conservando avisos, renglones y cajas.",
         },
       },
       required: ["receta"],
@@ -334,7 +338,13 @@ async function executeToolCall(
       return { result: { callId: call.id, name: call.name, output: measured } };
     }
     if (call.name === "qroma_medir") {
-      const report = await measureInBrowser(call.args.receta, currentDoc, Boolean(call.args.vistaPrevia));
+      // Compara estrictamente con true para que una cadena "false" enviada por un modelo no active la bandera.
+      const report = await measureInBrowser(
+        call.args.receta,
+        currentDoc,
+        call.args.vistaPrevia === true,
+        call.args.compacto === true,
+      );
       const { preview, ...metrics } = report;
       return {
         result: {

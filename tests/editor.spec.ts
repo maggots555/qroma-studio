@@ -627,6 +627,9 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
     },
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
     { group: "Detalles para collage", count: 4, files: ["marco-instantaneo"] },
+    { group: "Gastronomía", count: 3, files: ["hamburguesa-artesanal"] },
+    { group: "Mascotas", count: 2, files: ["cachorro-feliz"] },
+    { group: "Salud, deporte y cultura", count: 5, files: ["estetoscopio", "ramo-flores"] },
   ];
   // Inserta los recortes nuevos, los garabatos y muestras de los otros grupos para comprobar el paquete final.
   await image.click();

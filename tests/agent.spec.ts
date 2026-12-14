@@ -543,7 +543,8 @@ test("el MCP y la consola miden el texto, el giro y los márgenes de seguridad s
         x: -20, y: 0, width: expect.closeTo(20), height: expect.closeTo(60),
       } }),
       expect.objectContaining({ name: "Distintivo", text: expect.objectContaining({
-        bounds: expect.objectContaining({ x: expect.closeTo(1283.76) }),
+        // Los distintivos nacen centrados por defecto dentro de la zona útil de la etiqueta badgeTag.
+        bounds: expect.objectContaining({ x: expect.closeTo(1287.22) }),
       }) }),
     ]));
     // El texto centrado queda dentro del margen aunque su caja cruce el borde. El fondo y la diagonal admiten ese cruce.
@@ -557,6 +558,7 @@ test("el MCP y la consola miden el texto, el giro y los márgenes de seguridad s
       { layer: "Distintivo", index: 4, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 0, top: 0, right: 46, bottom: 0 } },
       { layer: "Texto girado", index: 5, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 16.8, top: 0, right: 0, bottom: 0 } },
       { layer: "Trazo corto", index: 6, code: "TEXT_CLIPPED" },
+      { layer: "Trazo corto", index: 6, code: "WORD_BROKEN", word: 0, text: "Centro", parts: ["Cent", "ro"] },
     ]);
     expect(report.layers).not.toEqual(expect.arrayContaining([expect.objectContaining({ name: "Borrador oculto" })]));
   } finally {
@@ -3216,6 +3218,131 @@ test("MCP conecta viñetas con side: auto y el conector cambia de borde automát
   } finally {
     await client.close();
     if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** Comprueba el paquete de ergonomía MCP: WORD_BROKEN, badge centrado por defecto y opaqueBounds en recortes transparentes. */
+test("el MCP detecta WORD_BROKEN, centra badges por defecto y reporta opaqueBounds en recortes", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. La ficha de un recorte transparente en qroma_catalogo incluye opaqueBounds normalizado de 0 a 1.
+    const card = toolData(await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-gato-sorprendido" },
+    })) as { background?: string; opaqueBounds?: { left: number; top: number; right: number; bottom: number } };
+    expect(card.background).toBe("transparent");
+    expect(card.opaqueBounds).toBeDefined();
+    expect(card.opaqueBounds!.left).toBeGreaterThanOrEqual(0);
+    expect(card.opaqueBounds!.right).toBeLessThanOrEqual(1);
+    expect(card.opaqueBounds!.right).toBeGreaterThan(card.opaqueBounds!.left);
+    expect(card.opaqueBounds!.bottom).toBeGreaterThan(card.opaqueBounds!.top);
+
+    // 2. qroma_medir reporta WORD_BROKEN en caja estrecha, centra el badge por defecto y entrega opaqueBounds en px.
+    const narrow = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Ergonomía MCP",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [
+            { op: "add", kind: "badge", name: "Capsula", set: { x: 100, y: 40, width: 320, height: 64, fontSize: 20, text: "NUEVO" } },
+            { op: "add", kind: "text", name: "Sello angosto", set: { x: 100, y: 140, width: 78, height: 140, font: "Inter Variable", bold: true, fontSize: 18, text: "ADOPCIÓN\nCON AMOR", ink: "#16362e" } },
+            { op: "add", kind: "photo", name: "Gatito", set: { x: 460, y: 120, width: 260, height: 300, assetId: "studio-gato-sorprendido", fit: "contain" } },
+          ],
+        },
+      },
+    })) as {
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number }; opaqueBounds?: { x: number; y: number; width: number; height: number }; text?: { bounds: { x: number; width: number } } }>;
+      warnings: Array<{ code: string; layer?: string; word?: number; text?: string; parts?: string[] }>;
+    };
+
+    // El texto del badge sin align explícito queda centrado horizontalmente dentro de la cápsula (100..420, centro=260).
+    const badge = narrow.layers.find((entry) => entry.name === "Capsula")!;
+    const badgeTextCenter = badge.text!.bounds.x + badge.text!.bounds.width / 2;
+    expect(badgeTextCenter).toBeGreaterThan(245);
+    expect(badgeTextCenter).toBeLessThan(275);
+
+    // La palabra "ADOPCIÓN" partida dispara WORD_BROKEN con sus fragmentos.
+    const broken = narrow.warnings.find((w) => w.code === "WORD_BROKEN" && w.layer === "Sello angosto");
+    expect(broken).toBeDefined();
+    expect(broken?.word).toBe(0);
+    expect(broken?.text).toBe("ADOPCIÓN");
+    expect(broken?.parts?.length).toBeGreaterThanOrEqual(2);
+    expect(broken?.parts?.join("")).toBe("ADOPCIÓN");
+
+    // La foto transparente entrega opaqueBounds en píxeles contenidos dentro de su caja bounds.
+    const cat = narrow.layers.find((entry) => entry.name === "Gatito")!;
+    expect(cat.opaqueBounds).toBeDefined();
+    expect(cat.opaqueBounds!.x).toBeGreaterThanOrEqual(cat.bounds.x);
+    expect(cat.opaqueBounds!.y).toBeGreaterThanOrEqual(cat.bounds.y);
+    expect(cat.opaqueBounds!.x + cat.opaqueBounds!.width).toBeLessThanOrEqual(cat.bounds.x + cat.bounds.width + 0.05);
+    expect(cat.opaqueBounds!.y + cat.opaqueBounds!.height).toBeLessThanOrEqual(cat.bounds.y + cat.bounds.height + 0.05);
+
+    // 3. Al ensanchar la caja, el aviso WORD_BROKEN desaparece.
+    const wide = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Ergonomía MCP corregida",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [
+            { op: "add", kind: "text", name: "Sello angosto", set: { x: 100, y: 140, width: 150, height: 140, font: "Inter Variable", bold: true, fontSize: 18, text: "ADOPCIÓN\nCON AMOR", ink: "#16362e" } },
+          ],
+        },
+      },
+    })) as { warnings: Array<{ code: string }> };
+    expect(wide.warnings.some((w) => w.code === "WORD_BROKEN")).toBe(false);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba el modo compacto de qroma_medir y los nuevos recortes transparentes diversos del catálogo nativo. */
+test("el MCP admite compacto en qroma_medir y expone los nuevos recortes diversos transparentes", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Consulta un lote de los nuevos recursos de gastronomía, mascotas, salud y florería.
+    const batch = toolData(await client.callTool({
+      name: "qroma_catalogo",
+      arguments: {
+        recursos: [
+          "studio-cachorro-feliz",
+          "studio-hamburguesa-artesanal",
+          "studio-estetoscopio",
+          "studio-ramo-flores",
+        ],
+      },
+    })) as { recursos: Record<string, { background?: string; opaqueBounds?: { left: number; right: number; top: number; bottom: number } }> };
+
+    for (const id of ["studio-cachorro-feliz", "studio-hamburguesa-artesanal", "studio-estetoscopio", "studio-ramo-flores"]) {
+      expect(batch.recursos[id]?.background).toBe("transparent");
+      expect(batch.recursos[id]?.opaqueBounds).toBeDefined();
+    }
+
+    // 2. Compara medición normal vs compacto: compacto omite text.words y reduce el JSON conservando avisos y opaqueBounds.
+    const receta = {
+      name: "Modo compacto",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "add", kind: "text", name: "Titular", set: { x: 60, y: 40, width: 680, height: 100, fontSize: 36, text: "Adopta un cachorro feliz hoy mismo", ink: "#16362e" } },
+        { op: "add", kind: "photo", name: "Cachorro", set: { x: 240, y: 180, width: 320, height: 340, assetId: "studio-cachorro-feliz", fit: "contain" } },
+      ],
+    };
+    const [full, compact] = await Promise.all([
+      client.callTool({ name: "qroma_medir", arguments: { receta } }),
+      client.callTool({ name: "qroma_medir", arguments: { receta, compacto: true } }),
+    ]);
+    const fullData = toolData(full) as { warnings: unknown[]; layers: Array<{ name: string; opaqueBounds?: unknown; text?: { words?: unknown[]; lines?: unknown[] } }> };
+    const compactData = toolData(compact) as { warnings: unknown[]; layers: Array<{ name: string; opaqueBounds?: unknown; text?: { words?: unknown[]; lines?: unknown[] } }> };
+
+    expect(compactData.warnings).toEqual(fullData.warnings);
+    expect(fullData.layers.find((l) => l.name === "Titular")?.text?.words?.length).toBeGreaterThan(0);
+    expect(compactData.layers.find((l) => l.name === "Titular")?.text?.words).toBeUndefined();
+    expect(compactData.layers.find((l) => l.name === "Titular")?.text?.lines?.length).toBeGreaterThan(0);
+    expect(compactData.layers.find((l) => l.name === "Cachorro")?.opaqueBounds).toBeDefined();
+    expect(JSON.stringify(compactData).length).toBeLessThan(JSON.stringify(fullData).length);
+  } finally {
+    await client.close();
   }
 });
 

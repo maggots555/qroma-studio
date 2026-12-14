@@ -43,7 +43,7 @@ async function main() {
   // Los selectores simples y agrupados consultan las mismas secciones del catálogo.
   const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
   register("qroma_catalogo", {
-    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note y crop. Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
+    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note, crop y, si tiene fondo transparente, opaqueBounds (caja visible sin aire transparente, de 0 a 1). Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas. Elige un solo selector.",
     inputSchema: z.strictObject({
       id: z.string().optional().describe("Identificador de una plantilla del catálogo."),
       recurso: z.string().optional().describe("Identificador de una foto, un logo, un gráfico o una forma. No es una plantilla."),
@@ -79,7 +79,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta antes de exportar, o mide una frase suelta si envías frase en lugar de receta. Con receta, usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       frase: z.strictObject({
@@ -93,18 +93,20 @@ async function main() {
         leading: z.number().min(0.8).max(2.5).optional(),
       }).optional().describe("Mide una frase sin diseño. No la combines con receta."),
       vistaPrevia: z.boolean().optional().describe("Con receta, adjunta la miniatura del diseño. No escribe archivos."),
+      compacto: z.boolean().optional().describe("Con receta, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ receta, frase, vistaPrevia, imagenes }) => {
+  }, async ({ receta, frase, vistaPrevia, compacto, imagenes }) => {
     if (frase && receta) throw Error("Indica receta o frase, no las dos.");
     if (!frase && !receta) throw Error("Indica receta o frase.");
     if (frase) {
       if (imagenes) throw Error("Usa imagenes junto con receta.");
       if (vistaPrevia) throw Error("La frase no tiene vista previa.");
+      if (compacto) throw Error("Usa compacto junto con receta.");
       return result(await measureTextPhrase(frase));
     }
     const images = await readLocalImages(imagenes);
-    const data = await readMeasurement(receta, { includePreview: vistaPrevia, images });
+    const data = await readMeasurement(receta, { includePreview: vistaPrevia, images, compact: Boolean(compacto) });
     return vistaPrevia ? resultWithPreview(data) : result(data);
   });
 

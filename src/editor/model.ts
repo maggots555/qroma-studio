@@ -375,7 +375,8 @@ export function layer(
     fontSize: 40,
     font: "Arial",
     bold: false,
-    align: "left",
+    // Los distintivos (cápsulas, placas y etiquetas) nacen centrados tanto en pantalla como en recetas.
+    align: kind === "badge" ? "center" : "left",
     assetId: null,
     maskId: null,
     fit: "contain",

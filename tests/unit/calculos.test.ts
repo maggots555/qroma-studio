@@ -43,6 +43,10 @@ import { generalGraphicStyles } from "../../src/editor/generalGraphics";
 import { editorialPatterns, halftoneProgress } from "../../src/editor/editorialPatterns";
 import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "../../src/editor/memePresets";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
+import { normalizedRatio, photoVisibleBounds } from "../../src/editor/opaqueBounds";
+import { compactMeasurementReport } from "../../src/editor/compactMeasurement";
+import { photoSamples } from "../../src/editor/photoCatalog";
+import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
 import { acceptsTextHighlight, highlightPillRect, textHighlightProps } from "../../src/editor/textHighlight";
@@ -1096,4 +1100,139 @@ test("conectores inteligentes: borde automático dinámico, imán de puertos y o
     changes: [{ op: "add", kind: "graphic", name: "R", set: { style: "connector", connector: { dash: "guiones" } } }],
   }) as { changes: Array<{ set?: { connector?: { dash?: string } } }> };
   assert.equal(normalizedDash.changes[0].set?.connector?.dash, "dashed");
+});
+
+test("wordBreakWarnings detecta palabras partidas por falta de ancho sin falsos positivos", () => {
+  // Saltos normales entre palabras completas no generan avisos.
+  assert.deepEqual(
+    wordBreakWarnings("Titular", 1, "Tu mejor amigo\nte espera hoy", [
+      { text: "Tu mejor amigo" },
+      { text: "te espera hoy" },
+    ]),
+    [],
+  );
+
+  // Una palabra dividida en dos renglones reporta índice de palabra, texto completo y fragmentos.
+  assert.deepEqual(
+    wordBreakWarnings("Sello", 4, "ADOPCIÓN\nCON AMOR", [
+      { text: "ADOPCIÓ" },
+      { text: "N" },
+      { text: "CON" },
+      { text: "AMOR" },
+    ]),
+    [{ layer: "Sello", index: 4, code: "WORD_BROKEN", word: 0, text: "ADOPCIÓN", parts: ["ADOPCIÓ", "N"] }],
+  );
+
+  // También detecta una palabra dividida en tres renglones y respeta las palabras intactas posteriores.
+  assert.deepEqual(
+    wordBreakWarnings("Etiqueta", 2, "Hola EXTRAORDINARIO fin", [
+      { text: "Hola" },
+      { text: "EXTRA" },
+      { text: "ORDIN" },
+      { text: "ARIO fin" },
+    ]),
+    [{ layer: "Etiqueta", index: 2, code: "WORD_BROKEN", word: 1, text: "EXTRAORDINARIO", parts: ["EXTRA", "ORDIN", "ARIO"] }],
+  );
+
+  // El texto truncado por falta de altura (TEXT_CLIPPED) no se confunde con una palabra partida.
+  assert.deepEqual(
+    wordBreakWarnings("Corto", 3, "Centro especializado en equipos", [{ text: "Centro" }]),
+    [],
+  );
+});
+
+test("los distintivos nacen centrados por defecto y respetan una alineación explícita", () => {
+  assert.equal(layer("badge", "Oferta").align, "center");
+  assert.equal(layer("badge", "Izquierda", { align: "left" }).align, "left");
+  assert.equal(layer("text", "Titular").align, "left");
+});
+
+test("photoVisibleBounds proyecta la silueta opaca de un recorte con flip, sticker y clipTo", () => {
+  assert.equal(normalizedRatio(0.1236), 0.124);
+  assert.equal(normalizedRatio(-0.5), 0);
+  assert.equal(normalizedRatio(1.4), 1);
+
+  const photo = layer("photo", "Gato", {
+    x: 100, y: 200, width: 200, height: 200, fit: "contain",
+  });
+  const opaque = { left: 0.1, top: 0.2, right: 0.8, bottom: 0.9 };
+  // Imagen cuadrada 100x100 dentro de 200x200 -> escala 2x.
+  assert.deepEqual(photoVisibleBounds(photo, { width: 100, height: 100 }, opaque), {
+    x: 120, y: 240, width: 140, height: 140,
+  });
+
+  // Con flip horizontal, left=0.1..right=0.8 pasa a 0.2..0.9 -> x = 100 + 40 = 140.
+  const flipped = { ...photo, design: { flip: true } };
+  assert.deepEqual(photoVisibleBounds(flipped, { width: 100, height: 100 }, opaque), {
+    x: 140, y: 240, width: 140, height: 140,
+  });
+
+  // Con focusX=0 en caja más ancha (300x200), flip refleja sobre el ancho de la capa igual que PhotoArtwork.
+  const asymmetric = layer("photo", "Gato asimetrico", {
+    x: 100, y: 200, width: 300, height: 200, fit: "contain", focusX: 0, focusY: 0,
+    design: { flip: true, flipY: true },
+  });
+  assert.deepEqual(photoVisibleBounds(asymmetric, { width: 100, height: 100 }, opaque), {
+    x: 240, y: 220, width: 140, height: 140,
+  });
+
+  // El recorte clipBounds limita la silueta visible al interior del marco padre.
+  assert.deepEqual(
+    photoVisibleBounds(photo, { width: 100, height: 100 }, opaque, { x: 100, y: 200, width: 200, height: 150 }),
+    { x: 120, y: 240, width: 140, height: 110 },
+  );
+});
+
+test("compactMeasurementReport omite text.words sin perder avisos, renglones ni cajas", () => {
+  const full = {
+    name: "Anuncio",
+    width: 1080,
+    height: 1350,
+    warnings: [{ layer: "Titular", index: 1, code: "WORD_BROKEN", word: 0, text: "ADOPCIÓN", parts: ["ADOPCIÓ", "N"] }],
+    layers: [
+      { index: 0, name: "Fondo", kind: "background", bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+      {
+        index: 1,
+        name: "Titular",
+        kind: "text",
+        bounds: { x: 72, y: 100, width: 400, height: 80 },
+        text: {
+          fontFamily: "Fraunces",
+          fontSize: 48,
+          lines: [{ text: "Hola mundo", width: 220 }],
+          words: [
+            { index: 0, text: "Hola", line: 0, x: 72, y: 100, width: 90, height: 48 },
+            { index: 1, text: "mundo", line: 0, x: 170, y: 100, width: 120, height: 48 },
+          ],
+        },
+      },
+    ],
+  };
+
+  const compact = compactMeasurementReport(full);
+  // Conserva avisos, renglones y dimensiones; elimina solo el arreglo words sin mutar el objeto original.
+  assert.deepEqual(compact.warnings, full.warnings);
+  assert.equal("words" in compact.layers[1].text!, false);
+  assert.deepEqual(compact.layers[1].text?.lines, [{ text: "Hola mundo", width: 220 }]);
+  assert.equal(full.layers[1].text?.words.length, 2);
+});
+
+test("el catálogo nativo incluye los 10 nuevos recortes diversos con ids únicos", () => {
+  const expectedIds = [
+    "studio-hamburguesa-artesanal",
+    "studio-rebanada-pizza",
+    "studio-pastel-rebanada",
+    "studio-cachorro-feliz",
+    "studio-gatito-tierno",
+    "studio-estetoscopio",
+    "studio-mancuerna-fitness",
+    "studio-ramo-flores",
+    "studio-pila-libros",
+    "studio-guitarra-acustica",
+  ];
+  const ids = photoSamples.map((entry) => entry.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of expectedIds) {
+    assert.ok(ids.includes(id), `Falta el recurso ${id} en photoCatalog.ts`);
+  }
 });

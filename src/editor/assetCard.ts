@@ -1,4 +1,6 @@
+import { normalizedRatio, type NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoSamples } from "./photoCatalog";
+import { renderPhoto } from "./photoRender";
 import { loadImage, surface } from "./Scene";
 
 export type PhotoBackground = "dark" | "light" | "transparent" | "mixed";
@@ -13,6 +15,8 @@ export type PhotoCard = {
   background: PhotoBackground;
   note: string;
   crop: PhotoCrop;
+  /** Límites visibles sin píxeles transparentes (0 a 1 de la imagen original), solo en recortes transparentes. */
+  opaqueBounds?: NormalizedOpaqueBounds;
 };
 
 // El análisis usa una muestra chica. Los factores de 0 a 1 no cambian al reducir la foto.
@@ -149,6 +153,15 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   const boxHeight = maxY - minY + 1;
   // El acercamiento hace que el motivo llene un recorte cuadrado. 1 no recorta de más.
   const photoZoom = zoom(Math.min(sample.width, sample.height) / Math.max(boxWidth, boxHeight));
+  // En recortes transparentes informa también la caja visible real (0 a 1) para alinear siluetas sin aire extra.
+  const opaqueBounds: NormalizedOpaqueBounds | undefined = background === "transparent"
+    ? {
+      left: normalizedRatio(minX / sample.width),
+      top: normalizedRatio(minY / sample.height),
+      right: normalizedRatio((maxX + 1) / sample.width),
+      bottom: normalizedRatio((maxY + 1) / sample.height),
+    }
+    : undefined;
   return {
     background,
     note: notes[background],
@@ -157,6 +170,7 @@ export function describePhoto(pixels: ImageData): PhotoCard {
       focusY: unit((minY + boxHeight / 2) / sample.height),
       photoZoom,
     },
+    ...(opaqueBounds && { opaqueBounds }),
   };
 }
 
@@ -172,17 +186,22 @@ export function photoCard(id: string): Promise<PhotoCard> {
   return pending;
 }
 
-/** Decodifica la foto a un tamaño de análisis y devuelve la ficha de esos píxeles. */
-async function loadPhotoCard(id: string) {
-  const image = await loadImage(id);
-  const scale = Math.min(1, analysisSide / Math.max(image.naturalWidth, image.naturalHeight));
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+/** Reduce un bitmap ya decodificado al tamaño de análisis y calcula su ficha de fondo y silueta opaca. */
+function describeBitmap(source: CanvasImageSource, naturalWidth: number, naturalHeight: number) {
+  const scale = Math.min(1, analysisSide / Math.max(naturalWidth, naturalHeight));
+  const width = Math.max(1, Math.round(naturalWidth * scale));
+  const height = Math.max(1, Math.round(naturalHeight * scale));
   const canvas = surface(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw Error("No se pudo leer la foto.");
-  context.drawImage(image, 0, 0, width, height);
+  context.drawImage(source, 0, 0, width, height);
   return describePhoto(context.getImageData(0, 0, width, height));
+}
+
+/** Decodifica la foto a un tamaño de análisis y devuelve la ficha de esos píxeles. */
+async function loadPhotoCard(id: string) {
+  const image = await loadImage(id);
+  return describeBitmap(image, image.naturalWidth, image.naturalHeight);
 }
 
 /** Completa las fichas que aún no están en el mapa recibido. Las ya calculadas no se vuelven a abrir. */
@@ -215,4 +234,53 @@ export async function photoThumbnail(id: string) {
 /** Confirma que la clave pertenece a una foto instalada, no a un logo ni a una plantilla. */
 export function libraryPhoto(id: string) {
   return photoSamples.find((photo) => photo.id === id);
+}
+
+/** Medidas base de una foto transparente para proyectar su silueta visible al medir un diseño. */
+export type PhotoOpaqueMetrics = {
+  width: number;
+  height: number;
+  opaqueBounds: NormalizedOpaqueBounds;
+};
+
+/** Clave de caché para distinguir una foto original de su versión retocada con máscara. */
+export function photoOpaqueKey(assetId: string, maskId: string | null) {
+  return maskId ? `${assetId}|${maskId}` : assetId;
+}
+
+/**
+ * Reúne las dimensiones naturales y los límites opacos normalizados de cada foto transparente pedida.
+ * Si la capa tiene máscara de retoque (`maskId`), analiza la versión ya enmascarada para reflejar
+ * recortes con `clear-light` o pincel; si no, reutiliza la caché de `photoCard` y `loadImage`.
+ */
+export async function photoOpaqueMetrics(targets: readonly { assetId: string; maskId: string | null }[]) {
+  const result = new Map<string, PhotoOpaqueMetrics>();
+  const unique = new Map<string, { assetId: string; maskId: string | null }>();
+  for (const target of targets) {
+    unique.set(photoOpaqueKey(target.assetId, target.maskId), target);
+  }
+  await Promise.all([...unique.entries()].map(async ([key, { assetId, maskId }]) => {
+    try {
+      if (maskId) {
+        const bitmap = await renderPhoto(assetId, maskId, false);
+        const width = bitmap instanceof HTMLImageElement ? bitmap.naturalWidth : bitmap.width;
+        const height = bitmap instanceof HTMLImageElement ? bitmap.naturalHeight : bitmap.height;
+        if (!(width > 0) || !(height > 0)) return;
+        const card = describeBitmap(bitmap, width, height);
+        if (card.opaqueBounds) result.set(key, { width, height, opaqueBounds: card.opaqueBounds });
+        return;
+      }
+      const [card, image] = await Promise.all([photoCard(assetId), loadImage(assetId)]);
+      if (card.opaqueBounds && image.naturalWidth > 0 && image.naturalHeight > 0) {
+        result.set(key, {
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+          opaqueBounds: card.opaqueBounds,
+        });
+      }
+    } catch {
+      // Una foto que no se pudo abrir no debe interrumpir la medición del resto de las capas.
+    }
+  }));
+  return result;
 }

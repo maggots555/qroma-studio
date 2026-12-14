@@ -1,5 +1,5 @@
 import Konva from "konva";
-import { photoCard } from "./assetCard";
+import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
 import { isBubbleStyle } from "./bubbleGeometry";
 import { bubbleSizeForContent, defaultBubbleTextGap, findBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
@@ -8,6 +8,7 @@ import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
 import { layerContentBounds } from "./shapeContentBox";
+import { photoVisibleBounds } from "./opaqueBounds";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
@@ -20,12 +21,13 @@ import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
 import { recommendTextBox, type TextBoxRecommendation } from "./textFit";
+import { wordBreakWarnings, type WordBreakWarning } from "./wordBreakWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | (LayerReference & (
   | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
@@ -42,6 +44,8 @@ type MeasuredLayer = {
   bounds: Bounds;
   /** Caja segura interior en píxeles para globos, rectángulos con borde cómic y formas contenedor (sellos, círculos, estrellas, etc.). */
   contentBox?: Bounds;
+  /** Caja visible real sin píxeles transparentes en píxeles del anuncio, para capas photo con fondo recortado. */
+  opaqueBounds?: Bounds;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
   clipTo?: string;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
@@ -297,9 +301,14 @@ function coveredTextWarnings(layers: readonly MeasuredLayer[], connectors: Reado
  * Reúne las medidas en píxeles e identifica las capas cuya clave ya existía antes de la receta.
  * También revisa el contraste, los logos cubiertos y qué caja conservaría el tamaño del texto.
  */
-export function measureDocument(doc: TemplateDocument, originalLayerIds?: ReadonlySet<string>) {
+export async function measureDocument(doc: TemplateDocument, originalLayerIds?: ReadonlySet<string>) {
   const { name, width, height } = doc;
   const safeArea = safeAreaForDocument(doc) ?? null;
+  // Precarga las cajas opacas de los recortes transparentes (incluidas fotos retocadas con maskId).
+  const photoMetrics = await photoOpaqueMetrics(
+    doc.layers.flatMap((item) => item.visible && item.opacity > 0 && item.kind === "photo" && item.assetId
+      ? [{ assetId: item.assetId, maskId: item.maskId }] : []),
+  );
   // La superficie solo sirve para montar los nodos. Las medidas se leen antes de aplicar esta escala.
   const scale = Math.min(1, 640 / Math.max(width, height));
   return withRenderedScene(doc, (stage) => {
@@ -318,12 +327,19 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
       const contentBox = layerContentBounds(item);
+      const bounds = item.clipTo ? roundBox(effectiveLayerBounds(item, frames)) : layerBounds(item);
+      const photoInfo = item.kind === "photo" && item.assetId
+        ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
+      const opaqueBounds = photoInfo
+        ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
+        : null;
       const layer: MeasuredLayer = {
         index,
         name: item.name,
         kind: item.kind,
-        bounds: item.clipTo ? roundBox(effectiveLayerBounds(item, frames)) : layerBounds(item),
+        bounds,
         ...(contentBox && { contentBox: roundBox(contentBox) }),
+        ...(opaqueBounds && { opaqueBounds: roundBox(opaqueBounds) }),
         ...(clipFrame && { clipTo: clipFrame.name }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
@@ -386,6 +402,7 @@ export function measureDocument(doc: TemplateDocument, originalLayerIds?: Readon
           });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
+        warnings.push(...wordBreakWarnings(item.name, index, item.text, text.lines));
       }
 
       // El texto usa sus renglones. En logos y distintivos importa toda la caja, incluido su gráfico.

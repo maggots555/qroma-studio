@@ -227,6 +227,32 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-confeti", label: "Confeti de papel", file: "coleccion/confeti.webp" },
     ],
   },
+  // Recortes fotográficos de estudio con fondo transparente para rubros cotidianos más allá de cómputo y memes.
+  {
+    label: "Gastronomía",
+    photos: [
+      { id: "studio-hamburguesa-artesanal", label: "Hamburguesa artesanal", file: "coleccion/hamburguesa-artesanal.webp" },
+      { id: "studio-rebanada-pizza", label: "Rebanada de pizza", file: "coleccion/rebanada-pizza.webp" },
+      { id: "studio-pastel-rebanada", label: "Rebanada de pastel con frutos rojos", file: "coleccion/pastel-rebanada.webp" },
+    ],
+  },
+  {
+    label: "Mascotas",
+    photos: [
+      { id: "studio-cachorro-feliz", label: "Cachorro feliz", file: "coleccion/cachorro-feliz.webp" },
+      { id: "studio-gatito-tierno", label: "Gatito tierno", file: "coleccion/gatito-tierno.webp" },
+    ],
+  },
+  {
+    label: "Salud, deporte y cultura",
+    photos: [
+      { id: "studio-estetoscopio", label: "Estetoscopio médico", file: "coleccion/estetoscopio.webp" },
+      { id: "studio-mancuerna-fitness", label: "Mancuerna deportiva", file: "coleccion/mancuerna-fitness.webp" },
+      { id: "studio-ramo-flores", label: "Ramo de flores frescas", file: "coleccion/ramo-flores.webp" },
+      { id: "studio-pila-libros", label: "Pila de libros", file: "coleccion/pila-libros.webp" },
+      { id: "studio-guitarra-acustica", label: "Guitarra acústica", file: "coleccion/guitarra-acustica.webp" },
+    ],
+  },
 ];
 
 // El MCP y la exportación leen la misma lista, sin depender del orden visual del selector.
