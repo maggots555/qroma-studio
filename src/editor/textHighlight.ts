@@ -62,3 +62,59 @@ export function highlightPillRect(line: TextLineBox, fontSize: number, maxWidth:
   const radius = Math.min(height / 2, Math.max(6, fontSize * 0.2));
   return { x, y: line.y - padY, width, height, radius };
 }
+
+/** Palabra ya posicionada dentro de un renglón para agrupar pastillas consecutivas del mismo color. */
+export type HighlightableLineWord = {
+  x: number;
+  width: number;
+  fontSize: number;
+  highlight?: string;
+};
+
+/**
+ * Construye las pastillas de resaltado por palabra para un renglón completo.
+ * Cuando dos o más palabras consecutivas comparten el mismo color `highlight`, las fusiona en una sola
+ * pastilla continua de marcador sin cortes en los espacios entre ellas.
+ */
+export function wordHighlightPills(
+  line: { x: number; y: number; height: number; words: readonly HighlightableLineWord[] },
+  maxWidth: number,
+): Array<HighlightPill & { color: string }> {
+  const pills: Array<HighlightPill & { color: string }> = [];
+  let runStart = 0;
+  let runEnd = 0;
+  let runFontSize = 0;
+  let runColor: string | null = null;
+
+  /** Cierra y agrega el tramo continuo actual si tenía un color de resaltado activo. */
+  function flush() {
+    if (!runColor) return;
+    const pill = highlightPillRect(
+      { x: line.x + runStart, y: line.y, width: runEnd - runStart, height: line.height },
+      runFontSize,
+      maxWidth,
+    );
+    if (pill) pills.push({ ...pill, color: runColor });
+    runColor = null;
+  }
+
+  for (const word of line.words) {
+    if (!word.highlight) {
+      flush();
+      continue;
+    }
+    if (runColor === word.highlight) {
+      // Extiende la misma pastilla sobre el espacio hasta el borde derecho de esta palabra.
+      runEnd = Math.max(runEnd, word.x + word.width);
+      runFontSize = Math.max(runFontSize, word.fontSize);
+    } else {
+      flush();
+      runColor = word.highlight;
+      runStart = word.x;
+      runEnd = word.x + word.width;
+      runFontSize = word.fontSize;
+    }
+  }
+  flush();
+  return pills;
+}

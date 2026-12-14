@@ -1,15 +1,29 @@
+import { isArcStyle } from "./arcGeometry";
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
-import { acceptsBadgeBorder } from "./badgeBorder";
-import { acceptsBubbleTail } from "./bubbleGeometry";
+import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
+import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
+import { isPlainGraphicRect } from "./rectDesign";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
 export const badgeGradientStyles = ["plain", "badgeSquare"] as const satisfies readonly LayerData["style"][];
 
-/** Identifica las cápsulas y placas rectangulares dibujadas por Qroma que aceptan degradado. */
+/**
+ * Identifica las capas sin imagen que admiten relleno degradado lineal de dos colores:
+ * distintivos (`plain`, `badgeSquare`) y formas vectoriales rellenas (tarjetas `plain`, globos,
+ * formas geométricas/editoriales, stickers de reacción, íconos de infografía, barras de progreso y arcos).
+ */
 export function acceptsBadgeGradient(item: Pick<LayerData, "kind" | "style" | "assetId">) {
-  return item.kind === "badge" && !item.assetId && badgeGradientStyles.some((style) => style === item.style);
+  if (item.assetId) return false;
+  if (item.kind === "badge") return badgeGradientStyles.some((style) => style === item.style);
+  if (item.kind === "graphic") {
+    return isPlainGraphicRect(item)
+      || isBubbleStyle(item.style)
+      || isBorderedGraphicStyle(item.style)
+      || isArcStyle(item.style);
+  }
+  return false;
 }
 
 /** Proyecta la caja sobre el ángulo en grados y reparte las paradas de color de borde a borde. */
@@ -26,12 +40,24 @@ export function linearGradientProps(width: number, height: number, angle: number
   };
 }
 
-/** Devuelve el relleno que se pinta dentro de la cápsula o placa, conservando sus colores al apagarlo. */
-export function badgeFillProps(item: LayerData) {
+/**
+ * Devuelve las propiedades de relleno Konva (sólido o degradado lineal en `width × height`)
+ * para cualquier distintivo o forma vectorial que admita `design.gradientFill`.
+ */
+export function shapeFillProps(
+  item: LayerData,
+  width: number,
+  height: number,
+) {
   if (!item.design?.gradientFill || !acceptsBadgeGradient(item)) return { fill: item.color };
-  return linearGradientProps(item.width, item.height, gradientAngleOf(item), [
+  return linearGradientProps(width, height, gradientAngleOf(item), [
     0, item.color, 1, item.design.endColor ?? defaultGradientEnd,
   ]);
+}
+
+/** Devuelve el relleno que se pinta dentro de la cápsula o placa, conservando sus colores al apagarlo. */
+export function badgeFillProps(item: LayerData) {
+  return shapeFillProps(item, item.width, item.height);
 }
 
 /** Combina los ajustes y apaga el degradado o el borde al cambiar a una forma que no los admite. */
@@ -43,7 +69,8 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     design = { ...item.design, ...design, gradientFill: false };
   }
   if ((item.design?.badgeBorderWidth ?? 0) > 0 && patch.design?.badgeBorderWidth === undefined && !acceptsBadgeBorder(target)) {
-    design = { ...item.design, ...design, badgeBorderWidth: 0 };
+    const { badgeBorderDash: _dash, ...rest } = { ...item.design, ...design };
+    design = { ...rest, badgeBorderWidth: 0 };
   }
   if (
     (item.design?.bubbleTailSide !== undefined || item.design?.bubbleTailOffset !== undefined)

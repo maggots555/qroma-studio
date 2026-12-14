@@ -80,56 +80,73 @@ function normalizeMatchToken(word: string): string {
   return stripEdgePunctuation(word).toLocaleLowerCase("es");
 }
 
+/** Comprueba si una palabra del texto coincide con un token de búsqueda según el modo elegido. */
+function tokenMatches(word: string, queryToken: string, caseSensitive: boolean): boolean {
+  const strippedQuery = stripEdgePunctuation(queryToken);
+  if (strippedQuery !== queryToken) {
+    return caseSensitive
+      ? word === queryToken
+      : word.toLocaleLowerCase("es") === queryToken.toLocaleLowerCase("es");
+  }
+  return caseSensitive
+    ? stripEdgePunctuation(word) === queryToken
+    : normalizeMatchToken(word) === normalizeMatchToken(queryToken);
+}
+
 /**
- * Resuelve el índice de palabra (base cero) a partir de `index` o de `match` (+ `occurrence` opcional, base 1).
- * Si `match` incluye puntuación en sus extremos (p. ej. `"agua,"`), exige esa forma; si no, compara la palabra
- * sin puntuación de borde (así `"agua"` encuentra tanto `"agua,"` como `"agua"` en orden) respetando mayúsculas
- * primero y flexibilizando a minúsculas solo si no hubo coincidencias con esa capitalización.
+ * Resuelve todos los índices de palabra (base cero) que coinciden con `index` o con `match`
+ * (una sola palabra o una frase corta de palabras consecutivas, con `occurrence` opcional desde 1).
+ * Busca primero respetando mayúsculas y solo flexibiliza a minúsculas si no hubo ninguna coincidencia.
  */
-export function resolveStyleWordIndex(text: string, selector: StyleWordSelector): number {
-  if (selector.index !== undefined) return selector.index;
+export function resolveStyleWordIndices(text: string, selector: StyleWordSelector): number[] {
+  if (selector.index !== undefined) return [selector.index];
   const query = selector.match?.trim() ?? "";
-  if (!query) throw Error("Indica index o match para elegir la palabra.");
-  if (/\s/u.test(query)) throw Error("match busca una sola palabra sin espacios.");
+  if (!query) throw Error("Indica index o match para elegir la palabra o frase.");
   const occurrence = selector.occurrence ?? 1;
   if (!Number.isInteger(occurrence) || occurrence < 1) {
     throw Error("occurrence debe ser un entero mayor o igual a 1.");
   }
+  const queryTokens = textWords(query);
   const words = textWords(text);
-  const strippedQuery = stripEdgePunctuation(query);
-  const queryHasEdgePunctuation = strippedQuery !== query;
 
-  // Elige una sola lista coherente de coincidencias para que `occurrence` nunca mezcle criterios distintos.
-  let matches: number[] = [];
-  if (queryHasEdgePunctuation) {
-    for (let i = 0; i < words.length; i++) {
-      if (words[i] === query) matches.push(i);
-    }
-    if (!matches.length) {
-      const lowerQuery = query.toLocaleLowerCase("es");
-      for (let i = 0; i < words.length; i++) {
-        if (words[i].toLocaleLowerCase("es") === lowerQuery) matches.push(i);
+  /** Busca posiciones iniciales de secuencias contiguas que coinciden con `queryTokens`. */
+  function findStarts(caseSensitive: boolean): number[] {
+    const starts: number[] = [];
+    const limit = words.length - queryTokens.length;
+    for (let start = 0; start <= limit; start++) {
+      let ok = true;
+      for (let offset = 0; offset < queryTokens.length; offset++) {
+        if (!tokenMatches(words[start + offset], queryTokens[offset], caseSensitive)) {
+          ok = false;
+          break;
+        }
       }
+      if (ok) starts.push(start);
     }
-  } else {
-    for (let i = 0; i < words.length; i++) {
-      if (stripEdgePunctuation(words[i]) === query) matches.push(i);
-    }
-    if (!matches.length) {
-      const normalizedQuery = normalizeMatchToken(query);
-      for (let i = 0; i < words.length; i++) {
-        if (normalizeMatchToken(words[i]) === normalizedQuery) matches.push(i);
-      }
-    }
+    return starts;
   }
 
-  if (matches.length >= occurrence) return matches[occurrence - 1];
-  if (matches.length === 0) throw Error(`No se encontró la palabra «${query}» en el texto de la capa.`);
-  throw Error(`Solo hay ${matches.length} coincidencia${matches.length === 1 ? "" : "s"} de «${query}» en el texto de la capa.`);
+  let starts = findStarts(true);
+  if (!starts.length) starts = findStarts(false);
+
+  if (starts.length >= occurrence) {
+    const first = starts[occurrence - 1];
+    return queryTokens.map((_, offset) => first + offset);
+  }
+  if (starts.length === 0) throw Error(`No se encontró «${query}» en el texto de la capa.`);
+  throw Error(`Solo hay ${starts.length} coincidencia${starts.length === 1 ? "" : "s"} de «${query}» en el texto de la capa.`);
 }
 
 /**
- * Guarda el estilo de una palabra sobre el texto actual (elegida por índice o por `match`/`occurrence`).
+ * Resuelve el primer índice de palabra (base cero) a partir de `index` o de `match` (+ `occurrence` opcional).
+ * Conserva la firma de un solo índice para llamadas puntuales sobre una palabra.
+ */
+export function resolveStyleWordIndex(text: string, selector: StyleWordSelector): number {
+  return resolveStyleWordIndices(text, selector)[0];
+}
+
+/**
+ * Guarda el estilo de una palabra o frase consecutiva sobre el texto actual (elegida por índice o por `match`).
  * Valida primero que la capa sea de texto y un valor nulo restaura el ajuste de la capa.
  */
 export function styleWord(
@@ -138,25 +155,30 @@ export function styleWord(
   patch: WordFormatPatch | null,
 ): StoredStyles | undefined {
   if (item.kind !== "text" || item.assetId) throw Error("El estilo por palabra se aplica a una capa de texto.");
-  const index = typeof target === "number" ? target : resolveStyleWordIndex(item.text, target);
-  if (!Number.isInteger(index) || index < 0 || index >= textWords(item.text).length) {
-    throw Error("No existe esa palabra en el texto de la capa.");
-  }
+  const indices = typeof target === "number" ? [target] : resolveStyleWordIndices(item.text, target);
+  const totalWords = textWords(item.text).length;
   const styles = resolveWordStyles(item.text, item.wordStyles);
-  const current = styles.get(index);
-  const ink = patch?.ink === undefined ? current?.ink : patch.ink;
-  const bold = patch?.bold === undefined ? current?.bold : patch.bold;
-  const italic = patch?.italic === undefined ? current?.italic : patch.italic;
-  const fontSize = patch?.fontSize === undefined ? current?.fontSize : patch.fontSize;
-  const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
-  const shadowColor = patch?.shadowColor === undefined ? current?.shadowColor : patch.shadowColor;
-  // Solo se guardan las propiedades que la palabra define por su cuenta.
-  if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null)) {
-    styles.set(index, { ...(ink != null && { ink }), ...(bold != null && { bold }),
-      ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
-      ...(highlight != null && { highlight }), ...(shadowColor != null && { shadowColor }) });
-  } else {
-    styles.delete(index);
+  for (const index of indices) {
+    if (!Number.isInteger(index) || index < 0 || index >= totalWords) {
+      throw Error("No existe esa palabra en el texto de la capa.");
+    }
+    const current = styles.get(index);
+    const ink = patch?.ink === undefined ? current?.ink : patch.ink;
+    const bold = patch?.bold === undefined ? current?.bold : patch.bold;
+    const italic = patch?.italic === undefined ? current?.italic : patch.italic;
+    const fontSize = patch?.fontSize === undefined ? current?.fontSize : patch.fontSize;
+    const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
+    const shadowColor = patch?.shadowColor === undefined ? current?.shadowColor : patch.shadowColor;
+    // Solo se guardan las propiedades que la palabra define por su cuenta.
+    if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null)) {
+      styles.set(index, {
+        ...(ink != null && { ink }), ...(bold != null && { bold }),
+        ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
+        ...(highlight != null && { highlight }), ...(shadowColor != null && { shadowColor }),
+      });
+    } else {
+      styles.delete(index);
+    }
   }
   if (styles.size === 0) return undefined;
   return { text: item.text, words: [...styles].sort(([a], [b]) => a - b).map(([index, style]) => ({ index, ...style })) };

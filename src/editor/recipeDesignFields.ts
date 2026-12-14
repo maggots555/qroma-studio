@@ -25,7 +25,8 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
-  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "middleColor", "symbolColor", "textOutlineColor",
+  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash",
+  "progress", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
@@ -98,9 +99,10 @@ export function foldDesignFields(set: Record<string, unknown>) {
     delete set.gradient;
   }
   if (askedForGradient && design.gradientFill === undefined) {
-    // La placa tiene un estilo propio. Para plain o un estilo omitido, el dibujante decide con la capa a la vista.
-    if (set.style === "badgeSquare") design.gradientFill = true;
-    else if (set.style === undefined || set.style === "plain") set.style = "gradientLinear";
+    // Formas con estilo propio (placa, ícono, barra) activan gradientFill; en plain o sin estilo decide el tipo de capa.
+    const backgroundGradStyles = new Set(["gradientLinear", "gradientRadial", "gradientTrio", "spectrum"]);
+    if (set.style === undefined || set.style === "plain") set.style = "gradientLinear";
+    else if (typeof set.style === "string" && !backgroundGradStyles.has(set.style)) design.gradientFill = true;
   }
   // La sombra corta vive en la capa, como la de la foto. Si llegó dentro de design, se sube antes de validar.
   if (design.shapeShadow !== undefined && set.shapeShadow === undefined) set.shapeShadow = design.shapeShadow;
@@ -139,6 +141,10 @@ export function foldDesignFields(set: Record<string, unknown>) {
     if (mapped) design.bubbleTailSide = mapped;
   }
   // Acepta alias frecuentes como "suave", "dura" o "comic" para el estilo de sombra.
+  if (typeof design.badgeBorderDash === "string") {
+    const mapped = connectorDashAliases[fold(design.badgeBorderDash)];
+    if (mapped) design.badgeBorderDash = mapped;
+  }
   if (typeof design.shadowStyle === "string") {
     const mapped = shadowStyleAliases[fold(design.shadowStyle)];
     if (mapped) design.shadowStyle = mapped;
@@ -153,13 +159,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (originalDesign || Object.keys(design).length) set.design = design;
 }
 
-/** Aplica al relleno del distintivo el degradado que pidió una receta a través del estilo lineal. */
+/** Aplica al distintivo o gráfico relleno el degradado que pidió una receta a través del estilo lineal. */
 export function resolveRecipeGradient(
   target: Pick<LayerData, "kind" | "style">,
   set: Partial<LayerData>,
 ): Partial<LayerData> {
-  if (target.kind !== "badge" || set.style !== "gradientLinear") return set;
-  // Las recetas anteriores podían guardar gradientLinear en un distintivo que el lienzo dibujaba como cápsula.
+  if ((target.kind !== "badge" && target.kind !== "graphic") || set.style !== "gradientLinear") return set;
+  // Las recetas que piden degradado sobre un distintivo o tarjeta plain conservan el estilo base con gradientFill activo.
   const style = target.style === "gradientLinear" ? "plain" : target.style;
   return { ...set, style, design: { ...set.design, gradientFill: set.design?.gradientFill ?? true } };
 }

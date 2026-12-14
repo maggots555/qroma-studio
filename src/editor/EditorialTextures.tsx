@@ -1,5 +1,5 @@
 import { Group, Shape } from "react-konva";
-import { defaultHalftoneAngle, halftoneProgress, type EditorialPatternStyle } from "./editorialPatterns";
+import { defaultHalftoneAngle, grainUnit, halftoneProgress, type EditorialPatternStyle } from "./editorialPatterns";
 import type { LayerData } from "./model";
 
 /**
@@ -161,6 +161,33 @@ export function EditorialTexture({ item, style, count, stroke }: {
                 if (index === 0) context.moveTo(x, y);
                 else context.lineTo(x, y);
               }
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
+  if (style === "patGrain") {
+    // Textura sutil de grano/papel reciclado con puntos orgánicos deterministas controlados por densidad y grosor.
+    const specks = Math.min(2600, Math.max(120, Math.round(count * 38)));
+    const baseRadius = Math.max(0.55, Math.min(3.6, (Math.min(width, height) / 680) * 1.15 * weight));
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          fill={ink}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let i = 0; i < specks; i++) {
+              const x = grainUnit(i * 3 + 1) * width;
+              const y = grainUnit(i * 3 + 2) * height;
+              const radius = baseRadius * (0.45 + grainUnit(i * 3 + 3) * 0.95);
+              context.moveTo(x + radius, y);
+              context.arc(x, y, radius, 0, Math.PI * 2, false);
             }
             context.fillStrokeShape(shape);
           }}

@@ -12,7 +12,7 @@ export function styleWordChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
     index: wordStyleSchema.shape.index.optional()
       .describe("Índice de la palabra desde cero. Alternativa a match."),
     match: z.string().trim().min(1).max(200).optional()
-      .describe("Palabra a buscar en el texto de la capa (sin espacios). Ignora mayúsculas y puntuación en los bordes si no hay coincidencia exacta."),
+      .describe("Palabra o frase corta consecutiva a buscar en el texto de la capa. Ignora mayúsculas y puntuación en los bordes si no hay coincidencia exacta."),
     occurrence: z.number().int().min(1).max(1000).optional()
       .describe("Con match, número de coincidencia desde 1 (por defecto 1, la primera aparición)."),
     set: z.strictObject({
@@ -34,9 +34,6 @@ export function styleWordChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
     }
     if (change.occurrence !== undefined && !hasMatch) {
       ctx.addIssue({ code: "custom", message: "occurrence solo se usa junto con match.", path: ["occurrence"] });
-    }
-    if (hasMatch && /\s/u.test(change.match ?? "")) {
-      ctx.addIssue({ code: "custom", message: "match busca una sola palabra sin espacios.", path: ["match"] });
     }
   });
 }

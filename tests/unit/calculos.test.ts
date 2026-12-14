@@ -16,7 +16,7 @@ import {
   contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
-import { resolveStyleWordIndex, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
 import { contactSheetLayout } from "../../src/editor/contactSheet";
@@ -40,19 +40,23 @@ import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../s
 import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
 import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
-import { editorialPatterns, halftoneProgress } from "../../src/editor/editorialPatterns";
+import { editorialPatterns, grainUnit, halftoneProgress } from "../../src/editor/editorialPatterns";
 import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "../../src/editor/memePresets";
 import { safeAreaForDocument } from "../../src/editor/safeArea";
 import { normalizedRatio, photoVisibleBounds } from "../../src/editor/opaqueBounds";
 import { resolveAddLayerIndex } from "../../src/editor/addLayerOrder";
+import { borderDashPattern } from "../../src/editor/badgeBorder";
+import { acceptsBadgeGradient, shapeFillProps } from "../../src/editor/gradientFill";
 import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
+import { arrangeLayerPositions } from "../../src/editor/layerLayout";
+import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSamples } from "../../src/editor/photoCatalog";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
-import { acceptsTextHighlight, highlightPillRect, textHighlightProps } from "../../src/editor/textHighlight";
+import { acceptsTextHighlight, highlightPillRect, textHighlightProps, wordHighlightPills } from "../../src/editor/textHighlight";
 import {
   acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubblePath, bubbleStyles, bubbleTailSides,
 } from "../../src/editor/bubbleGeometry";
@@ -1318,9 +1322,12 @@ test("resolveStyleWordIndex resuelve por index, match con puntuación en bordes,
   assert.throws(() => resolveStyleWordIndex(repetida, { match: "el", occurrence: 2 }), /Solo hay 1 coincidencia/);
   assert.equal(resolveStyleWordIndex(repetida, { match: "EL", occurrence: 1 }), 0);
   assert.equal(resolveStyleWordIndex(repetida, { match: "EL", occurrence: 2 }), 3);
-  assert.throws(() => resolveStyleWordIndex(repetida, { match: "fuego" }), /No se encontró la palabra/);
+  assert.throws(() => resolveStyleWordIndex(repetida, { match: "fuego" }), /No se encontró/);
   assert.throws(() => resolveStyleWordIndex(repetida, { match: "agua", occurrence: 3 }), /Solo hay 2 coincidencias/);
-  assert.throws(() => resolveStyleWordIndex(repetida, { match: "el agua" }), /una sola palabra sin espacios/);
+  // También soporta frases consecutivas y ocurrencias repetidas de la misma frase.
+  assert.deepEqual(resolveStyleWordIndices(repetida, { match: "el agua", occurrence: 1 }), [3, 4]);
+  assert.deepEqual(resolveStyleWordIndices(repetida, { match: "EL AGUA", occurrence: 1 }), [0, 1]);
+  assert.deepEqual(resolveStyleWordIndices(repetida, { match: "EL AGUA", occurrence: 2 }), [3, 4]);
 
   // Si se aplica sobre una capa que no es de texto, falla por tipo de capa antes que por palabra ausente.
   assert.throws(
@@ -1338,13 +1345,96 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 8 íconos de naturaleza e infografía están registrados en graphics y admiten borde cómic", () => {
-  assert.equal(infographicGraphicStyles.length, 8);
+test("los 12 gráficos de naturaleza, infografía y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
+  assert.equal(infographicGraphicStyles.length, 12);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
     assert.equal(entry.group, "Infografía");
     assert.ok(entry.width > 0 && entry.height > 0 && entry.path.length > 10);
     assert.equal(acceptsBadgeBorder({ kind: "graphic", style, assetId: null }), true);
+    assert.equal(acceptsBadgeGradient({ kind: "graphic", style, assetId: null }), true);
   }
+  assert.equal(acceptsBadgeGradient({ kind: "graphic", style: "connector", assetId: null }), false);
+  assert.equal(acceptsBadgeGradient({ kind: "graphic", style: "spotlight", assetId: null }), false);
+  assert.equal(acceptsBadgeGradient({ kind: "badge", style: "badgeOutline", assetId: null }), false);
+});
+
+test("shapeFillProps, borderDashPattern y progressBarGeometry calculan degradados, bordes discontinuos y avance", () => {
+  const leaf = layer("graphic", "Hoja", {
+    style: "leafIcon", color: "#1b7a4e",
+    design: { gradientFill: true, endColor: "#7ce6a4", angle: 45, badgeBorderWidth: 4, badgeBorderDash: "dashed" },
+  });
+  const fill = shapeFillProps(leaf, 92, 96);
+  assert.ok("fillLinearGradientColorStops" in fill);
+  assert.deepEqual(fill.fillLinearGradientColorStops, [0, "#1b7a4e", 1, "#7ce6a4"]);
+
+  assert.equal(borderDashPattern("solid", 4), undefined);
+  assert.ok((borderDashPattern("dashed", 4)?.length ?? 0) === 2);
+  assert.ok((borderDashPattern("dotted", 4)?.length ?? 0) === 2);
+
+  const half = progressBarGeometry(layer("graphic", "Progreso", {
+    style: "progressBar", width: 200, height: 30,
+    design: { progress: 50, trackColor: "#e2e8f0", badgeBorderWidth: 4, badgeBorderDash: "dotted" },
+  }));
+  assert.equal(half.progress, 50);
+  assert.equal(half.trackColor, "#e2e8f0");
+  assert.equal(half.strokeWidth, 4);
+  assert.ok(half.dash && half.dash.length === 2);
+  assert.equal(Math.round(half.fillWidth), Math.round((200 - 8) * 0.5));
+
+  const empty = progressBarGeometry(layer("graphic", "Cero", {
+    style: "progressBar", width: 200, height: 30, design: { progress: 0 },
+  }));
+  assert.equal(empty.fillWidth, 0);
+
+  const tiny = progressBarGeometry(layer("graphic", "Mínimo", {
+    style: "progressBar", width: 200, height: 30, design: { progress: 2, frameCut: 50 },
+  }));
+  assert.ok(tiny.fillWidth > 0 && tiny.fillRadius <= tiny.fillWidth / 2);
+
+  const normalized = normalizeRecipe({
+    changes: [
+      { op: "add", kind: "graphic", name: "Cupón", set: { style: "plain", design: { badgeBorderWidth: 3, badgeBorderDash: "guiones" } } },
+      { op: "add", kind: "graphic", name: "Sol", set: { style: "sunIcon", gradient: { from: "#f59e0b", to: "#ef4444" } } },
+    ],
+  }) as { changes: Array<{ set?: { design?: { badgeBorderDash?: string; gradientFill?: boolean } } }> };
+  assert.equal(normalized.changes[0].set?.design?.badgeBorderDash, "dashed");
+  assert.equal(normalized.changes[1].set?.design?.gradientFill, true);
+});
+
+test("wordHighlightPills fusiona palabras consecutivas del mismo color, patGrain es determinista y distribute respeta gap fijo", () => {
+  const pills = wordHighlightPills({
+    x: 20,
+    y: 40,
+    height: 36,
+    words: [
+      { x: 0, width: 60, fontSize: 30, highlight: "#facc15" },
+      { x: 70, width: 80, fontSize: 30, highlight: "#facc15" },
+      { x: 160, width: 50, fontSize: 30 },
+      { x: 220, width: 60, fontSize: 30, highlight: "#7ce6a4" },
+    ],
+  }, 500);
+  // Las dos primeras palabras del mismo color salen en 1 sola pastilla continua; la cuarta sale aparte.
+  assert.equal(pills.length, 2);
+  assert.equal(pills[0].color, "#facc15");
+  assert.ok(pills[0].width > 150);
+  assert.equal(pills[1].color, "#7ce6a4");
+
+  assert.ok(editorialPatterns.some((pattern) => pattern.id === "patGrain"));
+  assert.equal(grainUnit(42), grainUnit(42));
+  assert.ok(grainUnit(42) >= 0 && grainUnit(42) < 1);
+
+  const cards = [
+    layer("graphic", "A", { x: 50, y: 100, width: 100, height: 80 }),
+    layer("graphic", "B", { x: 400, y: 100, width: 120, height: 80 }),
+    layer("graphic", "C", { x: 200, y: 100, width: 80, height: 80 }),
+  ];
+  const arranged = arrangeLayerPositions(cards, { kind: "distribute", axis: "x", gap: 24 });
+  // Ordenadas por x inicial (A=50, C=200, B=400): A queda en 50, C pasa a 50+100+24=174, B pasa a 174+80+24=278.
+  assert.deepEqual(arranged.map((pos) => ({ id: pos.id, x: pos.x })), [
+    { id: cards[0].id, x: 50 },
+    { id: cards[2].id, x: 174 },
+    { id: cards[1].id, x: 278 },
+  ]);
 });

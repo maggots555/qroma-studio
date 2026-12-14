@@ -1,0 +1,108 @@
+import { BrandColorChoices } from "./BrandColorChoices";
+import { DesignRange } from "./DesignFields";
+import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
+import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
+import { acceptsBadgeGradient } from "./gradientFill";
+import type { LayerData, PaletteAgreement } from "./model";
+import {
+  defaultProgress, defaultProgressBarCut, defaultTrackColor, isProgressBarStyle, progressBarLimits,
+} from "./progressBarGeometry";
+
+/**
+ * Controles del inspector para relleno degradado, borde sólido/discontinuo y ajustes de barra de progreso
+ * en capas de tipo `graphic`. Vive como componente hermano para mantener `DesignFields.tsx` esbelto.
+ */
+export function GraphicFillFields({ item, change, palette }: {
+  item: LayerData;
+  change: (patch: Partial<LayerData>) => void;
+  palette?: PaletteAgreement;
+}) {
+  const { design } = item;
+  const gradientAvailable = acceptsBadgeGradient(item);
+  const gradient = gradientAvailable && design?.gradientFill === true;
+  const endColor = design?.endColor ?? defaultGradientEnd;
+  const borderAvailable = acceptsBadgeBorder(item);
+  const borderWidth = design?.badgeBorderWidth ?? 0;
+  const borderColor = design?.badgeBorderColor ?? item.ink;
+  const isBar = isProgressBarStyle(item.style);
+  const trackColor = design?.trackColor ?? defaultTrackColor;
+
+  return <>
+    {isBar && <>
+      <DesignRange
+        label="Progreso"
+        {...progressBarLimits.progress}
+        value={design?.progress ?? defaultProgress}
+        unit=" %"
+        onChange={(progress) => change({ design: { ...design, progress } })}
+      />
+      <label className="color-line">
+        Color de pista
+        <input type="color" aria-label="Color de pista" value={trackColor}
+          onChange={(event) => change({ design: { ...design, trackColor: event.target.value } })} />
+      </label>
+      <BrandColorChoices value={trackColor} palette={palette}
+        onPick={(nextTrack) => change({ design: { ...design, trackColor: nextTrack } })} />
+      <DesignRange
+        label="Esquinas redondeadas"
+        min={0}
+        max={designLimits.frameCut.max}
+        value={design?.frameCut ?? defaultProgressBarCut}
+        unit=" %"
+        onChange={(frameCut) => change({ design: { ...design, frameCut } })}
+      />
+    </>}
+    {gradientAvailable && <>
+      <label>
+        Relleno de la forma
+        <select aria-label="Relleno de la forma" value={gradient ? "gradient" : "solid"}
+          onChange={(event) => change({ design: { ...design, gradientFill: event.target.value === "gradient" } })}>
+          <option value="solid">Sólido</option>
+          <option value="gradient">Degradado</option>
+        </select>
+      </label>
+      {gradient && <>
+        <label className="color-line">
+          Color final
+          <input type="color" aria-label="Color final" value={endColor}
+            onChange={(event) => change({ design: { ...design, endColor: event.target.value } })} />
+        </label>
+        <BrandColorChoices value={endColor} palette={palette}
+          onPick={(nextEnd) => change({ design: { ...design, endColor: nextEnd } })} />
+        <DesignRange
+          label="Ángulo del degradado"
+          {...designLimits.angle}
+          value={Math.round(gradientAngleOf(item))}
+          unit="°"
+          onChange={(angle) => change({ design: { ...design, angle } })}
+        />
+      </>}
+    </>}
+    {borderAvailable && <>
+      <DesignRange
+        label="Grosor del borde"
+        {...badgeBorderLimits}
+        step={0.5}
+        value={borderWidth}
+        unit=" px"
+        onChange={(badgeBorderWidth) => change({ design: { ...design, badgeBorderWidth } })}
+      />
+      {borderWidth > 0 && <>
+        <label className="color-line">
+          Color del borde
+          <input type="color" aria-label="Color del borde" value={borderColor}
+            onChange={(event) => change({ design: { ...design, badgeBorderColor: event.target.value } })} />
+        </label>
+        <BrandColorChoices value={borderColor} palette={palette}
+          onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+        <label>
+          Estilo del borde
+          <select aria-label="Estilo del borde" value={design?.badgeBorderDash ?? "solid"}
+            onChange={(event) => change({ design: { ...design, badgeBorderDash: event.target.value as BadgeBorderDash } })}>
+            {badgeBorderDashes.map((dash) => <option key={dash} value={dash}>{badgeBorderDashLabels[dash]}</option>)}
+          </select>
+        </label>
+      </>}
+    </>}
+  </>;
+}

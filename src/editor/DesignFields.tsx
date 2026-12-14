@@ -10,7 +10,7 @@ import { graphicGroups, graphics, graphicStyles, isGraphicStyle } from "./graphi
 import type { LayerData, PaletteAgreement } from "./model";
 import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
-import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
+import { GraphicFillFields } from "./GraphicFillFields";
 import { BubbleFields } from "./BubbleFields";
 import { FlipFields } from "./FlipFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
@@ -224,8 +224,6 @@ function ArcFields({ item, change }: FieldProps) {
 /** Permite cambiar de forma o patrón sin perder el color y muestra sus controles de dibujo. */
 function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady }: FieldProps) {
   const pattern = techDesignOf(item.style);
-  const borderWidth = item.design?.badgeBorderWidth ?? 0;
-  const borderColor = item.design?.badgeBorderColor ?? item.ink;
   return <>
     <StyleSelect options={graphicDesigns} value={item.style} pick={(style) => {
       const nextPattern = techDesignOf(style);
@@ -257,25 +255,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
         }}
       />
     )}
-    {acceptsBadgeBorder(item) && <>
-      <DesignRange
-        label="Grosor del borde"
-        {...badgeBorderLimits}
-        step={0.5}
-        value={borderWidth}
-        unit=" px"
-        onChange={(badgeBorderWidth) => change({ design: { ...item.design, badgeBorderWidth } })}
-      />
-      {borderWidth > 0 && <>
-        <label className="color-line">
-          Color del borde
-          <input type="color" aria-label="Color del borde" value={borderColor}
-            onChange={(event) => change({ design: { ...item.design, badgeBorderColor: event.target.value } })} />
-        </label>
-        <BrandColorChoices value={borderColor} palette={palette}
-          onPick={(badgeBorderColor) => change({ design: { ...item.design, badgeBorderColor } })} />
-      </>}
-    </>}
+    <GraphicFillFields item={item} change={change} palette={palette} />
     {isBubbleStyle(item.style) && (
       <BubbleFields item={item} layers={layers} fontsReady={fontsReady} change={change} patchLayers={patchLayers} />
     )}

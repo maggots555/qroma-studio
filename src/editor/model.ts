@@ -230,10 +230,10 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "italic"],
           message: `La capa «${item.name}» no puede usar cursiva con la fuente «${item.font}». Usa una capa de texto o un distintivo con una fuente compatible` });
       }
-      // El degradado respeta la caja y el contorno de las dos formas que lo pueden pintar.
+      // El degradado respeta la caja y el contorno de los distintivos y formas rellenas que lo pueden pintar.
       if (item.design?.gradientFill && !acceptsBadgeGradient(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
-          message: "Usa el degradado de relleno en una cápsula o placa rectangular sin imagen" });
+          message: "Usa el degradado de relleno en una cápsula, placa rectangular o forma vectorial rellena sin imagen" });
       }
       // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos, globos y formas vectoriales rellenas.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {

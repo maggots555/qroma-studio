@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
-import { highlightPillRect, textHighlightProps } from "./textHighlight";
+import { textHighlightProps, wordHighlightPills } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { layoutWordText } from "./wordTextLayout";
 import { canvasFontSpec } from "./typography";
@@ -19,12 +19,8 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   const layerShadowOpacity = effects.shadowOpacity ?? 0;
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const highlight = textHighlightProps(item);
-  // Recolecta las pastillas individuales por palabra en un nodo hermano previo para que el medidor de contraste las lea.
-  const wordPills = layout.lines.flatMap((line) => line.words.flatMap((word) => {
-    if (!word.highlight) return [];
-    const pill = highlightPillRect({ x: line.x + word.x, y: line.y, width: word.width, height: line.height }, word.fontSize, item.width);
-    return pill ? [{ ...pill, color: word.highlight }] : [];
-  }));
+  // Recolecta las pastillas por palabra/frase (fusionando palabras contiguas del mismo color) para que el medidor de contraste las lea.
+  const wordPills = layout.lines.flatMap((line) => wordHighlightPills(line, item.width));
   return (
     <>
       {highlight && (

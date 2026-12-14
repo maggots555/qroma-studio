@@ -17,6 +17,10 @@ export const infographicGraphicStyles = [
   "sproutIcon",
   "barChartIcon",
   "trendUpIcon",
+  "progressBar",
+  "blobSoft",
+  "blobPebble",
+  "blobWave",
 ] as const;
 
 export type InfographicGraphicStyle = (typeof infographicGraphicStyles)[number];
@@ -102,5 +106,37 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 84,
     // Curva quebrada en ascenso con cabeza de flecha gruesa hacia arriba a la derecha.
     path: "M0 74L32 42L52 60L78 24L64 20L98 2L94 38L84 30L54 74L32 54L8 84Z",
+  },
+  progressBar: {
+    name: "Barra de progreso",
+    group: "Infografía",
+    width: 120,
+    height: 28,
+    // Vista previa representativa para la galería: cápsula exterior con relleno parcial al 68 %.
+    path: "M14 0H106A14 14 0 0 1 106 28H14A14 14 0 0 1 14 0Z M76 5H106A9 9 0 0 1 106 23H76Z",
+  },
+  blobSoft: {
+    name: "Mancha suave",
+    group: "Infografía",
+    width: 100,
+    height: 92,
+    // Silueta orgánica asimétrica y redondeada dentro del viewBox, ideal para respaldar garabatos, retratos o cifras.
+    path: "M54 3C78 3 97 19 98 42C99 66 83 89 56 90C28 91 5 77 2 52C0 27 25 3 54 3Z",
+  },
+  blobPebble: {
+    name: "Piedra orgánica",
+    group: "Infografía",
+    width: 104,
+    height: 84,
+    // Guijarro suave inclinado dentro del viewBox con silueta editorial cálida.
+    path: "M35 5C62 0 97 11 102 35C106 58 83 81 50 82C19 83 1 67 2 43C3 19 15 9 35 5Z",
+  },
+  blobWave: {
+    name: "Nube orgánica",
+    group: "Infografía",
+    width: 108,
+    height: 88,
+    // Forma lobulada orgánica de tres curvas suaves dentro del viewBox para fondos decorativos y viñetas.
+    path: "M36 7C50 0 68 3 78 15C94 15 107 28 106 46C105 66 90 79 72 78C60 87 40 88 28 79C11 79 1 65 2 48C3 32 14 23 24 21C26 13 30 10 36 7Z",
   },
 };

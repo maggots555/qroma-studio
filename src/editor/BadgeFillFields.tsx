@@ -2,7 +2,7 @@ import { DesignRange } from "./DesignFields";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
-import { acceptsBadgeBorder, badgeBorderLimits } from "./badgeBorder";
+import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
 import type { LayerData, PaletteAgreement } from "./model";
 
 /** Edita el borde, el color sólido o los dos colores y el ángulo del distintivo seleccionado. */
@@ -52,6 +52,13 @@ export function BadgeFillFields({ item, change, palette }: {
             onChange={(event) => change({ design: { ...design, badgeBorderColor: event.target.value } })} />
         </label>
         <BrandColorChoices value={borderColor} palette={palette} onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+        <label>
+          Estilo del borde
+          <select aria-label="Estilo del borde" value={design?.badgeBorderDash ?? "solid"}
+            onChange={(event) => change({ design: { ...design, badgeBorderDash: event.target.value as BadgeBorderDash } })}>
+            {badgeBorderDashes.map((dash) => <option key={dash} value={dash}>{badgeBorderDashLabels[dash]}</option>)}
+          </select>
+        </label>
       </>}
     </>}
   </>;

@@ -1,3 +1,4 @@
+import { borderDashPattern } from "./badgeBorder";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 
@@ -24,15 +25,19 @@ export function rectCornerRadius(item: Pick<LayerData, "kind" | "style" | "asset
  * Devuelve el borde y el desplazamiento interior en píxeles para dibujar un rectángulo gráfico sin que
  * el trazo sobresalga de la caja de la capa. Si el borde está apagado, devuelve strokeWidth 0 e inset 0.
  */
-export function rectBorderGeometry(item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "ink" | "design">) {
+export function rectBorderGeometry(
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "ink" | "design">,
+): { strokeWidth: number; inset: number; stroke: string | undefined; dash?: number[] } {
   const rawWidth = isPlainGraphicRect(item) ? (item.design?.badgeBorderWidth ?? 0) : 0;
-  if (!(rawWidth > 0)) return { strokeWidth: 0, inset: 0, stroke: undefined as string | undefined };
+  if (!(rawWidth > 0)) return { strokeWidth: 0, inset: 0, stroke: undefined };
   const shortest = Math.min(item.width, item.height);
   const strokeWidth = Math.min(rawWidth, shortest * 0.4);
+  const dash = borderDashPattern(item.design?.badgeBorderDash, strokeWidth);
   return {
     strokeWidth,
     inset: strokeWidth / 2,
     stroke: item.design?.badgeBorderColor ?? item.ink,
+    ...(dash ? { dash } : {}),
   };
 }
 

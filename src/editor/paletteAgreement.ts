@@ -87,6 +87,8 @@ export function paintedColors(item: LayerData): string[] {
   } else {
     // Un patrón o una diagonal pintan con tinta. El resto de las formas usa el relleno.
     add(techDesignOf(item.style) || diagonalDesignOf(item) ? item.ink : item.color);
+    if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
+    if (item.style === "progressBar" && item.design?.trackColor) add(item.design.trackColor);
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
     }

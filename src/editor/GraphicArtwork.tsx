@@ -1,11 +1,13 @@
-import { Path, Rect } from "react-konva";
+import { Group, Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
+import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
 import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
+import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
@@ -54,19 +56,55 @@ function SpotlightArtwork({ item }: { item: LayerData }) {
 export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicStyle } }) {
   const { width: w, height: h, style } = item;
   if (style === "plain") {
-    // El rectángulo básico admite esquinas redondeadas proporcionales (frameCut), borde opcional y sombra corta.
-    const { strokeWidth, inset, stroke } = rectBorderGeometry(item);
+    // El rectángulo básico admite degradado, esquinas redondeadas proporcionales (frameCut), borde sólido/discontinuo y sombra.
+    const { strokeWidth, inset, stroke, dash } = rectBorderGeometry(item);
     const radius = rectCornerRadius(item);
+    const rectW = Math.max(1, w - inset * 2);
+    const rectH = Math.max(1, h - inset * 2);
     return <Rect
       x={inset}
       y={inset}
-      width={Math.max(1, w - inset * 2)}
-      height={Math.max(1, h - inset * 2)}
-      fill={item.color}
+      width={rectW}
+      height={rectH}
+      {...shapeFillProps(item, rectW, rectH)}
       cornerRadius={radius}
-      {...(strokeWidth > 0 && { stroke, strokeWidth, lineJoin: "round" as const })}
+      {...(strokeWidth > 0 && { stroke, strokeWidth, lineJoin: "round" as const, ...(dash ? { dash, lineCap: "round" as const } : {}) })}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
     />;
+  }
+  if (isProgressBarStyle(style)) {
+    // La barra de progreso dibuja pista de fondo, relleno activo (sólido o degradado) y contorno opcional por encima.
+    const bar = progressBarGeometry(item);
+    return <Group>
+      <Rect
+        x={bar.inset}
+        y={bar.inset}
+        width={bar.trackWidth}
+        height={bar.trackHeight}
+        fill={bar.trackColor}
+        cornerRadius={bar.radius}
+        {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+      />
+      {bar.fillWidth > 0 && <Rect
+        x={bar.innerInset}
+        y={bar.innerInset}
+        width={bar.fillWidth}
+        height={bar.innerHeight}
+        {...shapeFillProps(item, bar.innerWidth, bar.innerHeight)}
+        cornerRadius={bar.fillRadius}
+      />}
+      {bar.strokeWidth > 0 && <Rect
+        x={bar.inset}
+        y={bar.inset}
+        width={bar.trackWidth}
+        height={bar.trackHeight}
+        cornerRadius={bar.radius}
+        stroke={bar.stroke}
+        strokeWidth={bar.strokeWidth}
+        lineJoin="round"
+        {...(bar.dash ? { dash: bar.dash, lineCap: "round" as const } : {})}
+      />}
+    </Group>;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
   if (style === "speedLines") {
@@ -85,28 +123,28 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     const safeStrokeWidth = inset * 2;
     const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
     const path = bubblePath(style, w, h, item.design, inset);
-    return <Path data={path} fill={item.color} {...border}
+    return <Path data={path} {...shapeFillProps(item, w, h)} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
   }
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
   const path = isArcStyle(style) ? arcPath(style, item.design) : graphic.path;
-  // Las formas rellenas compatibles y stickers de reacción admiten borde cómic en píxeles reales sin deformarse al escalar.
-  const { strokeWidth: safeStrokeWidth, inset, stroke } = isBorderedGraphicStyle(style)
+  // Las formas rellenas compatibles y stickers de reacción admiten borde cómic (sólido o discontinuo) sin deformarse al escalar.
+  const { strokeWidth: safeStrokeWidth, inset, stroke, dash } = isBorderedGraphicStyle(style)
     ? shapeBorderGeometry(item)
-    : { strokeWidth: 0, inset: 0, stroke: undefined };
+    : { strokeWidth: 0, inset: 0, stroke: undefined, dash: undefined };
   const scaleX = Math.max(1, w - inset * 2) / graphic.width;
   const scaleY = Math.max(1, h - inset * 2) / graphic.height;
   // Aplica espejo horizontal y/o vertical alrededor del centro interior de la forma sin desacomodar su borde ni su sombra.
   const { flipX, flipY } = layerFlipState(item);
   const signedScaleX = flipX ? -scaleX : scaleX;
   const signedScaleY = flipY ? -scaleY : scaleY;
-  // La forma está ampliada para llenar la capa. La sombra se calcula en píxeles del anuncio y se compensa esa escala.
+  // La forma está ampliada para llenar la capa. El degradado usa su caja local y la sombra compensa esa escala.
   return <Path
     data={path}
     x={flipX ? w - inset : inset}
     y={flipY ? h - inset : inset}
-    fill={item.color}
+    {...shapeFillProps(item, graphic.width, graphic.height)}
     scaleX={signedScaleX}
     scaleY={signedScaleY}
     {...(safeStrokeWidth > 0 && {
@@ -114,6 +152,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
       strokeWidth: safeStrokeWidth,
       lineJoin: "round" as const,
       strokeScaleEnabled: false,
+      ...(dash ? { dash, lineCap: "round" as const } : {}),
     })}
     {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: signedScaleX, y: signedScaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
   />;

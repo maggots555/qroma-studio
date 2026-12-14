@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { arcArrowheads, arcLimits } from "./arcGeometry";
-import { badgeBorderLimits } from "./badgeBorder";
+import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
+import { progressBarLimits } from "./progressBarGeometry";
 import { shadowStyles } from "./shapeShadow";
 import { textCurveLimits } from "./textCurve";
 import { textHighlightLimits } from "./textHighlight";
@@ -19,10 +20,15 @@ const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
  */
 export const layerDesignSchema = z.strictObject({
   endColor: hex.optional(),
-  gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula o placa rectangular."),
+  gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula, placa rectangular o forma vectorial rellena."),
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
     .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
   badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
+  badgeBorderDash: z.enum(badgeBorderDashes)
+    .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
+  progress: number.min(progressBarLimits.progress.min).max(progressBarLimits.progress.max)
+    .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
+  trackColor: hex.describe("Color hexadecimal de la pista de fondo de una barra de progreso (style progressBar).").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),

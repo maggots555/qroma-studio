@@ -7,6 +7,29 @@ import { isPlainGraphicRect } from "./rectDesign";
 // El grosor se guarda en píxeles del anuncio, igual que el contorno de texto. 0 apaga el borde.
 export const badgeBorderLimits = { min: 0, max: 16 } as const;
 
+/** Patrones de trazo disponibles para bordes de distintivos, tarjetas, globos y formas rellenas. */
+export const badgeBorderDashes = ["solid", "dashed", "dotted"] as const;
+export type BadgeBorderDash = (typeof badgeBorderDashes)[number];
+
+/** Etiquetas en español para el selector de estilo de borde en el inspector. */
+export const badgeBorderDashLabels: Record<BadgeBorderDash, string> = {
+  solid: "Continua",
+  dashed: "Guiones",
+  dotted: "Punteada",
+};
+
+/**
+ * Convierte el estilo de borde (`solid`, `dashed` o `dotted`) y su grosor en el patrón `dash` de Konva.
+ * Devuelve `undefined` para trazo continuo a fin de no alterar capas anteriores.
+ */
+export function borderDashPattern(dash: BadgeBorderDash | undefined, strokeWidth: number): number[] | undefined {
+  if (!dash || dash === "solid" || !(strokeWidth > 0)) return undefined;
+  if (dash === "dotted") {
+    return [Math.max(1, strokeWidth * 0.25), Math.max(4, strokeWidth * 2)];
+  }
+  return [Math.max(4, strokeWidth * 2.6), Math.max(3, strokeWidth * 1.8)];
+}
+
 // Estos dos estilos ya se dibujan a partir de trazos propios y no usan un contorno extra sobre relleno.
 const outlineOnlyBadgeStyles = new Set<LayerData["style"]>(["badgeOutline", "badgeDouble"]);
 
@@ -49,33 +72,48 @@ export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "ass
     || (item.kind === "graphic" && !item.assetId && isBorderedGraphicStyle(item.style));
 }
 
+/** Propiedades de trazo Konva devueltas para un borde configurable de distintivo o forma. */
+export type BadgeBorderKonvaProps = {
+  stroke?: string;
+  strokeWidth?: number;
+  lineJoin?: "round";
+  dash?: number[];
+  lineCap?: "round";
+};
+
 /**
- * Devuelve las propiedades de trazo para Konva cuando el distintivo tiene un borde activo.
- * Si no se eligió un color propio para el borde, hereda la tinta del distintivo para mantener contraste.
+ * Devuelve las propiedades de trazo para Konva cuando el distintivo o forma tiene un borde activo.
+ * Si no se eligió un color propio para el borde, hereda la tinta de la capa para mantener contraste.
  */
-export function badgeBorderProps(item: Pick<LayerData, "kind" | "style" | "assetId" | "ink" | "design">) {
+export function badgeBorderProps(
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "ink" | "design">,
+): BadgeBorderKonvaProps {
   const width = item.design?.badgeBorderWidth ?? 0;
   if (!(width > 0) || !acceptsBadgeBorder(item)) return {};
+  const dash = borderDashPattern(item.design?.badgeBorderDash, width);
   return {
     stroke: item.design?.badgeBorderColor ?? item.ink,
     strokeWidth: width,
-    lineJoin: "round" as const,
+    lineJoin: "round",
+    ...(dash ? { dash, lineCap: "round" as const } : {}),
   };
 }
 
 /**
- * Calcula el grosor acotado, el margen interior y el color del borde cómic para una forma vectorial
- * (como los stickers de reacción), evitando que el trazo sobresalga de la caja o aplaste formas chicas.
+ * Calcula el grosor acotado, el margen interior, el color y el patrón discontinuo del borde cómic para
+ * una forma vectorial, evitando que el trazo sobresalga de la caja o aplaste formas chicas.
  */
 export function shapeBorderGeometry(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "ink" | "design">,
-) {
+): { strokeWidth: number; inset: number; stroke: string | undefined; dash?: number[] } {
   const border = badgeBorderProps(item);
-  if (!border.strokeWidth) return { strokeWidth: 0, inset: 0, stroke: undefined as string | undefined };
+  if (!border.strokeWidth) return { strokeWidth: 0, inset: 0, stroke: undefined };
   const strokeWidth = Math.min(border.strokeWidth, Math.min(item.width, item.height) * 0.2);
+  const dash = borderDashPattern(item.design?.badgeBorderDash, strokeWidth);
   return {
     strokeWidth,
     inset: strokeWidth / 2,
     stroke: border.stroke,
+    ...(dash ? { dash } : {}),
   };
 }

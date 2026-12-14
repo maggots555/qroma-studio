@@ -3466,6 +3466,7 @@ test("el MCP ordena capas nuevas con before/after en add y expone los íconos de
     const infoIds = formas.styles.graphic.filter((item) => item.group === "Infografía").map((item) => item.id);
     expect(infoIds).toEqual([
       "leafIcon", "globeIcon", "waterDrop", "sunIcon", "recycleIcon", "sproutIcon", "barChartIcon", "trendUpIcon",
+      "progressBar", "blobSoft", "blobPebble", "blobWave",
     ]);
 
     // 2. Inserta un conector detrás de Tarjeta A usando before y un ícono Hoja justo después con after.
@@ -3525,6 +3526,126 @@ test("el MCP ordena capas nuevas con before/after en add y expone los íconos de
       },
     });
     expect(invalidOrder.isError).toBe(true);
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+/** Comprueba gradientFill en formas vectoriales, borde dashed/dotted y progressBar paramétrica por MCP. */
+test("el MCP compone degradados en formas, bordes discontinuos y barra de progreso paramétrica", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Formas degradadas, borde punteado y progreso",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tarjeta cupón",
+          set: {
+            style: "plain", x: 60, y: 60, width: 680, height: 220, color: "#fef3c7",
+            design: {
+              gradientFill: true, endColor: "#fde68a", angle: 120, frameCut: 10,
+              badgeBorderWidth: 4, badgeBorderColor: "#15241b", badgeBorderDash: "dashed",
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Sol degradado",
+          set: {
+            style: "sunIcon", x: 100, y: 110, width: 110, height: 110, color: "#f59e0b",
+            design: { gradientFill: true, endColor: "#ef4444", angle: 45, badgeBorderWidth: 3, badgeBorderColor: "#15241b" },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Avance solar",
+          set: {
+            style: "progressBar", x: 80, y: 360, width: 640, height: 48, color: "#1b7a4e",
+            design: {
+              progress: 75, trackColor: "#dce5df", frameCut: 50,
+              gradientFill: true, endColor: "#7ce6a4", angle: 0,
+              badgeBorderWidth: 3, badgeBorderColor: "#15241b", badgeBorderDash: "dotted",
+            },
+          },
+        },
+      ],
+    };
+
+    const measured = toolData(await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta, soloAvisos: true },
+    })) as { warnings: unknown[]; layerCount: number };
+    expect(measured.warnings).toEqual([]);
+    expect(measured.layerCount).toBe(4);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed) as { qroma: string };
+    output = dirname(qroma);
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    const bar = doc.layers.find((item) => item.name === "Avance solar");
+    expect(bar?.style).toBe("progressBar");
+    expect(bar?.design).toMatchObject({
+      progress: 75,
+      trackColor: "#dce5df",
+      gradientFill: true,
+      endColor: "#7ce6a4",
+      badgeBorderDash: "dotted",
+    });
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+/** Comprueba frase continua en style-word, formas orgánicas (blobs), textura patGrain y distribute con gap fijo. */
+test("el MCP soporta frase continua en style-word, blobs orgánicos, patGrain y distribute con gap fijo", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    const receta = {
+      name: "Frase continua, grano y rejilla con gap",
+      base: { type: "blank", width: 800, height: 600 },
+      changes: [
+        { op: "add", kind: "graphic", name: "Grano", set: { style: "patGrain", x: 0, y: 0, width: 800, height: 600, ink: "#78716c", opacity: 0.25 } },
+        { op: "add", kind: "graphic", name: "Mancha", set: { style: "blobSoft", x: 520, y: 40, width: 220, height: 200, color: "#d9f2e1" } },
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular",
+          set: { x: 60, y: 60, width: 680, height: 100, fontSize: 38, bold: true, ink: "#12261e", text: "Actúa frente al cambio climático hoy" },
+        },
+        { op: "style-word", layer: "Titular", match: "cambio climático", set: { ink: "#12261e", highlight: "#facc15" } },
+        { op: "add", kind: "graphic", name: "Card 1", set: { style: "plain", x: 60, y: 300, width: 200, height: 120, color: "#e5f6eb" } },
+        { op: "add", kind: "graphic", name: "Card 2", set: { style: "plain", x: 500, y: 300, width: 200, height: 120, color: "#fff8db" } },
+        { op: "add", kind: "graphic", name: "Card 3", set: { style: "plain", x: 260, y: 300, width: 200, height: 120, color: "#eef5ff" } },
+        { op: "distribute", layers: ["Card 1", "Card 2", "Card 3"], axis: "x", gap: 24 },
+      ],
+    };
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma } = toolData(composed) as { qroma: string };
+    output = dirname(qroma);
+    const files = unzipSync(await readFile(qroma));
+    const doc: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
+    const titular = doc.layers.find((item) => item.name === "Titular");
+    expect(titular?.wordStyles?.words).toEqual([
+      { index: 3, ink: "#12261e", highlight: "#facc15" },
+      { index: 4, ink: "#12261e", highlight: "#facc15" },
+    ]);
+    const c1 = doc.layers.find((item) => item.name === "Card 1")!;
+    const c3 = doc.layers.find((item) => item.name === "Card 3")!;
+    const c2 = doc.layers.find((item) => item.name === "Card 2")!;
+    expect([c1.x, c3.x, c2.x]).toEqual([60, 284, 508]);
   } finally {
     if (output) await rm(output, { recursive: true, force: true });
     await client.close();

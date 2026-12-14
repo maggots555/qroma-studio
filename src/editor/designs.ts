@@ -160,6 +160,7 @@ export function gradientAngleOf(item: LayerData) {
 /** Devuelve la cantidad de elementos que usa un patrón si la persona deja su densidad inicial. */
 export function patternDensity(style: TechStyle) {
   if (style === "wave") return 46;
+  if (style === "patGrain") return 24;
   if (style === "rings") return 16;
   return 12;
 }

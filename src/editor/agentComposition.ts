@@ -33,7 +33,7 @@ import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
 import { safeAreaForDocument } from "./safeArea";
 import { assets } from "./storage";
-import { addLayerChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
+import { addLayerChangeSchema, distributeChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
 import { styleWord } from "./wordStyles";
 import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
@@ -83,7 +83,7 @@ const compositionSchema = z.strictObject({
     z.strictObject({ op: z.literal("remove"), layer: layerRef }),
     z.strictObject({ op: z.literal("move"), layer: layerRef, index: z.number().int().min(0) }),
     z.strictObject({ op: z.literal("align"), layers: z.array(layerRef).min(2).max(200), axis, fraction: z.union([z.literal(0), z.literal(0.5), z.literal(1)]) }),
-    z.strictObject({ op: z.literal("distribute"), layers: z.array(layerRef).min(3).max(200), axis }),
+    distributeChangeSchema(layerRef, axis),
     z.strictObject({
       op: z.literal("anchor"),
       layer: layerRef,
@@ -330,7 +330,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     if (selected.some(connectorIsAttached)) throw Error("Alinea las capas de referencia o libera los extremos del conector.");
     const action = change.op === "align"
       ? { kind: "align" as const, axis: change.axis, fraction: change.fraction }
-      : { kind: "distribute" as const, axis: change.axis };
+      : { kind: "distribute" as const, axis: change.axis, ...(change.gap !== undefined ? { gap: change.gap } : {}) };
     const positions = new Map(arrangeLayerPositions(selected, action).map((position) => [position.id, position]));
     for (const item of selected) {
       const position = positions.get(item.id);

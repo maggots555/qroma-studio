@@ -49,3 +49,25 @@ export function resolveAddLayerIndex(
     ? layers.findLastIndex((item) => item.kind === "background") + 1
     : layers.length;
 }
+
+/**
+ * Construye el esquema Zod de la operación `distribute` para recetas de composición.
+ * Sin `gap`, reparte el espacio uniforme entre 3 o más capas; con `gap` (en píxeles >= 0),
+ * mantiene la primera capa fija y separa cada capa consecutiva exactamente `gap` píxeles (admite desde 2 capas).
+ */
+export function distributeChangeSchema<TRef extends z.ZodType, TAxis extends z.ZodType>(
+  layerRef: TRef,
+  axis: TAxis,
+) {
+  return z.strictObject({
+    op: z.literal("distribute"),
+    layers: z.array(layerRef).min(2).max(200),
+    axis,
+    gap: z.number().min(0).max(8192).optional()
+      .describe("Separación fija en píxeles entre capas consecutivas (desde 2 capas). Si se omite, reparte el espacio entre al menos 3 capas."),
+  }).superRefine((change, ctx) => {
+    if (change.gap === undefined && change.layers.length < 3) {
+      ctx.addIssue({ code: "custom", message: "Sin gap, distribute requiere al menos 3 capas.", path: ["layers"] });
+    }
+  });
+}

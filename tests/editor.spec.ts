@@ -4129,6 +4129,33 @@ test("inserta íconos vectoriales de naturaleza e infografía desde la galería 
   await borderSlider.fill("4");
   await expect(borderSlider).toHaveValue("4");
   await expect(inspector.getByLabel("Color del borde")).toBeVisible();
+
+  // Inserta una barra de progreso paramétrica, activa degradado y borde con guiones desde el Inspector.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Infografía", exact: true }).click();
+  await dialog.getByRole("button", { name: "Barra de progreso", exact: true }).click();
+
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("progressBar");
+  const progressSlider = inspector.getByRole("slider", { name: "Progreso" });
+  await progressSlider.fill("80");
+  await expect(progressSlider).toHaveValue("80");
+  await inspector.getByRole("combobox", { name: "Relleno de la forma" }).selectOption("gradient");
+  await expect(inspector.getByLabel("Color final")).toBeVisible();
+  await inspector.getByRole("slider", { name: "Grosor del borde" }).fill("3");
+  const dashSelect = inspector.getByRole("combobox", { name: "Estilo del borde" });
+  await dashSelect.selectOption("dashed");
+  await expect(dashSelect).toHaveValue("dashed");
+
+  // Comprueba también una forma orgánica (Mancha suave) y la textura Grano de papel en la galería.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Infografía", exact: true }).click();
+  await dialog.getByRole("button", { name: "Mancha suave", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("blobSoft");
+
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await dialog.getByRole("button", { name: "Tramas", exact: true }).click();
+  await dialog.getByRole("button", { name: "Grano de papel", exact: true }).click();
+  await expect(inspector.getByRole("combobox", { name: "Diseño" })).toHaveValue("patGrain");
 });
 
 

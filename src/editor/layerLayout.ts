@@ -7,7 +7,7 @@ type RotatedBounds = Bounds & { rotation: number };
 export type LayerPosition = Point & { id: string };
 export type LayerLayoutAction =
   | { kind: "align"; axis: "x" | "y"; fraction: 0 | 0.5 | 1 }
-  | { kind: "distribute"; axis: "x" | "y" };
+  | { kind: "distribute"; axis: "x" | "y"; gap?: number };
 export type AnchorSide = "left" | "right" | "top" | "bottom";
 /** Centro solo tiene sentido dentro de la referencia. Por fuera se usan los cuatro lados. */
 export type InsetSide = AnchorSide | "center";
@@ -134,7 +134,8 @@ export function arrangeLayerPositions(layers: readonly LayerData[], action: Laye
   const frames = new Map(layers.map((item) => [item.id, item]));
   const items = layers.map((layer) => ({ layer, box: placementBounds(layer, frames) }));
   const bounds = unionBounds(items.map(({ box }) => box));
-  if (!bounds || layers.length < (action.kind === "align" ? 2 : 3)) return [];
+  const minLayers = action.kind === "align" || action.gap !== undefined ? 2 : 3;
+  if (!bounds || layers.length < minLayers) return [];
   const axis = action.axis;
   const extent = axis === "x" ? "width" : "height";
 
@@ -150,10 +151,12 @@ export function arrangeLayerPositions(layers: readonly LayerData[], action: Laye
   }
 
   // Reparte el hueco entre bordes, incluso si las capas tienen anchos o altos distintos.
-  // Si se enciman y falta espacio, colócalas contiguas desde el primer borde.
+  // Si se pasa `gap` fijo en píxeles, mantiene fija la primera capa y separa cada siguiente exactamente `gap`.
   items.sort((a, b) => a.box[axis] - b.box[axis]);
   const occupied = items.reduce((sum, { box }) => sum + box[extent], 0);
-  const gap = Math.max(0, (bounds[extent] - occupied) / (items.length - 1));
+  const gap = action.gap !== undefined
+    ? Math.max(0, action.gap)
+    : Math.max(0, (bounds[extent] - occupied) / (items.length - 1));
   let nextStart = bounds[axis];
   return items.map(({ layer, box }) => {
     const next = position(layer, box[axis], nextStart);
