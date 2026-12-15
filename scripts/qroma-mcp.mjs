@@ -29,7 +29,7 @@ async function main() {
   const pending = new Set();
   // Medir y componer reciben la misma receta para que el cliente pueda corregirla y reenviarla.
   const receta = z.record(z.string(), z.json()).describe("Objeto con name, base, changes y opcionalmente palette según el esquema de qroma_catalogo.");
-  const serie = z.record(z.string(), z.json()).describe("Serie de 2 a 12 láminas con base compartida, palette opcional, shared (cambios comunes) y slides ([{ name, changes }]).");
+  const serie = z.record(z.string(), z.json()).describe("Serie de 2 a 12 láminas con name opcional (para nombrar la carpeta de salida, ej. qroma-cosmos-XXXXXX), base compartida, palette opcional, shared (cambios comunes) y slides ([{ name, changes }]).");
   // Las rutas son argumentos del MCP. La receta sigue usando assetId para referirse a cualquier imagen.
   const imagenes = z.array(z.strictObject({
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).describe("Clave única para usar como assetId en la receta."),

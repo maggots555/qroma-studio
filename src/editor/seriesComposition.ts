@@ -10,6 +10,7 @@ const slideSchema = z.strictObject({
 });
 
 const seriesSchema = z.strictObject({
+  name: z.string().trim().min(1).max(160).optional(),
   base: z.record(z.string(), z.unknown()),
   size: z.strictObject({ width: z.number(), height: z.number() }).optional(),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),

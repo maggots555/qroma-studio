@@ -28,6 +28,8 @@ export type BubbleAndTextFit = {
 const maxBubbleSide = 8192;
 // Margen interior por lado (en píxeles del anuncio) reservado al ajustar un globo alrededor de un texto.
 export const defaultBubbleTextGap = 8;
+// Tope máximo al inferir el margen real de un texto ya anclado dentro del globo, para evitar inflarlo si el texto era muy pequeño.
+const maxInferredBubbleGap = 64;
 
 /** Redondea una coordenada a dos decimales para mantener parches limpios en el documento. */
 function round2(value: number) {
@@ -101,6 +103,41 @@ export function bubbleSizeForContent(
   }
 
   return { width, height };
+}
+
+/**
+ * Calcula la sugerencia `recommendedBubble` para un texto encogido dentro de un globo.
+ * Respeta el margen real actual (`gap`) que ya separa al texto del `contentBox` del globo
+ * (por ejemplo, cuando se usó `anchor` con `place: "inside"`, `fit: true` y `gap: 18`),
+ * de modo que aplicar el tamaño sugerido resuelva `TEXT_SHRUNK` en una sola iteración.
+ */
+export function recommendBubbleForText(
+  bubble: LayerData,
+  index: number,
+  textLayer: LayerData,
+  recommendedBox: { width: number; height: number },
+): BubbleBoxRecommendation | undefined {
+  if (!isBubbleStyle(bubble.style)) return undefined;
+  const borderWidth = bubble.design?.badgeBorderWidth ?? 0;
+  const inset = bubbleBorderInset(bubble.width, bubble.height, borderWidth);
+  const currentContent = bubbleContentBox(bubble.style, bubble.width, bubble.height, bubble.design, inset);
+  // Infiere el margen por lado actual entre el contentBox del globo y la caja del texto, acotado a un rango razonable.
+  const gapX = Math.max(
+    defaultBubbleTextGap,
+    Math.min(maxInferredBubbleGap, Math.ceil((currentContent.width - textLayer.width) / 2)),
+  );
+  const gapY = Math.max(
+    defaultBubbleTextGap,
+    Math.min(maxInferredBubbleGap, Math.ceil((currentContent.height - textLayer.height) / 2)),
+  );
+  const { width, height } = bubbleSizeForContent(
+    bubble.style,
+    recommendedBox.width + gapX * 2,
+    recommendedBox.height + gapY * 2,
+    bubble.design,
+    borderWidth,
+  );
+  return { layer: bubble.name, index, width, height };
 }
 
 /**

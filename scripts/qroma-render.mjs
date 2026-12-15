@@ -8,7 +8,7 @@ import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
-import { resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
+import { outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
@@ -267,7 +267,8 @@ async function freshOutputDirectory(output, prefix = "qroma-arte-") {
  */
 export async function writeComposition(input, { output, includePreview = false, archive, generatedWithAi = false, images } = {}) {
   const opened = archive ?? await archiveForRecipe(input);
-  const directory = await inPhase("crear carpeta de salida", () => freshOutputDirectory(output));
+  const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
+  const directory = await inPhase("crear carpeta de salida", () => freshOutputDirectory(output, prefix));
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
       // Cada descarga se identifica por su nombre porque el navegador puede entregarlas en cualquier orden.
@@ -322,7 +323,8 @@ export async function writeSeriesComposition(
   { output, archive, generatedWithAi = false, images } = {},
 ) {
   const opened = archive ?? await archiveForRecipe(input);
-  const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, "qroma-serie-"));
+  const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "serie");
+  const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, prefix));
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
       const expanded = await page.evaluate(

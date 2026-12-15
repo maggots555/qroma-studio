@@ -4027,5 +4027,36 @@ test("el MCP soporta flechas y destellos con Qroma Symbols y avisa MISSING_GLYPH
   }
 });
 
+/** Comprueba que una serie con `name: "Cosmos"` crea la subcarpeta con prefijo legible `qroma-cosmos-`. */
+test("el MCP nombra la carpeta de salida con el slug de la serie (qroma-cosmos-...)", async () => {
+  const client = await connectQroma();
+  const baseDir = await mkdtemp(join(tmpdir(), "qroma-slug-test-"));
+  try {
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        directorio: baseDir,
+        serie: {
+          name: "Cosmos",
+          base: { type: "blank", width: 600, height: 600, color: "#0e1326" },
+          shared: [],
+          slides: [
+            { name: "01-portada", changes: [] },
+            { name: "02-cierre", changes: [] },
+          ],
+        },
+      },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const data = toolData(composed) as { directory: string; count: number };
+    expect(data.count).toBe(2);
+    const folderName = data.directory.split(/[\\/]/).pop() ?? "";
+    expect(folderName.startsWith("qroma-cosmos-")).toBe(true);
+  } finally {
+    await rm(baseDir, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
 
 

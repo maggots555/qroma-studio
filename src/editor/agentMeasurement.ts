@@ -1,7 +1,6 @@
 import Konva from "konva";
 import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
-import { isBubbleStyle } from "./bubbleGeometry";
-import { bubbleSizeForContent, defaultBubbleTextGap, findBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
+import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
 import { groupLayers } from "./layerGroups";
@@ -384,18 +383,8 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
           const recommendedBox = recommendTextBox(item, text.fontSize);
           // Si el texto vive dentro de un globo de cómic, sugiere también el tamaño del globo para evitar prueba y error.
           const hostBubble = recommendedBox ? findBubbleForText(item, doc.layers) : null;
-          const recommendedBubble = hostBubble && recommendedBox && isBubbleStyle(hostBubble.bubble.style)
-            ? {
-              layer: hostBubble.bubble.name,
-              index: hostBubble.index,
-              ...bubbleSizeForContent(
-                hostBubble.bubble.style,
-                recommendedBox.width + defaultBubbleTextGap * 2,
-                recommendedBox.height + defaultBubbleTextGap * 2,
-                hostBubble.bubble.design,
-                hostBubble.bubble.design?.badgeBorderWidth ?? 0,
-              ),
-            }
+          const recommendedBubble = hostBubble && recommendedBox
+            ? recommendBubbleForText(hostBubble.bubble, hostBubble.index, item, recommendedBox)
             : undefined;
           warnings.push({
             ...reference,

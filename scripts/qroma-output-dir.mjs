@@ -2,6 +2,32 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
+// Longitud máxima del slug en el nombre de la subcarpeta de salida (ej. "qroma-cosmos-ysjh1i").
+const maxFolderSlugLength = 32;
+
+/**
+ * Convierte el nombre de un diseño o serie en un prefijo de carpeta seguro y reconocible
+ * para Linux y Windows (ej. `"Cosmos y percepción"` → `"qroma-cosmos-y-percepcion-"`).
+ * Si el nombre viene vacío o sin caracteres alfanuméricos, devuelve `"qroma-arte-"` o `"qroma-serie-"`.
+ *
+ * @param {unknown} name Nombre del diseño o de la serie.
+ * @param {"arte" | "serie"} [fallbackKind="arte"] Sufijo de respaldo cuando no hay un nombre utilizable.
+ * @returns {string} Prefijo listo para pasar a `mkdtemp`.
+ */
+export function outputFolderPrefix(name, fallbackKind = "arte") {
+  if (typeof name !== "string" || !name.trim()) return `qroma-${fallbackKind}-`;
+  const slug = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/^qroma-/, "")
+    .slice(0, maxFolderSlugLength)
+    .replace(/-+$/g, "");
+  return slug ? `qroma-${slug}-` : `qroma-${fallbackKind}-`;
+}
+
 /**
  * Extrae la ruta configurada en `XDG_DOWNLOAD_DIR` dentro del archivo `~/.config/user-dirs.dirs` de Linux.
  * Expande `$HOME` / `${HOME}` y devuelve `undefined` si la línea no existe o está comentada.

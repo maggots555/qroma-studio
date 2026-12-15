@@ -19,7 +19,7 @@ import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { expandSeriesRecipe, slideFileSlug } from "../../src/editor/seriesComposition";
 import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
-import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText } from "../../src/editor/bubbleFit";
+import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText, recommendBubbleForText } from "../../src/editor/bubbleFit";
 import { contactSheetLayout, seriesContactSheetLayout } from "../../src/editor/contactSheet";
 import {
   acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
@@ -57,7 +57,7 @@ import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from
 import { missingGlyphWarnings, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
-  downloadDirCandidates, parseXdgDownloadDir, resolveDefaultOutputDirectory,
+  downloadDirCandidates, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
 } from "../../scripts/qroma-output-dir.mjs";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
@@ -1898,4 +1898,55 @@ test("glyphSupport cubre flechas y símbolos editoriales con Qroma Symbols y avi
   assert.equal(warnings[0].code, "MISSING_GLYPH");
   assert.equal(warnings[0].layer, "Con emoji");
   assert.deepEqual(warnings[0].glyphs, ["🚀"]);
+});
+
+test("outputFolderPrefix genera prefijos legibles (qroma-cosmos-) y expandSeriesRecipe acepta name", () => {
+  assert.equal(outputFolderPrefix("Cosmos", "serie"), "qroma-cosmos-");
+  assert.equal(outputFolderPrefix("Qroma Cosmos", "serie"), "qroma-cosmos-");
+  assert.equal(outputFolderPrefix("Cosmos y percepción", "serie"), "qroma-cosmos-y-percepcion-");
+  assert.equal(outputFolderPrefix("   ", "serie"), "qroma-serie-");
+  assert.equal(outputFolderPrefix("!!!", "arte"), "qroma-arte-");
+  const longPrefix = outputFolderPrefix("Una guía súper larga sobre el universo y la luz en movimiento", "serie");
+  assert.equal(longPrefix.startsWith("qroma-"), true);
+  assert.equal(longPrefix.endsWith("-"), true);
+  assert.equal(longPrefix.endsWith("--"), false);
+  assert.ok(longPrefix.length <= "qroma-".length + 32 + 1);
+
+  const slides = expandSeriesRecipe({
+    name: "Cosmos",
+    base: { type: "blank", width: 1080, height: 1350, color: "#0e1326" },
+    shared: [],
+    slides: [{ name: "01-portada", changes: [] }, { name: "02-cierre", changes: [] }],
+  });
+  assert.equal(slides.length, 2);
+});
+
+test("recommendBubbleForText respeta el margen real (gap) del texto anclado en thoughtBubble", () => {
+  const bubble = layer("graphic", "Globo 4", {
+    style: "thoughtBubble",
+    x: 450,
+    y: 888,
+    width: 546,
+    height: 285,
+    color: "#1b2342",
+    design: { bubbleTailSide: "left", bubbleTailOffset: 55, badgeBorderWidth: 4, badgeBorderColor: "#72d6c9" },
+  });
+  // Simula un texto anclado con place: "inside", fit: true y gap: 18 px dentro del thoughtBubble.
+  const inner = bubbleContentBounds(bubble);
+  const gap = 18;
+  const textLayer = layer("text", "Texto globo 4", {
+    x: inner.x + gap,
+    y: inner.y + gap,
+    width: inner.width - gap * 2,
+    height: inner.height - gap * 2,
+    text: "Tu presente es una transmisión en diferido.",
+  });
+  const recommendedBox = { width: textLayer.width, height: textLayer.height + 16 };
+  const suggested = recommendBubbleForText(bubble, 16, textLayer, recommendedBox);
+  assert.ok(suggested);
+  // Al aplicar el tamaño sugerido y volver a descontar gap=18 por lado, el nuevo contentBox debe cubrir recommendedBox completo.
+  const resized = { ...bubble, width: suggested.width, height: suggested.height };
+  const resizedInner = bubbleContentBounds(resized);
+  assert.ok(resizedInner.width - gap * 2 >= recommendedBox.width - 0.5);
+  assert.ok(resizedInner.height - gap * 2 >= recommendedBox.height - 0.5);
 });
