@@ -32,6 +32,11 @@ Thumbs.db
 *.swp
 *~
 
+# Configuración local de Cursor para el MCP de Qroma.
+# Lleva rutas de esta computadora (/home/maggots y el Node de mise).
+# Cursor sí la lee; Git no debe subirla.
+/.cursor/mcp.json
+
 # Registros de pnpm, npm y del sistema.
 *.log
 npm-debug.log*
