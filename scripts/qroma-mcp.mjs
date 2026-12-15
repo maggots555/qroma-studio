@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { diagnostic, errorMessage, inPhase, traceTool } from "./qroma-diagnostics.mjs";
 import { readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
+
+const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+const packageMeta = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const serverVersion = typeof packageMeta.version === "string" ? packageMeta.version : "1.0.0";
 
 /** Entrega los datos de una herramienta como JSON para clientes con y sin resultados estructurados. */
 function result(data) {
@@ -17,7 +23,7 @@ function resultWithPreview({ preview, ...data }) {
 /** Expone por stdio el catálogo, la apertura, la medición y la composición del comando local. */
 async function main() {
   // Las importaciones dinámicas permiten informar si el servidor falla antes de abrir stdin y stdout.
-  diagnostic("arranque", "Cargando las dependencias de Qroma.");
+  diagnostic("arranque", `Cargando Qroma Studio v${serverVersion} desde ${projectRoot}`);
   const [{ McpServer }, { StdioServerTransport }, { z }, renderer] = await inPhase("cargar dependencias", () => Promise.all([
     import("@modelcontextprotocol/server"), import("@modelcontextprotocol/server/stdio"),
     import("zod"), import("./qroma-render.mjs"),
@@ -26,7 +32,7 @@ async function main() {
     compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog,
     readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
   } = renderer;
-  const server = new McpServer({ name: "qroma", version: "1.0.0" });
+  const server = new McpServer({ name: "qroma", version: serverVersion });
   const pending = new Set();
   // Medir y componer reciben la misma receta, serie o ruta .json para iterar sin reenviar el JSON completo.
   const receta = z.record(z.string(), z.json()).describe("Objeto con name, base, changes y opcionalmente palette según el esquema de qroma_catalogo.");
@@ -92,7 +98,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta, una serie o un archivo .json local antes de exportar, o mide una frase suelta si envías frase. Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si una pastilla continua de marcador quedó partida entre dos o más renglones (HIGHLIGHT_SPLIT, con highlight, words, text, parts y lines), si un texto usa caracteres fuera de las fuentes WOFF2 de Qroma y su respaldo Qroma Symbols (MISSING_GLYPH, con glyphs), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta, una serie o un archivo .json local antes de exportar, o mide una frase suelta si envías frase. Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente) y los renglones en píxeles. Cada palabra trae x, y, width y height. TEXT_SHRUNK puede traer recommendedBox (ancho y alto sugeridos para el texto) y recommendedBubble (layer, index, width y height sugeridos para el globo que lo contiene). Avisa si una palabra se partió a mitad de carácter por falta de ancho (WORD_BROKEN, con word, text y parts), si una pastilla continua de marcador quedó partida entre dos o más renglones (HIGHLIGHT_SPLIT, con highlight, words, text, parts y lines), si un texto usa caracteres fuera de las fuentes WOFF2 de Qroma y su respaldo Qroma Symbols (MISSING_GLYPH, con glyphs), si una tarjeta o globo tiene demasiada altura vacía frente a su contenido real (CONTAINER_EMPTY_SPACE, informativo, con containerHeight, contentHeight, emptyHeightPx, occupancyPercent y recommendedHeight), si el texto se recortó o no contrasta con el fondo (LOW_CONTRAST, con ratio y minimum), si una capa de encima tapa una palabra (TEXT_COVERED, con cover y word) o parte de un logo (LOGO_COVERED, con cover y coveredPercent), si alguna capa se sale del acuerdo visual de la receta (PALETTE_COLOR y PALETTE_FONT), si clear-light se aplicó a un fondo oscuro y cuánto cruzan el margen de seguridad el texto, los logos o los distintivos. Pide vistaPrevia para ver el diseño sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),

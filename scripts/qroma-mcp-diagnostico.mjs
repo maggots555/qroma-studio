@@ -22,7 +22,12 @@ async function main() {
       if (response.isError) throw Error(response.content.find(({ type }) => type === "text")?.text ?? "Qroma no devolvió el catálogo.");
       return response.structuredContent;
     });
-    console.log(`Conexión MCP correcta. ${tools.length} herramientas y ${catalog.templates.length} plantillas disponibles.`);
+    const serverInfo = client.getServerVersion();
+    const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+    const versionTag = serverInfo?.version ? `v${serverInfo.version}` : "sin versión";
+    console.log(
+      `Conexión MCP correcta (${serverInfo?.name ?? "qroma"} ${versionTag} en ${projectRoot}). ${tools.length} herramientas y ${catalog.templates.length} plantillas disponibles.`,
+    );
   } finally {
     await client.close();
   }

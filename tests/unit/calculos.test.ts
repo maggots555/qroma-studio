@@ -56,6 +56,7 @@ import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "../../src/editor/compactCatalog";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
+import { containerEmptySpaceWarnings } from "../../src/editor/emptySpaceWarning";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
   downloadDirCandidates, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
@@ -2208,4 +2209,120 @@ test("selectSeriesSlides filtra láminas conservando numeración y readRecipeFil
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("containerEmptySpaceWarnings avisa en tarjetas y globos con mucha altura vacía sin falsos positivos", () => {
+  const doc = blank("Prueba espacio vacío", 1080, 1350);
+  // 1. Tarjeta demasiado alta (320 px) con un solo texto corto (50 px reales de renglones): debe avisar.
+  const tallCard = layer("graphic", "Tarjeta 1", {
+    style: "plain", x: 80, y: 120, width: 420, height: 320, color: "#1b2240",
+    design: { badgeBorderWidth: 4, badgeBorderColor: "#72d6c9" },
+  });
+  const shortText = layer("text", "Texto 1", {
+    x: 108, y: 150, width: 364, height: 260, text: "Idea breve",
+  });
+  // 2. Tarjeta equilibrada con ícono + título + párrafo que juntos ocupan > 65 % del alto: NO debe avisar.
+  const balancedCard = layer("graphic", "Tarjeta 2", {
+    style: "plain", x: 560, y: 120, width: 420, height: 320, color: "#1b2240",
+  });
+  const cardIcon = layer("graphic", "Ícono 2", {
+    style: "eyeIcon", x: 588, y: 146, width: 48, height: 48, color: "#72d6c9",
+  });
+  const cardTitle = layer("text", "Título 2", {
+    x: 588, y: 210, width: 364, height: 40, text: "Bloque completo",
+  });
+  const cardBody = layer("text", "Cuerpo 2", {
+    x: 588, y: 264, width: 364, height: 140, text: "Varios renglones que llenan bien la tarjeta.",
+  });
+  // 3. Panel decorativo de fondo (> 70 % del lienzo): NO debe avisar aunque tenga poco texto encima.
+  const fullPanel = layer("graphic", "Marco fondo", {
+    style: "plain", x: 40, y: 40, width: 1000, height: 1270, color: "#0f172a",
+  });
+  // 4. Globo muy alto con un texto corto en el centro: debe avisar y sugerir un alto menor.
+  const tallBubble = layer("graphic", "Globo 1", {
+    style: "speechBubble", x: 80, y: 520, width: 500, height: 380, color: "#1b2240",
+  });
+  const bubbleText = layer("text", "Texto globo", {
+    x: 140, y: 610, width: 380, height: 180, text: "Hola",
+  });
+
+  doc.layers.push(fullPanel, tallCard, shortText, balancedCard, cardIcon, cardTitle, cardBody, tallBubble, bubbleText);
+  const measured = [
+    { index: 0, name: doc.layers[0].name, kind: doc.layers[0].kind, bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+    { index: 1, name: fullPanel.name, kind: fullPanel.kind, bounds: { x: 40, y: 40, width: 1000, height: 1270 } },
+    {
+      index: 2, name: tallCard.name, kind: tallCard.kind,
+      bounds: { x: 80, y: 120, width: 420, height: 320 },
+      contentBox: { x: 84, y: 124, width: 412, height: 312 },
+    },
+    {
+      index: 3, name: shortText.name, kind: shortText.kind,
+      bounds: { x: 108, y: 150, width: 364, height: 260 },
+      text: { bounds: { x: 108, y: 150, width: 180, height: 50 } },
+    },
+    { index: 4, name: balancedCard.name, kind: balancedCard.kind, bounds: { x: 560, y: 120, width: 420, height: 320 } },
+    { index: 5, name: cardIcon.name, kind: cardIcon.kind, bounds: { x: 588, y: 146, width: 48, height: 48 } },
+    {
+      index: 6, name: cardTitle.name, kind: cardTitle.kind,
+      bounds: { x: 588, y: 210, width: 364, height: 40 },
+      text: { bounds: { x: 588, y: 210, width: 280, height: 36 } },
+    },
+    {
+      index: 7, name: cardBody.name, kind: cardBody.kind,
+      bounds: { x: 588, y: 264, width: 364, height: 140 },
+      text: { bounds: { x: 588, y: 264, width: 350, height: 120 } },
+    },
+    {
+      index: 8, name: tallBubble.name, kind: tallBubble.kind,
+      bounds: { x: 80, y: 520, width: 500, height: 380 },
+      contentBox: { x: 120, y: 556, width: 420, height: 260 },
+    },
+    {
+      index: 9, name: bubbleText.name, kind: bubbleText.kind,
+      bounds: { x: 140, y: 610, width: 380, height: 180 },
+      text: { bounds: { x: 260, y: 660, width: 120, height: 44 } },
+    },
+  ];
+
+  const warnings = containerEmptySpaceWarnings(doc, measured);
+  assert.deepEqual(warnings.map((w) => w.layer), ["Tarjeta 1", "Globo 1"]);
+  assert.equal(warnings[0].code, "CONTAINER_EMPTY_SPACE");
+  assert.equal(warnings[0].severity, "info");
+  assert.equal(warnings[0].contentHeight, 50);
+  assert.ok(warnings[0].emptyHeightPx >= 250);
+  assert.ok(warnings[0].recommendedHeight < 320);
+  assert.equal(warnings[1].code, "CONTAINER_EMPTY_SPACE");
+  assert.ok(warnings[1].recommendedHeight < 380);
+
+  // 5. No recomienda achicar cuando el contenedor está rotado o cuando su texto interior está encogido/recortado.
+  const edgeDoc = blank("Bordes espacio vacío", 1080, 1080);
+  const rotatedCard = layer("graphic", "Tarjeta girada", {
+    style: "plain", x: 80, y: 120, width: 420, height: 320, rotation: 15, color: "#1b2240",
+  });
+  const rotatedText = layer("text", "Texto girado", {
+    x: 120, y: 180, width: 320, height: 60, rotation: 15, text: "Nota",
+  });
+  const shrunkCard = layer("graphic", "Tarjeta apretada", {
+    style: "plain", x: 560, y: 120, width: 420, height: 320, color: "#1b2240",
+  });
+  const shrunkText = layer("text", "Texto encogido", {
+    x: 590, y: 150, width: 360, height: 50, text: "Texto largo encogido",
+  });
+  edgeDoc.layers.push(rotatedCard, rotatedText, shrunkCard, shrunkText);
+  const edgeMeasured = [
+    { index: 0, name: edgeDoc.layers[0].name, kind: edgeDoc.layers[0].kind, bounds: { x: 0, y: 0, width: 1080, height: 1080 } },
+    { index: 1, name: rotatedCard.name, kind: rotatedCard.kind, bounds: { x: 50, y: 120, width: 480, height: 420 } },
+    {
+      index: 2, name: rotatedText.name, kind: rotatedText.kind,
+      bounds: { x: 120, y: 180, width: 320, height: 60 },
+      text: { bounds: { x: 120, y: 180, width: 120, height: 40 } },
+    },
+    { index: 3, name: shrunkCard.name, kind: shrunkCard.kind, bounds: { x: 560, y: 120, width: 420, height: 320 } },
+    {
+      index: 4, name: shrunkText.name, kind: shrunkText.kind,
+      bounds: { x: 590, y: 150, width: 360, height: 50 },
+      text: { bounds: { x: 590, y: 150, width: 340, height: 38 }, fontSize: 18, requestedFontSize: 32, clipped: false },
+    },
+  ];
+  assert.deepEqual(containerEmptySpaceWarnings(edgeDoc, edgeMeasured), []);
 });

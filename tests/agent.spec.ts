@@ -4180,5 +4180,71 @@ test("el MCP expone valores en esquema compacto, paintByGroup, símbolos en fuen
   }
 });
 
+/** Comprueba el aviso informativo CONTAINER_EMPTY_SPACE por MCP (incluso con soloAvisos) y que desaparece al ajustar el alto. */
+test("el MCP avisa CONTAINER_EMPTY_SPACE cuando una tarjeta tiene demasiado alto vacío y deja de avisar al ajustarla", async () => {
+  const client = await connectQroma();
+  try {
+    const tallRecipe = {
+      name: "Tarjeta alta",
+      base: { type: "blank", width: 800, height: 800, color: "#0e1326" },
+      changes: [
+        {
+          op: "add", kind: "graphic", name: "Tarjeta",
+          set: { style: "plain", x: 80, y: 120, width: 640, height: 360, color: "#1b2342" },
+        },
+        {
+          op: "add", kind: "text", name: "Texto tarjeta",
+          set: {
+            text: "Dato breve en dos palabras",
+            x: 112, y: 152, width: 576, height: 280,
+            font: "Inter Variable", fontSize: 32, bold: true, ink: "#ffffff", align: "left",
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: tallRecipe, soloAvisos: true },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: Array<{
+        code: string; severity?: string; layer: string;
+        emptyHeightPx?: number; recommendedHeight?: number;
+      }>;
+    };
+    const emptyWarning = report.warnings.find((w) => w.code === "CONTAINER_EMPTY_SPACE");
+    expect(emptyWarning).toMatchObject({
+      code: "CONTAINER_EMPTY_SPACE",
+      severity: "info",
+      layer: "Tarjeta",
+    });
+    expect(emptyWarning!.emptyHeightPx).toBeGreaterThan(200);
+    expect(emptyWarning!.recommendedHeight).toBeLessThan(200);
+
+    // Aplicar recommendedHeight resuelve el aviso sin generar otros nuevos.
+    const fitted = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          ...tallRecipe,
+          changes: [
+            ...tallRecipe.changes,
+            { op: "edit", layer: "Tarjeta", set: { height: emptyWarning!.recommendedHeight } },
+            { op: "edit", layer: "Texto tarjeta", set: { height: Math.max(40, emptyWarning!.recommendedHeight! - 48) } },
+          ],
+        },
+      },
+    });
+    expect(fitted.isError, JSON.stringify(fitted.content)).not.toBe(true);
+    const fittedReport = toolData(fitted) as { warnings: Array<{ code: string }> };
+    expect(fittedReport.warnings.filter((w) => w.code === "CONTAINER_EMPTY_SPACE")).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
 
 

@@ -93,7 +93,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_medir",
     description:
-      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en píxeles para recortes transparentes), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
+      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en píxeles para recortes transparentes), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, CONTAINER_EMPTY_SPACE, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
     parameters: {
       type: "object",
       properties: {
@@ -153,6 +153,7 @@ ORDEN DE TRABAJO
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
    - PALETTE_COLOR / PALETTE_FONT: el diseño tiene un acuerdo. Cambia el color o la fuente al acuerdo, o amplía palette sin pasar de 5 colores ni de 2 fuentes.
+   - CONTAINER_EMPTY_SPACE (informativo): una tarjeta o globo tiene mucha más altura vacía que su contenido real; revisa si conviene ajustar su alto con recommendedHeight o sumar contenido.
    - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
 5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y responde en 1 o 2 frases en español.
 
