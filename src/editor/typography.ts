@@ -1,3 +1,4 @@
+import { symbolFallbackFamilies } from "./glyphSupport";
 import type { LayerData } from "./model";
 
 // Familias del documento que Qroma sirve con cursiva auténtica en pesos 400 y 700.
@@ -38,7 +39,15 @@ export function konvaFontStyle(bold: boolean, italic = false) {
   return bold ? "bold" : "normal";
 }
 
+/**
+ * Construye la pila de familias CSS/Canvas con respaldo controlado a `Qroma Symbols` y `Qroma Symbols 2`,
+ * evitando que flechas o símbolos editoriales caigan en silencio a una fuente del sistema operativo.
+ */
+export function fontFamilyStack(family: string) {
+  return [`"${family}"`, ...symbolFallbackFamilies.map((fallback) => `"${fallback}"`)].join(", ");
+}
+
 /** Describe la variante exacta para cargarla y medirla con la API de fuentes de Chromium. */
 export function canvasFontSpec(family: string, bold: boolean, size: number, italic = false) {
-  return `${italic ? "italic " : ""}${bold ? 700 : 400} ${Math.max(0.000001, size)}px "${family}"`;
+  return `${italic ? "italic " : ""}${bold ? 700 : 400} ${Math.max(0.000001, size)}px ${fontFamilyStack(family)}`;
 }

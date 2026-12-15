@@ -8,6 +8,7 @@ import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
+import { resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
@@ -172,9 +173,14 @@ function withoutRememberedCards(payload) {
 }
 
 /** Consulta secciones, una plantilla, una ficha o varias fichas en una sola página del dibujante. */
-export async function readCatalog({ id, resource, resources, part, parts, category, includePreview = false } = {}) {
+export async function readCatalog({
+  id, resource, resources, part, parts, category, compact = false, includePreview = false,
+} = {}) {
   if (id && resource) throw Error("Elige una plantilla con id o un recurso, no las dos.");
   if (part && (id || resource)) throw Error("No combines parte con id o recurso.");
+  if (compact && (id !== undefined || resource !== undefined || resources !== undefined)) {
+    throw Error("Usa compacto solo al consultar secciones del catálogo, no con id, recurso ni recursos.");
+  }
   if (category !== undefined) {
     if (id !== undefined || resource !== undefined || resources !== undefined) {
       throw Error("Usa categoria junto con la sección fotos, no con id, recurso ni recursos.");
@@ -184,10 +190,10 @@ export async function readCatalog({ id, resource, resources, part, parts, catego
     }
   }
   const payload = await withRenderer((page, entry) => page.evaluate(
-    async ({ entry, id, resource, resources, part, parts, category, includePreview, cards }) => (await import(entry)).agentCatalog({
-      id, resource, resources, part, parts, category, includePreview, cards,
+    async ({ entry, id, resource, resources, part, parts, category, compact, includePreview, cards }) => (await import(entry)).agentCatalog({
+      id, resource, resources, part, parts, category, compact, includePreview, cards,
     }),
-    { entry, id, resource, resources, part, parts, category, includePreview, cards: rememberedCards },
+    { entry, id, resource, resources, part, parts, category, compact, includePreview, cards: rememberedCards },
   ));
   return withoutRememberedCards(payload);
 }
@@ -237,8 +243,9 @@ export async function readMeasurement(
 }
 
 /** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
-async function freshOutputDirectory(output = tmpdir(), prefix = "qroma-arte-") {
-  const parent = resolve(output);
+async function freshOutputDirectory(output, prefix = "qroma-arte-") {
+  // Si no se indicó directorio explícito, guarda en la carpeta de Descargas del sistema (con respaldo en tmpdir).
+  const parent = resolve(output ?? await resolveDefaultOutputDirectory());
   let info;
   try {
     info = await stat(parent);
@@ -258,7 +265,7 @@ async function freshOutputDirectory(output = tmpdir(), prefix = "qroma-arte-") {
  * @param {{ output?: string, includePreview?: boolean, archive?: { path: string, bytes: Uint8Array }, generatedWithAi?: boolean, images?: { id: string, bytes: Buffer, contentType: string }[] }} [options]
  * Carpeta de salida, vista previa, paquete de origen, marca de generación e imágenes locales en bytes.
  */
-export async function writeComposition(input, { output = tmpdir(), includePreview = false, archive, generatedWithAi = false, images } = {}) {
+export async function writeComposition(input, { output, includePreview = false, archive, generatedWithAi = false, images } = {}) {
   const opened = archive ?? await archiveForRecipe(input);
   const directory = await inPhase("crear carpeta de salida", () => freshOutputDirectory(output));
   try {
@@ -312,7 +319,7 @@ export async function readSeriesMeasurement(
  */
 export async function writeSeriesComposition(
   input,
-  { output = tmpdir(), archive, generatedWithAi = false, images } = {},
+  { output, archive, generatedWithAi = false, images } = {},
 ) {
   const opened = archive ?? await archiveForRecipe(input);
   const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, "qroma-serie-"));

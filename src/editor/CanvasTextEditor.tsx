@@ -5,6 +5,7 @@ import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } fr
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { layoutWordText } from "./wordTextLayout";
+import { fontFamilyStack } from "./typography";
 
 /** Lee la caja y la tipografía que Konva dibujó, en píxeles del anuncio antes de aplicar el zoom. */
 export function canvasTextLayout(node: Konva.Text) {
@@ -36,7 +37,7 @@ export function canvasWordTextLayout(node: Konva.Shape, item: LayerData): Return
   const text = hasCurvedText(item) ? layoutCurvedText(item) : layoutWordText(item);
   // El borrador usa la tipografía general. Al confirmar, el lienzo vuelve a componer los estilos o el arco sobre el texto nuevo.
   return {
-    x, y, rotation, width: item.width, height: item.height, fontFamily: text.family, bold: item.bold, italic: Boolean(item.italic),
+    x, y, rotation, width: item.width, height: item.height, fontFamily: fontFamilyStack(text.family), bold: item.bold, italic: Boolean(item.italic),
     fontSize: text.fontSize, lineHeight: text.leading, letterSpacing: text.fontSize * text.tracking,
     align: item.align, verticalAlign: effectiveVerticalAlign(item), lines: text.lines.length,
   };
@@ -97,7 +98,7 @@ export function CanvasTextEditor({ name, value, layout, scale, onFinish }: {
         width,
         height,
         transform: `rotate(${layout.rotation}deg)`,
-        fontFamily: `"${layout.fontFamily}"`,
+        fontFamily: layout.fontFamily.includes('"') ? layout.fontFamily : fontFamilyStack(layout.fontFamily),
         fontWeight: layout.bold ? 700 : 400,
         fontStyle: layout.italic ? "italic" : "normal",
         fontSize,

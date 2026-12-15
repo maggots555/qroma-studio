@@ -3880,4 +3880,152 @@ test("el MCP expone íconos editoriales conceptuales y compone progressBar segme
   }
 });
 
+/** Comprueba el modo compacto de qroma_catalogo (fotos, formas y esquema) y la edición parcial de design por MCP. */
+test("el MCP admite compacto en qroma_catalogo y combina design parcialmente en edit", async () => {
+  const client = await connectQroma();
+  let output: string | undefined;
+  try {
+    // 1. Compara tamaño completo vs compacto en partes ["fotos", "formas", "esquema"].
+    const [full, compact] = await Promise.all([
+      client.callTool({
+        name: "qroma_catalogo",
+        arguments: { partes: ["fotos", "formas", "esquema"], categoria: "garabatos" },
+      }),
+      client.callTool({
+        name: "qroma_catalogo",
+        arguments: { partes: ["fotos", "formas", "esquema"], categoria: "garabatos", compacto: true },
+      }),
+    ]);
+    expect(full.isError, JSON.stringify(full.content)).not.toBe(true);
+    expect(compact.isError, JSON.stringify(compact.content)).not.toBe(true);
+    const fullSize = JSON.stringify(toolData(full)).length;
+    const compactSize = JSON.stringify(toolData(compact)).length;
+    expect(compactSize).toBeLessThan(fullSize * 0.35);
+
+    const compactData = toolData(compact) as {
+      partes: {
+        fotos: { compact: boolean; images: { id: string; label: string; opaqueBounds?: unknown }[] };
+        formas: { compact: boolean; styles: { graphic: Record<string, string[]>; notes: Record<string, unknown> } };
+        esquema: { compact: boolean; schema: { layerSet: { partialMergeInEdit: string[] }; operations: Record<string, { note?: string }> } };
+      };
+    };
+    expect(compactData.partes.fotos.compact).toBe(true);
+    expect(compactData.partes.fotos.images[0]?.opaqueBounds).toBeUndefined();
+    expect(compactData.partes.formas.compact).toBe(true);
+    expect(compactData.partes.formas.styles.graphic.Editorial).toContain("brainIcon");
+    expect(compactData.partes.esquema.compact).toBe(true);
+    expect(compactData.partes.esquema.schema.layerSet.partialMergeInEdit).toEqual(["design", "connector"]);
+    expect(compactData.partes.esquema.schema.operations.edit?.note).toContain("parcial");
+
+    // Combinar compacto con recurso debe fallar con un mensaje claro.
+    const invalidCompact = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-garabato-lupa", compacto: true },
+    });
+    expect(invalidCompact.isError).toBe(true);
+
+    // 2. Verifica en qroma_componer que editar solo design.progress conserva segments, trackColor y frameCut.
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Merge parcial design",
+          base: { type: "blank", width: 800, height: 600, color: "#f7f3e8" },
+          changes: [
+            {
+              op: "add",
+              kind: "graphic",
+              name: "Barra",
+              set: {
+                style: "progressBar",
+                x: 80,
+                y: 60,
+                width: 640,
+                height: 14,
+                color: "#1b2240",
+                design: { progress: 20, segments: 5, trackColor: "#ffffff", frameCut: 50 },
+              },
+            },
+            {
+              op: "edit",
+              layer: "Barra",
+              set: { design: { progress: 60 } },
+            },
+          ],
+        },
+      },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const files = toolData(composed) as { directory: string; qroma: string };
+    output = files.directory;
+    const savedDoc: TemplateDocument = JSON.parse(strFromU8(unzipSync(await readFile(files.qroma))["template.json"]));
+    const bar = savedDoc.layers.find((layer) => layer.name === "Barra");
+    expect(bar?.design).toMatchObject({ progress: 60, segments: 5, trackColor: "#ffffff", frameCut: 50 });
+  } finally {
+    if (output) await rm(output, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+/** Comprueba el respaldo tipográfico Qroma Symbols (→, ✦) y el aviso MISSING_GLYPH para emojis fuera de WOFF2. */
+test("el MCP soporta flechas y destellos con Qroma Symbols y avisa MISSING_GLYPH en emojis", async () => {
+  const client = await connectQroma();
+  try {
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          name: "Glifos y respaldo",
+          base: { type: "blank", width: 800, height: 600, color: "#f7f3e8" },
+          changes: [
+            {
+              op: "add",
+              kind: "text",
+              name: "Pie simbolos",
+              set: {
+                text: "DESLIZA → GUARDA ✦",
+                x: 80,
+                y: 480,
+                width: 640,
+                height: 44,
+                font: "Atkinson Hyperlegible Next",
+                fontSize: 24,
+                bold: true,
+                ink: "#1b2240",
+                align: "center",
+              },
+            },
+            {
+              op: "add",
+              kind: "text",
+              name: "Titulo emoji",
+              set: {
+                text: "Nuevo curso 🚀",
+                x: 80,
+                y: 120,
+                width: 640,
+                height: 80,
+                font: "Bricolage Grotesque",
+                fontSize: 48,
+                bold: true,
+                ink: "#1b2240",
+                align: "center",
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: Array<{ code: string; layer?: string; glyphs?: string[] }> };
+    const missing = report.warnings.filter((warning) => warning.code === "MISSING_GLYPH");
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toMatchObject({ code: "MISSING_GLYPH", layer: "Titulo emoji", glyphs: ["🚀"] });
+  } finally {
+    await client.close();
+  }
+});
+
+
 

@@ -80,7 +80,8 @@ const compositionSchema = z.strictObject({
   ]),
   size: z.strictObject({ width: documentSchema.shape.width, height: documentSchema.shape.height }).optional(),
   changes: z.array(z.discriminatedUnion("op", [
-    z.strictObject({ op: z.literal("edit"), layer: layerRef, set: layerProperties }),
+    z.strictObject({ op: z.literal("edit"), layer: layerRef, set: layerProperties })
+      .describe("Edita una capa existente. set.design y set.connector se combinan de forma parcial con la capa actual; solo envía los campos que cambian."),
     styleWordChangeSchema(layerRef),
     addLayerChangeSchema(layerRef, layerName, layerProperties),
     z.strictObject({ op: z.literal("remove"), layer: layerRef }),
@@ -198,7 +199,7 @@ export function compositionCatalog(id?: string) {
       photos: kit.photos.map(({ id, label, width, height }) => ({ id, label, width, height })),
       snippets: kit.snippets.map(({ label, text }) => ({ label, text })),
     },
-    schema: z.toJSONSchema(compositionSchema, { io: "input" }),
+    schema: z.toJSONSchema(compositionSchema, { io: "input", reused: "ref" }),
   };
 }
 

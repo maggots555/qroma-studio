@@ -8,7 +8,7 @@ import { documentContract } from "../../src/editor/documentContract";
 import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
   autoEdgeFraction, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints, connectorPoints,
-  connectorStroke, detachConnectorEnds, scaledConnector,
+  connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
 } from "../../src/editor/connectors";
 import { connectorMagneticSnap, connectorSideOfEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
@@ -53,6 +53,12 @@ import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
 import { arrangeLayerPositions } from "../../src/editor/layerLayout";
 import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
+import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "../../src/editor/compactCatalog";
+import { missingGlyphWarnings, unsupportedGlyphs } from "../../src/editor/glyphSupport";
+import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
+import {
+  downloadDirCandidates, parseXdgDownloadDir, resolveDefaultOutputDirectory,
+} from "../../scripts/qroma-output-dir.mjs";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
 import {
@@ -1706,4 +1712,190 @@ test("los 7 íconos editoriales conceptuales están registrados y progressBarGeo
   const invalidSegmentsDoc = structuredClone(validDoc);
   invalidSegmentsDoc.layers[2].design = { progress: 40, segments: 13 };
   assert.equal(documentSchema.safeParse(invalidSegmentsDoc).success, false);
+});
+
+test("compactCatalog reduce fotos, formas y esquema sin perder notas ni reglas de combinación parcial", () => {
+  const images = [
+    { id: "studio-garabato-lupa", label: "Garabato con lupa", kind: "photo", background: "transparent", note: "transparente" },
+    { id: "kit-logo-1", label: "Mi logo", kind: "logo", source: "brandKit" },
+  ];
+  assert.deepEqual(compactCatalogImages(images), [
+    { id: "studio-garabato-lupa", label: "Garabato con lupa" },
+    { id: "kit-logo-1", label: "Mi logo", kind: "logo", source: "brandKit" },
+  ]);
+
+  const styles = {
+    background: [{ id: "plain", label: "Sólido" }, { id: "gradientLinear", label: "Lineal" }],
+    photo: [{ id: "plain", label: "Rect" }],
+    badge: [{ id: "plain", label: "Cápsula", note: "Admite degradado." }],
+    logo: [{ id: "plain", label: "Imagen" }],
+    text: [{ id: "plain", label: "Texto" }],
+    graphic: [
+      { id: "arrow", label: "Flecha", group: "Gráficos", note: "Apunta a la derecha." },
+      { id: "arc", label: "Arco", group: "Gráficos", note: "Arco horario.", designDefaults: { arcSweep: 270 } },
+      { id: "diagonalFine", label: "Bandas finas" },
+    ],
+  };
+  const compactStyles = compactCatalogStyles(styles);
+  assert.deepEqual(compactStyles.background, ["plain", "gradientLinear"]);
+  assert.deepEqual(compactStyles.graphic, { Gráficos: ["arrow", "arc"], Diagonales: ["diagonalFine"] });
+  assert.deepEqual(compactStyles.notes, {
+    plain: { note: "Admite degradado." },
+    arrow: { note: "Apunta a la derecha." },
+    arc: { note: "Arco horario.", designDefaults: { arcSweep: 270 } },
+  });
+
+  // Simula un JSON Schema emitido por Zod 4 con `$defs` compartidos entre edit y add.
+  const mockSchema = {
+    type: "object",
+    required: ["name", "base", "changes"],
+    properties: {
+      name: { type: "string" },
+      base: {
+        oneOf: [
+          { type: "object", required: ["type", "width", "height"], properties: { type: { const: "blank" }, width: {}, height: {}, color: {} } },
+          { type: "object", required: ["type"], properties: { type: { const: "current" } }, description: "Lienzo actual." },
+        ],
+      },
+      changes: {
+        type: "array",
+        items: {
+          oneOf: [
+            {
+              type: "object",
+              description: "Edita una capa existente.",
+              required: ["op", "layer", "set"],
+              properties: { op: { const: "edit" }, layer: {}, set: { $ref: "#/$defs/layerSet" } },
+            },
+            {
+              type: "object",
+              required: ["op", "kind", "name"],
+              properties: { op: { const: "add" }, kind: {}, name: {}, set: { $ref: "#/$defs/layerSet" }, before: {}, after: {} },
+            },
+          ],
+        },
+      },
+      palette: {},
+    },
+    $defs: {
+      layerSet: {
+        type: "object",
+        properties: {
+          x: {},
+          y: {},
+          design: { type: "object", properties: { progress: {}, segments: {} } },
+          connector: { type: "object", properties: { route: {}, dash: {} } },
+        },
+      },
+    },
+  };
+  const compactSchema = compactCatalogSchema(mockSchema);
+  assert.deepEqual(compactSchema.base.blank, { required: ["width", "height"], optional: ["color"] });
+  assert.deepEqual(compactSchema.base.current, { required: [], optional: [], note: "Lienzo actual." });
+  assert.deepEqual(compactSchema.operations.edit, {
+    required: ["layer", "set"],
+    optional: [],
+    note: "Edita una capa existente.",
+  });
+  assert.deepEqual(compactSchema.layerSet.design, ["progress", "segments"]);
+  assert.deepEqual(compactSchema.layerSet.connector, ["route", "dash"]);
+  assert.deepEqual(compactSchema.layerSet.partialMergeInEdit, ["design", "connector"]);
+
+  // Verifica que editar un solo campo de `design` o `connector` conserva el resto de propiedades actuales.
+  const bar = layer("graphic", "Progreso", {
+    style: "progressBar",
+    x: 80,
+    y: 70,
+    width: 900,
+    height: 12,
+    color: "#1b2240",
+    design: { progress: 20, segments: 5, trackColor: "#ffffff", frameCut: 50 },
+  });
+  const mergedDesign = patchBadgeDesign(bar, { design: { progress: 40 } });
+  assert.deepEqual(mergedDesign, { progress: 40, segments: 5, trackColor: "#ffffff", frameCut: 50 });
+
+  const line = layer("graphic", "Flecha", {
+    style: "connector",
+    x: 100,
+    y: 100,
+    width: 200,
+    height: 80,
+    ink: "#1b2240",
+    connector: { thickness: 6, route: "elbow", dash: "solid", endCap: "arrow" },
+  });
+  const mergedConnector = patchConnectorStyle(line, { connector: { dash: "dashed" } });
+  assert.deepEqual(mergedConnector.connector, { thickness: 6, route: "elbow", dash: "dashed", endCap: "arrow" });
+});
+
+test("qroma-output-dir resuelve Descargas en Linux (XDG/es/en), Windows y cae a tmpdir si no existe", async () => {
+  // Linux con user-dirs.dirs en español ($HOME/Descargas).
+  const xdgEs = '# Config\nXDG_DESKTOP_DIR="$HOME/Escritorio"\nXDG_DOWNLOAD_DIR="$HOME/Descargas"\n';
+  assert.equal(parseXdgDownloadDir(xdgEs, "/home/ana"), "/home/ana/Descargas");
+  // Si xdg-user-dirs deshabilitó Descargas apuntando a "$HOME/", se ignora para no escribir en la raíz del usuario.
+  assert.equal(parseXdgDownloadDir('XDG_DOWNLOAD_DIR="$HOME/"\n', "/home/ana"), undefined);
+
+  const linuxCandidates = downloadDirCandidates({
+    platform: "linux",
+    env: {},
+    homeDir: "/home/ana",
+    userDirsContent: xdgEs,
+  });
+  assert.deepEqual(linuxCandidates, ["/home/ana/Descargas", "/home/ana/Downloads"]);
+
+  // Linux con XDG_DOWNLOAD_DIR explícito en entorno tiene prioridad sobre user-dirs.dirs.
+  const linuxEnv = await resolveDefaultOutputDirectory({
+    platform: "linux",
+    env: { XDG_DOWNLOAD_DIR: "/mnt/datos/descargas" },
+    homeDir: "/home/ana",
+    userDirsContent: xdgEs,
+    dirExists: (path) => path === "/mnt/datos/descargas",
+    fallbackDir: "/tmp",
+  });
+  assert.equal(linuxEnv, "/mnt/datos/descargas");
+
+  // Windows resuelve USERPROFILE/Downloads.
+  const winCandidates = downloadDirCandidates({
+    platform: "win32",
+    env: { USERPROFILE: "C:\\Users\\Jorge" },
+    homeDir: "C:\\Users\\Jorge",
+  });
+  assert.equal(winCandidates[0].endsWith("Downloads"), true);
+  assert.equal(winCandidates[0].includes("Jorge"), true);
+
+  // Si ninguna carpeta de Descargas existe (por ejemplo CI), cae de forma segura a fallbackDir.
+  const fallback = await resolveDefaultOutputDirectory({
+    platform: "linux",
+    env: {},
+    homeDir: "/home/ci",
+    userDirsContent: "",
+    dirExists: () => false,
+    fallbackDir: "/tmp/fallback",
+  });
+  assert.equal(fallback, "/tmp/fallback");
+});
+
+test("glyphSupport cubre flechas y símbolos editoriales con Qroma Symbols y avisa en caracteres fuera de WOFF2", () => {
+  // Flechas, viñetas, destellos, palomitas y taches están cubiertos por Qroma Symbols / Qroma Symbols 2.
+  assert.deepEqual(unsupportedGlyphs("DESLIZA → ← ↑ ↓ • ✦ ★ ✓ ✕ ♥ ⚡ ⚠"), []);
+  assert.equal(
+    fontFamilyStack("Qroma Atkinson Hyperlegible Next"),
+    '"Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2"',
+  );
+  assert.equal(
+    canvasFontSpec("Qroma Atkinson Hyperlegible Next", true, 24),
+    '700 24px "Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2"',
+  );
+
+  // Un emoji o un símbolo no presente en el cmap real de Qroma Symbols (como ⇒) genera aviso MISSING_GLYPH.
+  assert.deepEqual(unsupportedGlyphs("A ⇒ B"), ["⇒"]);
+  const doc = blank("Prueba glifos", 800, 600);
+  doc.layers.push(
+    layer("text", "Pie válido", { text: "DESLIZA → ✦", x: 60, y: 500, width: 680, height: 40 }),
+    layer("text", "Con emoji", { text: "Lanzamiento 🚀 hoy 🚀", x: 60, y: 120, width: 680, height: 80 }),
+  );
+  const warnings = missingGlyphWarnings(doc);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].code, "MISSING_GLYPH");
+  assert.equal(warnings[0].layer, "Con emoji");
+  assert.deepEqual(warnings[0].glyphs, ["🚀"]);
 });

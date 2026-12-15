@@ -1,0 +1,122 @@
+import { readFile, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+
+/**
+ * Extrae la ruta configurada en `XDG_DOWNLOAD_DIR` dentro del archivo `~/.config/user-dirs.dirs` de Linux.
+ * Expande `$HOME` / `${HOME}` y devuelve `undefined` si la línea no existe o está comentada.
+ *
+ * @param {string} contents Contenido de texto del archivo `user-dirs.dirs`.
+ * @param {string} homeDir Ruta absoluta del directorio personal del usuario.
+ * @returns {string | undefined} Ruta absoluta de la carpeta de Descargas si se pudo leer.
+ */
+export function parseXdgDownloadDir(contents, homeDir) {
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = /^XDG_DOWNLOAD_DIR\s*=\s*(.+)$/.exec(line);
+    if (!match) continue;
+    // Quita comillas exteriores simples o dobles que escribe xdg-user-dirs-update.
+    const unquoted = match[1].trim().replace(/^(['"])(.*)\1$/, "$2").trim();
+    if (!unquoted) return undefined;
+    const expanded = unquoted.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/, homeDir);
+    const resolved = isAbsolute(expanded) ? resolve(expanded) : resolve(homeDir, expanded);
+    // xdg-user-dirs escribe "$HOME/" cuando Descargas está deshabilitada; evita ensuciar la raíz del usuario.
+    return resolved === resolve(homeDir) ? undefined : resolved;
+  }
+  return undefined;
+}
+
+/**
+ * Genera la lista ordenada de rutas candidatas para la carpeta de Descargas del sistema según la plataforma.
+ * En Windows usa `USERPROFILE\Downloads`; en Linux respeta XDG (`XDG_DOWNLOAD_DIR` y `user-dirs.dirs`)
+ * antes de probar `~/Downloads` y `~/Descargas`.
+ *
+ * @param {{ platform?: NodeJS.Platform, env?: Record<string, string | undefined>, homeDir?: string, userDirsContent?: string }} [options]
+ * @returns {string[]} Rutas candidatas en orden de prioridad, sin duplicados.
+ */
+export function downloadDirCandidates({
+  platform = process.platform,
+  env = process.env,
+  homeDir = homedir(),
+  userDirsContent,
+} = {}) {
+  const candidates = [];
+  const push = (value) => {
+    if (typeof value === "string" && value.trim() && !candidates.includes(value)) {
+      candidates.push(value);
+    }
+  };
+
+  if (platform === "win32") {
+    const baseHome = env.USERPROFILE?.trim() || homeDir;
+    push(join(baseHome, "Downloads"));
+    if (homeDir && homeDir !== baseHome) push(join(homeDir, "Downloads"));
+    return candidates;
+  }
+
+  if (platform === "linux") {
+    if (env.XDG_DOWNLOAD_DIR?.trim()) {
+      const raw = env.XDG_DOWNLOAD_DIR.trim();
+      const expanded = raw.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/, homeDir);
+      push(isAbsolute(expanded) ? expanded : resolve(homeDir, expanded));
+    }
+    if (typeof userDirsContent === "string") {
+      push(parseXdgDownloadDir(userDirsContent, homeDir));
+    }
+    push(join(homeDir, "Downloads"));
+    push(join(homeDir, "Descargas"));
+    return candidates;
+  }
+
+  // En macOS y otros sistemas POSIX la carpeta estándar es ~/Downloads.
+  push(join(homeDir, "Downloads"));
+  return candidates;
+}
+
+/**
+ * Comprueba si una ruta existe y es una carpeta accesible.
+ *
+ * @param {string} candidate Ruta a comprobar.
+ * @returns {Promise<boolean>} `true` si existe y es un directorio.
+ */
+async function isExistingDirectory(candidate) {
+  try {
+    return (await stat(candidate)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resuelve la carpeta de salida por defecto para exportaciones sin `directorio` explícito:
+ * elige la primera carpeta de Descargas existente del sistema (Windows o Linux) y cae a `tmpdir()`
+ * solo si no existe ninguna (por ejemplo, en un entorno CI mínimo).
+ *
+ * @param {{ platform?: NodeJS.Platform, env?: Record<string, string | undefined>, homeDir?: string, userDirsContent?: string, dirExists?: (path: string) => Promise<boolean> | boolean, fallbackDir?: string }} [options]
+ * @returns {Promise<string>} Ruta absoluta de la carpeta base de salida.
+ */
+export async function resolveDefaultOutputDirectory({
+  platform = process.platform,
+  env = process.env,
+  homeDir = homedir(),
+  userDirsContent,
+  dirExists = isExistingDirectory,
+  fallbackDir = tmpdir(),
+} = {}) {
+  let xdgContent = userDirsContent;
+  // Solo lee `~/.config/user-dirs.dirs` en Linux cuando el llamador no inyectó su contenido.
+  if (platform === "linux" && xdgContent === undefined) {
+    const configHome = env.XDG_CONFIG_HOME?.trim() || join(homeDir, ".config");
+    try {
+      xdgContent = await readFile(join(configHome, "user-dirs.dirs"), "utf8");
+    } catch {
+      xdgContent = "";
+    }
+  }
+  const candidates = downloadDirCandidates({ platform, env, homeDir, userDirsContent: xdgContent });
+  for (const candidate of candidates) {
+    if (await dirExists(candidate)) return candidate;
+  }
+  return fallbackDir;
+}

@@ -33,3 +33,9 @@ Las siguientes familias vienen de paquetes Fontsource en la versión 5.3.0. Se c
   @fontsource/ibm-plex-mono
 
 La interfaz del editor usa otra Inter, la variable, que llega con el paquete de la aplicación. No es la que mide el texto del anuncio.
+
+Respaldo tipográfico de símbolos (Qroma Symbols y Qroma Symbols 2):
+  qroma-symbols-400.woff2   → subconjunto de flechas y signos matemáticos de Noto Sans Symbols (peso 400)
+  qroma-symbols-700.woff2   → subconjunto de flechas y signos matemáticos de Noto Sans Symbols (peso 700)
+  qroma-symbols-2-400.woff2 → subconjunto de símbolos editoriales (✦, ★, ✓, ✕, ➔, •, ♥, ⚡, ⚠) de Noto Sans Symbols 2
+  LICENCIA-noto-sans-symbols.txt → licencia SIL Open Font License 1.1 de Google Noto Fonts.

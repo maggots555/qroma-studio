@@ -5,6 +5,7 @@ import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "./compactMeasurement";
+import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
 import { renderContactSheet, renderSeriesContactSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
@@ -69,10 +70,12 @@ const maxResourceBatch = 8;
 /**
  * Entrega secciones del catálogo, una plantilla, una ficha o varias fichas.
  * Reutiliza las fichas de foto que el dibujante ya calculó y admite filtrar `fotos` por `category`.
+ * Con `compact: true`, reduce el JSON de `fotos`, `formas` y `esquema` omitiendo fichas de píxeles,
+ * agrupando estilos por familia y resumiendo el esquema de operaciones.
  * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
-  id, resource, resources, part, parts, category, includePreview = false, cards,
+  id, resource, resources, part, parts, category, compact = false, includePreview = false, cards,
 }: {
   id?: string;
   resource?: string;
@@ -80,9 +83,13 @@ export async function agentCatalog({
   part?: CatalogPart;
   parts?: CatalogPart[];
   category?: PhotoCatalogCategory;
+  compact?: boolean;
   includePreview?: boolean;
   cards?: Record<string, PhotoCard> | null;
 }) {
+  if (compact && (id !== undefined || resource !== undefined || resources !== undefined)) {
+    throw Error("Usa compacto solo al consultar secciones del catálogo, no con id, recurso ni recursos.");
+  }
   if (category !== undefined) {
     if (!isPhotoCatalogCategory(category)) {
       throw Error(`La categoría de fotos no existe. Usa: ${photoCatalogCategories.join(", ")}.`);
@@ -158,28 +165,37 @@ export async function agentCatalog({
   const requested = parts ?? (part ? [part] : []);
   // Si se pidió una categoría, filtra antes de abrir las fotos para ahorrar tanto tiempo de lectura como tamaño de JSON.
   const selectedImages = category ? filterCatalogImagesByCategory(catalog.images, category) : catalog.images;
-  // Abrir las fotos del catálogo instalado es el paso caro. Las fotos del Brand Kit ya traen dimensiones
-  // y viven en IndexedDB, por lo que solo se analizan las instaladas para que una imagen local ausente no bloquee el catálogo.
-  const nextCards = !requested.length || requested.includes("fotos")
+  // Abrir las fotos del catálogo instalado es el paso caro. En modo compacto se omite esa lectura y se devuelven solo id y label.
+  const nextCards = !compact && (!requested.length || requested.includes("fotos"))
     ? await photoCardMap(
       selectedImages.flatMap((image) => image.kind === "photo" && libraryPhoto(image.id) ? [image.id] : []),
       cards ?? {},
     )
     : undefined;
-  const images = nextCards
-    ? selectedImages.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
-    : selectedImages;
+  const images = compact
+    ? compactCatalogImages(selectedImages)
+    : nextCards
+      ? selectedImages.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
+      : selectedImages;
   const categories = photoCategoryCounts();
-  // Cada sección conserva la estructura que tenía al pedirse por separado.
+  const styles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
+  const schema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
+  // Cada sección conserva la estructura que tenía al pedirse por separado; compacto añade solo la marca y la nota guía.
   const sections = {
     plantillas: { parte: "plantillas", templates: catalog.templates },
     fuentes: { parte: "fuentes", fonts: catalog.fonts, italicFonts: catalog.italicFonts },
-    formas: { parte: "formas", styles: catalog.styles },
-    esquema: { parte: "esquema", schema: catalog.schema },
-    fotos: { parte: "fotos", ...(category && { category }), categories, images },
+    formas: { parte: "formas", ...(compact && { compact: true }), styles },
+    esquema: { parte: "esquema", ...(compact && { compact: true }), schema },
+    fotos: {
+      parte: "fotos",
+      ...(compact && { compact: true, note: "Usa recurso o recursos con vistaPrevia para obtener background, crop y opaqueBounds." }),
+      ...(category && { category }),
+      categories,
+      images,
+    },
   };
   const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
-    : part ? sections[part] : { ...catalog, ...(category && { category }), categories, images };
+    : part ? sections[part] : { ...catalog, ...(compact && { compact: true }), ...(category && { category }), categories, images, styles, schema };
   return nextCards ? { ...payload, cards: nextCards } : payload;
 }
 

@@ -5,14 +5,14 @@ import type { LayerData } from "./model";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
-import { konvaFontStyle } from "./typography";
+import { fontFamilyStack, konvaFontStyle } from "./typography";
 
 export type TextBoxRecommendation = { width: number; height: number };
 
 /** Obtiene los atributos que usa Konva para ajustar y dibujar el texto normal. */
 export function textFitSettings(item: LayerData) {
   return {
-    fontFamily: canvasFont(item.font), fontStyle: konvaFontStyle(item.bold, item.italic),
+    fontFamily: fontFamilyStack(canvasFont(item.font)), fontStyle: konvaFontStyle(item.bold, item.italic),
     lineHeight: item.design?.leading ?? defaultLineHeight, tracking: (item.design?.tracking ?? 0) / 100,
   };
 }

@@ -15,6 +15,8 @@ import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./readability";
 import { paletteWarnings } from "./paletteAgreement";
+import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
+import { canvasFont } from "./fonts";
 import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
@@ -28,7 +30,7 @@ import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | MissingGlyphWarning | (LayerReference & (
   | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
@@ -109,7 +111,7 @@ function measureText(node: Konva.Text, item: LayerData, art: Konva.Group) {
   }));
 
   return {
-    fontFamily: node.fontFamily(),
+    fontFamily: canvasFont(item.style === "wordmark" && item.kind === "logo" ? "Arial" : item.font),
     ...(item.italic && { italic: true }),
     // En Trazo de señal la fuente se calcula a partir del tamaño del símbolo.
     requestedFontSize: item.style === "wordmark" && item.kind === "logo" ? null : item.fontSize,
@@ -441,6 +443,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
     }
     warnings.push(...coveredTextWarnings(layers, connectorNodes));
     warnings.push(...paletteWarnings(doc));
+    warnings.push(...missingGlyphWarnings(doc));
     // El grupo reporta la caja de todos sus miembros, que es la esquina que usa transform-group.
     const groups = doc.groups?.map((group) => {
       const members = groupLayers(doc, group);

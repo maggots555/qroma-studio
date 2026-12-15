@@ -109,28 +109,24 @@ export function loadCanvasFonts(): Promise<void> {
   return loading;
 }
 
-/** Registra cada variante desde los archivos del proyecto antes de que Qroma dibuje o mida texto. */
-async function register() {
-  const entries = (Object.keys(canvasFamilies) as LayerData["font"][]).flatMap(facesForFont);
-  await loadInBatches(entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)));
-}
+// Caras de respaldo tipográfico para flechas y símbolos editoriales (→, ✦, ✓, •) con el mismo aspecto en Linux y Windows.
+const symbolFallbackFaces = [
+  { family: "Qroma Symbols", weight: "400", style: "normal", file: "qroma-symbols-400.woff2" },
+  { family: "Qroma Symbols", weight: "700", style: "normal", file: "qroma-symbols-700.woff2" },
+  { family: "Qroma Symbols 2", weight: "400", style: "normal", file: "qroma-symbols-2-400.woff2" },
+  { family: "Qroma Symbols 2", weight: "700", style: "normal", file: "qroma-symbols-2-400.woff2" },
+] as const;
 
-/**
- * Carga una variante WOFF2 con reintentos breves y la registra en `document.fonts`.
- * Si ya está cargada o en curso, reutiliza el resultado. Un error definitivo evita sustituir por una fuente del sistema.
- */
-function registerFace(font: LayerData["font"], weight: string, style: string): Promise<void> {
-  const key = `${font}|${weight}|${style}`;
+/** Registra una cara WOFF2 arbitraria en `document.fonts` con caché y reintentos breves. */
+function registerFontFile(family: string, weight: string, style: string, file: string): Promise<void> {
+  const key = `${family}|${weight}|${style}`;
   if (loadedFaces.has(key)) return Promise.resolve();
   const existing = pendingFaces.get(key);
   if (existing) return existing;
 
   const task = (async () => {
-    const { family, filePrefix, singleWeight } = canvasFamilies[font];
     // publicUrl conserva la ruta cuando Qroma se publica bajo /diseno/.
-    const suffix = style === "italic" ? "-italic" : "";
-    const fileWeight = singleWeight ?? weight;
-    const url = publicUrl(`/assets/fonts/${filePrefix}-${fileWeight}${suffix}.woff2`);
+    const url = publicUrl(`/assets/fonts/${file}`);
     let lastError: unknown;
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
       if (attempt > 0) await pause(retryDelaysMs[attempt - 1]);
@@ -154,6 +150,33 @@ function registerFace(font: LayerData["font"], weight: string, style: string): P
   return task;
 }
 
+/** Registra las fuentes WOFF2 de respaldo de símbolos (`Qroma Symbols` y `Qroma Symbols 2`). */
+async function registerSymbolFallbacks() {
+  await loadInBatches(
+    symbolFallbackFaces.map(({ family, weight, style, file }) => () => registerFontFile(family, weight, style, file)),
+  );
+}
+
+/** Registra cada variante desde los archivos del proyecto antes de que Qroma dibuje o mida texto. */
+async function register() {
+  const entries = (Object.keys(canvasFamilies) as LayerData["font"][]).flatMap(facesForFont);
+  await loadInBatches([
+    ...symbolFallbackFaces.map(({ family, weight, style, file }) => () => registerFontFile(family, weight, style, file)),
+    ...entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)),
+  ]);
+}
+
+/**
+ * Carga una variante WOFF2 con reintentos breves y la registra en `document.fonts`.
+ * Si ya está cargada o en curso, reutiliza el resultado. Un error definitivo evita sustituir por una fuente del sistema.
+ */
+function registerFace(font: LayerData["font"], weight: string, style: string): Promise<void> {
+  const { family, filePrefix, singleWeight } = canvasFamilies[font];
+  const suffix = style === "italic" ? "-italic" : "";
+  const fileWeight = singleWeight ?? weight;
+  return registerFontFile(family, weight, style, `${filePrefix}-${fileWeight}${suffix}.woff2`);
+}
+
 /**
  * Espera a que el navegador tenga lista la fuente de cada texto visible del documento.
  * Carga únicamente las familias usadas por esas capas (más Arial si hay wordmark) para que una familia
@@ -167,6 +190,7 @@ export async function ensureDocumentFonts(doc: TemplateDocument) {
     requiredFonts.add(layer.style === "wordmark" ? "Arial" : layer.font);
   }
   const entries = [...requiredFonts].flatMap(facesForFont);
+  await registerSymbolFallbacks();
   await loadInBatches(entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)));
   await Promise.all(
     textLayers.map(async (layer) => {

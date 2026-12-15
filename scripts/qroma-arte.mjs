@@ -5,7 +5,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] | componer <receta-o-serie.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] | componer <receta-o-serie.json> [directorio-de-salida]";
 
 /**
  * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
@@ -60,16 +60,19 @@ async function main(argv) {
   }
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos || options.categoria) && command !== "catalogo") throw Error(help);
-  if ((options.compacto || options.soloAvisos) && command !== "medir") throw Error(help);
+  if (options.soloAvisos && command !== "medir") throw Error(help);
+  if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
-    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria) && positional.length) throw Error(help);
-    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria)) throw Error(help);
+    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria || options.compacto) && positional.length) throw Error(help);
+    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria || options.compacto)) throw Error(help);
+    if (options.compacto && options.recurso) throw Error(help);
     if (options.parte && (options.partes || options.recurso)) throw Error(help);
     if (options.vista && !options.recurso && !options.recursos) throw Error(help);
     await printResult(await readCatalog({
       id: positional[0], resource: options.recurso, resources: options.recursos,
-      part: options.parte, parts: options.partes, category: options.categoria, includePreview: options.vista,
+      part: options.parte, parts: options.partes, category: options.categoria,
+      compact: options.compacto, includePreview: options.vista,
     }));
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
