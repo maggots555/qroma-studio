@@ -1,14 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
-import { outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
+import { obsoleteSlideFilenames, outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
@@ -242,10 +243,9 @@ export async function readMeasurement(
   ), { archive: opened, images });
 }
 
-/** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
-async function freshOutputDirectory(output, prefix = "qroma-arte-") {
-  // Si no se indicó directorio explícito, guarda en la carpeta de Descargas del sistema (con respaldo en tmpdir).
-  const parent = resolve(output ?? await resolveDefaultOutputDirectory());
+/** Comprueba que la ruta exista y sea una carpeta accesible, devolviendo su ruta absoluta. */
+async function resolveExistingDirectory(directoryPath) {
+  const parent = resolve(directoryPath);
   let info;
   try {
     info = await stat(parent);
@@ -256,43 +256,112 @@ async function freshOutputDirectory(output, prefix = "qroma-arte-") {
     throw error;
   }
   if (!info.isDirectory()) throw Error("El directorio de salida debe ser una carpeta.");
+  return parent;
+}
+
+/** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
+async function freshOutputDirectory(output, prefix = "qroma-arte-") {
+  // Si no se indicó directorio explícito, guarda en la carpeta de Descargas del sistema (con respaldo en tmpdir).
+  const parent = await resolveExistingDirectory(output ?? await resolveDefaultOutputDirectory());
   return mkdtemp(join(parent, prefix));
+}
+
+/**
+ * Resuelve la carpeta donde se guardarán los archivos: crea una subcarpeta exclusiva nueva por defecto,
+ * o reutiliza la carpeta existente cuando `update` es `true` (sin borrarla jamás si ocurre un error).
+ */
+async function prepareOutputDirectory(output, prefix, update) {
+  if (!update) {
+    return { directory: await freshOutputDirectory(output, prefix), owned: true };
+  }
+  if (typeof output !== "string" || !output.trim()) {
+    throw Error("Usa actualizar junto con directorio para indicar la carpeta existente.");
+  }
+  return { directory: await resolveExistingDirectory(output), owned: false };
+}
+
+/**
+ * Escribe un par PNG + `.qroma` desde base64. Si `atomic` es true, escribe primero en archivos temporales
+ * dentro del mismo directorio para que ningún error a mitad de una actualización corrompa archivos existentes.
+ */
+async function stageRenderedPair(directory, baseName, qromaBase64, pngBase64, atomic, tempToken, tempFiles) {
+  const qromaPath = join(directory, `${baseName}.qroma`);
+  const pngPath = join(directory, `${baseName}.png`);
+  const qromaBytes = Buffer.from(qromaBase64, "base64");
+  const pngBytes = Buffer.from(pngBase64, "base64");
+  if (!atomic) {
+    await Promise.all([writeFile(qromaPath, qromaBytes), writeFile(pngPath, pngBytes)]);
+    return { qromaPath, pngPath, pendingRenames: [] };
+  }
+  const qromaTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.qroma`);
+  const pngTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.png`);
+  // Registra las rutas temporales antes de escribir para asegurar su limpieza incluso si una escritura falla a medias.
+  tempFiles.push(qromaTmp, pngTmp);
+  await Promise.all([writeFile(qromaTmp, qromaBytes), writeFile(pngTmp, pngBytes)]);
+  return {
+    qromaPath,
+    pngPath,
+    pendingRenames: [
+      { from: qromaTmp, to: qromaPath },
+      { from: pngTmp, to: pngPath },
+    ],
+  };
+}
+
+/**
+ * Retira pares antiguos (`.png` + `.qroma`) del mismo número de lámina cuando su nombre cambió al actualizar
+ * una carpeta existente, sin tocar nunca archivos sueltos que no correspondan a una lámina previa de Qroma.
+ */
+async function removeObsoleteSlideFiles(directory, updatedSlides) {
+  const entries = await readdir(directory);
+  const targets = updatedSlides.map(({ index, png }) => ({ index, slug: basename(png, ".png") }));
+  const stale = obsoleteSlideFilenames(entries, targets);
+  await Promise.all(stale.map((entry) => rm(join(directory, entry), { force: true })));
 }
 
 /**
  * Guarda los archivos de la receta. El servicio de IA puede enviar el paquete de origen en memoria.
  * @param {unknown} input Receta que valida el motor del editor.
- * @param {{ output?: string, includePreview?: boolean, archive?: { path: string, bytes: Uint8Array }, generatedWithAi?: boolean, images?: { id: string, bytes: Buffer, contentType: string }[] }} [options]
- * Carpeta de salida, vista previa, paquete de origen, marca de generación e imágenes locales en bytes.
+ * @param {{ output?: string, update?: boolean, includePreview?: boolean, archive?: { path: string, bytes: Uint8Array }, generatedWithAi?: boolean, images?: { id: string, bytes: Buffer, contentType: string }[] }} [options]
+ * Carpeta de salida, actualización directa en carpeta existente, vista previa, paquete de origen, marca de generación e imágenes locales en bytes.
  */
-export async function writeComposition(input, { output, includePreview = false, archive, generatedWithAi = false, images } = {}) {
+export async function writeComposition(
+  input,
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images } = {},
+) {
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
-  const directory = await inPhase("crear carpeta de salida", () => freshOutputDirectory(output, prefix));
+  const { directory, owned } = await inPhase(
+    update ? "validar carpeta de salida" : "crear carpeta de salida",
+    () => prepareOutputDirectory(output, prefix, update),
+  );
+  const tempFiles = [];
+  const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
-      // Cada descarga se identifica por su nombre porque el navegador puede entregarlas en cualquier orden.
-      const [editable, image, { preview, ...design }] = await Promise.all([
-        page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.qroma"),
-        page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.png"),
-        page.evaluate(async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources }) =>
+      const { qromaBase64, pngBase64, preview, ...design } = await page.evaluate(
+        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources }) =>
           (await import(entry)).renderComposition(input, includePreview, archiveUrl, generatedWithAi, imageSources),
-        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources }),
-      ]);
-      const qroma = join(directory, "arte.qroma");
-      const png = join(directory, "arte.png");
-      // Espera las dos escrituras incluso si una falla, para que la limpieza pueda retirar el directorio completo.
-      await inPhase("guardar PNG y .qroma", async () => {
-        const saved = await Promise.allSettled([editable.saveAs(qroma), image.saveAs(png)]);
-        for (const result of saved) {
-          if (result.status === "rejected") throw result.reason;
-        }
-      });
-      return { ...design, qroma, png, preview };
+        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources },
+      );
+      const staged = await inPhase("guardar PNG y .qroma", () =>
+        stageRenderedPair(directory, "arte", qromaBase64, pngBase64, !owned, tempToken, tempFiles),
+      );
+      if (staged.pendingRenames.length) {
+        await inPhase("actualizar archivos existentes", () =>
+          Promise.all(staged.pendingRenames.map(({ from, to }) => rename(from, to))),
+        );
+      }
+      return { ...design, qroma: staged.qromaPath, png: staged.pngPath, preview };
     }, { archive: opened, images });
   } catch (error) {
-    // El directorio es exclusivo de esta ejecución. Una falla no deja un solo archivo suelto.
-    await rm(directory, { recursive: true, force: true });
+    if (owned) {
+      // El directorio es exclusivo de esta ejecución. Una falla no deja un solo archivo suelto.
+      await rm(directory, { recursive: true, force: true });
+    } else {
+      // Al actualizar una carpeta existente nunca la borramos; solo retiramos temporales propios.
+      await Promise.all(tempFiles.map((file) => rm(file, { force: true })));
+    }
     throw error;
   }
 }
@@ -339,17 +408,24 @@ export async function readSeriesMeasurement(
 }
 
 /**
- * Compone todas las láminas de una serie (o solo las indicadas en `slides`, desde 1) en una sola carpeta
- * (`qroma-<slug>-XXXXXX/`) y una sola sesión de navegador, conservando su numeración (`04-...png` y `04-...qroma`).
+ * Compone todas las láminas de una serie (o solo las indicadas en `slides`, desde 1) en una sola sesión
+ * de navegador, conservando su numeración (`04-...png` y `04-...qroma`).
+ * Por defecto crea una subcarpeta nueva (`qroma-<slug>-XXXXXX/`); con `update: true` escribe atómicamente
+ * dentro de la carpeta `output` existente, reemplazando solo las láminas generadas sin borrar el resto.
  */
 export async function writeSeriesComposition(
   input,
-  { output, archive, generatedWithAi = false, images, slides: onlySlides } = {},
+  { output, update = false, archive, generatedWithAi = false, images, slides: onlySlides } = {},
 ) {
   assertValidSelectedSlides(input, onlySlides);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "serie");
-  const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, prefix));
+  const { directory, owned } = await inPhase(
+    update ? "validar carpeta de serie" : "crear carpeta de serie",
+    () => prepareOutputDirectory(output, prefix, update),
+  );
+  const tempFiles = [];
+  const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
       const expanded = await page.evaluate(
@@ -357,30 +433,44 @@ export async function writeSeriesComposition(
         { entry, input, onlySlides },
       );
       const slides = [];
-      // Renderiza cada lámina en orden dentro de la misma página para evitar reiniciar Chromium por lámina.
+      const pendingRenames = [];
+      // Renderiza cada lámina en orden dentro de la misma página sin usar descargas de navegador (evita el tope de 10 en Chromium).
       for (const item of expanded) {
-        const [editable, image, design] = await Promise.all([
-          page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.qroma"),
-          page.waitForEvent("download", (file) => file.suggestedFilename() === "arte.png"),
-          page.evaluate(async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources }) =>
+        const { qromaBase64, pngBase64, ...design } = await page.evaluate(
+          async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources }) =>
             (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources),
-          { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources }),
-        ]);
-        const qroma = join(directory, `${item.slug}.qroma`);
-        const png = join(directory, `${item.slug}.png`);
-        await inPhase(`guardar lámina ${item.index + 1}`, async () => {
-          const saved = await Promise.allSettled([editable.saveAs(qroma), image.saveAs(png)]);
-          for (const result of saved) {
-            if (result.status === "rejected") throw result.reason;
-          }
+          { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources },
+        );
+        const staged = await inPhase(`guardar lámina ${item.index + 1}`, () =>
+          stageRenderedPair(directory, item.slug, qromaBase64, pngBase64, !owned, tempToken, tempFiles),
+        );
+        pendingRenames.push(...staged.pendingRenames);
+        slides.push({
+          index: item.index + 1,
+          name: design.name,
+          width: design.width,
+          height: design.height,
+          qroma: staged.qromaPath,
+          png: staged.pngPath,
         });
-        slides.push({ index: item.index + 1, name: design.name, width: design.width, height: design.height, qroma, png });
       }
-      return { directory, count: slides.length, slides };
+      if (!owned) {
+        // Reemplaza los archivos destino solo cuando todas las láminas solicitadas se generaron sin errores.
+        await inPhase("actualizar láminas en carpeta", async () => {
+          await Promise.all(pendingRenames.map(({ from, to }) => rename(from, to)));
+          await removeObsoleteSlideFiles(directory, slides);
+        });
+      }
+      return { directory, count: slides.length, slides, ...(update ? { updated: true } : {}) };
     }, { archive: opened, images });
   } catch (error) {
-    // Si una lámina falla, se retira la carpeta completa para no entregar una serie incompleta.
-    await rm(directory, { recursive: true, force: true });
+    if (owned) {
+      // Si una lámina falla en una carpeta nueva, se retira completa para no entregar una serie incompleta.
+      await rm(directory, { recursive: true, force: true });
+    } else {
+      // En una carpeta existente nunca se borra la carpeta ni las láminas previas; solo se limpian los temporales.
+      await Promise.all(tempFiles.map((file) => rm(file, { force: true })));
+    }
     throw error;
   }
 }

@@ -146,3 +146,43 @@ export async function resolveDefaultOutputDirectory({
   }
   return fallbackDir;
 }
+
+/**
+ * Identifica archivos de láminas antiguas que deben retirarse al actualizar una carpeta existente de serie
+ * cuando una lámina cambió de nombre (por ejemplo de `04-giro.*` a `04-el-giro.*`).
+ * Por seguridad solo marca para limpieza los pares completos (`<slug>.png` + `<slug>.qroma`) que pertenecen
+ * al mismo número de lámina actualizado, evitando borrar archivos sueltos ajenos (como `04-recibo.png` en Descargas).
+ *
+ * @param {readonly string[]} entries Nombres de archivo presentes en la carpeta de destino.
+ * @param {readonly { index: number, slug: string }[]} updatedSlides Láminas recién escritas (con `index` desde 1 y `slug` sin extensión).
+ * @returns {string[]} Nombres exactos de archivos obsoletos (`.png` y `.qroma`) seguros de eliminar.
+ */
+export function obsoleteSlideFilenames(entries, updatedSlides) {
+  const keptStems = new Set(updatedSlides.map(({ slug }) => slug));
+  const prefixes = Array.from(new Set(updatedSlides.map(({ index }) => `${String(index).padStart(2, "0")}-`)));
+  const pngStems = new Set();
+  const qromaStems = new Set();
+
+  for (const entry of entries) {
+    if (entry.endsWith(".png")) {
+      const stem = entry.slice(0, -".png".length);
+      if (!keptStems.has(stem) && prefixes.some((prefix) => stem.startsWith(prefix))) {
+        pngStems.add(stem);
+      }
+    } else if (entry.endsWith(".qroma")) {
+      const stem = entry.slice(0, -".qroma".length);
+      if (!keptStems.has(stem) && prefixes.some((prefix) => stem.startsWith(prefix))) {
+        qromaStems.add(stem);
+      }
+    }
+  }
+
+  // Solo retira el par cuando existen tanto el PNG como el .qroma con el mismo slug antiguo.
+  const stale = [];
+  for (const stem of pngStems) {
+    if (qromaStems.has(stem)) {
+      stale.push(`${stem}.png`, `${stem}.qroma`);
+    }
+  }
+  return stale;
+}

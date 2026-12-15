@@ -7,14 +7,16 @@ type CompactLayer<TLayer extends { text?: { words?: unknown } & Record<string, u
   );
 
 /**
- * Reordena las propiedades de un informe de medición para que `warnings` aparezca siempre primero en el JSON.
- * Así, aunque un cliente recorte una respuesta larga, los avisos se leen antes que el listado de capas.
+ * Reordena las propiedades de un informe de medición para que `warnings` aparezca siempre primero en el JSON,
+ * y coloca dentro de `warnings` los avisos accionables antes que los informativos (`severity: "info"`).
+ * Así, aunque un cliente recorte una respuesta larga, los fallos críticos se leen antes que las notas de paleta o las capas.
  */
 export function orderMeasurementReport<TReport extends { warnings: readonly unknown[] }>(
   report: TReport,
 ): TReport {
   const { warnings, ...rest } = report;
-  return { warnings, ...rest } as TReport;
+  const sorted = sortWarningsBySeverity(warnings) as TReport["warnings"];
+  return { warnings: sorted, ...rest } as TReport;
 }
 
 /**
@@ -35,6 +37,55 @@ export function compactMeasurementReport<
       const { words: _omitted, ...compactText } = layer.text;
       return { ...layer, text: compactText } as CompactLayer<TLayer>;
     }),
+  };
+}
+
+// Códigos informativos de guía visual que no implican texto ilegible, recortado ni fuera de margen.
+const infoWarningCodes = new Set(["PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE"]);
+
+/**
+ * Indica si un aviso de medición es informativo (paleta o espacio vacío de contenedor) en lugar de un
+ * problema accionable de legibilidad, contraste, recorte, cobertura o zona segura.
+ */
+export function isInfoWarning(warning: unknown): boolean {
+  if (!warning || typeof warning !== "object") return false;
+  if ("severity" in warning && warning.severity === "info") return true;
+  if ("code" in warning && typeof warning.code === "string") return infoWarningCodes.has(warning.code);
+  return false;
+}
+
+/**
+ * Devuelve una copia de `warnings` ubicando primero todos los avisos accionables (contraste, recorte,
+ * texto encogido, cobertura o zona segura) y al final los informativos (paleta y espacio vacío),
+ * conservando el orden relativo dentro de cada grupo.
+ */
+export function sortWarningsBySeverity<TWarning>(warnings: readonly TWarning[]): TWarning[] {
+  const issues: TWarning[] = [];
+  const info: TWarning[] = [];
+  for (const warning of warnings) {
+    if (isInfoWarning(warning)) info.push(warning);
+    else issues.push(warning);
+  }
+  return [...issues, ...info];
+}
+
+/**
+ * Separa el total de avisos en problemas accionables (`issueCount`) e informativos (`infoCount`).
+ * Sirve para que resúmenes de serie y hojas de contacto resalten los fallos críticos sin taparlos con notas de paleta.
+ */
+export function countWarningsBySeverity(warnings: readonly unknown[]): {
+  total: number;
+  issueCount: number;
+  infoCount: number;
+} {
+  let infoCount = 0;
+  for (const warning of warnings) {
+    if (isInfoWarning(warning)) infoCount += 1;
+  }
+  return {
+    total: warnings.length,
+    issueCount: warnings.length - infoCount,
+    infoCount,
   };
 }
 

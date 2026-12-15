@@ -152,7 +152,7 @@ ORDEN DE TRABAJO
    - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
-   - PALETTE_COLOR / PALETTE_FONT: el diseño tiene un acuerdo. Cambia el color o la fuente al acuerdo, o amplía palette sin pasar de 5 colores ni de 2 fuentes.
+   - PALETTE_COLOR / PALETTE_FONT (informativo): el diseño tiene un acuerdo; revisa si conviene ajustar el color o la fuente al acuerdo, o ampliar palette sin pasar de 5 colores ni de 2 fuentes.
    - CONTAINER_EMPTY_SPACE (informativo): una tarjeta o globo tiene mucha más altura vacía que su contenido real; revisa si conviene ajustar su alto con recommendedHeight o sumar contenido.
    - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
 5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y responde en 1 o 2 frases en español.

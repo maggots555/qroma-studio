@@ -4,7 +4,9 @@ import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
-import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "./compactMeasurement";
+import {
+  compactMeasurementReport, countWarningsBySeverity, orderMeasurementReport, warningsOnlyMeasurementReport,
+} from "./compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
@@ -12,7 +14,7 @@ import { renderContactSheet, renderSeriesContactSheet, type ContactSheetEntry, t
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
-import { download, pack } from "./storage";
+import { pack } from "./storage";
 import {
   filterCatalogImagesByCategory,
   isPhotoCatalogCategory,
@@ -230,7 +232,31 @@ export async function inspectArchive(url: string, includePreview: boolean) {
   return { ...doc, safeArea: safeAreaForDocument(doc) ?? null, embeddedAssetIds: [...embeddedIds], preview };
 }
 
-/** Dibuja con las imágenes de la llamada y empaqueta la copia para abrirla en otro editor. */
+/**
+ * Convierte un Blob binario (ZIP `.qroma` o imagen PNG) en texto base64 puro dentro de Chromium.
+ * Evita disparar descargas `<a download>` del navegador, que Chromium bloquea tras 10 archivos en la misma pestaña.
+ */
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(Error("No se pudieron leer los bytes exportados del diseño."));
+        return;
+      }
+      // `readAsDataURL` devuelve `data:<mime>;base64,<datos>`; conservamos solo los datos en base64.
+      const commaIndex = reader.result.indexOf(",");
+      resolve(commaIndex >= 0 ? reader.result.slice(commaIndex + 1) : reader.result);
+    };
+    reader.onerror = () => reject(Error("No se pudieron convertir los archivos exportados a base64."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Dibuja con las imágenes de la llamada, empaqueta la copia editable y devuelve ambos archivos en base64
+ * para que Node los escriba directamente en disco sin depender del límite de descargas de Chromium.
+ */
 export async function renderComposition(
   input: unknown, includePreview: boolean, archiveUrl?: string, generatedWithAi = false,
   imageSources: readonly AgentImageSource[] = [],
@@ -239,13 +265,12 @@ export async function renderComposition(
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
   // El servicio que aplica la receta conoce su origen. La marca viaja junto con el documento en el ZIP.
   if (generatedWithAi) doc.origin = "ai";
-  // Prepara ambos archivos antes de iniciar descargas para que una receta inválida no entregue un diseño a medias.
+  // Prepara ambos archivos antes de entregar bytes para que una receta inválida no deje un diseño a medias.
   const qroma = await pack(doc);
   const png = await renderPNG(doc);
   const preview = includePreview ? await previewOf(png) : undefined;
-  download("arte.qroma", qroma);
-  download("arte.png", png);
-  return { name: doc.name, width: doc.width, height: doc.height, preview };
+  const [qromaBase64, pngBase64] = await Promise.all([blobToBase64(qroma), blobToBase64(png)]);
+  return { name: doc.name, width: doc.width, height: doc.height, preview, qromaBase64, pngBase64 };
 }
 
 /**
@@ -314,6 +339,8 @@ export async function measureSeries(
   const slides = [];
   const sheetEntries: SeriesContactEntry[] = [];
   let totalWarnings = 0;
+  let totalIssues = 0;
+  let totalInfo = 0;
   let slideWidth = 1080;
   let slideHeight = 1080;
   for (const item of expanded) {
@@ -322,17 +349,28 @@ export async function measureSeries(
     slideHeight = doc.height;
     const report = await measureDocument(doc, originalLayerIds);
     const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
-    totalWarnings += warnings.length;
+    const counts = countWarningsBySeverity(warnings);
+    totalWarnings += counts.total;
+    totalIssues += counts.issueCount;
+    totalInfo += counts.infoCount;
     if (includePreview) {
       const label = `${String(item.index + 1).padStart(2, "0")} · ${doc.name}`;
       sheetEntries.push({
         label,
         preview: await previewOf(await renderPNG(doc)),
-        warningCount: warnings.length,
+        warningCount: counts.total,
+        issueCount: counts.issueCount,
+        infoCount: counts.infoCount,
       });
     }
     const formatted = formatMeasurementOutput(report, warnings, undefined, compact, warningsOnly);
-    slides.push({ index: item.index + 1, slug: item.slug, ...formatted });
+    slides.push({
+      index: item.index + 1,
+      slug: item.slug,
+      issueCount: counts.issueCount,
+      infoCount: counts.infoCount,
+      ...formatted,
+    });
   }
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
@@ -340,5 +378,5 @@ export async function measureSeries(
       ? sheetEntries[0].preview
       : await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight)
     : undefined;
-  return { count: slides.length, totalWarnings, slides, ...(preview ? { preview } : {}) };
+  return { count: slides.length, totalWarnings, totalIssues, totalInfo, slides, ...(preview ? { preview } : {}) };
 }

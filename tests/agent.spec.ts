@@ -4246,5 +4246,152 @@ test("el MCP avisa CONTAINER_EMPTY_SPACE cuando una tarjeta tiene demasiado alto
   }
 });
 
+/**
+ * Comprueba que una serie de 7 láminas (14 archivos) exporta de una sola vez sin topar con el límite de descargas
+ * de Chromium, que actualizar: true reemplaza láminas en la misma carpeta de forma segura (incluso si cambia el slug),
+ * y que qroma_medir separa totalIssues de totalInfo respetando palette por lámina y patGrain sutil.
+ */
+test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza carpetas con actualizar: true y separa info de avisos", async () => {
+  const client = await connectQroma();
+  const baseDir = await mkdtemp(join(tmpdir(), "qroma-serie-7-"));
+  try {
+    const slides = Array.from({ length: 7 }, (_, index) => {
+      const number = index + 1;
+      // La lámina 4 cambia a fondo oscuro con su propia paleta; la 5 usa un color fuera de paleta para generar solo aviso info.
+      const isDark = number === 4;
+      const isOutOfPalette = number === 5;
+      return {
+        name: `Lámina ${number}`,
+        ...(isDark ? { palette: { colors: ["#1f2a44", "#fff4dc"], fonts: ["Arial"] } } : {}),
+        changes: [
+          ...(isDark ? [{ op: "edit", layer: "Fondo", set: { color: "#1f2a44" } }] : []),
+          {
+            op: "add",
+            kind: "text",
+            name: "Título",
+            set: {
+              text: `Paso ${number}`,
+              x: 60,
+              y: 120,
+              width: 380,
+              height: 80,
+              font: "Arial",
+              fontSize: 44,
+              bold: true,
+              ink: isDark ? "#fff4dc" : isOutOfPalette ? "#2a9d8f" : "#1d1b2f",
+            },
+          },
+        ],
+      };
+    });
+
+    const seriesFile = join(baseDir, "serie-siete.json");
+    const seriesPayload = {
+      name: "Carrusel largo",
+      base: { type: "blank", width: 500, height: 500, color: "#fff4dc" },
+      palette: { colors: ["#fff4dc", "#1d1b2f"], fonts: ["Arial"] },
+      shared: [
+        // Grano sutil de papel en todas las láminas: no debe generar falsos PALETTE_COLOR.
+        { op: "add", kind: "graphic", name: "Grano", set: { style: "patGrain", x: 0, y: 0, width: 500, height: 500, ink: "#8a6d3b", opacity: 0.12 } },
+      ],
+      slides,
+    };
+    await writeFile(seriesFile, JSON.stringify(seriesPayload));
+
+    // 1. Medición de la serie: totalIssues debe ser 0 y totalInfo debe reportar únicamente el color extra de la lámina 5.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { archivo: seriesFile, soloAvisos: true, vistaPrevia: true },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const measuredData = toolData(measured) as {
+      count: number;
+      totalWarnings: number;
+      totalIssues: number;
+      totalInfo: number;
+      slides: Array<{ index: number; issueCount: number; infoCount: number; warnings: Array<{ code: string; severity?: string }> }>;
+    };
+    expect(measuredData.count).toBe(7);
+    expect(measuredData.totalIssues).toBe(0);
+    expect(measuredData.totalInfo).toBe(1);
+    expect(measuredData.totalWarnings).toBe(1);
+    expect(measuredData.slides[3]).toMatchObject({ issueCount: 0, infoCount: 0, warnings: [] });
+    expect(measuredData.slides[4]).toMatchObject({ issueCount: 0, infoCount: 1 });
+    expect(measuredData.slides[4].warnings[0]).toMatchObject({ code: "PALETTE_COLOR", severity: "info" });
+
+    // 2. Exportación completa de las 7 láminas (14 archivos) en una sola llamada de qroma_componer.
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: seriesFile, directorio: baseDir },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const composedData = toolData(composed) as {
+      directory: string;
+      count: number;
+      slides: Array<{ index: number; png: string; qroma: string }>;
+    };
+    expect(composedData.count).toBe(7);
+    const initialFiles = (await readdir(composedData.directory)).sort();
+    expect(initialFiles).toHaveLength(14);
+    expect(initialFiles).toContain("04-lamina-4.png");
+    expect(initialFiles).toContain("07-lamina-7.qroma");
+
+    // 3. Rechaza actualizar: true sin indicar directorio.
+    const missingDir = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: seriesFile, laminas: [4], actualizar: true },
+    });
+    expect(missingDir.isError).toBe(true);
+
+    // 4. Actualiza solo la lámina 4 dentro de la misma carpeta (cambiando su nombre) sin crear subcarpeta nueva
+    // ni tocar archivos sueltos ajenos aunque compartan el prefijo `04-`.
+    await writeFile(join(composedData.directory, "04-foto-ajena.png"), "no-es-de-qroma");
+    seriesPayload.slides[3] = {
+      ...seriesPayload.slides[3],
+      name: "El giro final",
+    };
+    await writeFile(seriesFile, JSON.stringify(seriesPayload));
+
+    const updated = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: seriesFile, laminas: [4], directorio: composedData.directory, actualizar: true },
+    });
+    expect(updated.isError, JSON.stringify(updated.content)).not.toBe(true);
+    const updatedData = toolData(updated) as { directory: string; count: number; updated?: boolean };
+    expect(updatedData.directory).toBe(composedData.directory);
+    expect(updatedData.count).toBe(1);
+    expect(updatedData.updated).toBe(true);
+
+    const afterUpdateFiles = (await readdir(composedData.directory)).sort();
+    // Se reemplazó el par 04-lamina-4.* por 04-el-giro-final.*, se conservó 04-foto-ajena.png y quedaron intactas las demás láminas.
+    expect(afterUpdateFiles).toHaveLength(15);
+    expect(afterUpdateFiles).not.toContain("04-lamina-4.png");
+    expect(afterUpdateFiles).not.toContain("04-lamina-4.qroma");
+    expect(afterUpdateFiles).toContain("04-el-giro-final.png");
+    expect(afterUpdateFiles).toContain("04-el-giro-final.qroma");
+    expect(afterUpdateFiles).toContain("04-foto-ajena.png");
+    expect(afterUpdateFiles).toContain("01-lamina-1.png");
+    expect(afterUpdateFiles).toContain("07-lamina-7.qroma");
+
+    // 5. Si una actualización falla por un error en la receta, la carpeta existente y sus 14 archivos deben seguir intactos.
+    const brokenFile = join(baseDir, "serie-rota.json");
+    await writeFile(brokenFile, JSON.stringify({
+      ...seriesPayload,
+      slides: seriesPayload.slides.map((slide, index) => (
+        index === 3 ? { ...slide, changes: [{ op: "remove", layer: "Capa que no existe" }] } : slide
+      )),
+    }));
+    const failedUpdate = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: brokenFile, laminas: [4], directorio: composedData.directory, actualizar: true },
+    });
+    expect(failedUpdate.isError).toBe(true);
+    expect((await readdir(composedData.directory)).sort()).toEqual(afterUpdateFiles);
+  } finally {
+    await rm(baseDir, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
 
 

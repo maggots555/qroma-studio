@@ -21,7 +21,7 @@ import { expandSeriesRecipe, selectSeriesSlides, slideFileSlug } from "../../src
 import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText, recommendBubbleForText } from "../../src/editor/bubbleFit";
-import { contactSheetLayout, seriesContactSheetLayout } from "../../src/editor/contactSheet";
+import { contactSheetLayout, seriesContactBadge, seriesContactSheetLayout } from "../../src/editor/contactSheet";
 import {
   acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
   detachClipTargets, effectiveLayerBounds, remapClipTarget, updateClipReferences,
@@ -53,13 +53,16 @@ import { editorialGraphicStyles, isEditorialGraphicStyle } from "../../src/edito
 import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
 import { arrangeLayerPositions } from "../../src/editor/layerLayout";
 import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
-import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
+import {
+  compactMeasurementReport, countWarningsBySeverity, isInfoWarning, orderMeasurementReport,
+  sortWarningsBySeverity, warningsOnlyMeasurementReport,
+} from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "../../src/editor/compactCatalog";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import { containerEmptySpaceWarnings } from "../../src/editor/emptySpaceWarning";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
-  downloadDirCandidates, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
+  downloadDirCandidates, obsoleteSlideFilenames, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
 } from "../../scripts/qroma-output-dir.mjs";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
@@ -2325,4 +2328,96 @@ test("containerEmptySpaceWarnings avisa en tarjetas y globos con mucha altura va
     },
   ];
   assert.deepEqual(containerEmptySpaceWarnings(edgeDoc, edgeMeasured), []);
+});
+
+test("paletteWarnings marca severidad info, ignora patGrain sutil y seriesContactBadge separa avisos críticos de info", () => {
+  // 1. Grano de papel sutil (<= 0.25) no dispara PALETTE_COLOR; con opacidad alta sí avisa con severity: "info".
+  const doc = blank("Grano y paleta", 1080, 1350);
+  doc.palette = { colors: ["#fff4dc", "#1d1b2f"], fonts: ["Arial"] };
+  doc.layers[0].color = "#fff4dc";
+  doc.layers.push(
+    layer("graphic", "Grano sutil", { style: "patGrain", x: 0, y: 0, width: 1080, height: 1350, ink: "#8a6d3b", opacity: 0.15 }),
+    layer("text", "Título", { text: "Hola", x: 80, y: 80, width: 600, height: 80, font: "Arial", ink: "#1d1b2f" }),
+  );
+  assert.deepEqual(paletteWarnings(doc), []);
+
+  doc.layers.push(
+    layer("graphic", "Grano fuerte", { style: "patGrain", x: 0, y: 0, width: 1080, height: 1350, ink: "#8a6d3b", opacity: 0.5 }),
+    layer("text", "Otra fuente", { text: "Nota", x: 80, y: 200, width: 600, height: 60, font: "Georgia", ink: "#1d1b2f" }),
+  );
+  const warnings = paletteWarnings(doc);
+  assert.equal(warnings.length, 2);
+  assert.equal(warnings[0].code, "PALETTE_COLOR");
+  assert.equal(warnings[0].severity, "info");
+  assert.equal(warnings[0].layer, "Grano fuerte");
+  assert.equal(warnings[1].code, "PALETTE_FONT");
+  assert.equal(warnings[1].severity, "info");
+
+  // 2. countWarningsBySeverity distingue avisos accionables (contraste, texto encogido) de informativos (paleta, espacio vacío).
+  assert.equal(isInfoWarning(warnings[0]), true);
+  assert.equal(isInfoWarning({ code: "LOW_CONTRAST", ratio: 2.1, minimum: 3 }), false);
+  const counts = countWarningsBySeverity([
+    { code: "LOW_CONTRAST", ratio: 2.1, minimum: 3 },
+    { code: "CONTAINER_EMPTY_SPACE", severity: "info" },
+    ...warnings,
+  ]);
+  assert.deepEqual(counts, { total: 4, issueCount: 1, infoCount: 3 });
+
+  // 3. seriesContactBadge muestra tono neutro sin avisos, ámbar solo con info y rojo cuando hay problemas accionables.
+  assert.deepEqual(seriesContactBadge({ issueCount: 0, infoCount: 0 }), { tone: "ok", suffix: "" });
+  assert.deepEqual(seriesContactBadge({ issueCount: 0, infoCount: 4 }), { tone: "info", suffix: " (4 info)" });
+  assert.deepEqual(seriesContactBadge({ issueCount: 1, infoCount: 0 }), { tone: "warning", suffix: " (1 aviso)" });
+  assert.deepEqual(seriesContactBadge({ issueCount: 2, infoCount: 3 }), { tone: "warning", suffix: " (2 avisos · 3 info)" });
+  // Compatibilidad con llamadas que solo pasan warningCount.
+  assert.deepEqual(seriesContactBadge({ warningCount: 2 }), { tone: "warning", suffix: " (2 avisos)" });
+
+  // 4. expandSeriesRecipe permite sobreescribir la paleta en una lámina de contraste o quitarla con null.
+  const expanded = expandSeriesRecipe({
+    name: "Carrusel",
+    base: { type: "blank", width: 1080, height: 1350, color: "#fff4dc" },
+    palette: { colors: ["#fff4dc", "#1d1b2f"], fonts: ["Arial"] },
+    shared: [],
+    slides: [
+      { name: "Clara", changes: [] },
+      { name: "Oscura", palette: { colors: ["#1f2a44", "#fff4dc"], fonts: ["Arial"] }, changes: [] },
+      { name: "Libre", palette: null, changes: [] },
+    ],
+  });
+  assert.deepEqual(expanded[0].recipe.palette, { colors: ["#fff4dc", "#1d1b2f"], fonts: ["Arial"] });
+  assert.deepEqual(expanded[1].recipe.palette, { colors: ["#1f2a44", "#fff4dc"], fonts: ["Arial"] });
+  assert.equal(expanded[2].recipe.palette, null);
+
+  // 5. sortWarningsBySeverity y orderMeasurementReport colocan avisos accionables antes que los informativos.
+  const mixed = [
+    { code: "PALETTE_COLOR", severity: "info", value: "#ff00aa" },
+    { code: "LOW_CONTRAST", ratio: 2.2, minimum: 3 },
+    { code: "CONTAINER_EMPTY_SPACE", severity: "info" },
+    { code: "TEXT_SHRUNK", reductionPx: 4 },
+  ];
+  assert.deepEqual(
+    sortWarningsBySeverity(mixed).map((item) => item.code),
+    ["LOW_CONTRAST", "TEXT_SHRUNK", "PALETTE_COLOR", "CONTAINER_EMPTY_SPACE"],
+  );
+  const orderedReport = orderMeasurementReport({ name: "Prueba", warnings: mixed });
+  assert.equal(Object.keys(orderedReport)[0], "warnings");
+  assert.deepEqual(
+    orderedReport.warnings.map((item) => (item as { code: string }).code),
+    ["LOW_CONTRAST", "TEXT_SHRUNK", "PALETTE_COLOR", "CONTAINER_EMPTY_SPACE"],
+  );
+
+  // 6. obsoleteSlideFilenames limpia solo pares completos (.png + .qroma) de la lámina actualizada, nunca archivos sueltos ajenos.
+  const stale = obsoleteSlideFilenames(
+    [
+      "01-portada.png",
+      "01-portada.qroma",
+      "04-viejo.png",
+      "04-viejo.qroma",
+      "04-nuevo.png",
+      "04-nuevo.qroma",
+      "04-recibo-personal.png",
+      "04-respaldo-manual.qroma",
+    ],
+    [{ index: 4, slug: "04-nuevo" }],
+  );
+  assert.deepEqual(stale.sort(), ["04-viejo.png", "04-viejo.qroma"]);
 });

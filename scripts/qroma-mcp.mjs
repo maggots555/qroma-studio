@@ -36,7 +36,7 @@ async function main() {
   const pending = new Set();
   // Medir y componer reciben la misma receta, serie o ruta .json para iterar sin reenviar el JSON completo.
   const receta = z.record(z.string(), z.json()).describe("Objeto con name, base, changes y opcionalmente palette según el esquema de qroma_catalogo.");
-  const serie = z.record(z.string(), z.json()).describe("Serie de 2 a 12 láminas con name opcional (para nombrar la carpeta de salida, ej. qroma-cosmos-XXXXXX), base compartida, palette opcional, shared (cambios comunes) y slides ([{ name, changes }]).");
+  const serie = z.record(z.string(), z.json()).describe("Serie de 2 a 12 láminas con name opcional (para nombrar la carpeta de salida, ej. qroma-cosmos-XXXXXX), base compartida, palette opcional, shared (cambios comunes) y slides ([{ name, changes, palette? }]). Cada lámina puede definir su propia palette (o null para quitarla en esa lámina), útil cuando una lámina cambia a fondo oscuro o distinto.");
   const archivo = z.string().min(1).describe("Ruta local a un archivo .json con una receta o una serie (detecta serie automáticamente si contiene slides). Evita reenviar todo el JSON al iterar.");
   const laminas = z.array(z.number().int().min(1).max(12)).min(1).max(12).describe("Solo con serie (o archivo de serie): números de lámina desde 1 a medir o exportar (ej. [4] o [2, 4]), conservando su numeración original.");
   // Las rutas son argumentos del MCP. La receta sigue usando assetId para referirse a cualquier imagen.
@@ -148,28 +148,32 @@ async function main() {
   });
 
   register("qroma_componer", {
-    description: "Dibuja una receta, una serie de 2 a 12 láminas o un archivo .json local en Qroma y devuelve sus PNG y archivos .qroma editables. Con archivo, lee la receta o serie directamente desde disco sin reenviar todo el JSON; con laminas (solo para series), exporta únicamente las láminas indicadas (desde 1) conservando su numeración original. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente.",
+    description: "Dibuja una receta, una serie de 2 a 12 láminas o un archivo .json local en Qroma y devuelve sus PNG y archivos .qroma editables. Con archivo, lee la receta o serie directamente desde disco sin reenviar todo el JSON; con laminas (solo para series), exporta únicamente las láminas indicadas (desde 1) conservando su numeración original. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente; añade actualizar: true junto con directorio para reemplazar directamente las láminas dentro de esa carpeta existente sin crear una subcarpeta nueva.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),
       archivo: archivo.optional(),
       laminas: laminas.optional(),
-      directorio: z.string().min(1).optional().describe("Carpeta existente donde crear la subcarpeta de salida. Si se omite, guarda en la carpeta de Descargas del sistema."),
+      directorio: z.string().min(1).optional().describe("Carpeta existente donde crear la subcarpeta de salida (o donde escribir directamente si actualizar es true). Si se omite, guarda en la carpeta de Descargas del sistema."),
+      actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados (ideal al re-exportar láminas puntuales con laminas)."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, directorio, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
+    if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
     const loaded = archivo ? await inPhase("leer archivo de receta", () => readRecipeFile(archivo)) : undefined;
     const isSeries = Boolean(serie) || Boolean(loaded?.isSeries);
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
     const images = await readLocalImages(imagenes);
     if (isSeries) {
-      return result(await writeSeriesComposition(payload, { output: directorio, images, slides: laminas }));
+      return result(await writeSeriesComposition(payload, {
+        output: directorio, update: Boolean(actualizar), images, slides: laminas,
+      }));
     }
     return resultWithPreview(await writeComposition(payload, {
-      output: directorio, includePreview: true, images,
+      output: directorio, update: Boolean(actualizar), includePreview: true, images,
     }));
   });
 

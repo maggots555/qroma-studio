@@ -6,7 +6,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | componer <receta-o-serie.json> [directorio-de-salida] [--laminas 2,4]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | componer <receta-o-serie.json> [directorio-de-salida] [--laminas 2,4] [--actualizar]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -25,7 +25,7 @@ function parseSlideNumbers(raw) {
 function readArgs(args) {
   const positional = [];
   const options = {
-    vista: false, compacto: false, soloAvisos: false,
+    vista: false, compacto: false, soloAvisos: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined, categoria: undefined, laminas: undefined,
   };
   for (let index = 0; index < args.length; index += 1) {
@@ -33,6 +33,7 @@ function readArgs(args) {
     if (arg === "--vista") options.vista = true;
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
+    else if (arg === "--actualizar") options.actualizar = true;
     else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--laminas") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
@@ -73,6 +74,7 @@ async function main(argv) {
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos || options.categoria) && command !== "catalogo") throw Error(help);
   if (options.soloAvisos && command !== "medir") throw Error(help);
+  if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
@@ -103,11 +105,12 @@ async function main(argv) {
       }));
     }
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {
+    if (options.actualizar && !positional[1]) throw Error("Usa --actualizar junto con un directorio de salida existente.");
     const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
     if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
     const composed = isSeries
-      ? await writeSeriesComposition(recipe, { output: positional[1], slides: options.laminas })
-      : await writeComposition(recipe, { output: positional[1] });
+      ? await writeSeriesComposition(recipe, { output: positional[1], update: options.actualizar, slides: options.laminas })
+      : await writeComposition(recipe, { output: positional[1], update: options.actualizar });
     console.log(JSON.stringify(composed, null, 2));
   } else {
     throw Error(help);

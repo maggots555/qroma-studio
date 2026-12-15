@@ -199,7 +199,18 @@ export async function renderContactSheet(entries: readonly ContactSheetEntry[]):
 export type SeriesContactEntry = {
   label: string;
   preview: string;
+  /** Total histórico de avisos (respaldo cuando el llamador no separa por severidad). */
   warningCount?: number;
+  /** Avisos accionables de legibilidad, contraste, recorte, cobertura o márgenes de seguridad. */
+  issueCount?: number;
+  /** Avisos informativos (acuerdo de paleta o espacio vacío de contenedor). */
+  infoCount?: number;
+};
+
+/** Estado visual y sufijo de texto para la tarjeta de una lámina en la hoja de contacto de series. */
+export type SeriesContactBadge = {
+  tone: "ok" | "info" | "warning";
+  suffix: string;
 };
 
 // Cotas de cada tarjeta de serie para que los titulares se lean con claridad manteniendo la hoja compacta.
@@ -212,6 +223,29 @@ const seriesTargetImageWidth = 320;
 const seriesMinImageHeight = 80;
 const seriesMaxImageHeight = 440;
 const warningLabelColor = "#b91c1c";
+const infoLabelColor = "#b45309";
+
+/**
+ * Calcula el tono visual (`warning`, `info` u `ok`) y el sufijo de la etiqueta de cada lámina en la hoja de contacto.
+ * Los problemas críticos de legibilidad o composición se destacan en rojo; si solo hay avisos informativos
+ * (como paleta o espacio vacío), se marcan en ámbar para distinguirlos al instante.
+ */
+export function seriesContactBadge(
+  entry: Pick<SeriesContactEntry, "warningCount" | "issueCount" | "infoCount">,
+): SeriesContactBadge {
+  const hasSplit = entry.issueCount !== undefined || entry.infoCount !== undefined;
+  const issues = hasSplit ? Math.max(0, entry.issueCount ?? 0) : Math.max(0, entry.warningCount ?? 0);
+  const info = hasSplit ? Math.max(0, entry.infoCount ?? 0) : 0;
+  if (issues > 0) {
+    const issueText = `${issues} ${issues === 1 ? "aviso" : "avisos"}`;
+    const suffix = info > 0 ? ` (${issueText} · ${info} info)` : ` (${issueText})`;
+    return { tone: "warning", suffix };
+  }
+  if (info > 0) {
+    return { tone: "info", suffix: ` (${info} info)` };
+  }
+  return { tone: "ok", suffix: "" };
+}
 
 /**
  * Calcula la cuadrícula en píxeles para una hoja de contacto de 2 a 12 láminas de una serie,
@@ -287,13 +321,17 @@ export async function renderSeriesContactSheet(
     const entry = entries[index];
     const cell = layout.cells[index];
     const image = images[index];
-    const hasWarnings = (entry.warningCount ?? 0) > 0;
+    const badge = seriesContactBadge(entry);
 
-    // Tarjeta blanca; si la lámina tiene avisos de medición, su borde se marca en rojo suave para ubicarla al instante.
+    // Tarjeta blanca; marca borde rojo en problemas accionables y ámbar suave cuando solo hay notas informativas.
     context.fillStyle = cardBg;
     context.fillRect(cell.x, cell.y, cell.width, cell.height);
-    context.strokeStyle = hasWarnings ? warningLabelColor : cardBorder;
-    context.lineWidth = hasWarnings ? 2 : 1;
+    context.strokeStyle = badge.tone === "warning"
+      ? warningLabelColor
+      : badge.tone === "info"
+        ? infoLabelColor
+        : cardBorder;
+    context.lineWidth = badge.tone === "warning" ? 2 : badge.tone === "info" ? 1.5 : 1;
     context.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.width - 1, cell.height - 1);
 
     const scale = Math.min(
@@ -310,13 +348,14 @@ export async function renderSeriesContactSheet(
     context.lineWidth = 1;
     context.strokeRect(drawX + 0.5, drawY + 0.5, Math.max(1, drawnWidth - 1), Math.max(1, drawnHeight - 1));
 
-    const suffix = hasWarnings
-      ? ` (${entry.warningCount} ${entry.warningCount === 1 ? "aviso" : "avisos"})`
-      : "";
-    context.fillStyle = hasWarnings ? warningLabelColor : labelColor;
-    // Si hay avisos, el sufijo nunca se trunca: solo se recorta el nombre de la lámina si excede el ancho.
-    if (suffix) {
-      drawFittedLabelWithSuffix(context, entry.label, suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
+    context.fillStyle = badge.tone === "warning"
+      ? warningLabelColor
+      : badge.tone === "info"
+        ? infoLabelColor
+        : labelColor;
+    // Si hay sufijo de avisos o info, nunca se trunca: solo se recorta el nombre de la lámina si excede el ancho.
+    if (badge.suffix) {
+      drawFittedLabelWithSuffix(context, entry.label, badge.suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
     } else {
       drawFittedLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
     }

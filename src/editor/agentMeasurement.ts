@@ -13,7 +13,7 @@ import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./readability";
-import { paletteWarnings } from "./paletteAgreement";
+import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
 import { canvasFont } from "./fonts";
@@ -30,14 +30,13 @@ import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | MissingGlyphWarning | EmptySpaceWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | (LayerReference & (
   | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
   | { code: "CLEAR_LIGHT_ON_DARK" }
   | { code: "LOW_CONTRAST"; ratio: number; minimum: number; word?: number }
   | { code: "TEXT_COVERED"; word: number; cover: string; coverIndex: number }
-  | { code: "PALETTE_COLOR" | "PALETTE_FONT"; value: string }
 ));
 type MeasuredLayer = {
   id?: string;

@@ -13,6 +13,7 @@ import { textHighlightProps } from "./textHighlight";
 
 export type PaletteWarning = {
   code: "PALETTE_COLOR" | "PALETTE_FONT";
+  severity: "info";
   layer: string;
   index: number;
   value: string;
@@ -52,6 +53,8 @@ function sameColor(left: string, right: string) {
 export function paintedColors(item: LayerData): string[] {
   if (!item.visible || item.opacity === 0) return [];
   if (item.kind === "logo" && item.assetId) return [];
+  // El grano de papel sutil (opacidad <= 0.25) actúa como textura atmosférica sobre el fondo, no como un color nuevo del acuerdo.
+  if (item.kind === "graphic" && item.style === "patGrain" && item.opacity <= 0.25) return [];
   const colors: string[] = [];
   const add = (value?: string) => {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
@@ -177,12 +180,12 @@ export function paletteWarnings(doc: TemplateDocument): PaletteWarning[] {
   doc.layers.forEach((item, index) => {
     for (const color of paintedColors(item)) {
       if (!palette.colors.some((allowed) => sameColor(allowed, color))) {
-        warnings.push({ code: "PALETTE_COLOR", layer: item.name, index, value: color });
+        warnings.push({ code: "PALETTE_COLOR", severity: "info", layer: item.name, index, value: color });
       }
     }
     const font = paintedFont(item);
     if (font && !palette.fonts.includes(font)) {
-      warnings.push({ code: "PALETTE_FONT", layer: item.name, index, value: font });
+      warnings.push({ code: "PALETTE_FONT", severity: "info", layer: item.name, index, value: font });
     }
   });
   return warnings;
