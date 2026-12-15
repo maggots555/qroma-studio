@@ -172,7 +172,7 @@ export function compositionCatalog(id?: string) {
       text: [{ id: "plain", label: "Texto" }],
       graphic: [
         ...Object.entries(graphics).map(([id, { name, group }]) => ({
-          id, label: name, group,
+          id, label: name, group, paint: "color" as const,
           ...(shapeNotes[id] && { note: shapeNotes[id] }),
           // El catálogo muestra qué valores de design corresponden a cada forma circular.
           ...(id === "arc" && {
@@ -186,8 +186,8 @@ export function compositionCatalog(id?: string) {
             note: ringNote,
           }),
         })),
-        ...techDesigns,
-        ...diagonalDesigns.map((design) => ({ id: design.id, label: design.name })),
+        ...techDesigns.map((design) => ({ ...design, paint: "ink" as const })),
+        ...diagonalDesigns.map((design) => ({ id: design.id, label: design.name, paint: "color" as const })),
       ],
     },
     backgroundPalettes,

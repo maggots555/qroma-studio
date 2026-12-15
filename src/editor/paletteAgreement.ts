@@ -1,7 +1,8 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
-import { hasBrandArtwork, hasBrandSymbol, isGradientStyle, techDesignOf, defaultGradientEnd, defaultGradientMiddle } from "./designs";
-import { diagonalDesignOf } from "./diagonals";
+import {
+  graphicStylePaint, hasBrandArtwork, hasBrandSymbol, isGradientStyle, defaultGradientEnd, defaultGradientMiddle,
+} from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
 import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
@@ -85,8 +86,8 @@ export function paintedColors(item: LayerData): string[] {
       add(item.design?.badgeBorderColor ?? item.ink);
     }
   } else {
-    // Un patrón o una diagonal pintan con tinta. El resto de las formas usa el relleno.
-    add(techDesignOf(item.style) || diagonalDesignOf(item) ? item.ink : item.color);
+    // Las tramas y patrones tecnológicos pintan con tinta (`ink`); íconos, formas y diagonales pintan con relleno (`color`).
+    add(graphicStylePaint(item.style) === "ink" ? item.ink : item.color);
     if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
     if (item.style === "progressBar" && item.design?.trackColor) add(item.design.trackColor);
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {

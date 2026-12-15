@@ -298,38 +298,63 @@ export async function writeComposition(input, { output, includePreview = false, 
 }
 
 /**
- * Mide una serie completa de láminas en una sola sesión de navegador, sin escribir archivos.
+ * Valida temprano el filtro `slides` (números desde 1) antes de crear carpetas de salida o arrancar Chromium.
+ * Replica las mismas reglas de `selectSeriesSlides` para que una selección inválida falle al instante.
+ */
+function assertValidSelectedSlides(input, onlySlides) {
+  if (onlySlides === undefined) return;
+  const total = input && typeof input === "object" && Array.isArray(input.slides) ? input.slides.length : 0;
+  if (total < 2) return;
+  if (!Array.isArray(onlySlides) || onlySlides.length === 0) {
+    throw Error(`Indica al menos una lámina entre 1 y ${total}.`);
+  }
+  const seen = new Set();
+  for (const slideNumber of onlySlides) {
+    if (!Number.isInteger(slideNumber) || slideNumber < 1 || slideNumber > total) {
+      throw Error(`Lámina inválida (${String(slideNumber)}). Indica números enteros entre 1 y ${total}.`);
+    }
+    if (seen.has(slideNumber)) {
+      throw Error(`La lámina ${slideNumber} está repetida en laminas.`);
+    }
+    seen.add(slideNumber);
+  }
+}
+
+/**
+ * Mide una serie completa (o un subconjunto `slides` desde 1) en una sola sesión de navegador, sin escribir archivos.
  * Reutiliza la misma base, archivo .qroma e imágenes locales en todas las láminas y, si `includePreview`
- * es true, adjunta una sola hoja de contacto PNG con todas las láminas etiquetadas.
+ * es true, adjunta una sola hoja de contacto PNG (o la miniatura nítida si solo se mide una lámina).
  */
 export async function readSeriesMeasurement(
   input,
-  { includePreview = false, archive, images, compact = false, warningsOnly = false } = {},
+  { includePreview = false, archive, images, compact = false, warningsOnly = false, slides } = {},
 ) {
+  assertValidSelectedSlides(input, slides);
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly }) =>
-      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly),
-    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides }) =>
+      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides },
   ), { archive: opened, images });
 }
 
 /**
- * Compone todas las láminas de una serie en una sola carpeta (`qroma-serie-XXXXXX/`) y una sola sesión
- * de navegador, guardando cada lámina ordenada por índice (`01-...png` y `01-...qroma`).
+ * Compone todas las láminas de una serie (o solo las indicadas en `slides`, desde 1) en una sola carpeta
+ * (`qroma-<slug>-XXXXXX/`) y una sola sesión de navegador, conservando su numeración (`04-...png` y `04-...qroma`).
  */
 export async function writeSeriesComposition(
   input,
-  { output, archive, generatedWithAi = false, images } = {},
+  { output, archive, generatedWithAi = false, images, slides: onlySlides } = {},
 ) {
+  assertValidSelectedSlides(input, onlySlides);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "serie");
   const directory = await inPhase("crear carpeta de serie", () => freshOutputDirectory(output, prefix));
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
       const expanded = await page.evaluate(
-        async ({ entry, input }) => (await import(entry)).expandSeries(input),
-        { entry, input },
+        async ({ entry, input, onlySlides }) => (await import(entry)).expandSeries(input, onlySlides),
+        { entry, input, onlySlides },
       );
       const slides = [];
       // Renderiza cada lámina en orden dentro de la misma página para evitar reiniciar Chromium por lámina.

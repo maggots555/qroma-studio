@@ -1,16 +1,25 @@
+import { graphicStylePaint } from "./designs";
+
 /**
  * Compactadores puros para las secciones más pesadas del catálogo (`fotos`, `formas` y `esquema`).
  *
- * Reducen el tamaño del JSON en MCP, CLI y chat BYOK sin perder identificadores, notas críticas
- * ni las reglas reales del esquema de composición.
+ * Reducen el tamaño del JSON en MCP, CLI y chat BYOK sin perder identificadores, notas críticas,
+ * valores permitidos (`enum`) ni las reglas reales del esquema de composición.
  */
 
 type JsonRecord = Record<string, unknown>;
+type PrimitiveValue = string | number | boolean;
+
+// Tope de opciones que se incrustan en el esquema compacto; evita volcar listas grandes como `style` o `font`.
+const maxCompactEnumLength = 12;
+const omittedEnumFields = new Set(["style", "font"]);
+const paletteSummaryNote = "Acuerdo opcional de 2 a 5 colores hex (#rrggbb) y 1 o 2 fuentes del catálogo, o null para quitarlo.";
 
 type CatalogStyleEntry = {
   id: string;
   label?: string;
   group?: string;
+  paint?: "color" | "ink";
   note?: string;
   designDefaults?: Record<string, unknown>;
 };
@@ -48,11 +57,13 @@ export function compactCatalogImages(images: readonly CatalogImageEntry[]) {
 }
 
 /**
- * Compacta la sección `formas` agrupando los gráficos por familia (`Gráficos`, `Pinceladas`, `Reacciones`, etc.)
+ * Compacta la sección `formas` agrupando los gráficos por familia (`Gráficos`, `Pinceladas`, `Reacciones`, etc.),
+ * indicando con qué campo (`color` o `ink`) se pinta cada grupo en `paintByGroup`,
  * y reuniendo aparte solo las notas y valores por defecto que no se deducen del nombre del estilo.
  */
 export function compactCatalogStyles(styles: CatalogStylesInput) {
   const graphicByGroup: Record<string, string[]> = {};
+  const paintsByGroup: Record<string, Array<{ id: string; paint: "color" | "ink" }>> = {};
   const notes: Record<string, { note?: string; designDefaults?: Record<string, unknown> }> = {};
 
   // Registra notas o defaults de cualquier familia para que agregar `note` en background, badge, photo o logo no se pierda.
@@ -79,8 +90,22 @@ export function compactCatalogStyles(styles: CatalogStylesInput) {
     // Las diagonales no llevan `group` en el catálogo; se agrupan juntas para mantener el mapa limpio.
     const group = entry.group ?? "Diagonales";
     if (!graphicByGroup[group]) graphicByGroup[group] = [];
+    if (!paintsByGroup[group]) paintsByGroup[group] = [];
     graphicByGroup[group].push(entry.id);
+    paintsByGroup[group].push({ id: entry.id, paint: entry.paint ?? graphicStylePaint(entry.id) });
     recordNote("graphic", entry);
+  }
+
+  // Resume el campo de pintura por grupo y solo emite excepciones individuales si algún estilo difiere de su grupo.
+  const paintByGroup: Record<string, "color" | "ink"> = {};
+  const paintOverrides: Record<string, "color" | "ink"> = {};
+  for (const [group, entries] of Object.entries(paintsByGroup)) {
+    const inkCount = entries.filter((entry) => entry.paint === "ink").length;
+    const dominant: "color" | "ink" = inkCount > entries.length - inkCount ? "ink" : "color";
+    paintByGroup[group] = dominant;
+    for (const entry of entries) {
+      if (entry.paint !== dominant) paintOverrides[entry.id] = entry.paint;
+    }
   }
 
   return {
@@ -90,6 +115,8 @@ export function compactCatalogStyles(styles: CatalogStylesInput) {
     logo: styles.logo.map((entry) => entry.id),
     text: styles.text.map((entry) => entry.id),
     graphic: graphicByGroup,
+    paintByGroup,
+    ...(Object.keys(paintOverrides).length ? { paintOverrides } : {}),
     notes,
   };
 }
@@ -142,11 +169,144 @@ function objectFields(node: JsonRecord) {
   };
 }
 
+/** Comprueba si un valor es un primitivo JSON admitido en una lista corta de valores permitidos. */
+function isPrimitive(value: unknown): value is PrimitiveValue {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+/**
+ * Extrae una lista corta de valores permitidos (`enum`, unión de `const` o elementos de un arreglo)
+ * directamente desde un nodo JSON Schema emitido por Zod 4.
+ * Devuelve `undefined` cuando el campo es abierto o excede `maxCompactEnumLength`.
+ */
+function extractShortValues(node: unknown, defs: JsonRecord): PrimitiveValue[] | undefined {
+  const resolved = resolveRef(node, defs);
+  if (Array.isArray(resolved.enum) && resolved.enum.length > 0 && resolved.enum.length <= maxCompactEnumLength
+    && resolved.enum.every(isPrimitive)) {
+    return [...resolved.enum];
+  }
+  if (resolved.type === "array" && resolved.items) {
+    return extractShortValues(resolved.items, defs);
+  }
+  const variants = variantsOf(resolved, defs);
+  if (variants.length > 0) {
+    // Ignora la variante `null` para extraer los valores útiles de campos opcionales o anulables.
+    const nonNull = variants.filter((variant) => variant.type !== "null");
+    if (nonNull.length === 1) return extractShortValues(nonNull[0], defs);
+    if (nonNull.length > 0 && nonNull.length <= maxCompactEnumLength && nonNull.every((variant) => isPrimitive(variant.const))) {
+      return nonNull.map((variant) => variant.const as PrimitiveValue);
+    }
+    // En arreglos de uniones discriminadas por `op` (como `retouch.actions`), extrae los nombres de sub-operación.
+    const ops = nonNull
+      .map((variant) => {
+        const props = isRecord(variant.properties) ? variant.properties : undefined;
+        const opNode = props ? resolveRef(props.op, defs) : undefined;
+        return opNode && typeof opNode.const === "string" ? opNode.const : undefined;
+      })
+      .filter((op): op is string => Boolean(op));
+    if (ops.length === nonNull.length && ops.length > 0 && ops.length <= maxCompactEnumLength) {
+      return ops;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Recorre las propiedades de un objeto JSON Schema y reúne únicamente los campos con listas cortas
+ * de valores permitidos (excluyendo listas largas como `style` y `font` que tienen sección propia).
+ */
+function extractFieldValues(
+  properties: JsonRecord,
+  defs: JsonRecord,
+  options: { skip?: ReadonlySet<string>; prefix?: string } = {},
+): Record<string, PrimitiveValue[]> {
+  const values: Record<string, PrimitiveValue[]> = {};
+  for (const [key, rawNode] of Object.entries(properties)) {
+    if (options.skip?.has(key) || omittedEnumFields.has(key)) continue;
+    const short = extractShortValues(rawNode, defs);
+    if (short) {
+      values[options.prefix ? `${options.prefix}.${key}` : key] = short;
+    }
+  }
+  return values;
+}
+
+/**
+ * Extrae la estructura real de `palette` (propiedades obligatorias/opcionales y si admite `null`)
+ * desde el JSON Schema generado por Zod para evitar que una IA adivine los nombres `colors` y `fonts`.
+ */
+function extractPaletteSummary(node: unknown, defs: JsonRecord) {
+  const resolved = resolveRef(node, defs);
+  const variants = variantsOf(resolved, defs);
+  const nullable = resolved.type === "null" || variants.some((variant) => variant.type === "null");
+  const objectVariant = isRecord(resolved.properties)
+    ? resolved
+    : variants.find((variant) => isRecord(variant.properties));
+  if (objectVariant) {
+    const { required, optional } = objectFields(objectVariant);
+    return {
+      required,
+      ...(optional.length ? { optional } : {}),
+      nullable,
+      note: paletteSummaryNote,
+    };
+  }
+  // Respaldo defensivo cuando se invoca con un esquema de prueba mínimo sin detallar `palette`.
+  return {
+    required: ["colors", "fonts"],
+    nullable: true,
+    note: paletteSummaryNote,
+  };
+}
+
+/**
+ * Extrae las formas compactas de un arreglo de sub-acciones discriminadas por `op` (como `retouch.actions`),
+ * devolviendo los campos obligatorios, opcionales y valores permitidos de cada sub-acción.
+ */
+function extractActionShapes(node: unknown, defs: JsonRecord) {
+  const resolved = resolveRef(node, defs);
+  if (resolved.type !== "array" || !resolved.items) return undefined;
+  const variants = variantsOf(resolved.items, defs);
+  if (!variants.length) return undefined;
+  const shapes: Record<string, { required: string[]; optional: string[]; values?: Record<string, PrimitiveValue[]> }> = {};
+  const skipOp = new Set(["op"]);
+  for (const variant of variants) {
+    const props = isRecord(variant.properties) ? variant.properties : undefined;
+    const opNode = props ? resolveRef(props.op, defs) : undefined;
+    const opName = opNode && typeof opNode.const === "string" ? opNode.const : undefined;
+    if (!opName || !props) return undefined;
+    const { required, optional } = objectFields(variant);
+    const values = extractFieldValues(props, defs, { skip: skipOp });
+    shapes[opName] = {
+      required: required.filter((key) => key !== "op"),
+      optional,
+      ...(Object.keys(values).length ? { values } : {}),
+    };
+  }
+  return Object.keys(shapes).length ? shapes : undefined;
+}
+
+/**
+ * Extrae la lista de campos de un objeto `set` específico de una operación (como `style-word.set`)
+ * cuando difiere del `layerSet` general, indicando además si acepta `null`.
+ */
+function extractCustomSetFields(node: unknown, defs: JsonRecord) {
+  const resolved = resolveRef(node, defs);
+  const variants = variantsOf(resolved, defs);
+  const nullable = resolved.type === "null" || variants.some((variant) => variant.type === "null");
+  const objectVariant = isRecord(resolved.properties)
+    ? resolved
+    : variants.find((variant) => isRecord(variant.properties));
+  if (!objectVariant || !isRecord(objectVariant.properties)) return undefined;
+  const fields = Object.keys(objectVariant.properties);
+  return fields.length ? { fields, nullable } : undefined;
+}
+
 /**
  * Resume el JSON Schema completo de `compositionSchema` en una guía estructural compacta.
  *
  * Se deriva directamente del esquema real emitido por Zod (resolviendo `$defs`) para que nunca
- * quede desincronizado cuando se agreguen operaciones o campos nuevos en `model.ts`.
+ * quede desincronizado cuando se agreguen operaciones, campos o valores permitidos en `model.ts`.
  */
 export function compactCatalogSchema(fullSchema: unknown) {
   const root = isRecord(fullSchema) ? fullSchema : {};
@@ -168,10 +328,22 @@ export function compactCatalogSchema(fullSchema: unknown) {
     };
   }
 
-  // 2. Operaciones admitidas en `changes` y propiedades compartidas de `set`.
+  // 2. Operaciones admitidas en `changes`, sus valores permitidos cortos y propiedades de `set`.
   const changesNode = resolveRef(rootProps.changes, defs);
-  const operations: Record<string, { required: string[]; optional: string[]; note?: string }> = {};
+  const operations: Record<
+    string,
+    {
+      required: string[];
+      optional: string[];
+      values?: Record<string, PrimitiveValue[]>;
+      setFields?: string[];
+      setNullable?: boolean;
+      actionShapes?: Record<string, { required: string[]; optional: string[]; values?: Record<string, PrimitiveValue[]> }>;
+      note?: string;
+    }
+  > = {};
   let setNode: JsonRecord = {};
+  const skipOpKey = new Set(["op"]);
 
   for (const variant of variantsOf(changesNode.items, defs)) {
     const props = isRecord(variant.properties) ? variant.properties : {};
@@ -179,9 +351,19 @@ export function compactCatalogSchema(fullSchema: unknown) {
     const opName = typeof opNode.const === "string" ? opNode.const : undefined;
     if (!opName) continue;
     const { required, optional } = objectFields(variant);
+    const values = extractFieldValues(props, defs, { skip: skipOpKey });
+    // Para operaciones con `set` distinto de `layerSet` (como `style-word`), publica sus propios campos permitidos.
+    const customSet = opName !== "edit" && opName !== "add" && props.set
+      ? extractCustomSetFields(props.set, defs)
+      : undefined;
+    // Para operaciones con sub-acciones discriminadas (como `retouch.actions`), publica la forma de cada acción.
+    const actionShapes = props.actions ? extractActionShapes(props.actions, defs) : undefined;
     operations[opName] = {
       required: required.filter((key) => key !== "op"),
       optional,
+      ...(Object.keys(values).length ? { values } : {}),
+      ...(customSet ? { setFields: customSet.fields, ...(customSet.nullable ? { setNullable: true } : {}) } : {}),
+      ...(actionShapes ? { actionShapes } : {}),
       ...(typeof variant.description === "string" ? { note: variant.description } : {}),
     };
     if ((opName === "edit" || (opName === "add" && !Object.keys(setNode).length)) && props.set) {
@@ -189,23 +371,31 @@ export function compactCatalogSchema(fullSchema: unknown) {
     }
   }
 
-  // 3. Campos disponibles en `set`, separando los objetos anidados `design` y `connector`.
+  // 3. Campos disponibles en `set`, separando los objetos anidados `design` y `connector` junto con sus enums cortos.
   const setProps = isRecord(setNode.properties) ? setNode.properties : {};
   const designNode = resolveRef(setProps.design, defs);
   const connectorNode = resolveRef(setProps.connector, defs);
-  const designFields = isRecord(designNode.properties) ? Object.keys(designNode.properties) : [];
-  const connectorFields = isRecord(connectorNode.properties) ? Object.keys(connectorNode.properties) : [];
+  const designProps = isRecord(designNode.properties) ? designNode.properties : {};
+  const connectorProps = isRecord(connectorNode.properties) ? connectorNode.properties : {};
+  const designFields = Object.keys(designProps);
+  const connectorFields = Object.keys(connectorProps);
+  const layerSetValues = {
+    ...extractFieldValues(setProps, defs, { skip: new Set(["design", "connector"]) }),
+    ...extractFieldValues(designProps, defs, { prefix: "design" }),
+    ...extractFieldValues(connectorProps, defs, { prefix: "connector" }),
+  };
 
   return {
     note: "Resumen compacto derivado del esquema oficial. En edit, set.design y set.connector se combinan de forma parcial con la capa actual (solo envía los campos que cambian). Pide parte: 'esquema' sin compacto si necesitas rangos y patrones completos.",
     root: objectFields(root),
     base,
-    palette: "Acuerdo opcional de 2 a 5 colores hex (#rrggbb) y 1 o 2 fuentes del catálogo, o null para quitarlo.",
+    palette: extractPaletteSummary(rootProps.palette, defs),
     operations,
     layerSet: {
       fields: Object.keys(setProps),
       design: designFields,
       connector: connectorFields,
+      ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       partialMergeInEdit: ["design", "connector"],
       stylesNote: "Consulta los estilos válidos en parte: 'formas' y las fuentes en parte: 'fuentes'.",
     },

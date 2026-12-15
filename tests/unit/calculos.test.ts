@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { readRecipeFile } from "../../scripts/qroma-recipe-file.mjs";
 import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
 import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
@@ -16,7 +17,7 @@ import {
   contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
-import { expandSeriesRecipe, slideFileSlug } from "../../src/editor/seriesComposition";
+import { expandSeriesRecipe, selectSeriesSlides, slideFileSlug } from "../../src/editor/seriesComposition";
 import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText, recommendBubbleForText } from "../../src/editor/bubbleFit";
@@ -34,7 +35,7 @@ import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
 import { acceptsShapeShadow, defaultShapeShadowColor, shapeShadowProps } from "../../src/editor/shapeShadow";
 import { stripReflectionDesign } from "../../src/editor/photoReflection";
-import { designLimits, techDesignOf } from "../../src/editor/designs";
+import { designLimits, graphicStylePaint, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
@@ -54,7 +55,7 @@ import { arrangeLayerPositions } from "../../src/editor/layerLayout";
 import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { compactMeasurementReport, orderMeasurementReport, warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "../../src/editor/compactCatalog";
-import { missingGlyphWarnings, unsupportedGlyphs } from "../../src/editor/glyphSupport";
+import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
   downloadDirCandidates, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
@@ -1949,4 +1950,262 @@ test("recommendBubbleForText respeta el margen real (gap) del texto anclado en t
   const resizedInner = bubbleContentBounds(resized);
   assert.ok(resizedInner.width - gap * 2 >= recommendedBox.width - 0.5);
   assert.ok(resizedInner.height - gap * 2 >= recommendedBox.height - 0.5);
+});
+
+test("compactCatalog expone valores permitidos (palette, kind, fit), paintByGroup y símbolos de Qroma Symbols", () => {
+  // 1. paintByGroup indica color o ink por familia y solo emite paintOverrides si un estilo difiere de su grupo.
+  const styles = compactCatalogStyles({
+    background: [{ id: "plain" }],
+    photo: [{ id: "plain" }],
+    badge: [{ id: "plain" }],
+    logo: [{ id: "plain" }],
+    text: [{ id: "plain" }],
+    graphic: [
+      { id: "eyeIcon", group: "Editorial" },
+      { id: "checkMark", group: "Reacciones" },
+      { id: "techGrid", group: "Tecnología" },
+      { id: "patHalftone", group: "Tramas" },
+      { id: "diagonalWide" },
+    ],
+  });
+  assert.deepEqual(styles.paintByGroup, {
+    Editorial: "color",
+    Reacciones: "color",
+    Tecnología: "ink",
+    Tramas: "ink",
+    Diagonales: "color",
+  });
+  assert.equal("paintOverrides" in styles, false);
+  assert.equal(graphicStylePaint("eyeIcon"), "color");
+  assert.equal(graphicStylePaint("patHalftone"), "ink");
+  assert.equal(graphicStylePaint("diagonalWide"), "color");
+
+  // Si en un grupo aparece una excepción individual, paintOverrides la reporta aparte sin romper el arreglo.
+  const mixed = compactCatalogStyles({
+    background: [],
+    photo: [],
+    badge: [],
+    logo: [],
+    text: [],
+    graphic: [
+      { id: "eyeIcon", group: "Mixto", paint: "color" },
+      { id: "brainIcon", group: "Mixto", paint: "color" },
+      { id: "patGrain", group: "Mixto", paint: "ink" },
+    ],
+  });
+  assert.equal(mixed.paintByGroup.Mixto, "color");
+  assert.deepEqual(mixed.paintOverrides, { patGrain: "ink" });
+
+  // Las diagonales se pintan con color (no con ink), así que el acuerdo de paleta vigila su color.
+  const diagDoc = blank("Diagonal en paleta", 800, 600);
+  diagDoc.palette = { colors: ["#ffffff", "#1b2240"], fonts: ["Inter Variable"] };
+  diagDoc.layers.push(layer("graphic", "Diagonal", {
+    style: "diagonalWide",
+    x: 0,
+    y: 0,
+    width: 800,
+    height: 600,
+    color: "#1b2240",
+    ink: "#ff00aa",
+  }));
+  assert.deepEqual(paletteWarnings(diagDoc), []);
+
+  // 2. compactCatalogSchema extrae la estructura de palette y los enums cortos (omitiendo style y font).
+  const schemaWithEnums = {
+    type: "object",
+    required: ["name", "base", "changes"],
+    properties: {
+      name: { type: "string" },
+      base: { oneOf: [{ type: "object", required: ["type"], properties: { type: { const: "current" } } }] },
+      palette: {
+        anyOf: [
+          { type: "object", required: ["colors", "fonts"], properties: { colors: { type: "array" }, fonts: { type: "array" } } },
+          { type: "null" },
+        ],
+      },
+      changes: {
+        type: "array",
+        items: {
+          oneOf: [
+            {
+              type: "object",
+              required: ["op", "kind", "name"],
+              properties: {
+                op: { const: "add" },
+                kind: { type: "string", enum: [...kinds] },
+                name: { type: "string" },
+                set: { $ref: "#/$defs/layerSet" },
+              },
+            },
+            {
+              type: "object",
+              required: ["op", "layers", "axis", "fraction"],
+              properties: {
+                op: { const: "align" },
+                layers: { type: "array" },
+                axis: { type: "string", enum: ["x", "y"] },
+                fraction: { anyOf: [{ const: 0 }, { const: 0.5 }, { const: 1 }] },
+              },
+            },
+            {
+              type: "object",
+              required: ["op", "layer", "set"],
+              properties: {
+                op: { const: "style-word" },
+                layer: { type: "string" },
+                index: { type: "integer" },
+                set: {
+                  anyOf: [
+                    { type: "object", properties: { ink: {}, bold: {}, italic: {}, highlight: {} } },
+                    { type: "null" },
+                  ],
+                },
+              },
+            },
+            {
+              type: "object",
+              required: ["op", "layer", "actions"],
+              properties: {
+                op: { const: "retouch" },
+                layer: { type: "string" },
+                actions: {
+                  type: "array",
+                  items: {
+                    oneOf: [
+                      { type: "object", required: ["op", "tolerance"], properties: { op: { const: "clear-light" }, tolerance: {} } },
+                      {
+                        type: "object",
+                        required: ["op", "mode", "diameter", "points"],
+                        properties: { op: { const: "brush" }, mode: { type: "string", enum: ["erase", "restore"] }, diameter: {}, points: {} },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+    $defs: {
+      layerSet: {
+        type: "object",
+        properties: {
+          fit: { type: "string", enum: ["contain", "cover"] },
+          align: { type: "string", enum: ["left", "center", "right"] },
+          editable: { type: "array", items: { type: "string", enum: ["text", "asset", "crop"] } },
+          style: { type: "string", enum: ["plain", "arrow"] },
+          font: { type: "string", enum: ["Arial", "Inter Variable"] },
+          design: {
+            type: "object",
+            properties: {
+              shadowStyle: { type: "string", enum: ["soft", "hard"] },
+            },
+          },
+          connector: {
+            type: "object",
+            properties: {
+              route: { type: "string", enum: ["straight", "elbow", "chamfer"] },
+            },
+          },
+        },
+      },
+    },
+  };
+  const compact = compactCatalogSchema(schemaWithEnums);
+  assert.deepEqual(compact.palette.required, ["colors", "fonts"]);
+  assert.equal(compact.palette.nullable, true);
+  assert.deepEqual(compact.operations.add.values, { kind: [...kinds] });
+  assert.deepEqual(compact.operations.align.values, { axis: ["x", "y"], fraction: [0, 0.5, 1] });
+  assert.deepEqual(compact.operations["style-word"].setFields, ["ink", "bold", "italic", "highlight"]);
+  assert.equal(compact.operations["style-word"].setNullable, true);
+  assert.deepEqual(compact.operations.retouch.actionShapes, {
+    "clear-light": { required: ["tolerance"], optional: [] },
+    brush: { required: ["mode", "diameter", "points"], optional: [], values: { mode: ["erase", "restore"] } },
+  });
+  assert.deepEqual(compact.layerSet.values, {
+    fit: ["contain", "cover"],
+    align: ["left", "center", "right"],
+    editable: ["text", "asset", "crop"],
+    "design.shadowStyle": ["soft", "hard"],
+    "connector.route": ["straight", "elbow", "chamfer"],
+  });
+
+  // 3. Cada símbolo publicado en supportedSymbolsCatalog está realmente cubierto por glyphSupport.
+  const symbols = supportedSymbolsCatalog();
+  assert.deepEqual(symbols.families, ["Qroma Symbols", "Qroma Symbols 2"]);
+  assert.equal(symbols.groups.arrows.includes("→"), true);
+  for (const list of Object.values(symbols.groups)) {
+    for (const symbol of list) {
+      assert.deepEqual(unsupportedGlyphs(symbol), [], `El símbolo ${symbol} del catálogo debe estar cubierto`);
+    }
+  }
+  assert.deepEqual(unsupportedGlyphs("≈"), ["≈"]);
+});
+
+test("selectSeriesSlides filtra láminas conservando numeración y readRecipeFile lee recetas y series desde disco", async () => {
+  const expanded = expandSeriesRecipe({
+    name: "Carrusel",
+    base: { type: "blank", width: 800, height: 800 },
+    shared: [],
+    slides: [
+      { name: "Portada", changes: [] },
+      { name: "Idea uno", changes: [] },
+      { name: "Idea dos", changes: [] },
+      { name: "Cierre", changes: [] },
+    ],
+  });
+  const picked = selectSeriesSlides(expanded, [4, 2]);
+  assert.deepEqual(
+    picked.map(({ index, slug }) => ({ index, slug })),
+    [
+      { index: 1, slug: "02-idea-uno" },
+      { index: 3, slug: "04-cierre" },
+    ],
+  );
+  assert.throws(() => selectSeriesSlides(expanded, []), /al menos una lámina/);
+  assert.throws(() => selectSeriesSlides(expanded, [0]), /Lámina inválida/);
+  assert.throws(() => selectSeriesSlides(expanded, [5]), /Lámina inválida/);
+  assert.throws(() => selectSeriesSlides(expanded, [2, 2]), /repetida/);
+
+  const dir = await mkdtemp(join(tmpdir(), "qroma-recipe-file-"));
+  try {
+    const singlePath = join(dir, "receta.json");
+    const bomPath = join(dir, "receta-bom.json");
+    const seriesPath = join(dir, "serie.json");
+    const badSlidesPath = join(dir, "serie-mala.json");
+    const brokenPath = join(dir, "roto.json");
+    const arrayPath = join(dir, "lista.json");
+    await Promise.all([
+      writeFile(singlePath, JSON.stringify({ name: "Uno", base: { type: "blank", width: 400, height: 400 }, changes: [] })),
+      writeFile(bomPath, "\uFEFF" + JSON.stringify({ name: "Con BOM", base: { type: "blank", width: 400, height: 400 }, changes: [] })),
+      writeFile(seriesPath, JSON.stringify({ base: { type: "blank", width: 400, height: 400 }, slides: [{ changes: [] }, { changes: [] }] })),
+      writeFile(badSlidesPath, JSON.stringify({ base: { type: "blank", width: 400, height: 400 }, slides: "no-es-lista" })),
+      writeFile(brokenPath, "{ json invalido"),
+      writeFile(arrayPath, "[1, 2, 3]"),
+    ]);
+
+    const single = await readRecipeFile(singlePath);
+    assert.equal(single.isSeries, false);
+    assert.equal(single.data.name, "Uno");
+
+    const bom = await readRecipeFile(bomPath);
+    assert.equal(bom.isSeries, false);
+    assert.equal(bom.data.name, "Con BOM");
+
+    const series = await readRecipeFile(seriesPath);
+    assert.equal(series.isSeries, true);
+    assert.equal(series.data.slides.length, 2);
+
+    // Un archivo que declara `slides` mal formado se clasifica como serie para que el validador reporte el problema real.
+    const badSlides = await readRecipeFile(badSlidesPath);
+    assert.equal(badSlides.isSeries, true);
+
+    await assert.rejects(() => readRecipeFile(join(dir, "inexistente.json")), /No se encontró/);
+    await assert.rejects(() => readRecipeFile(join(dir, "nota.txt")), /archivo \.json/);
+    await assert.rejects(() => readRecipeFile(brokenPath), /JSON válido/);
+    await assert.rejects(() => readRecipeFile(arrayPath), /objeto JSON/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

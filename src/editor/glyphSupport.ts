@@ -12,6 +12,47 @@ import type { LayerData, TemplateDocument } from "./model";
 /** Familias WOFF2 de respaldo que Qroma sirve para flechas, viñetas y símbolos editoriales comunes. */
 export const symbolFallbackFamilies = ["Qroma Symbols", "Qroma Symbols 2"] as const;
 
+/** Convierte un rango inclusivo de puntos de código Unicode en una lista de caracteres imprimibles. */
+function expandCodePointRange(start: number, end: number): string[] {
+  const chars: string[] = [];
+  for (let code = start; code <= end; code += 1) {
+    chars.push(String.fromCodePoint(code));
+  }
+  return chars;
+}
+
+// Catálogo legible de símbolos cubiertos por los WOFF2 latinos y `Qroma Symbols` / `Qroma Symbols 2`.
+// Se comparte en `parte: "fuentes"` para que la persona o una IA sepa antes de medir qué símbolos son válidos.
+const catalogSymbolGroups = {
+  editorial: ["–", "—", "•", "…", "“", "”", "‘", "’", "™", "€", "£", "¥", "¢"],
+  arrows: expandCodePointRange(0x2190, 0x2199),
+  filledArrows: ["➔", "➜", "➤", "➢", "➣", "➥", "➦", "➧", "➨"],
+  checksAndMarks: expandCodePointRange(0x2713, 0x2718),
+  starsAndSparkles: ["★", "☆", "✦", "✧", "✩", "✪", "✫", "✳", "✴", "✵", "✶", "✷", "✸", "✹"],
+  boxesAndAlerts: ["☐", "☑", "☒", "⚠", "⚡", "❄", "♥", "♡", "❤"],
+  geometric: ["■", "□", "▪", "▫", "▲", "△", "▸", "▹", "▼", "▽", "◆", "◇", "○", "●", "◎", "◌"],
+} as const;
+
+/**
+ * Devuelve el catálogo estructurado de símbolos cubiertos por las fuentes WOFF2 de Qroma y
+ * sus respaldos `Qroma Symbols` / `Qroma Symbols 2` para exponerlo en la sección `fuentes`.
+ */
+export function supportedSymbolsCatalog() {
+  return {
+    families: [...symbolFallbackFamilies],
+    groups: {
+      editorial: [...catalogSymbolGroups.editorial],
+      arrows: [...catalogSymbolGroups.arrows],
+      filledArrows: [...catalogSymbolGroups.filledArrows],
+      checksAndMarks: [...catalogSymbolGroups.checksAndMarks],
+      starsAndSparkles: [...catalogSymbolGroups.starsAndSparkles],
+      boxesAndAlerts: [...catalogSymbolGroups.boxesAndAlerts],
+      geometric: [...catalogSymbolGroups.geometric],
+    },
+    note: "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿), Qroma Symbols cubre estos símbolos. Cualquier otro (como ≈, ≠, ≤, ≥, ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
+  };
+}
+
 // Rangos Unicode cubiertos exactamente por los WOFF2 latinos y por el cmap real de `qroma-symbols-*.woff2`.
 // Cada tupla es `[inicio, fin]` inclusivo en puntos de código Unicode.
 const supportedRanges: readonly (readonly [number, number])[] = [

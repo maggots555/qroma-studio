@@ -4058,5 +4058,127 @@ test("el MCP nombra la carpeta de salida con el slug de la serie (qroma-cosmos-.
   }
 });
 
+/** Verifica esquema compacto con valores permitidos, paintByGroup, símbolos en fuentes y archivo + laminas en MCP. */
+test("el MCP expone valores en esquema compacto, paintByGroup, símbolos en fuentes y soporta archivo con laminas", async () => {
+  const client = await connectQroma();
+  const baseDir = await mkdtemp(join(tmpdir(), "qroma-archivo-laminas-"));
+  try {
+    // 1. Consulta compacta de esquema, formas y fuentes en una sola llamada.
+    const catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["esquema", "formas", "fuentes"], compacto: true },
+    });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const { partes } = toolData(catalog) as {
+      partes: {
+        esquema: {
+          schema: {
+            palette: { required: string[]; nullable: boolean };
+            operations: {
+              add: { values?: { kind?: string[] } };
+              align: { values?: { fraction?: number[] } };
+              "style-word": { setFields?: string[]; setNullable?: boolean };
+              retouch: { actionShapes?: { brush?: { values?: { mode?: string[] } } } };
+            };
+            layerSet: { values?: Record<string, unknown[]> };
+          };
+        };
+        formas: { styles: { paintByGroup: Record<string, string> } };
+        fuentes: { symbols: { families: string[]; groups: { arrows: string[] } } };
+      };
+    };
+    expect(partes.esquema.schema.palette).toMatchObject({ required: ["colors", "fonts"], nullable: true });
+    expect(partes.esquema.schema.operations.add.values?.kind).toEqual(
+      expect.arrayContaining(["background", "photo", "text", "badge", "logo", "graphic"]),
+    );
+    expect(partes.esquema.schema.operations.align.values?.fraction).toEqual([0, 0.5, 1]);
+    expect(partes.esquema.schema.operations["style-word"].setFields).toEqual(
+      expect.arrayContaining(["ink", "bold", "italic", "fontSize", "highlight", "shadowColor"]),
+    );
+    expect(partes.esquema.schema.operations["style-word"].setNullable).toBe(true);
+    expect(partes.esquema.schema.operations.retouch.actionShapes?.brush?.values?.mode).toEqual(["erase", "restore"]);
+    expect(partes.esquema.schema.layerSet.values?.fit).toEqual(["contain", "cover"]);
+    expect(partes.esquema.schema.layerSet.values?.style).toBeUndefined();
+    expect(partes.esquema.schema.layerSet.values?.font).toBeUndefined();
+    expect(partes.formas.styles.paintByGroup).toMatchObject({
+      Editorial: "color",
+      Reacciones: "color",
+      Diagonales: "color",
+      Tecnología: "ink",
+      Tramas: "ink",
+    });
+    expect(partes.fuentes.symbols.families).toEqual(["Qroma Symbols", "Qroma Symbols 2"]);
+    expect(partes.fuentes.symbols.groups.arrows).toContain("→");
+
+    // 2. Guarda una serie de 3 láminas en disco y mide/compone solo láminas puntuales conservando su numeración.
+    const seriesFile = join(baseDir, "mi-serie.json");
+    await writeFile(seriesFile, JSON.stringify({
+      name: "Serie parcial",
+      base: { type: "blank", width: 600, height: 600, color: "#0e1326" },
+      shared: [],
+      slides: [
+        { name: "Portada", changes: [] },
+        { name: "Segunda", changes: [] },
+        { name: "Tercera", changes: [] },
+      ],
+    }));
+
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { archivo: seriesFile, laminas: [3], soloAvisos: true, vistaPrevia: true },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const measuredData = toolData(measured) as { count: number; slides: Array<{ index: number; slug: string }> };
+    expect(measuredData.count).toBe(1);
+    expect(measuredData.slides[0]).toMatchObject({ index: 3, slug: "03-tercera" });
+    // Con una sola lámina filtrada, la vista previa viene a tamaño nítido (600×600), no encogida a 320 px de hoja de contacto.
+    const singlePreview = measured.content.find(({ type }) => type === "image") as { data?: string } | undefined;
+    expect(singlePreview?.data).toBeTruthy();
+    const pngBytes = Buffer.from(singlePreview!.data!, "base64");
+    expect(pngBytes.readUInt32BE(16)).toBe(600);
+    expect(pngBytes.readUInt32BE(20)).toBe(600);
+
+    // Un número de lámina fuera de rango debe fallar antes de crear carpetas de salida.
+    const beforeEntries = await readdir(baseDir);
+    const outOfRange = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: seriesFile, laminas: [9], directorio: baseDir },
+    });
+    expect(outOfRange.isError).toBe(true);
+    expect(await readdir(baseDir)).toEqual(beforeEntries);
+
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { archivo: seriesFile, laminas: [3, 2], directorio: baseDir },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const composedData = toolData(composed) as {
+      directory: string;
+      count: number;
+      slides: Array<{ index: number; png: string; qroma: string }>;
+    };
+    expect(composedData.count).toBe(2);
+    expect(composedData.slides.map((slide) => slide.index)).toEqual([2, 3]);
+    expect(composedData.slides[0].png.endsWith("02-segunda.png")).toBe(true);
+    expect(composedData.slides[1].qroma.endsWith("03-tercera.qroma")).toBe(true);
+
+    // 3. Rechaza usar laminas sobre una receta individual.
+    const singleFile = join(baseDir, "sola.json");
+    await writeFile(singleFile, JSON.stringify({
+      name: "Sola",
+      base: { type: "blank", width: 400, height: 400 },
+      changes: [],
+    }));
+    const invalidFilter = await client.callTool({
+      name: "qroma_medir",
+      arguments: { archivo: singleFile, laminas: [1] },
+    });
+    expect(invalidFilter.isError).toBe(true);
+  } finally {
+    await rm(baseDir, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
 
 

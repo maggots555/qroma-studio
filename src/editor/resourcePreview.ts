@@ -1,6 +1,6 @@
 import { arcSettings } from "./arcGeometry";
 import { currentBrandKit } from "./brandKit";
-import { techDesigns } from "./designs";
+import { graphicStylePaint, techDesigns } from "./designs";
 import { diagonalBandStyles, diagonalDesigns } from "./diagonals";
 import { graphics, isGraphicStyle } from "./graphics";
 import { blank, layer, type LayerData } from "./model";
@@ -95,7 +95,7 @@ export async function resourceCard(id: string): Promise<ResourceCard> {
     const note = [shapeNotes[id], id === "arc" ? arcNote : id === "ring" ? ringNote : "", circular ? defaultsNote : ""]
       .filter(Boolean).join(" ");
     return {
-      id, label: graphic.name, kind: "style", width: graphic.width, height: graphic.height, paint: "color",
+      id, label: graphic.name, kind: "style", width: graphic.width, height: graphic.height, paint: graphicStylePaint(id),
       ...(note && { note }),
       ...(id === "arc" && defaults && { designDefaults: defaults }),
       ...(id === "ring" && defaults && { designDefaults: { arcThickness: defaults.arcThickness } }),
@@ -106,14 +106,14 @@ export async function resourceCard(id: string): Promise<ResourceCard> {
     const width = thumbnailSide;
     const height = Math.max(1, Math.round(width / pattern.ratio));
     return {
-      id, label: pattern.label, kind: "style", width, height, paint: "ink",
+      id, label: pattern.label, kind: "style", width, height, paint: graphicStylePaint(id),
       note: [shapeNotes[id], sampleNote, `El color de muestra es ${pattern.ink}.`].filter(Boolean).join(" "),
     };
   }
   const band = diagonalStyles.get(id);
   if (band) {
     return {
-      id, label: band, kind: "style", width: thumbnailSide, height: thumbnailSide, paint: "color",
+      id, label: band, kind: "style", width: thumbnailSide, height: thumbnailSide, paint: graphicStylePaint(id),
       note: sampleNote,
     };
   }

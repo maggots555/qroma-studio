@@ -20,7 +20,8 @@ import {
   photoCategoryCounts,
   type PhotoCatalogCategory,
 } from "./photoCatalogFilter";
-import { expandSeriesRecipe } from "./seriesComposition";
+import { supportedSymbolsCatalog } from "./glyphSupport";
+import { expandSeriesRecipe, selectSeriesSlides } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 
@@ -180,10 +181,11 @@ export async function agentCatalog({
   const categories = photoCategoryCounts();
   const styles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
   const schema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
+  const symbols = supportedSymbolsCatalog();
   // Cada sección conserva la estructura que tenía al pedirse por separado; compacto añade solo la marca y la nota guía.
   const sections = {
     plantillas: { parte: "plantillas", templates: catalog.templates },
-    fuentes: { parte: "fuentes", fonts: catalog.fonts, italicFonts: catalog.italicFonts },
+    fuentes: { parte: "fuentes", fonts: catalog.fonts, italicFonts: catalog.italicFonts, symbols },
     formas: { parte: "formas", ...(compact && { compact: true }), styles },
     esquema: { parte: "esquema", ...(compact && { compact: true }), schema },
     fotos: {
@@ -195,7 +197,7 @@ export async function agentCatalog({
     },
   };
   const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
-    : part ? sections[part] : { ...catalog, ...(compact && { compact: true }), ...(category && { category }), categories, images, styles, schema };
+    : part ? sections[part] : { ...catalog, symbols, ...(compact && { compact: true }), ...(category && { category }), categories, images, styles, schema };
   return nextCards ? { ...payload, cards: nextCards } : payload;
 }
 
@@ -284,15 +286,16 @@ export async function composeInBrowser(
 /**
  * Expande una receta de serie (`base`, `palette`, `shared`, `slides`) en recetas individuales listas
  * para medir o componer con el mismo motor sin repetir las capas comunes en cada lámina.
+ * Si se indica `onlySlides` (números desde 1), filtra conservando el índice y slug originales.
  */
-export function expandSeries(input: unknown) {
-  return expandSeriesRecipe(input);
+export function expandSeries(input: unknown, onlySlides?: readonly number[]) {
+  return selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
 }
 
 /**
- * Mide todas las láminas de una serie dentro de la misma sesión de navegador.
+ * Mide las láminas de una serie dentro de la misma sesión de navegador (todas o solo `onlySlides`).
  * Reutiliza el archivo de origen y las imágenes locales una sola vez y, si `includePreview` es true,
- * adjunta una sola hoja de contacto PNG con todas las láminas etiquetadas en orden.
+ * adjunta una sola hoja de contacto PNG con las láminas medidas etiquetadas en orden.
  */
 export async function measureSeries(
   input: unknown,
@@ -301,8 +304,9 @@ export async function measureSeries(
   imageSources: readonly AgentImageSource[] = [],
   compact = false,
   warningsOnly = false,
+  onlySlides?: readonly number[],
 ) {
-  const expanded = expandSeriesRecipe(input);
+  const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
   // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
@@ -330,6 +334,11 @@ export async function measureSeries(
     const formatted = formatMeasurementOutput(report, warnings, undefined, compact, warningsOnly);
     slides.push({ index: item.index + 1, slug: item.slug, ...formatted });
   }
-  const preview = includePreview ? await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight) : undefined;
+  // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
+  const preview = includePreview
+    ? sheetEntries.length === 1
+      ? sheetEntries[0].preview
+      : await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight)
+    : undefined;
   return { count: slides.length, totalWarnings, slides, ...(preview ? { preview } : {}) };
 }

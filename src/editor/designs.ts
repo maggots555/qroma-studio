@@ -141,6 +141,14 @@ export function techDesignOf(style: string) {
   return techDesigns.find(({ id }) => id === style);
 }
 
+/**
+ * Indica qué propiedad de color pinta una forma, ícono, diagonal o trama de capa `graphic`.
+ * Las tramas y patrones tecnológicos (`techDesigns`) usan `ink`; el resto usa `color`.
+ */
+export function graphicStylePaint(style: string): "color" | "ink" {
+  return techDesignOf(style) ? "ink" : "color";
+}
+
 /** Indica si el fondo elegido mezcla colores y necesita controles de degradado. */
 export function isGradientStyle(style: LayerData["style"]) {
   return style !== "plain" && backgroundDesigns.some(({ id }) => id === style);

@@ -89,3 +89,30 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     };
   });
 }
+
+/**
+ * Filtra un subconjunto de láminas ya expandidas de una serie a partir de sus números humanos (desde 1),
+ * conservando su índice y slug originales (por ejemplo la lámina 4 sigue siendo `04-nombre`) y ordenadas.
+ * Valida que no haya números repetidos ni fuera del rango real de la serie.
+ */
+export function selectSeriesSlides(
+  expanded: readonly ExpandedSlideRecipe[],
+  onlySlides?: readonly number[],
+): ExpandedSlideRecipe[] {
+  if (onlySlides === undefined) return [...expanded];
+  if (!Array.isArray(onlySlides) || onlySlides.length === 0) {
+    throw Error(`Indica al menos una lámina entre 1 y ${expanded.length}.`);
+  }
+  const selected = new Set<number>();
+  for (const slideNumber of onlySlides) {
+    if (!Number.isInteger(slideNumber) || slideNumber < 1 || slideNumber > expanded.length) {
+      throw Error(`Lámina inválida (${String(slideNumber)}). Indica números enteros entre 1 y ${expanded.length}.`);
+    }
+    if (selected.has(slideNumber)) {
+      throw Error(`La lámina ${slideNumber} está repetida en laminas.`);
+    }
+    selected.add(slideNumber);
+  }
+  // Conserva el orden natural de la serie para que los archivos y la hoja de contacto salgan siempre ordenados.
+  return expanded.filter((item) => selected.has(item.index + 1));
+}

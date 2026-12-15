@@ -1,11 +1,22 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readRecipeFile } from "./qroma-recipe-file.mjs";
 import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] | componer <receta-o-serie.json> [directorio-de-salida]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | componer <receta-o-serie.json> [directorio-de-salida] [--laminas 2,4]";
+
+/** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
+function parseSlideNumbers(raw) {
+  const parts = raw.split(",").map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) throw Error("Indica al menos un número de lámina en --laminas (ej. --laminas 4 o --laminas 2,4).");
+  return parts.map((part) => {
+    if (!/^\d+$/.test(part)) throw Error(`Número de lámina inválido en --laminas: ${part}`);
+    return Number(part);
+  });
+}
 
 /**
  * Separa los argumentos posicionales de las banderas de vista, fichas y secciones del catálogo.
@@ -15,21 +26,22 @@ function readArgs(args) {
   const positional = [];
   const options = {
     vista: false, compacto: false, soloAvisos: false,
-    recurso: undefined, recursos: undefined, parte: undefined, partes: undefined, categoria: undefined,
+    recurso: undefined, recursos: undefined, parte: undefined, partes: undefined, categoria: undefined, laminas: undefined,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--laminas") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
-      // La consola separa por comas. El dibujante valida los mismos id, secciones y categorías que por MCP y Gemini.
+      // La consola separa por comas. El dibujante valida los mismos id, secciones, categorías y láminas que por MCP.
       if (arg === "--partes") options.partes = value.split(",").map((part) => part.trim());
       else if (arg === "--parte") options.parte = value.trim();
       else if (arg === "--categoria") options.categoria = value.trim();
       else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
+      else if (arg === "--laminas") options.laminas = parseSlideNumbers(value);
       else options.recurso = value;
       index += 1;
     } else if (arg.startsWith("--")) throw Error(help);
@@ -61,6 +73,7 @@ async function main(argv) {
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos || options.categoria) && command !== "catalogo") throw Error(help);
   if (options.soloAvisos && command !== "medir") throw Error(help);
+  if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
@@ -77,11 +90,12 @@ async function main(argv) {
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
-    const recipe = JSON.parse(await readFile(positional[0], "utf8"));
+    const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
+    if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
     // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP (con hoja de contacto si se pide --vista).
-    if (recipe && typeof recipe === "object" && Array.isArray(recipe.slides)) {
+    if (isSeries) {
       await printResult(await readSeriesMeasurement(recipe, {
-        includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos,
+        includePreview: options.vista, compact: options.compacto, warningsOnly: options.soloAvisos, slides: options.laminas,
       }));
     } else {
       await printResult(await readMeasurement(recipe, {
@@ -89,9 +103,10 @@ async function main(argv) {
       }));
     }
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {
-    const recipe = JSON.parse(await readFile(positional[0], "utf8"));
-    const composed = recipe && typeof recipe === "object" && Array.isArray(recipe.slides)
-      ? await writeSeriesComposition(recipe, { output: positional[1] })
+    const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
+    if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
+    const composed = isSeries
+      ? await writeSeriesComposition(recipe, { output: positional[1], slides: options.laminas })
       : await writeComposition(recipe, { output: positional[1] });
     console.log(JSON.stringify(composed, null, 2));
   } else {
