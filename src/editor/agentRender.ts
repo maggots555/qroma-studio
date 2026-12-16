@@ -17,6 +17,7 @@ import { safeAreaForDocument } from "./safeArea";
 import { pack } from "./storage";
 import {
   filterCatalogImagesByCategory,
+  filterCatalogImagesByQuery,
   isPhotoCatalogCategory,
   photoCatalogCategories,
   photoCategoryCounts,
@@ -72,13 +73,13 @@ const maxResourceBatch = 8;
 
 /**
  * Entrega secciones del catálogo, una plantilla, una ficha o varias fichas.
- * Reutiliza las fichas de foto que el dibujante ya calculó y admite filtrar `fotos` por `category`.
+ * Reutiliza las fichas de foto que el dibujante ya calculó y admite filtrar `fotos` por `category` y `query` (`buscar`).
  * Con `compact: true`, reduce el JSON de `fotos`, `formas` y `esquema` omitiendo fichas de píxeles,
  * agrupando estilos por familia y resumiendo el esquema de operaciones.
  * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
-  id, resource, resources, part, parts, category, compact = false, includePreview = false, cards,
+  id, resource, resources, part, parts, category, query, compact = false, includePreview = false, cards,
 }: {
   id?: string;
   resource?: string;
@@ -86,6 +87,7 @@ export async function agentCatalog({
   part?: CatalogPart;
   parts?: CatalogPart[];
   category?: PhotoCatalogCategory;
+  query?: string;
   compact?: boolean;
   includePreview?: boolean;
   cards?: Record<string, PhotoCard> | null;
@@ -102,6 +104,18 @@ export async function agentCatalog({
     }
     if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
       throw Error("Usa categoria solo cuando consultes la sección fotos.");
+    }
+  }
+  const normalizedQuery = typeof query === "string" ? query.trim() : undefined;
+  if (query !== undefined) {
+    if (!normalizedQuery) {
+      throw Error("Indica al menos una palabra en buscar para filtrar fotos.");
+    }
+    if (id !== undefined || resource !== undefined || resources !== undefined) {
+      throw Error("Usa buscar junto con la sección fotos, no con id, recurso ni recursos.");
+    }
+    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
+      throw Error("Usa buscar solo cuando consultes la sección fotos.");
     }
   }
   if (resources !== undefined && (resource !== undefined || part !== undefined || parts !== undefined || id !== undefined)) {
@@ -166,8 +180,9 @@ export async function agentCatalog({
   const catalog = compositionCatalog();
   if (!catalog.images) throw Error("El catálogo no devolvió las secciones pedidas.");
   const requested = parts ?? (part ? [part] : []);
-  // Si se pidió una categoría, filtra antes de abrir las fotos para ahorrar tanto tiempo de lectura como tamaño de JSON.
-  const selectedImages = category ? filterCatalogImagesByCategory(catalog.images, category) : catalog.images;
+  // Si se pidió categoría o búsqueda, filtra antes de abrir las fotos para ahorrar tiempo de lectura y tamaño de JSON.
+  const byCategory = category ? filterCatalogImagesByCategory(catalog.images, category) : catalog.images;
+  const selectedImages = normalizedQuery ? filterCatalogImagesByQuery(byCategory, normalizedQuery) : byCategory;
   // Abrir las fotos del catálogo instalado es el paso caro. En modo compacto se omite esa lectura y se devuelven solo id y label.
   const nextCards = !compact && (!requested.length || requested.includes("fotos"))
     ? await photoCardMap(
@@ -194,12 +209,16 @@ export async function agentCatalog({
       parte: "fotos",
       ...(compact && { compact: true, note: "Usa recurso o recursos con vistaPrevia para obtener background, crop y opaqueBounds." }),
       ...(category && { category }),
+      ...(normalizedQuery && { query: normalizedQuery }),
       categories,
       images,
     },
   };
   const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
-    : part ? sections[part] : { ...catalog, symbols, ...(compact && { compact: true }), ...(category && { category }), categories, images, styles, schema };
+    : part ? sections[part] : {
+      ...catalog, symbols, ...(compact && { compact: true }), ...(category && { category }),
+      ...(normalizedQuery && { query: normalizedQuery }), categories, images, styles, schema,
+    };
   return nextCards ? { ...payload, cards: nextCards } : payload;
 }
 

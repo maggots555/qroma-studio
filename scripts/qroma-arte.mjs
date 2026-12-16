@@ -6,7 +6,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | componer <receta-o-serie.json> [directorio-de-salida] [--laminas 2,4] [--actualizar]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | componer <receta-o-serie.json> [directorio-de-salida] [--laminas 2,4] [--actualizar]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -26,7 +26,7 @@ function readArgs(args) {
   const positional = [];
   const options = {
     vista: false, compacto: false, soloAvisos: false, actualizar: false,
-    recurso: undefined, recursos: undefined, parte: undefined, partes: undefined, categoria: undefined, laminas: undefined,
+    recurso: undefined, recursos: undefined, parte: undefined, partes: undefined, categoria: undefined, buscar: undefined, laminas: undefined,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -34,13 +34,14 @@ function readArgs(args) {
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--laminas") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--laminas") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
-      // La consola separa por comas. El dibujante valida los mismos id, secciones, categorías y láminas que por MCP.
+      // La consola separa por comas. El dibujante valida los mismos id, secciones, categorías, búsquedas y láminas que por MCP.
       if (arg === "--partes") options.partes = value.split(",").map((part) => part.trim());
       else if (arg === "--parte") options.parte = value.trim();
       else if (arg === "--categoria") options.categoria = value.trim();
+      else if (arg === "--buscar") options.buscar = value.trim();
       else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
       else if (arg === "--laminas") options.laminas = parseSlideNumbers(value);
       else options.recurso = value;
@@ -72,21 +73,21 @@ async function main(argv) {
     return;
   }
   const { positional, options } = readArgs(rest);
-  if ((options.parte || options.partes || options.recursos || options.categoria) && command !== "catalogo") throw Error(help);
+  if ((options.parte || options.partes || options.recursos || options.categoria || options.buscar) && command !== "catalogo") throw Error(help);
   if (options.soloAvisos && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
-    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria || options.compacto) && positional.length) throw Error(help);
-    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria || options.compacto)) throw Error(help);
+    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria || options.buscar || options.compacto) && positional.length) throw Error(help);
+    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria || options.buscar || options.compacto)) throw Error(help);
     if (options.compacto && options.recurso) throw Error(help);
     if (options.parte && (options.partes || options.recurso)) throw Error(help);
     if (options.vista && !options.recurso && !options.recursos) throw Error(help);
     await printResult(await readCatalog({
       id: positional[0], resource: options.recurso, resources: options.recursos,
-      part: options.parte, parts: options.partes, category: options.categoria,
+      part: options.parte, parts: options.partes, category: options.categoria, query: options.buscar,
       compact: options.compacto, includePreview: options.vista,
     }));
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {

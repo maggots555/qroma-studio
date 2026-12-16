@@ -28,8 +28,8 @@ const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const photoZoomLimits = { min: 1, max: 8 } as const;
 // La sombra de apoyo se guarda como fuerza, igual que la opacidad. 0 la apaga y 1 es la más oscura que dibuja Qroma.
 export const contactShadowLimits = { min: 0, max: 1 } as const;
-// El acuerdo visual cabe en una frase: pocos colores y como máximo dos fuentes.
-export const paletteColorLimits = { min: 2, max: 5 } as const;
+// El acuerdo visual reúne de 2 a 8 colores (principales más neutros o pasteles de apoyo) y hasta dos fuentes.
+export const paletteColorLimits = { min: 2, max: 8 } as const;
 export const paletteFontLimits = { min: 1, max: 2 } as const;
 // Los campos de edición usan el mismo máximo de caracteres que el documento v1.
 export const layerTextLimit = 10000;
@@ -145,7 +145,7 @@ export const layerSchema = z.object({
 export const groupNameSchema = z.string().min(1).max(160).refine((name) => name === name.trim());
 export const paletteSchema = z.strictObject({
   colors: z.array(hex).min(paletteColorLimits.min).max(paletteColorLimits.max)
-    .describe("Colores hex del acuerdo, de 2 a 5. color, ink, contorno y sombra deben salir de aquí."),
+    .describe("Colores hex del acuerdo, de 2 a 8. color, ink, contorno y sombra deben salir de aquí."),
   fonts: z.array(z.enum(fontNames)).min(paletteFontLimits.min).max(paletteFontLimits.max)
     .describe("Una o dos fuentes del catálogo. El texto del diseño no usa otra."),
 }).superRefine((palette, ctx) => {

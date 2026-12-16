@@ -1951,6 +1951,44 @@ test("el MCP avisa cuando un color se sale del acuerdo", async () => {
     expect(warnings).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "PALETTE_COLOR", layer: "Cita", value: "#ff00aa" }),
     ]));
+    // Una paleta de 8 colores (principales + neutros/pasteles) es válida y no emite avisos; 9 colores se rechazan.
+    const eightMeasured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          name: "Acuerdo ocho",
+          base: { type: "blank", width: 640, height: 480, color: "#fff4dc" },
+          palette: {
+            colors: ["#fff4dc", "#1d1b2f", "#ff6b4a", "#ffc933", "#2a9d8f", "#ffffff", "#e8d9b5", "#ffd9cf"],
+            fonts: ["Fraunces"],
+          },
+          changes: [
+            { op: "add", kind: "text", name: "Cita", set: {
+              text: "Hola", x: 40, y: 40, width: 400, height: 80, font: "Fraunces", fontSize: 48, ink: "#1d1b2f",
+            }},
+          ],
+        },
+      },
+    });
+    expect(eightMeasured.isError, JSON.stringify(eightMeasured.content)).not.toBe(true);
+    expect(toolData(eightMeasured).warnings).toEqual([]);
+    const nineRejected = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          name: "Acuerdo nueve",
+          base: { type: "blank", width: 640, height: 480, color: "#fff4dc" },
+          palette: {
+            colors: ["#fff4dc", "#1d1b2f", "#ff6b4a", "#ffc933", "#2a9d8f", "#ffffff", "#e8d9b5", "#ffd9cf", "#bfeae4"],
+            fonts: ["Fraunces"],
+          },
+          changes: [],
+        },
+      },
+    });
+    expect(nineRejected.isError).toBe(true);
     const fixed = await client.callTool({
       name: "qroma_componer",
       arguments: {
@@ -4389,6 +4427,84 @@ test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza ca
     expect((await readdir(composedData.directory)).sort()).toEqual(afterUpdateFiles);
   } finally {
     await rm(baseDir, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+/**
+ * Comprueba que qroma_catalogo soporta `buscar` en fotos, que el modo compacto reduce `formas.notes`
+ * a menos de 2 KB (y con `buscar` deja fotos+formas+fuentes bajo 7 KB), y que qroma_medir redondea `bounds` girados.
+ */
+test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds en capas giradas", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Consulta combinada con los 70 garabatos, formas y fuentes en modo compacto reduce `formas.notes` a < 2 KB.
+    const combined = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["fotos", "formas", "fuentes"], categoria: "garabatos", compacto: true },
+    });
+    expect(combined.isError, JSON.stringify(combined.content)).not.toBe(true);
+    const combinedText = (combined.content[0] as { text?: string })?.text ?? "";
+    expect(Buffer.byteLength(combinedText, "utf8")).toBeLessThan(10500);
+    const combinedData = toolData(combined) as {
+      partes: { formas: { styles: { notes: Record<string, { note?: string }> } } };
+    };
+    const notesBytes = Buffer.byteLength(JSON.stringify(combinedData.partes.formas.styles.notes), "utf8");
+    expect(notesBytes).toBeLessThan(2000);
+    expect(combinedData.partes.formas.styles.notes.speechBubble?.note).toBe(
+      "Globo de diálogo editable (el texto va en otra capa).",
+    );
+
+    // 2. Filtro `buscar` sin acentos ni mayúsculas combinado con `categoria` devuelve solo coincidencias en un JSON ligero.
+    const searched = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["fotos", "formas", "fuentes"], categoria: "garabatos", buscar: "monito helado", compacto: true },
+    });
+    expect(searched.isError, JSON.stringify(searched.content)).not.toBe(true);
+    const searchedText = (searched.content[0] as { text?: string })?.text ?? "";
+    expect(Buffer.byteLength(searchedText, "utf8")).toBeLessThan(7000);
+    const searchedData = toolData(searched) as {
+      partes: { fotos: { query?: string; images: Array<{ id: string; label: string }> } };
+    };
+    expect(searchedData.partes.fotos.query).toBe("monito helado");
+    expect(searchedData.partes.fotos.images.map((item) => item.id)).toEqual(["studio-garabato-monito-helado"]);
+
+    // 3. Rechaza `buscar` en una sección que no sea `fotos`.
+    const invalidSearch = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "formas", buscar: "globo" },
+    });
+    expect(invalidSearch.isError).toBe(true);
+
+    // 4. Capas giradas sin clipTo entregan `bounds` redondeados a centésimas (sin ruido de 16 decimales).
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        compacto: true,
+        receta: {
+          name: "Giro redondeado",
+          base: { type: "blank", width: 800, height: 800 },
+          changes: [
+            {
+              op: "add",
+              kind: "graphic",
+              name: "Mancha girada",
+              set: { style: "blobSoft", x: 120, y: 200, width: 400, height: 300, color: "#ffc933", rotation: -8 },
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number } }>;
+    };
+    const rotated = report.layers.find((item) => item.name === "Mancha girada");
+    expect(rotated).toBeTruthy();
+    for (const value of Object.values(rotated!.bounds)) {
+      expect(Number(value.toFixed(2))).toBe(value);
+    }
+  } finally {
     await client.close();
   }
 });

@@ -1696,6 +1696,104 @@
       }
     },
     {
+      "name": "Un acuerdo visual acepta hasta ocho colores únicos",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "acuerdo-ocho-colores",
+        "revision": 0,
+        "name": "Acuerdo de ocho colores",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "palette": {
+          "colors": ["#fff4dc", "#1d1b2f", "#ff6b4a", "#ffc933", "#2a9d8f", "#ffffff", "#e8d9b5", "#ffd9cf"],
+          "fonts": ["Bricolage Grotesque", "Atkinson Hyperlegible Next"]
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fff4dc",
+            "ink": "#1d1b2f",
+            "text": "",
+            "fontSize": 40,
+            "font": "Bricolage Grotesque",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Un acuerdo visual con más de ocho colores se rechaza",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "acuerdo-nueve-colores",
+        "revision": 0,
+        "name": "Acuerdo largo",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "palette": {
+          "colors": ["#fff4dc", "#1d1b2f", "#ff6b4a", "#ffc933", "#2a9d8f", "#ffffff", "#e8d9b5", "#ffd9cf", "#bfeae4"],
+          "fonts": ["Arial"]
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fff4dc",
+            "ink": "#1d1b2f",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
+    },
+    {
       "name": "Acepta formas editoriales, iconos de evento y tramas vectoriales",
       "accept": true,
       "document": {

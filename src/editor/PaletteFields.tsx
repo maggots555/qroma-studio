@@ -80,10 +80,11 @@ function replaceColor(palette: PaletteAgreement, index: number, color: string): 
   return { ...palette, colors: palette.colors.map((item, itemIndex) => itemIndex === index ? next : item) };
 }
 
-/** Agrega un color que todavía no está, hasta el tope de cinco. */
+/** Agrega un color que todavía no está, hasta el tope de ocho (con 9 respaldos para garantizar siempre uno libre). */
 function addColor(palette: PaletteAgreement): PaletteAgreement {
-  const spare = ["#111111", "#ffffff", "#c45c26", "#1d4ed8", "#15803d"]
-    .find((color) => !palette.colors.some((item) => item.toLowerCase() === color));
+  const spare = [
+    "#111111", "#ffffff", "#c45c26", "#1d4ed8", "#15803d", "#eab308", "#7c3aed", "#e2e8f0", "#f43f5e",
+  ].find((color) => !palette.colors.some((item) => item.toLowerCase() === color));
   if (!spare || palette.colors.length >= paletteColorLimits.max) return palette;
   return { ...palette, colors: [...palette.colors, spare] };
 }

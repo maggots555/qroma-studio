@@ -175,7 +175,7 @@ function withoutRememberedCards(payload) {
 
 /** Consulta secciones, una plantilla, una ficha o varias fichas en una sola página del dibujante. */
 export async function readCatalog({
-  id, resource, resources, part, parts, category, compact = false, includePreview = false,
+  id, resource, resources, part, parts, category, query, compact = false, includePreview = false,
 } = {}) {
   if (id && resource) throw Error("Elige una plantilla con id o un recurso, no las dos.");
   if (part && (id || resource)) throw Error("No combines parte con id o recurso.");
@@ -190,11 +190,22 @@ export async function readCatalog({
       throw Error("Usa categoria solo cuando consultes la sección fotos.");
     }
   }
+  if (query !== undefined) {
+    if (typeof query !== "string" || !query.trim()) {
+      throw Error("Indica al menos una palabra en buscar para filtrar fotos.");
+    }
+    if (id !== undefined || resource !== undefined || resources !== undefined) {
+      throw Error("Usa buscar junto con la sección fotos, no con id, recurso ni recursos.");
+    }
+    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
+      throw Error("Usa buscar solo cuando consultes la sección fotos.");
+    }
+  }
   const payload = await withRenderer((page, entry) => page.evaluate(
-    async ({ entry, id, resource, resources, part, parts, category, compact, includePreview, cards }) => (await import(entry)).agentCatalog({
-      id, resource, resources, part, parts, category, compact, includePreview, cards,
+    async ({ entry, id, resource, resources, part, parts, category, query, compact, includePreview, cards }) => (await import(entry)).agentCatalog({
+      id, resource, resources, part, parts, category, query, compact, includePreview, cards,
     }),
-    { entry, id, resource, resources, part, parts, category, compact, includePreview, cards: rememberedCards },
+    { entry, id, resource, resources, part, parts, category, query, compact, includePreview, cards: rememberedCards },
   ));
   return withoutRememberedCards(payload);
 }

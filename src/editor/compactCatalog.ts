@@ -1,4 +1,5 @@
 import { graphicStylePaint } from "./designs";
+import { paletteColorLimits, paletteFontLimits } from "./model";
 
 /**
  * Compactadores puros para las secciones más pesadas del catálogo (`fotos`, `formas` y `esquema`).
@@ -13,7 +14,10 @@ type PrimitiveValue = string | number | boolean;
 // Tope de opciones que se incrustan en el esquema compacto; evita volcar listas grandes como `style` o `font`.
 const maxCompactEnumLength = 12;
 const omittedEnumFields = new Set(["style", "font"]);
-const paletteSummaryNote = "Acuerdo opcional de 2 a 5 colores hex (#rrggbb) y 1 o 2 fuentes del catálogo, o null para quitarlo.";
+// Umbral en caracteres para conservar notas breves completas (como "Es solo el dibujo. El texto va en otra capa.")
+// y reducir párrafos largos a su primera oración en modo compacto.
+const maxFullCompactNoteLength = 70;
+const paletteSummaryNote = `Acuerdo opcional de ${paletteColorLimits.min} a ${paletteColorLimits.max} colores hex (#rrggbb) y ${paletteFontLimits.min} o ${paletteFontLimits.max} fuentes del catálogo, o null para quitarlo.`;
 
 type CatalogStyleEntry = {
   id: string;
@@ -57,21 +61,48 @@ export function compactCatalogImages(images: readonly CatalogImageEntry[]) {
 }
 
 /**
+ * Resume una nota de forma para el modo `compacto`: conserva íntegras las notas breves (<= 70 caracteres)
+ * y reduce los párrafos largos a su primera oración para ahorrar kilobytes sin perder la pista principal.
+ * La nota completa sigue disponible al pedir `recurso` / `recursos` o `formas` sin `compacto`.
+ */
+export function compactStyleNote(note: string): string {
+  const trimmed = note.trim();
+  if (trimmed.length <= maxFullCompactNoteLength) return trimmed;
+  // Busca el primer punto de cierre de oración fuera de paréntesis (no corta decimales ni abreviaturas como "p. ej.").
+  let depth = 0;
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const ch = trimmed[index];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    else if (ch === "." && depth === 0) {
+      if (index === trimmed.length - 1) return trimmed;
+      const next = trimmed[index + 1];
+      const after = trimmed[index + 2] ?? "";
+      // Cierra oración si tras el punto viene espacio y el inicio de otra frase (mayúscula, signo de apertura o dígito).
+      if (next === " " && /[A-ZÁÉÍÓÚÑÜ¿¡0-9]/.test(after)) {
+        return trimmed.slice(0, index + 1);
+      }
+    }
+  }
+  return trimmed;
+}
+
+/**
  * Compacta la sección `formas` agrupando los gráficos por familia (`Gráficos`, `Pinceladas`, `Reacciones`, etc.),
  * indicando con qué campo (`color` o `ink`) se pinta cada grupo en `paintByGroup`,
- * y reuniendo aparte solo las notas y valores por defecto que no se deducen del nombre del estilo.
+ * y reuniendo aparte solo las notas breves y valores por defecto que no se deducen del nombre del estilo.
  */
 export function compactCatalogStyles(styles: CatalogStylesInput) {
   const graphicByGroup: Record<string, string[]> = {};
   const paintsByGroup: Record<string, Array<{ id: string; paint: "color" | "ink" }>> = {};
   const notes: Record<string, { note?: string; designDefaults?: Record<string, unknown> }> = {};
 
-  // Registra notas o defaults de cualquier familia para que agregar `note` en background, badge, photo o logo no se pierda.
+  // Registra notas resumidas o defaults de cualquier familia para que agregar `note` en background, badge, photo o logo no se pierda.
   const recordNote = (family: string, entry: CatalogStyleEntry) => {
     if (!entry.note && !entry.designDefaults) return;
     const key = Object.hasOwn(notes, entry.id) ? `${family}:${entry.id}` : entry.id;
     notes[key] = {
-      ...(entry.note ? { note: entry.note } : {}),
+      ...(entry.note ? { note: compactStyleNote(entry.note) } : {}),
       ...(entry.designDefaults ? { designDefaults: entry.designDefaults } : {}),
     };
   };

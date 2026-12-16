@@ -67,22 +67,28 @@ type MeasuredLayer = {
 function textBounds(node: Konva.Node, art: Konva.Group, lines: Bounds[]) {
   const transform = node.getAbsoluteTransform(art);
   const { rotation } = transform.decompose();
-  return selectionBounds(lines.filter(({ width }) => width > 0).map(({ x, y, width, height }) => ({
+  const box = selectionBounds(lines.filter(({ width }) => width > 0).map(({ x, y, width, height }) => ({
     ...transform.point({ x, y }), width, height, rotation,
   })));
+  return box ? roundBox(box) : null;
+}
+
+/** Redondea una medida en píxeles a centésimas para evitar ruido de punto flotante en el informe JSON. */
+function roundPx(value: number): number {
+  return Number(value.toFixed(2));
 }
 
 /** Redondea una posición a centésimas de píxel para que el informe no arrastre ruido del giro. */
 function roundPoint({ x, y }: ConnectorPoint): ConnectorPoint {
-  return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+  return { x: roundPx(x), y: roundPx(y) };
 }
 
 /** Redondea una caja a la misma precisión que los puntos del informe. */
 function roundBox(box: Bounds): Bounds {
   return {
     ...roundPoint(box),
-    width: Number(box.width.toFixed(2)),
-    height: Number(box.height.toFixed(2)),
+    width: roundPx(box.width),
+    height: roundPx(box.height),
   };
 }
 
@@ -100,7 +106,7 @@ function documentWordBox(node: Konva.Node, art: Konva.Group, local: Bounds) {
 /** Lee el tamaño, los renglones y la caja tipográfica que Konva usó para dibujar la capa. */
 function measureText(node: Konva.Text, item: LayerData, art: Konva.Group) {
   // Usa las líneas calculadas por Konva para conservar sus saltos y anchos, incluidos los espacios entre letras.
-  const lines = node.textArr.map(({ text, width }) => ({ text, width }));
+  const lines = node.textArr.map(({ text, width }) => ({ text, width: roundPx(width) }));
   const fontSize = node.fontSize();
   // La transformación incluye el giro y el espacio para el símbolo o la placa, sin el zoom del lienzo.
   const lineBoxesOfNode = konvaLineBoxes(node);
@@ -133,7 +139,7 @@ function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
     ...(item.italic && { italic: true }),
     requestedFontSize: item.fontSize,
     fontSize: layout.fontSize,
-    lines: layout.lines.map(({ text, width }) => ({ text, width })),
+    lines: layout.lines.map(({ text, width }) => ({ text, width: roundPx(width) })),
     bounds: textBounds(node, art, layout.lines),
     clipped: !layout.fits,
     words: layout.lines.flatMap((line, lineIndex) => line.words.map((word) => ({
@@ -159,7 +165,7 @@ function measureCurvedText(node: Konva.Shape, item: LayerData, art: Konva.Group)
     requestedFontSize: item.fontSize,
     fontSize: layout.fontSize,
     curve: layout.curve,
-    lines: layout.lines.map(({ text, width }) => ({ text, width })),
+    lines: layout.lines.map(({ text, width }) => ({ text, width: roundPx(width) })),
     bounds: textBounds(node, art, lineBoxes.length ? lineBoxes : [layout.bounds]),
     clipped: !layout.fits,
     words: layout.words.map((word) => ({
@@ -330,7 +336,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
       const contentBox = layerContentBounds(item);
-      const bounds = item.clipTo ? roundBox(effectiveLayerBounds(item, frames)) : layerBounds(item);
+      const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
       const photoInfo = item.kind === "photo" && item.assetId
         ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
       const opaqueBounds = photoInfo

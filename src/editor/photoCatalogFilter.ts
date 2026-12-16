@@ -90,3 +90,35 @@ export function filterCatalogImagesByCategory<T extends { id: string }>(
 ): T[] {
   return images.filter((image) => photoCategoryIndex.get(image.id) === category);
 }
+
+/**
+ * Normaliza un texto para búsqueda insensible a mayúsculas y acentos
+ * (por ejemplo `"Moñito · café"` → `"monito cafe"`).
+ */
+function normalizeCatalogSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Filtra imágenes del catálogo cuyo `id` o `label` contenga todos los términos indicados en `query`
+ * (sin distinguir mayúsculas ni acentos). Permite buscar dentro de categorías grandes (como los 70 garabatos)
+ * devolviendo solo las candidatas relevantes en lugar de todo el listado.
+ */
+export function filterCatalogImagesByQuery<T extends { id: string; label: string }>(
+  images: readonly T[],
+  query: string,
+): T[] {
+  if (!query.trim()) return [...images];
+  const terms = normalizeCatalogSearch(query).split(" ").filter(Boolean);
+  // Si el texto traía solo signos sin letras ni números (ej. "!!!"), no coincide con nada en vez de devolver todo el catálogo.
+  if (!terms.length) return [];
+  return images.filter((image) => {
+    const haystack = normalizeCatalogSearch(`${image.id} ${image.label}`);
+    return terms.every((term) => haystack.includes(term));
+  });
+}

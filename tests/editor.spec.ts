@@ -3578,6 +3578,16 @@ test("guarda y quita el acuerdo visual de la cita", async ({ page }) => {
   await card.getByRole("button", { name: "Editar plantilla", exact: true }).click();
   await page.getByText("Acuerdo visual", { exact: false }).click();
   await expect(page.getByText("3 colores · 2 fuentes")).toBeVisible();
+  // Permite ampliar el acuerdo desde la pantalla hasta el máximo de 8 colores y oculta el botón al llegar al tope.
+  const addColorButton = page.getByRole("button", { name: "Agregar color", exact: true });
+  for (let step = 0; step < 5; step += 1) {
+    await addColorButton.click();
+  }
+  await expect(page.getByText("8 colores · 2 fuentes")).toBeVisible();
+  await expect(addColorButton).toHaveCount(0);
+  const expanded = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());
+  const withEight = JSON.parse(strFromU8(unzipSync(await readFile(expanded))["template.json"])) as TemplateDocument;
+  expect(withEight.palette?.colors).toHaveLength(8);
   await page.getByRole("button", { name: "Quitar acuerdo", exact: true }).click();
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   const cleared = await downloaded(page, () => page.getByRole("button", { name: "Compartir archivo .qroma" }).click());

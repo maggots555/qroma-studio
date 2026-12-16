@@ -126,7 +126,7 @@ export function paintedFont(item: LayerData) {
 }
 
 /**
- * Arma un acuerdo con los colores del Kit de diseño, hasta cinco, y las fuentes que ya usa el diseño.
+ * Arma un acuerdo con los colores del Kit de diseño, hasta ocho, y las fuentes que ya usa el diseño.
  * Devuelve null si el kit no tiene ningún color válido. Un solo color se completa con negro o blanco.
  */
 export function paletteFromBrandColors(
@@ -148,7 +148,7 @@ export function paletteFromBrandColors(
 }
 
 /**
- * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de cinco colores ni de dos fuentes.
+ * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de ocho colores ni de dos fuentes.
  * Si falta un segundo color, agrega negro o blanco para que el acuerdo se pueda guardar.
  */
 export function suggestPalette(doc: TemplateDocument): PaletteAgreement {

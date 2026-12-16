@@ -57,7 +57,7 @@ async function main() {
   const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
   const photoCategory = z.enum(["tecnologia", "reparacion", "memes", "garabatos", "collage", "estilo-de-vida"]);
   register("qroma_catalogo", {
-    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note, crop y, si tiene fondo transparente, opaqueBounds (caja visible sin aire transparente, de 0 a 1). Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas, categoria para filtrar fotos por familia y compacto: true para recibir un JSON mucho más ligero de fotos, formas y esquema. Elige un solo selector.",
+    description: "Consulta plantillas, fotos, recortes de memes y collage, fuentes, estilos y el esquema de composición instalado en Qroma. Cada imagen trae background, note, crop y, si tiene fondo transparente, opaqueBounds (caja visible sin aire transparente, de 0 a 1). Las formas que no se adivinan traen note. Con id devuelve una plantilla. Con recurso devuelve la ficha de una foto, un recorte, un logo, un gráfico o una forma; pide vistaPrevia para verla. Con recursos devuelve de dos a ocho fichas juntas; si además pides vistaPrevia: true, adjunta una sola hoja de contacto PNG con cada miniatura etiquetada por su id. width y height son la caja del dibujo en píxeles, no el tamaño de la miniatura. Usa parte para una sección o partes para consultar varias juntas, categoria y buscar para filtrar fotos por familia o palabras clave, y compacto: true para recibir un JSON mucho más ligero de fotos, formas y esquema. Elige un solo selector.",
     inputSchema: z.strictObject({
       id: z.string().optional().describe("Identificador de una plantilla del catálogo."),
       recurso: z.string().optional().describe("Identificador de una foto, un logo, un gráfico o una forma. No es una plantilla."),
@@ -68,16 +68,18 @@ async function main() {
       partes: z.array(catalogSection).min(2).max(5).optional().describe("Dos a cinco secciones distintas, sin otro selector."),
       categoria: photoCategory.optional()
         .describe("Filtra la sección fotos por familia (tecnologia, reparacion, memes, garabatos, collage o estilo-de-vida) para reducir el tamaño de la respuesta."),
+      buscar: z.string().trim().min(1).max(100).optional()
+        .describe("Filtra la sección fotos por palabras clave en id o etiqueta (sin acentos ni mayúsculas), combinable con categoria."),
       compacto: z.boolean().optional()
-        .describe("Reduce el JSON al consultar secciones: omite fichas de píxeles en fotos, agrupa estilos por familia con paintByGroup (color o ink) en formas y devuelve una guía estructural compacta con palette y valores permitidos en esquema. No se combina con id, recurso ni recursos."),
+        .describe("Reduce el JSON al consultar secciones: omite fichas de píxeles en fotos, agrupa estilos por familia con paintByGroup y notas breves en formas, y devuelve una guía estructural compacta con palette y valores permitidos en esquema. No se combina con id, recurso ni recursos."),
       vistaPrevia: z.boolean().optional().describe("Con recurso adjunta su miniatura; con recursos adjunta una sola hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ id, recurso, recursos, parte, partes, categoria, compacto, vistaPrevia }) => {
+  }, async ({ id, recurso, recursos, parte, partes, categoria, buscar, compacto, vistaPrevia }) => {
     // El mismo dibujante arma las secciones y conserva la miniatura de un recurso o la hoja de contacto de un lote.
     const data = await readCatalog({
       id, resource: recurso, resources: recursos, part: parte, parts: partes,
-      category: categoria, compact: Boolean(compacto), includePreview: vistaPrevia,
+      category: categoria, query: buscar, compact: Boolean(compacto), includePreview: vistaPrevia,
     });
     return (recurso || recursos) && vistaPrevia ? resultWithPreview(data) : result(data);
   });
@@ -115,8 +117,8 @@ async function main() {
         leading: z.number().min(0.8).max(2.5).optional(),
       }).optional().describe("Mide una frase sin diseño. No la combines con receta, serie ni archivo."),
       vistaPrevia: z.boolean().optional().describe("Con receta adjunta la miniatura del diseño; con serie adjunta una sola hoja de contacto PNG con las láminas medidas etiquetadas. No escribe archivos."),
-      compacto: z.boolean().optional().describe("Con receta, serie o archivo, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
-      soloAvisos: z.boolean().optional().describe("Con receta, serie o archivo, devuelve solo warnings al inicio, dimensiones, safeArea y layerCount (sin el listado de capas) para iterar rápido."),
+      compacto: z.boolean().optional().describe("Con receta, serie o archivo, omite text.words para reducir el JSON conservando avisos, renglones y cajas. En series largas, combínalo con laminas: [n] después de revisar toda la serie con soloAvisos: true."),
+      soloAvisos: z.boolean().optional().describe("Con receta, serie o archivo, devuelve solo warnings (accionables primero), dimensiones, safeArea y layerCount sin el listado de capas. Recomendado por defecto al medir series completas junto con vistaPrevia: true."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, compacto, soloAvisos, imagenes }) => {

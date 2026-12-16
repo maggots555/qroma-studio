@@ -57,7 +57,7 @@ import {
   compactMeasurementReport, countWarningsBySeverity, isInfoWarning, orderMeasurementReport,
   sortWarningsBySeverity, warningsOnlyMeasurementReport,
 } from "../../src/editor/compactMeasurement";
-import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "../../src/editor/compactCatalog";
+import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles, compactStyleNote } from "../../src/editor/compactCatalog";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import { containerEmptySpaceWarnings } from "../../src/editor/emptySpaceWarning";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
@@ -69,6 +69,7 @@ import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
 import {
   categoryForPhotoGroup,
   filterCatalogImagesByCategory,
+  filterCatalogImagesByQuery,
   isPhotoCatalogCategory,
   photoCategoryCounts,
   photoCategoryOf,
@@ -373,7 +374,7 @@ test("el acuerdo avisa el color o la fuente que se sale y no regaña si no exist
   const open = { ...quiet, palette: undefined };
   assert.deepEqual(paletteWarnings(open), []);
   const suggested = suggestPalette(memePoster());
-  assert.ok(suggested.colors.length >= 2 && suggested.colors.length <= 5);
+  assert.ok(suggested.colors.length >= 2 && suggested.colors.length <= 8);
   assert.ok(suggested.fonts.length >= 1 && suggested.fonts.length <= 2);
   assert.deepEqual(paletteWarnings({ ...memePoster(), palette: suggested }), []);
   const empty = layer("text", "Vacío", { text: "", ink: "#ff00aa", font: "Georgia" });
@@ -387,13 +388,13 @@ test("el acuerdo avisa el color o la fuente que se sale y no regaña si no exist
     .some((warning) => warning.code === "PALETTE_COLOR" && warning.layer === "Marcada" && warning.value === "#00ff00"));
 });
 
-test("el acuerdo del kit toma hasta cinco colores y no inventa un logo", () => {
+test("el acuerdo del kit toma hasta ocho colores y no inventa un logo", () => {
   const fromKit = paletteFromBrandColors(
-    ["#0F172A", "#2563eb", "no-color", "#0f172a", "#38bdf8", "#10b981", "#f59e0b", "#f8fafc"],
+    ["#0F172A", "#2563eb", "no-color", "#0f172a", "#38bdf8", "#10b981", "#f59e0b", "#f8fafc", "#e11d48", "#7c3aed", "#14b8a6"],
     ["Fraunces", "Fraunces", "Georgia"],
   );
   assert.deepEqual(fromKit, {
-    colors: ["#0f172a", "#2563eb", "#38bdf8", "#10b981", "#f59e0b"],
+    colors: ["#0f172a", "#2563eb", "#38bdf8", "#10b981", "#f59e0b", "#f8fafc", "#e11d48", "#7c3aed"],
     fonts: ["Fraunces", "Georgia"],
   });
   assert.equal(paletteFromBrandColors([]), null);
@@ -2420,4 +2421,31 @@ test("paletteWarnings marca severidad info, ignora patGrain sutil y seriesContac
     [{ index: 4, slug: "04-nuevo" }],
   );
   assert.deepEqual(stale.sort(), ["04-viejo.png", "04-viejo.qroma"]);
+
+  // 7. filterCatalogImagesByQuery busca sin acentos ni mayúsculas por todos los términos y compactStyleNote resume párrafos largos.
+  const catalogSample = [
+    { id: "studio-garabato-monito-helado", label: "Moñito perdiendo su helado" },
+    { id: "studio-garabato-idea", label: "Garabato con una idea" },
+    { id: "studio-garabato-monito-plantita", label: "Moñito regando una plantita" },
+  ];
+  assert.deepEqual(
+    filterCatalogImagesByQuery(catalogSample, "moñito helado").map((item) => item.id),
+    ["studio-garabato-monito-helado"],
+  );
+  assert.deepEqual(
+    filterCatalogImagesByQuery(catalogSample, "MONITO").map((item) => item.id),
+    ["studio-garabato-monito-helado", "studio-garabato-monito-plantita"],
+  );
+  // Una búsqueda con solo signos no debe volcar todo el catálogo.
+  assert.deepEqual(filterCatalogImagesByQuery(catalogSample, "!!!"), []);
+  assert.equal(compactStyleNote("Es solo el dibujo. El texto va en otra capa."), "Es solo el dibujo. El texto va en otra capa.");
+  assert.equal(
+    compactStyleNote("Globo de diálogo editable (el texto va en otra capa). Ajusta la cola con design.bubbleTailSide."),
+    "Globo de diálogo editable (el texto va en otra capa).",
+  );
+  // No corta prematuramente en abreviaturas con minúscula como "p. ej.".
+  assert.equal(
+    compactStyleNote("Usa parámetros cortos, p. ej. color y opacidad para el efecto visual. El resto va aparte."),
+    "Usa parámetros cortos, p. ej. color y opacidad para el efecto visual.",
+  );
 });
