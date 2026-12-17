@@ -88,6 +88,31 @@ function openPlainText(item: LayerData, verticalAlign: TextVerticalAlign) {
   });
 }
 
+/**
+ * Devuelve los renglones realmente medidos (`text` y `width` en píxeles) de una capa de texto o distintivo,
+ * o un arreglo vacío si el texto quedó recortado. Sirve para revisar palabras huérfanas desde el Inspector.
+ */
+export function localMeasuredLines(item: LayerData): Array<{ text: string; width: number }> {
+  if (!item.text.trim() || !acceptsWordStyles(item)) return [];
+  const inner = innerTextLayer(item);
+  if (hasCurvedText(inner)) {
+    const layout = layoutCurvedText(inner);
+    return layout.fits ? layout.lines.map(({ text, width }) => ({ text, width })) : [];
+  }
+  if (hasWordText(inner)) {
+    const layout = layoutWordText(inner);
+    return layout.fits ? layout.lines.map(({ text, width }) => ({ text, width })) : [];
+  }
+  const node = openPlainText(inner, effectiveVerticalAlign(item));
+  try {
+    const lines = node.textArr.map(({ text, width }) => ({ text, width }));
+    const clipped = lines.map(({ text }) => text).join("").replace(/\s/g, "") !== item.text.replace(/\s/g, "");
+    return clipped ? [] : lines;
+  } finally {
+    node.destroy();
+  }
+}
+
 /** Devuelve las palabras en coordenadas locales de una capa de texto o distintivo sin imagen. */
 export function localWordBoxes(item: LayerData): LocalWord[] {
   if (!item.text.trim() || !acceptsWordStyles(item)) return [];

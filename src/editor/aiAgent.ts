@@ -97,7 +97,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_medir",
     description:
-      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en píxeles para recortes transparentes), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, CONTAINER_EMPTY_SPACE, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
+      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en píxeles para recortes transparentes), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, ORPHAN_WORD, MISSING_GLYPH, CONTAINER_EMPTY_SPACE, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
     parameters: {
       type: "object",
       properties: {
@@ -156,9 +156,10 @@ ORDEN DE TRABAJO
    - LOW_CONTRAST: cambia ink o el fondo hasta superar el mínimo (3 en títulos grandes, 4.5 en texto normal).
    - TEXT_COVERED / LOGO_COVERED: mueve o reordena las capas para que nada tape el texto ni el logo.
    - OUTSIDE_SAFE_AREA: mete texto, precios y logos dentro de safeArea.
-   - PALETTE_COLOR / PALETTE_FONT (informativo): el diseño tiene un acuerdo; revisa si conviene ajustar el color o la fuente al acuerdo, o ampliar palette sin pasar de 8 colores ni de 2 fuentes.
+   - PALETTE_COLOR / PALETTE_FONT (informativo): el acuerdo acepta tintes y sombras cercanos de la misma familia; revisa si conviene ajustar un color ajeno o ampliar palette sin pasar de 8 colores ni de 2 fuentes.
    - CONTAINER_EMPTY_SPACE (informativo): una tarjeta o globo tiene mucha más altura vacía que su contenido real; revisa si conviene ajustar su alto con recommendedHeight o sumar contenido.
-   - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente.
+   - ORPHAN_WORD (informativo): una palabra corta quedó sola en el último renglón de un párrafo envuelto (no cuenta saltos \n explícitos); ajusta ligeramente el ancho, el tamaño o el salto si mejora el ritmo visual.
+   - CLEAR_LIGHT_ON_DARK: no apliques clear-light en fotos con fondo oscuro o transparente. En recortes transparentes (garabatos, memes, collage) usa siempre fit: "contain" (photoZoom: 1 conserva el aire original 1:1 con opaqueBounds de la ficha; crop.photoZoom llena la caja recortando aire vacío).
 5. Cuando el anuncio se vea limpio y equilibrado, llama a qroma_componer con la receta final y responde en 1 o 2 frases en español.
 
 EJEMPLO MÍNIMO DE RECETA

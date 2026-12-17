@@ -43,6 +43,8 @@ import { designLimits, graphicStylePaint, techDesignOf } from "../../src/editor/
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
+import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony";
+import { orphanWordWarnings } from "../../src/editor/orphanWordWarning";
 import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
 import { concertPoster, eventInvitation, eventStory } from "../../src/editor/editorialPresets";
 import { generalGraphicStyles } from "../../src/editor/generalGraphics";
@@ -2586,4 +2588,98 @@ test("distintivos y tarjetas con padding, style-word, frameCut, verticalAlign y 
   });
   assert.equal(seriesSlides[0].sharedCount, 1);
   assert.equal(seriesSlides[1].name, "Dos");
+});
+
+test("armonía perceptual de paleta (OKLab) y aviso informativo ORPHAN_WORD", () => {
+  // 1. Tintes y sombras cercanos de la misma familia pasan el acuerdo; colores ajenos o pasteles cromáticos sobre blanco sí avisan.
+  const palette = ["#fbf4ea", "#2b2340", "#6a4fc9", "#dcd0ff", "#ffffff"];
+  assert.equal(matchesPalette("#e6dccb", palette), true); // pista beige cercana al crema #fbf4ea
+  assert.equal(matchesPalette("#5b5470", palette), true); // pie gris-índigo cercano a #2b2340
+  assert.equal(matchesPalette("#4a4360", palette), true); // cuerpo índigo apagado cercano a #2b2340
+  assert.equal(matchesPalette("#e9e4f5", palette), true); // tinta clara cercana al lila #dcd0ff
+  assert.equal(matchesPalette("#e2e8f0", ["#ffffff", "#0f172a"]), true); // gris muy suave cercano a blanco puro
+
+  assert.equal(matchesPalette("#dcfce7", ["#ffffff", "#0f172a"]), false); // pastel verde no es neutro de blanco
+  assert.equal(matchesPalette("#fee2e2", ["#ffffff", "#0f172a"]), false); // pastel rojo no es neutro de blanco
+  assert.equal(matchesPaletteColor("#1d4ed8", "#6a4fc9"), false); // azul distinto de morado
+  assert.equal(matchesPaletteColor("#ef4444", "#f97316"), false); // rojo distinto de naranja
+  assert.equal(matchesPalette("#8a6d3b", ["#fff4dc", "#1d1b2f"]), false); // salto grande de claridad
+
+  const doc = blank("Armonía", 1080, 1350, "#fbf4ea");
+  doc.palette = { colors: ["#fbf4ea", "#2b2340", "#6a4fc9", "#dcd0ff"], fonts: ["Arial"] };
+  doc.layers.push(
+    layer("graphic", "Progreso", {
+      style: "progressBar", x: 72, y: 60, width: 936, height: 12,
+      color: "#6a4fc9", design: { progress: 50, segments: 6, trackColor: "#e6dccb" },
+    }),
+    layer("text", "Cuerpo", { text: "Texto", x: 72, y: 200, width: 600, height: 80, font: "Arial", ink: "#4a4360" }),
+    layer("text", "Pie", { text: "01 / 06", x: 72, y: 1200, width: 300, height: 40, font: "Arial", ink: "#5b5470" }),
+  );
+  assert.deepEqual(paletteWarnings(doc), []);
+
+  // Un color ajeno al acuerdo sigue disparando PALETTE_COLOR informativo.
+  doc.layers.push(layer("text", "Intruso", { text: "Verde", x: 72, y: 320, width: 200, height: 50, font: "Arial", ink: "#16a34a" }));
+  assert.deepEqual(
+    paletteWarnings(doc).map(({ layer: name, value }) => ({ name, value })),
+    [{ name: "Intruso", value: "#16a34a" }],
+  );
+
+  // 2. orphanWordWarnings detecta palabras huérfanas reales y evita falsos positivos.
+  const cardText = "LO QUE IMAGINÉ\n\nPerfecto, mágico y sin un solo detalle fuera de lugar";
+  const orphans = orphanWordWarnings("Imaginé", 3, cardText, [
+    { text: "LO QUE IMAGINÉ", width: 220 },
+    { text: "", width: 0 },
+    { text: "Perfecto, mágico y sin", width: 340 },
+    { text: "un solo detalle fuera de", width: 350 },
+    { text: "lugar", width: 78 },
+  ]);
+  assert.deepEqual(orphans, [{
+    layer: "Imaginé",
+    index: 3,
+    code: "ORPHAN_WORD",
+    severity: "info",
+    word: 12,
+    text: "lugar",
+    line: 5,
+    widthPercent: 22,
+  }]);
+  assert.equal(isInfoWarning(orphans[0]), true);
+  assert.deepEqual(countWarningsBySeverity(orphans), { total: 1, issueCount: 0, infoCount: 1 });
+
+  // Un salto explícito (\n) antes de la última palabra es intencional y no dispara ORPHAN_WORD.
+  assert.deepEqual(
+    orphanWordWarnings("Titular", 1, "La versión\ninventamos", [
+      { text: "La versión", width: 300 },
+      { text: "inventamos", width: 120 },
+    ]),
+    [],
+  );
+
+  // Una columna angosta con 1 palabra por renglón tampoco es huérfana.
+  assert.deepEqual(
+    orphanWordWarnings("Columna", 2, "UNO DOS TRES", [
+      { text: "UNO", width: 120 },
+      { text: "DOS", width: 120 },
+      { text: "TRES", width: 120 },
+    ]),
+    [],
+  );
+
+  // Una palabra final ancha (> 50 % del párrafo) no se marca como cabo suelto.
+  assert.deepEqual(
+    orphanWordWarnings("Remate", 4, "Esto es extraordinariamente", [
+      { text: "Esto es", width: 140 },
+      { text: "extraordinariamente", width: 320 },
+    ]),
+    [],
+  );
+
+  // Si una palabra se partió por falta de ancho (WORD_BROKEN), no agrega un aviso falso de huérfana.
+  assert.deepEqual(
+    orphanWordWarnings("Partido", 5, "Hola extraordinario", [
+      { text: "Hola extra", width: 200 },
+      { text: "ordinario", width: 90 },
+    ]),
+    [],
+  );
 });

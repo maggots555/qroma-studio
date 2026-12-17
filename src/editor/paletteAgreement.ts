@@ -1,4 +1,5 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
+import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
 import {
   graphicStylePaint, hasBrandArtwork, hasBrandSymbol, isGradientStyle, defaultGradientEnd, defaultGradientMiddle,
@@ -171,6 +172,7 @@ export function suggestPalette(doc: TemplateDocument): PaletteAgreement {
 
 /**
  * Avisa qué capa se salió del acuerdo.
+ * Acepta coincidencias exactas y tintes o sombras cercanos de la misma familia perceptual (OKLab).
  * Sin acuerdo no hay aviso: los documentos anteriores siguen siendo válidos y no se regañan.
  */
 export function paletteWarnings(doc: TemplateDocument): PaletteWarning[] {
@@ -179,7 +181,7 @@ export function paletteWarnings(doc: TemplateDocument): PaletteWarning[] {
   const warnings: PaletteWarning[] = [];
   doc.layers.forEach((item, index) => {
     for (const color of paintedColors(item)) {
-      if (!palette.colors.some((allowed) => sameColor(allowed, color))) {
+      if (!matchesPalette(color, palette.colors)) {
         warnings.push({ code: "PALETTE_COLOR", severity: "info", layer: item.name, index, value: color });
       }
     }

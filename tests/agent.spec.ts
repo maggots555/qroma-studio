@@ -4583,7 +4583,7 @@ test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica sa
     const measuredCard = await client.callTool({ name: "qroma_medir", arguments: { receta: cardRecipe } });
     expect(measuredCard.isError, JSON.stringify(measuredCard.content)).not.toBe(true);
     const cardReport = toolData(measuredCard) as {
-      warnings: Array<{ code: string }>;
+      warnings: Array<{ code: string; severity?: string }>;
       layers: Array<{
         name: string;
         bounds: { x: number; y: number; width: number; height: number };
@@ -4594,7 +4594,7 @@ test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica sa
         };
       }>;
     };
-    expect(cardReport.warnings.filter((w) => w.code !== "CONTAINER_EMPTY_SPACE")).toEqual([]);
+    expect(cardReport.warnings.filter((w) => w.severity !== "info")).toEqual([]);
     const badgeCard = cardReport.layers.find((l) => l.name === "Consejo 1")!;
     // El distintivo con borde 4 px + padding 20 px descuenta 24 px por lado en su contentBox y al pintar las palabras.
     expect(badgeCard.contentBox).toEqual({ x: 96, y: 104, width: 562, height: 132 });
@@ -4725,6 +4725,99 @@ test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica sa
     expect(errorText).toContain("Lámina 2 («la-chispa»)");
     expect(errorText).toContain("Cambio 2 de la lámina");
     expect(errorText).toContain("capa «Caja rota»");
+  } finally {
+    await client.close();
+  }
+});
+
+/**
+ * Comprueba por MCP las mejoras 4, 5 y 6:
+ * - Tintes y sombras cercanos de la paleta pasan sin falsos PALETTE_COLOR (mientras un color ajeno sí avisa).
+ * - La ficha de un garabato transparente orienta sobre fit: contain, photoZoom: 1 y crop.photoZoom.
+ * - ORPHAN_WORD avisa con severity: "info" cuando una palabra corta queda sola en el último renglón envuelto.
+ */
+test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y avisa palabras huérfanas (ORPHAN_WORD)", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. La ficha de un recorte transparente explica fit: contain y photoZoom: 1 vs crop.photoZoom.
+    const card = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-garabato-monito-estrellas" },
+    });
+    expect(card.isError, JSON.stringify(card.content)).not.toBe(true);
+    const cardData = toolData(card) as { background: string; note: string };
+    expect(cardData.background).toBe("transparent");
+    expect(cardData.note).toContain("fit: contain");
+    expect(cardData.note).toContain("photoZoom: 1");
+
+    // 2. Paleta con tintes/sombras cercanos (pista de progreso y textos secundarios) + párrafo con palabra huérfana "lugar".
+    const recipe = {
+      name: "Armonía y huérfana",
+      base: { type: "blank", width: 1080, height: 1080, color: "#fbf4ea" },
+      palette: {
+        colors: ["#fbf4ea", "#2b2340", "#6a4fc9", "#dcd0ff"],
+        fonts: ["Atkinson Hyperlegible Next"],
+      },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Progreso",
+          set: {
+            style: "progressBar", x: 72, y: 60, width: 936, height: 12,
+            color: "#6a4fc9", design: { progress: 50, segments: 6, trackColor: "#e6dccb" },
+          },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Tarjeta",
+          set: {
+            x: 72, y: 160, width: 390, height: 260,
+            font: "Atkinson Hyperlegible Next", fontSize: 37, align: "center", ink: "#4a4360",
+            text: "LO QUE IMAGINÉ\n\nPerfecto, mágico y sin un solo detalle fuera de lugar",
+            design: { leading: 1.2 },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta: recipe } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: Array<{ code: string; severity?: string; layer: string; text?: string; widthPercent?: number }>;
+    };
+    // Ningún PALETTE_COLOR por los tintes cercanos #e6dccb y #4a4360.
+    expect(report.warnings.some((w) => w.code === "PALETTE_COLOR")).toBe(false);
+    // Sí detecta la palabra huérfana "lugar" como aviso informativo.
+    const orphan = report.warnings.find((w) => w.code === "ORPHAN_WORD");
+    expect(orphan).toMatchObject({
+      code: "ORPHAN_WORD",
+      severity: "info",
+      layer: "Tarjeta",
+      text: "lugar",
+    });
+    expect(orphan!.widthPercent!).toBeLessThanOrEqual(50);
+
+    // Al ensanchar ligeramente la caja para que "lugar" no quede sola, ORPHAN_WORD desaparece; un color ajeno sí dispara PALETTE_COLOR.
+    const polished = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...recipe,
+          changes: [
+            ...recipe.changes,
+            { op: "edit", layer: "Tarjeta", set: { width: 470 } },
+            { op: "add", kind: "text", name: "Ajeno", set: { x: 72, y: 500, width: 300, height: 60, font: "Atkinson Hyperlegible Next", fontSize: 30, ink: "#16a34a", text: "Verde ajeno" } },
+          ],
+        },
+      },
+    });
+    const polishedReport = toolData(polished) as { warnings: Array<{ code: string; layer: string; value?: string }> };
+    expect(polishedReport.warnings.some((w) => w.code === "ORPHAN_WORD")).toBe(false);
+    expect(polishedReport.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PALETTE_COLOR", layer: "Ajeno", value: "#16a34a" }),
+    ]));
   } finally {
     await client.close();
   }

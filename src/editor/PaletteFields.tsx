@@ -26,7 +26,7 @@ export function PaletteFields({
         <span>{palette ? `${palette.colors.length} colores · ${palette.fonts.length} ${palette.fonts.length === 1 ? "fuente" : "fuentes"}${warningLabel}` : "Sin acuerdo"}</span>
       </summary>
       <div className="section-body">
-        <p>Estos colores y estas fuentes. La medición avisa si una capa se sale.</p>
+        <p>Estos colores (y sus tintes o sombras cercanos) y estas fuentes. La medición avisa si una capa se sale.</p>
         <PaletteNotice doc={doc} />
         {palette ? (
           <>

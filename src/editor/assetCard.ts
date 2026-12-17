@@ -29,7 +29,7 @@ const lightLuma = 210;
 const notes: Record<PhotoBackground, string> = {
   dark: "Fondo oscuro. clear-light no lo quita y puede borrar luces.",
   light: "Fondo claro. clear-light puede quitar el borde que conecta con el exterior.",
-  transparent: "El fondo ya es transparente. clear-light no hace falta.",
+  transparent: "El fondo ya es transparente (clear-light no hace falta). Usa fit: contain; con photoZoom: 1 conserva el aire original y la proporción de opaqueBounds, y con crop.photoZoom ajusta la figura a la caja.",
   mixed: "El borde no tiene un solo color. Revisa la foto antes de recortar.",
 };
 

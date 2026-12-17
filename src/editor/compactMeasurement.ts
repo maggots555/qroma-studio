@@ -41,7 +41,7 @@ export function compactMeasurementReport<
 }
 
 // Códigos informativos de guía visual que no implican texto ilegible, recortado ni fuera de margen.
-const infoWarningCodes = new Set(["PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE"]);
+const infoWarningCodes = new Set(["PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE", "ORPHAN_WORD"]);
 
 /**
  * Indica si un aviso de medición es informativo (paleta o espacio vacío de contenedor) en lugar de un

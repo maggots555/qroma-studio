@@ -4272,4 +4272,49 @@ test("el inspector edita estilo por palabra y relleno en distintivos, padding en
   await expect(inspector.getByText(/Al tamaño actual salta de 2 a 3 renglones\. Para conservar 2, usa \d+ px de ancho o baja el tamaño a \d+ px/)).toBeVisible();
 });
 
+/** Comprueba en pantalla el acuerdo visual tolerante a tintes cercanos y el aviso de palabra huérfana en el Inspector. */
+test("el acuerdo visual acepta tintes cercanos y el inspector avisa si queda una palabra huérfana", async ({ page }) => {
+  const doc = blank("Armonía y huérfana", 1080, 1080, "#fbf4ea");
+  doc.palette = {
+    colors: ["#fbf4ea", "#2b2340", "#6a4fc9", "#dcd0ff"],
+    fonts: ["Atkinson Hyperlegible Next"],
+  };
+  doc.layers.push(
+    layer("graphic", "Progreso", {
+      style: "progressBar", x: 72, y: 60, width: 936, height: 12,
+      color: "#6a4fc9", design: { progress: 50, segments: 6, trackColor: "#e6dccb" },
+    }),
+    layer("text", "Bloque con huérfana", {
+      x: 72, y: 160, width: 390, height: 260,
+      font: "Atkinson Hyperlegible Next", fontSize: 37, align: "center", ink: "#4a4360",
+      text: "LO QUE IMAGINÉ\n\nPerfecto, mágico y sin un solo detalle fuera de lugar",
+      design: { leading: 1.2 },
+    }),
+  );
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "armonia-huerfana.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. El acuerdo visual acepta los tintes cercanos (#e6dccb y #4a4360) sin marcar avisos.
+  await inspector.getByText(/^Acuerdo visual/).click();
+  await expect(inspector.getByText("Todas las capas visibles cumplen el acuerdo.")).toBeVisible();
+
+  // 2. El bloque muestra el aviso de palabra huérfana «lugar» y desaparece al ajustar el ancho.
+  await layers.getByRole("button", { name: "Bloque con huérfana", exact: true }).click();
+  const orphanHint = inspector.getByText("La palabra «lugar» quedó sola en el último renglón. Prueba ajustar el ancho o el salto de línea.");
+  await expect(orphanHint).toBeVisible();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  const widthInput = inspector.getByLabel("Ancho", { exact: true });
+  await widthInput.fill("470");
+  await widthInput.press("Enter");
+  await expect(orphanHint).toHaveCount(0);
+});
+
 
