@@ -36,6 +36,22 @@ export function isProgressBarStyle(style: string): style is "progressBar" {
 }
 
 /**
+ * Convierte `progress` (0 a 100 %) a unidades de segmento (`0` a `segments`), encajando al bloque entero
+ * cuando el porcentaje entero es el redondeo exacto de `k / segments` (p. ej. `17 %` para 1/6 o `67 %` para 4/6).
+ * Así evita astillas de 1-2 px al inicio del bloque siguiente o huecos minúsculos al final del bloque actual
+ * en barras de 3, 6, 7, 8, 9, 11 o 12 segmentos, sin alterar avances parciales reales como `25 %` o `50 %`.
+ */
+function segmentedProgressUnits(progress: number, segments: number): number {
+  const rawUnits = (progress / 100) * segments;
+  if (!Number.isInteger(progress)) return rawUnits;
+  const nearest = Math.round(rawUnits);
+  if (nearest >= 1 && nearest < segments && Math.abs(progress - (nearest / segments) * 100) <= 0.5) {
+    return nearest;
+  }
+  return rawUnits;
+}
+
+/**
  * Calcula las medidas reales en píxeles de una barra de progreso paramétrica:
  * caja de la pista (descontando el borde exterior si está activo), radio de esquina, ancho del relleno
  * activo según `design.progress` (0 a 100 %), configuración del borde opcional (sólido o discontinuo)
@@ -87,7 +103,7 @@ export function progressBarGeometry(
     const segTrackWidth = Math.max(1, segWidth - strokeWidth);
     const segRadius = Math.min(segTrackWidth, trackHeight) * cutFraction;
     const segInnerWidth = Math.max(0, segWidth - innerInset * 2);
-    const totalProgressUnits = (progress / 100) * segments;
+    const totalProgressUnits = segmentedProgressUnits(progress, segments);
 
     for (let index = 0; index < segments; index += 1) {
       const x = index * (segWidth + segGap);

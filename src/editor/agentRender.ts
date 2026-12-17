@@ -198,7 +198,7 @@ export async function agentCatalog({
   const categories = photoCategoryCounts();
   const styles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
   const schema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
-  const symbols = supportedSymbolsCatalog();
+  const symbols = supportedSymbolsCatalog(compact);
   // Cada sección conserva la estructura que tenía al pedirse por separado; compacto añade solo la marca y la nota guía.
   const sections = {
     plantillas: { parte: "plantillas", templates: catalog.templates },
@@ -207,7 +207,7 @@ export async function agentCatalog({
     esquema: { parte: "esquema", ...(compact && { compact: true }), schema },
     fotos: {
       parte: "fotos",
-      ...(compact && { compact: true, note: "Usa recurso o recursos con vistaPrevia para obtener background, crop y opaqueBounds." }),
+      ...(compact && { compact: true, note: "Usa recurso/recursos con vistaPrevia para fichas y encuadre." }),
       ...(category && { category }),
       ...(normalizedQuery && { query: normalizedQuery }),
       categories,

@@ -1695,6 +1695,21 @@ test("los 7 íconos editoriales conceptuales están registrados y progressBarGeo
   const last = segmented.segmentBoxes[4];
   assert.ok(Math.abs((last.x + last.width) - 500) < 0.01);
 
+  // Porcentajes enteros redondeados de `k/6` (17, 33, 67, 83) encajan al bloque entero sin astillas ni huecos;
+  // avances parciales reales (25 %) o porcentajes mínimos (1 % en 12 bloques) conservan su fracción real.
+  for (const [pct, filled] of [[17, 1], [33, 2], [50, 3], [67, 4], [83, 5]] as const) {
+    const bar = progressBarGeometry({ width: 936, height: 14, ink: "#191c2b", design: { progress: pct, segments: 6 } });
+    assert.deepEqual(
+      bar.segmentBoxes.map((segment) => segment.fraction),
+      Array.from({ length: 6 }, (_, i) => (i < filled ? 1 : 0)),
+      `progress=${pct} en 6 segmentos debe llenar exactamente ${filled} bloques`,
+    );
+  }
+  const quarterSix = progressBarGeometry({ width: 936, height: 14, ink: "#191c2b", design: { progress: 25, segments: 6 } });
+  assert.deepEqual(quarterSix.segmentBoxes.map((segment) => Number(segment.fraction.toFixed(2))), [1, 0.5, 0, 0, 0, 0]);
+  const tinyTwelve = progressBarGeometry({ width: 936, height: 14, ink: "#191c2b", design: { progress: 1, segments: 12 } });
+  assert.ok(tinyTwelve.segmentBoxes[0].fillWidth > 0);
+
   // Incluso en barras muy angostas con muchos segmentos y borde grueso, nunca desborda el ancho ni anula el relleno.
   const cramped = progressBarGeometry({
     width: 24,
@@ -2136,10 +2151,14 @@ test("compactCatalog expone valores permitidos (palette, kind, fit), paintByGrou
     "connector.route": ["straight", "elbow", "chamfer"],
   });
 
-  // 3. Cada símbolo publicado en supportedSymbolsCatalog está realmente cubierto por glyphSupport.
+  // 3. Cada símbolo publicado en supportedSymbolsCatalog está realmente cubierto por glyphSupport (en modo normal y compacto).
   const symbols = supportedSymbolsCatalog();
+  const compactSymbols = supportedSymbolsCatalog(true);
   assert.deepEqual(symbols.families, ["Qroma Symbols", "Qroma Symbols 2"]);
   assert.equal(symbols.groups.arrows.includes("→"), true);
+  assert.equal(typeof compactSymbols.groups.arrows, "string");
+  assert.equal(compactSymbols.groups.arrows.includes("→"), true);
+  assert.ok(JSON.stringify(compactSymbols).length < JSON.stringify(symbols).length - 300);
   for (const list of Object.values(symbols.groups)) {
     for (const symbol of list) {
       assert.deepEqual(unsupportedGlyphs(symbol), [], `El símbolo ${symbol} del catálogo debe estar cubierto`);

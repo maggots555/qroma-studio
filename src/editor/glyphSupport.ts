@@ -36,11 +36,21 @@ const catalogSymbolGroups = {
 /**
  * Devuelve el catálogo estructurado de símbolos cubiertos por las fuentes WOFF2 de Qroma y
  * sus respaldos `Qroma Symbols` / `Qroma Symbols 2` para exponerlo en la sección `fuentes`.
+ * En modo `compact: true` agrupa cada familia en una sola cadena continua (ahorrando comillas y comas)
+ * y resume la nota guía para mantener ligera la consulta combinada del catálogo.
  */
-export function supportedSymbolsCatalog() {
-  return {
-    families: [...symbolFallbackFamilies],
-    groups: {
+export function supportedSymbolsCatalog(compact = false) {
+  const groups = compact
+    ? {
+      editorial: catalogSymbolGroups.editorial.join(""),
+      arrows: catalogSymbolGroups.arrows.join(""),
+      filledArrows: catalogSymbolGroups.filledArrows.join(""),
+      checksAndMarks: catalogSymbolGroups.checksAndMarks.join(""),
+      starsAndSparkles: catalogSymbolGroups.starsAndSparkles.join(""),
+      boxesAndAlerts: catalogSymbolGroups.boxesAndAlerts.join(""),
+      geometric: catalogSymbolGroups.geometric.join(""),
+    }
+    : {
       editorial: [...catalogSymbolGroups.editorial],
       arrows: [...catalogSymbolGroups.arrows],
       filledArrows: [...catalogSymbolGroups.filledArrows],
@@ -48,8 +58,13 @@ export function supportedSymbolsCatalog() {
       starsAndSparkles: [...catalogSymbolGroups.starsAndSparkles],
       boxesAndAlerts: [...catalogSymbolGroups.boxesAndAlerts],
       geometric: [...catalogSymbolGroups.geometric],
-    },
-    note: "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿), Qroma Symbols cubre estos símbolos. Cualquier otro (como ≈, ≠, ≤, ≥, ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
+    };
+  return {
+    families: [...symbolFallbackFamilies],
+    groups,
+    note: compact
+      ? "Cubre ASCII, latín extendido y estos símbolos; otros disparan MISSING_GLYPH."
+      : "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿), Qroma Symbols cubre estos símbolos. Cualquier otro (como ≈, ≠, ≤, ≥, ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
   };
 }
 

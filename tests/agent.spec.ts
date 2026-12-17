@@ -4122,7 +4122,7 @@ test("el MCP expone valores en esquema compacto, paintByGroup, símbolos en fuen
           };
         };
         formas: { styles: { paintByGroup: Record<string, string> } };
-        fuentes: { symbols: { families: string[]; groups: { arrows: string[] } } };
+        fuentes: { symbols: { families: string[]; groups: { arrows: string | string[] } } };
       };
     };
     expect(partes.esquema.schema.palette).toMatchObject({ required: ["colors", "fonts"], nullable: true });
@@ -4438,14 +4438,14 @@ test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza ca
 test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds en capas giradas", async () => {
   const client = await connectQroma();
   try {
-    // 1. Consulta combinada con los 70 garabatos, formas y fuentes en modo compacto reduce `formas.notes` a < 2 KB.
+    // 1. Consulta combinada con los 70 garabatos completos, formas y fuentes en modo compacto cabe bajo 10 KB.
     const combined = await client.callTool({
       name: "qroma_catalogo",
       arguments: { partes: ["fotos", "formas", "fuentes"], categoria: "garabatos", compacto: true },
     });
     expect(combined.isError, JSON.stringify(combined.content)).not.toBe(true);
     const combinedText = (combined.content[0] as { text?: string })?.text ?? "";
-    expect(Buffer.byteLength(combinedText, "utf8")).toBeLessThan(10500);
+    expect(Buffer.byteLength(combinedText, "utf8")).toBeLessThan(10000);
     const combinedData = toolData(combined) as {
       partes: { formas: { styles: { notes: Record<string, { note?: string }> } } };
     };
