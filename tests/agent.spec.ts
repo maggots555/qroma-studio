@@ -551,10 +551,19 @@ test("el MCP y la consola miden el texto, el giro y los márgenes de seguridad s
     // El texto blanco sobre el lienzo blanco no se lee. Ese aviso se prueba aparte y no cambia estos márgenes.
     const listed = (report.warnings ?? []) as { code?: string }[];
     expect(listed.filter((warning) => warning.code !== "LOW_CONTRAST")).toEqual([
-      { layer: "Titular", index: 1, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
-        recommendedBox: { width: 205, height: expect.any(Number) } },
-      { layer: "Texto centrado", index: 2, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
-        recommendedBox: { width: 400, height: 42 } },
+      expect.objectContaining({
+        layer: "Titular", index: 1, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
+        cause: expect.stringMatching(/^(height|width|wrap)$/),
+        drawnLines: expect.any(Number), requestedLines: expect.any(Number),
+        recommendedFontSize: expect.any(Number),
+        recommendedBox: { width: 205, height: expect.any(Number) },
+      }),
+      expect.objectContaining({
+        layer: "Texto centrado", index: 2, code: "TEXT_SHRUNK", reductionPx: expect.any(Number),
+        cause: "height", drawnLines: 2, requestedLines: 2,
+        recommendedFontSize: expect.any(Number),
+        recommendedBox: { width: 400, height: 42 },
+      }),
       { layer: "Distintivo", index: 4, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 0, top: 0, right: 46, bottom: 0 } },
       { layer: "Texto girado", index: 5, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 16.8, top: 0, right: 0, bottom: 0 } },
       { layer: "Trazo corto", index: 6, code: "TEXT_CLIPPED" },
@@ -4504,6 +4513,218 @@ test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds
     for (const value of Object.values(rotated!.bounds)) {
       expect(Number(value.toFixed(2))).toBe(value);
     }
+  } finally {
+    await client.close();
+  }
+});
+
+/**
+ * Comprueba por MCP las tres mejoras del motor:
+ * 1) `style-word` + `padding` + `frameCut` + `verticalAlign` en distintivos (`badge`) y tarjetas gráficas con `padding` + `anchor` interior.
+ * 2) Diagnóstico `TEXT_SHRUNK` con `cause: "wrap"`, `recommendedSameLinesBox` y `recommendedFontSize` sin saltar a 3 renglones.
+ * 3) Mensajes de error con lámina, paso en `shared` vs lámina y nombre de capa al fallar una serie.
+ */
+test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica saltos en TEXT_SHRUNK y nombra lámina y capa en errores", async ({}, info) => {
+  const client = await connectQroma();
+  try {
+    // 1. Distintivo tarjeta de una sola capa (padding + frameCut + verticalAlign + style-word) y tarjeta gráfica sin borde con padding + anchor fit.
+    const cardRecipe = {
+      name: "Tarjetas con relleno",
+      base: { type: "blank", width: 1080, height: 1080, color: "#fbf4ea" },
+      changes: [
+        {
+          op: "add",
+          kind: "badge",
+          name: "Consejo 1",
+          set: {
+            style: "plain", x: 72, y: 80, width: 610, height: 180,
+            color: "#ffffff", ink: "#2b2340",
+            font: "Bricolage Grotesque", fontSize: 28, bold: false, align: "left",
+            text: "Separa datos de deseos\n¿Esto lo sé o solo lo imagino?",
+            design: { frameCut: 12, padding: 20, badgeBorderWidth: 4, badgeBorderColor: "#2b2340", verticalAlign: "top" },
+          },
+        },
+        {
+          op: "style-word",
+          layer: "Consejo 1",
+          match: "Separa datos de deseos",
+          set: { bold: true, fontSize: 34, ink: "#6a4fc9" },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tarjeta sin borde",
+          set: {
+            style: "plain", x: 72, y: 320, width: 600, height: 220,
+            color: "#ffffff", design: { frameCut: 10, padding: 24 },
+          },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Contenido interior",
+          set: {
+            x: 0, y: 0, width: 200, height: 80, font: "Atkinson Hyperlegible Next", fontSize: 28,
+            ink: "#2b2340", text: "Alineado al padding sin calcular coordenadas",
+          },
+        },
+        {
+          op: "anchor",
+          layer: "Contenido interior",
+          to: "Tarjeta sin borde",
+          place: "inside",
+          side: "center",
+          gap: 0,
+          fit: true,
+        },
+      ],
+    };
+
+    const measuredCard = await client.callTool({ name: "qroma_medir", arguments: { receta: cardRecipe } });
+    expect(measuredCard.isError, JSON.stringify(measuredCard.content)).not.toBe(true);
+    const cardReport = toolData(measuredCard) as {
+      warnings: Array<{ code: string }>;
+      layers: Array<{
+        name: string;
+        bounds: { x: number; y: number; width: number; height: number };
+        contentBox?: { x: number; y: number; width: number; height: number };
+        text?: {
+          lines: Array<{ text: string; width: number }>;
+          words: Array<{ text: string; bold?: boolean; ink?: string; fontSize?: number; x: number; y: number }>;
+        };
+      }>;
+    };
+    expect(cardReport.warnings.filter((w) => w.code !== "CONTAINER_EMPTY_SPACE")).toEqual([]);
+    const badgeCard = cardReport.layers.find((l) => l.name === "Consejo 1")!;
+    // El distintivo con borde 4 px + padding 20 px descuenta 24 px por lado en su contentBox y al pintar las palabras.
+    expect(badgeCard.contentBox).toEqual({ x: 96, y: 104, width: 562, height: 132 });
+    expect(badgeCard.text?.words[0]).toMatchObject({ text: "Separa", bold: true, ink: "#6a4fc9", fontSize: 34 });
+    expect(badgeCard.text!.words[0].x).toBeGreaterThanOrEqual(95.5);
+    expect(badgeCard.text!.words[0].y).toBeGreaterThanOrEqual(103.5);
+    const rectCard = cardReport.layers.find((l) => l.name === "Tarjeta sin borde")!;
+    const innerText = cardReport.layers.find((l) => l.name === "Contenido interior")!;
+    expect(rectCard.contentBox).toEqual({ x: 96, y: 344, width: 552, height: 172 });
+    expect(innerText.bounds).toEqual(rectCard.contentBox);
+
+    // Exporta y vuelve a abrir el .qroma para asegurar persistencia completa de wordStyles y design.padding en badge.
+    await mkdir(info.outputDir, { recursive: true });
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: cardRecipe, directorio: info.outputDir },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const opened = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: (toolData(composed) as { qroma: string }).qroma },
+    });
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    const savedBadge = (toolData(opened) as {
+      layers: Array<{ name: string; design?: { padding?: number; frameCut?: number; verticalAlign?: string }; wordStyles?: { words: unknown[] } }>;
+    }).layers.find((l) => l.name === "Consejo 1");
+    expect(savedBadge?.design).toMatchObject({ padding: 20, frameCut: 12, verticalAlign: "top" });
+    expect(savedBadge?.wordStyles?.words).toHaveLength(4);
+
+    // 2. Diagnóstico TEXT_SHRUNK por salto extra de renglón (cause: "wrap") con recommendedSameLinesBox y recommendedFontSize.
+    const wrapRecipe = {
+      name: "Portada salto extra",
+      base: { type: "blank", width: 1080, height: 1350, color: "#fbf4ea" },
+      changes: [
+        {
+          op: "add",
+          kind: "text",
+          name: "Título",
+          set: {
+            x: 72, y: 168, width: 936, height: 290,
+            font: "Bricolage Grotesque", fontSize: 120, bold: true, ink: "#2b2340",
+            text: "La versión\nque inventamos",
+            design: { leading: 1 },
+          },
+        },
+      ],
+    };
+    const wrapMeasured = await client.callTool({ name: "qroma_medir", arguments: { receta: wrapRecipe } });
+    expect(wrapMeasured.isError, JSON.stringify(wrapMeasured.content)).not.toBe(true);
+    const wrapWarning = (toolData(wrapMeasured) as {
+      warnings: Array<{
+        code: string;
+        layer: string;
+        cause?: string;
+        drawnLines?: number;
+        requestedLines?: number;
+        recommendedFontSize?: number;
+        recommendedBox?: { width: number; height: number };
+        recommendedSameLinesBox?: { width: number; height: number };
+      }>;
+    }).warnings.find((w) => w.code === "TEXT_SHRUNK");
+    expect(wrapWarning).toMatchObject({
+      layer: "Título",
+      cause: "wrap",
+      drawnLines: 2,
+      requestedLines: 3,
+    });
+    expect(wrapWarning?.recommendedSameLinesBox?.width).toBeGreaterThan(936);
+    expect(wrapWarning?.recommendedFontSize).toBeLessThan(120);
+
+    // Aplicar recommendedSameLinesBox elimina TEXT_SHRUNK y conserva exactamente 2 renglones.
+    const widened = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...wrapRecipe,
+          changes: [...wrapRecipe.changes, { op: "edit", layer: "Título", set: wrapWarning!.recommendedSameLinesBox }],
+        },
+      },
+    });
+    const widenedReport = toolData(widened) as {
+      warnings: Array<{ code: string }>;
+      layers: Array<{ name: string; text?: { lines: unknown[]; fontSize: number } }>;
+    };
+    expect(widenedReport.warnings.some((w) => w.code === "TEXT_SHRUNK")).toBe(false);
+    expect(widenedReport.layers.find((l) => l.name === "Título")?.text?.lines).toHaveLength(2);
+    expect(widenedReport.layers.find((l) => l.name === "Título")?.text?.fontSize).toBe(120);
+
+    // Bajar fontSize a recommendedFontSize también elimina TEXT_SHRUNK conservando el ancho original y 2 renglones.
+    const lowered = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...wrapRecipe,
+          changes: [...wrapRecipe.changes, { op: "edit", layer: "Título", set: { fontSize: wrapWarning!.recommendedFontSize } }],
+        },
+      },
+    });
+    const loweredReport = toolData(lowered) as {
+      warnings: Array<{ code: string }>;
+      layers: Array<{ name: string; text?: { lines: unknown[] } }>;
+    };
+    expect(loweredReport.warnings.some((w) => w.code === "TEXT_SHRUNK")).toBe(false);
+    expect(loweredReport.layers.find((l) => l.name === "Título")?.text?.lines).toHaveLength(2);
+
+    // 3. Error dentro de una serie identifica lámina, paso local vs shared y capa objetivo.
+    const failingSeries = {
+      name: "Serie con error",
+      base: { type: "blank", width: 800, height: 800 },
+      shared: [
+        { op: "edit", layer: "Fondo", set: { color: "#fbf4ea" } },
+        { op: "add", kind: "text", name: "Pie", set: { x: 40, y: 720, width: 300, height: 40, text: "Serie", ink: "#2b2340" } },
+      ],
+      slides: [
+        { name: "portada", changes: [] },
+        {
+          name: "la-chispa",
+          changes: [
+            { op: "add", kind: "graphic", name: "Caja rota", set: { style: "plain", x: 40, y: 40, width: 200, height: 100 } },
+            { op: "style-word", layer: "Caja rota", index: 0, set: { bold: true } },
+          ],
+        },
+      ],
+    };
+    const seriesError = await client.callTool({ name: "qroma_medir", arguments: { serie: failingSeries } });
+    expect(seriesError.isError).toBe(true);
+    const errorText = (seriesError.content[0] as { text?: string })?.text ?? "";
+    expect(errorText).toContain("Lámina 2 («la-chispa»)");
+    expect(errorText).toContain("Cambio 2 de la lámina");
+    expect(errorText).toContain("capa «Caja rota»");
   } finally {
     await client.close();
   }

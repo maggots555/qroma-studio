@@ -18,7 +18,11 @@ import {
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { expandSeriesRecipe, selectSeriesSlides, slideFileSlug } from "../../src/editor/seriesComposition";
-import { resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import { acceptsWordStyles, resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import {
+  acceptsContainerPadding, badgeContentBounds, badgeCornerRadius, badgeOuterSizeForInner, badgeTextBox, innerTextLayer,
+} from "../../src/editor/badgeLayout";
+import { formatChangeError, formatSeriesSlideError } from "../../src/editor/recipeErrorContext";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText, recommendBubbleForText } from "../../src/editor/bubbleFit";
 import { contactSheetLayout, seriesContactBadge, seriesContactSheetLayout } from "../../src/editor/contactSheet";
@@ -2467,4 +2471,119 @@ test("paletteWarnings marca severidad info, ignora patGrain sutil y seriesContac
     compactStyleNote("Usa parámetros cortos, p. ej. color y opacidad para el efecto visual. El resto va aparte."),
     "Usa parámetros cortos, p. ej. color y opacidad para el efecto visual.",
   );
+});
+
+test("distintivos y tarjetas con padding, style-word, frameCut, verticalAlign y errores con contexto de serie", () => {
+  // 1. style-word funciona en distintivos (badge) sin imagen y sigue rechazando gráficos sin texto.
+  const badgeCard = layer("badge", "Consejo 1", {
+    style: "plain", x: 72, y: 430, width: 610, height: 150, color: "#ffffff", ink: "#2b2340",
+    font: "Bricolage Grotesque", fontSize: 28, bold: false, align: "left",
+    text: "Separa datos de deseos\n¿Lo sabes o lo imaginas?",
+    design: { frameCut: 12, padding: 20, badgeBorderWidth: 4, badgeBorderColor: "#2b2340", verticalAlign: "top" },
+  });
+  assert.equal(acceptsWordStyles(badgeCard), true);
+  assert.equal(acceptsContainerPadding(badgeCard), true);
+  assert.equal(acceptsTextVerticalAlign(badgeCard), true);
+  assert.equal(effectiveVerticalAlign(badgeCard), "top");
+  assert.equal(effectiveVerticalAlign(layer("badge", "Simple", { text: "Hola" })), "middle");
+
+  const styled = styleWord(badgeCard, { match: "Separa datos" }, { bold: true, fontSize: 34, ink: "#6a4fc9" });
+  assert.deepEqual(styled?.words, [
+    { index: 0, ink: "#6a4fc9", bold: true, fontSize: 34 },
+    { index: 1, ink: "#6a4fc9", bold: true, fontSize: 34 },
+  ]);
+  assert.throws(() => styleWord(layer("graphic", "Caja", { style: "plain" }), 0, { bold: true }), /distintivo sin imagen/);
+
+  // 2. badgeTextBox, badgeCornerRadius, badgeContentBounds, badgeOuterSizeForInner e innerTextLayer respetan borde + padding.
+  assert.equal(badgeCornerRadius(badgeCard), 150 * 0.12);
+  assert.equal(badgeCornerRadius(layer("badge", "Cápsula", { style: "plain", width: 300, height: 60 })), 30);
+  assert.equal(badgeCornerRadius(layer("badge", "Placa", { style: "badgeSquare", width: 300, height: 60, design: { frameCut: 15 } })), 0);
+  assert.deepEqual(badgeTextBox(badgeCard), { x: 24, y: 24, width: 562, height: 102 });
+  assert.deepEqual(innerTextLayer(badgeCard).width, 562);
+  assert.deepEqual(innerTextLayer(badgeCard).height, 102);
+  assert.deepEqual(badgeContentBounds(badgeCard), { x: 96, y: 454, width: 562, height: 102 });
+  assert.deepEqual(layerContentBounds(badgeCard), { x: 96, y: 454, width: 562, height: 102 });
+  assert.deepEqual(badgeOuterSizeForInner(badgeCard, 600, 140), { width: 648, height: 188 });
+
+  // Un badge sin padding conserva su caja íntegra (sin romper diseños anteriores).
+  const legacyBadge = layer("badge", "Clásico", { style: "plain", width: 300, height: 60, design: { badgeBorderWidth: 4 } });
+  assert.deepEqual(badgeTextBox(legacyBadge), { x: 0, y: 0, width: 300, height: 60 });
+  assert.equal(layerContentBounds(legacyBadge), null);
+
+  // 3. Rectángulo gráfico plain con padding (incluso sin borde) expone contentBox y escala padding en resizeCanvas.
+  const paddedCard = layer("graphic", "Tarjeta sin borde", {
+    style: "plain", x: 100, y: 200, width: 500, height: 240, color: "#ffffff",
+    design: { frameCut: 10, padding: 24 },
+  });
+  assert.equal(acceptsContainerPadding(paddedCard), true);
+  assert.equal(acceptsContainerPadding(layer("graphic", "Flecha", { style: "arrow" })), false);
+  assert.deepEqual(rectContentBounds(paddedCard), { x: 124, y: 224, width: 452, height: 192 });
+  assert.deepEqual(layerContentBounds(paddedCard), { x: 124, y: 224, width: 452, height: 192 });
+
+  // Al cambiar un rectángulo con padding a una flecha, patchBadgeDesign limpia padding para mantener el documento válido.
+  const cleaned = patchBadgeDesign(paddedCard, { style: "arrow" });
+  assert.equal(cleaned?.padding, undefined);
+
+  // resizeCanvas escala design.padding junto con los bordes y el documento cumple el contrato.
+  const doc = { ...blank("Tarjetas", 1000, 1000), layers: [{ ...badgeCard, wordStyles: styled }, paddedCard] };
+  assert.equal(documentSchema.safeParse(doc).success, true);
+  const resized = resizeCanvas(doc, 500, 500);
+  assert.equal(resized.layers[0].design?.padding, 10);
+  assert.equal(resized.layers[1].design?.padding, 12);
+
+  // normalizeRecipe mueve padding suelto dentro de set.design y documentContract registra design.padding.
+  const normalized = normalizeRecipe({
+    name: "Normaliza padding",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [{ op: "add", kind: "badge", name: "Tarjeta", set: { text: "Hola", padding: 20 } }],
+  }) as { changes: Array<{ set: { design?: { padding?: number } } }> };
+  assert.equal(normalized.changes[0].set.design?.padding, 20);
+  assert.deepEqual(documentContract().design.intervals.padding, [0, 400]);
+
+  // containerEmptySpaceWarnings respeta design.padding al sugerir recommendedHeight.
+  const tallPaddedCard = layer("graphic", "Tarjeta alta", {
+    style: "plain", x: 80, y: 80, width: 500, height: 420, color: "#ffffff",
+    design: { padding: 30 },
+  });
+  const innerTitle = layer("text", "Título", { x: 110, y: 110, width: 440, height: 60, text: "Corto" });
+  const emptyWarnings = containerEmptySpaceWarnings(
+    { ...blank("Espacio", 1080, 1350), layers: [tallPaddedCard, innerTitle] },
+    [
+      { index: 0, name: tallPaddedCard.name, kind: "graphic", bounds: { x: 80, y: 80, width: 500, height: 420 }, contentBox: rectContentBounds(tallPaddedCard) },
+      { index: 1, name: innerTitle.name, kind: "text", bounds: { x: 110, y: 110, width: 440, height: 60 }, text: { bounds: { x: 110, y: 110, width: 200, height: 40 } } },
+    ],
+  );
+  assert.equal(emptyWarnings.length, 1);
+  // 40 px de contenido + 30 px de padding arriba y abajo = 100 px.
+  assert.equal(emptyWarnings[0].recommendedHeight, 100);
+
+  // 4. formatChangeError y formatSeriesSlideError nombran la capa, la lámina y separan shared vs cambios de la lámina.
+  const changeErr = formatChangeError(17, { op: "style-word", layer: "Frase" }, Error("No se encontró la palabra."));
+  assert.equal(changeErr, "Cambio 18 (style-word · capa «Frase»): No se encontró la palabra.");
+  assert.equal(
+    formatSeriesSlideError(2, "la-chispa", Error(`page.evaluate: Error: ${changeErr}`), 4),
+    "Lámina 2 («la-chispa») · Cambio 14 de la lámina (paso 18 en total, style-word · capa «Frase»): No se encontró la palabra.",
+  );
+  const sharedErr = formatChangeError(2, { op: "edit", layer: "Progreso" }, Error("Propiedad inválida."));
+  assert.equal(
+    formatSeriesSlideError(1, "portada", Error(sharedErr), 4),
+    "Lámina 1 («portada») · Cambio 3 de shared (edit · capa «Progreso»): Propiedad inválida.",
+  );
+  // También traduce rutas de validación Zod (`changes.N`) al índice real en `shared` o `slides[i].changes`.
+  assert.equal(
+    formatSeriesSlideError(2, "la-chispa", Error("changes.5.set.color: Color inválido"), 4),
+    "Lámina 2 («la-chispa») · slides[1].changes[1].set.color: Color inválido",
+  );
+  assert.equal(
+    formatSeriesSlideError(1, "portada", Error("changes.1.set.color: Color inválido"), 4),
+    "Lámina 1 («portada») · shared[1].set.color: Color inválido",
+  );
+  const seriesSlides = expandSeriesRecipe({
+    name: "Serie",
+    base: { type: "blank", width: 800, height: 800 },
+    shared: [{ op: "edit", layer: "Fondo", set: { color: "#ffffff" } }],
+    slides: [{ name: "Uno", changes: [] }, { name: "Dos", changes: [] }],
+  });
+  assert.equal(seriesSlides[0].sharedCount, 1);
+  assert.equal(seriesSlides[1].name, "Dos");
 });

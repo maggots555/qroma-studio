@@ -1,5 +1,6 @@
 import Konva from "konva";
 import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
+import { innerTextLayer } from "./badgeLayout";
 import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
 import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
@@ -22,7 +23,7 @@ import { canvasTextNodeName } from "./TextArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
-import { recommendTextBox, type TextBoxRecommendation } from "./textFit";
+import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { highlightSplitWarnings, type HighlightSplitWarning } from "./highlightSplitWarning";
 import { wordBreakWarnings, type WordBreakWarning } from "./wordBreakWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
@@ -31,7 +32,7 @@ import { layoutWordText } from "./wordTextLayout";
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | (LayerReference & (
-  | { code: "TEXT_SHRUNK"; reductionPx: number; recommendedBox?: TextBoxRecommendation; recommendedBubble?: BubbleBoxRecommendation }
+  | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
   | { code: "CLEAR_LIGHT_ON_DARK" }
@@ -130,9 +131,9 @@ function measureText(node: Konva.Text, item: LayerData, art: Konva.Group) {
   };
 }
 
-/** Devuelve el titular con estilos como un solo bloque y reporta el estilo dibujado de cada palabra. */
+/** Devuelve el titular o distintivo con estilos como un solo bloque y reporta el estilo dibujado de cada palabra. */
 function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
-  const layout = layoutWordText(item);
+  const layout = layoutWordText(innerTextLayer(item));
   // Lee el mismo cálculo que usa el dibujo, antes del zoom aplicado al lienzo.
   return {
     fontFamily: layout.family,
@@ -255,7 +256,7 @@ function contrastProbes(
     });
   }
   if (styled) {
-    return layoutWordText(item).lines.flatMap((line) => line.words.flatMap((word) => {
+    return layoutWordText(innerTextLayer(item)).lines.flatMap((line) => line.words.flatMap((word) => {
       const probe = contrastProbe(item, index, styled, [{
         x: line.x + word.x, y: line.y, width: word.width, height: line.height,
       }], word.ink, word.fontSize, word.bold, word.index);
@@ -385,19 +386,15 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       if (layer.text) {
         const text = layer.text;
         if (text.requestedFontSize !== null && text.fontSize < text.requestedFontSize) {
-          // La sugerencia usa la caja de la capa, en sus propios ejes incluso si está girada.
-          const recommendedBox = recommendTextBox(item, text.fontSize);
-          // Si el texto vive dentro de un globo de cómic, sugiere también el tamaño del globo para evitar prueba y error.
+          // Diagnostica causa (alto, ancho o salto extra de renglón), tamaño sugerido y cajas en los ejes de la capa.
+          const diagnosis = diagnoseTextShrink(item, text.fontSize, text.lines.length);
+          const recommendedBox = diagnosis?.recommendedBox;
           const hostBubble = recommendedBox ? findBubbleForText(item, doc.layers) : null;
           const recommendedBubble = hostBubble && recommendedBox
-            ? recommendBubbleForText(hostBubble.bubble, hostBubble.index, item, recommendedBox)
-            : undefined;
+            ? recommendBubbleForText(hostBubble.bubble, hostBubble.index, item, recommendedBox) : undefined;
           warnings.push({
-            ...reference,
-            code: "TEXT_SHRUNK",
-            reductionPx: text.requestedFontSize - text.fontSize,
-            ...(recommendedBox && { recommendedBox }),
-            ...(recommendedBubble && { recommendedBubble }),
+            ...reference, code: "TEXT_SHRUNK", reductionPx: text.requestedFontSize - text.fontSize,
+            ...diagnosis, ...(recommendedBubble && { recommendedBubble }),
           });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });

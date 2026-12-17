@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
+import { formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 import { obsoleteSlideFilenames, outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
@@ -447,11 +448,17 @@ export async function writeSeriesComposition(
       const pendingRenames = [];
       // Renderiza cada lámina en orden dentro de la misma página sin usar descargas de navegador (evita el tope de 10 en Chromium).
       for (const item of expanded) {
-        const { qromaBase64, pngBase64, ...design } = await page.evaluate(
-          async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources }) =>
-            (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources),
-          { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources },
-        );
+        let rendered;
+        try {
+          rendered = await page.evaluate(
+            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources }) =>
+              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources),
+            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources },
+          );
+        } catch (error) {
+          throw Error(formatSeriesSlideError(item.index + 1, item.name ?? item.slug, error, item.sharedCount ?? 0));
+        }
+        const { qromaBase64, pngBase64, ...design } = rendered;
         const staged = await inPhase(`guardar lámina ${item.index + 1}`, () =>
           stageRenderedPair(directory, item.slug, qromaBase64, pngBase64, !owned, tempToken, tempFiles),
         );

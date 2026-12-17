@@ -27,7 +27,7 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "padding",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",

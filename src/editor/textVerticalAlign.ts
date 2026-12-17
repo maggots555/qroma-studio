@@ -7,21 +7,22 @@ import type { LayerData } from "./model";
 export const textVerticalAligns = ["top", "middle", "bottom"] as const;
 export type TextVerticalAlign = (typeof textVerticalAligns)[number];
 
-/** Indica si la capa permite elegir la alineación vertical de su contenido textual. */
+/** Indica si la capa permite elegir la alineación vertical de su contenido textual (texto libre o distintivo sin imagen). */
 export function acceptsTextVerticalAlign(item: Pick<LayerData, "kind" | "assetId">) {
-  return item.kind === "text" && !item.assetId;
+  return !item.assetId && (item.kind === "text" || item.kind === "badge");
 }
 
 /**
  * Resuelve la alineación vertical efectiva que usará Konva o el trazador por palabra.
- * Una referencia explícita (por ejemplo en logos o distintivos) tiene prioridad sobre el campo guardado.
+ * Una referencia explícita (por ejemplo en logos) tiene prioridad sobre el campo guardado;
+ * en distintivos conserva `"middle"` por defecto cuando `design.verticalAlign` se omite.
  */
 export function effectiveVerticalAlign(
   item: Pick<LayerData, "kind" | "assetId" | "design">,
   override?: TextVerticalAlign,
 ): TextVerticalAlign {
   if (override) return override;
-  if (item.kind === "badge") return "middle";
+  if (item.kind === "badge" && !item.assetId) return item.design?.verticalAlign ?? "middle";
   return acceptsTextVerticalAlign(item) ? (item.design?.verticalAlign ?? "top") : "top";
 }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { arcArrowheads, arcLimits } from "./arcGeometry";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
+import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
@@ -43,7 +44,9 @@ export const layerDesignSchema = z.strictObject({
   textCurve: number.min(textCurveLimits.min).max(textCurveLimits.max)
     .describe("Curvatura del texto en arco, de -100 (sonrisa hacia abajo) a 100 (bóveda hacia arriba). 0 lo deja recto.").optional(),
   verticalAlign: z.enum(textVerticalAligns)
-    .describe("Alineación vertical dentro de la caja de texto: top, middle o bottom.").optional(),
+    .describe("Alineación vertical dentro de la caja de texto o distintivo: top, middle o bottom.").optional(),
+  padding: number.min(containerPaddingLimits.min).max(containerPaddingLimits.max)
+    .describe("Relleno interior uniforme en píxeles del diseño (0 a 400) para distintivos y rectángulos gráficos plain sin imagen.").optional(),
   // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.
   textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
   // El resaltado por renglón pinta pastillas detrás de cada línea de texto (0 apagado, 1 opaco).
@@ -55,7 +58,8 @@ export const layerDesignSchema = z.strictObject({
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
   shadowStyle: z.enum(shadowStyles)
     .describe("Estilo de sombra para texto, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
-  frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max).optional(),
+  frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
+    .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso y distintivos plain.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
   reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
     .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),

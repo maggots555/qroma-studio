@@ -1,4 +1,5 @@
 import { badgeBorderLimits } from "./badgeBorder";
+import { containerPaddingLimits } from "./badgeLayout";
 import { designLimits } from "./designs";
 import type { LayerData } from "./model";
 import { photoStickerLimits } from "./photoStyle";
@@ -12,17 +13,18 @@ function clampPx(value: number, min: number, max: number) {
 }
 
 /**
- * Escala los grosores guardados en píxeles dentro de `layer.design` al cambiar el tamaño del lienzo.
+ * Escala los grosores y rellenos guardados en píxeles dentro de `layer.design` al cambiar el tamaño del lienzo.
  * Recibe el objeto `design` actual de la capa y el factor uniforme `scale`; devuelve un `design`
- * nuevo solo si había contorno de texto, borde de distintivo o borde sticker que ajustar.
+ * nuevo solo si había contorno de texto, borde de distintivo, borde sticker o relleno interior que ajustar.
  */
 export function scaledLayerDesign(design: LayerData["design"], scale: number): LayerData["design"] {
   if (!design) return design;
   const hasOutline = (design.textOutlineWidth ?? 0) > 0;
   const hasBorder = (design.badgeBorderWidth ?? 0) > 0;
   const hasSticker = (design.photoStickerWidth ?? 0) > 0;
-  if (!hasOutline && !hasBorder && !hasSticker) return design;
-  // Los contornos y bordes están en píxeles del anuncio: al escalar conservan su peso visual sin apagarse.
+  const hasPadding = (design.padding ?? 0) > 0;
+  if (!hasOutline && !hasBorder && !hasSticker && !hasPadding) return design;
+  // Los contornos, bordes y rellenos están en píxeles del anuncio: al escalar conservan su proporción visual.
   return {
     ...design,
     ...(hasOutline && {
@@ -44,6 +46,13 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
         design.photoStickerWidth! * scale,
         0.1,
         photoStickerLimits.max,
+      ),
+    }),
+    ...(hasPadding && {
+      padding: clampPx(
+        design.padding! * scale,
+        0.1,
+        containerPaddingLimits.max,
       ),
     }),
   };

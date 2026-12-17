@@ -1,4 +1,5 @@
 import Konva from "konva";
+import { badgeTextBox, innerTextLayer } from "./badgeLayout";
 import { isConnector } from "./connectors";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
@@ -13,6 +14,7 @@ import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
 import { canvasFontSpec, hasItalicFace, konvaFontStyle } from "./typography";
+import { acceptsWordStyles } from "./wordStyles";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
 
 export type LocalWord = {
@@ -86,23 +88,27 @@ function openPlainText(item: LayerData, verticalAlign: TextVerticalAlign) {
   });
 }
 
-/** Devuelve las palabras en coordenadas locales de una capa de texto. */
+/** Devuelve las palabras en coordenadas locales de una capa de texto o distintivo sin imagen. */
 export function localWordBoxes(item: LayerData): LocalWord[] {
-  if (!item.text.trim() || item.kind !== "text") return [];
-  if (hasCurvedText(item)) {
-    return layoutCurvedText(item).words.map((word) => ({
+  if (!item.text.trim() || !acceptsWordStyles(item)) return [];
+  const offset = item.kind === "badge" ? badgeTextBox(item) : { x: 0, y: 0 };
+  const inner = innerTextLayer(item);
+  const shift = (word: LocalWord): LocalWord =>
+    offset.x || offset.y ? { ...word, x: word.x + offset.x, y: word.y + offset.y } : word;
+  if (hasCurvedText(inner)) {
+    return layoutCurvedText(inner).words.map((word) => shift({
       index: word.index, text: word.text, line: word.line, ...word.bounds,
     }));
   }
-  if (hasWordText(item)) {
-    return layoutWordText(item).lines.flatMap((line, lineIndex) => line.words.map((word) => ({
+  if (hasWordText(inner)) {
+    return layoutWordText(inner).lines.flatMap((line, lineIndex) => line.words.map((word) => shift({
       index: word.index, text: word.text, line: lineIndex,
       x: line.x + word.x, y: line.y, width: word.width, height: line.height,
     })));
   }
-  const node = openPlainText(item, effectiveVerticalAlign(item));
+  const node = openPlainText(inner, effectiveVerticalAlign(item));
   try {
-    return wordsOnTextNode(node);
+    return wordsOnTextNode(node).map(shift);
   } finally {
     node.destroy();
   }
@@ -122,7 +128,7 @@ export function referenceBox(item: LayerData, word?: number, place: AnchorPlace 
     }
     return layerBounds(item);
   }
-  if (item.kind !== "text") throw Error("La palabra solo se usa cuando la referencia es texto.");
+  if (!acceptsWordStyles(item)) throw Error("La palabra solo se usa cuando la referencia es texto o distintivo sin imagen.");
   const local = localWordBoxes(item).find((entry) => entry.index === word);
   if (!local) throw Error(`La capa «${item.name}» no tiene la palabra ${word}.`);
   return localBoxOnLayer(item, local);

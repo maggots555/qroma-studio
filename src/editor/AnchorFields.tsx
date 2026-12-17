@@ -5,6 +5,7 @@ import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
 import { layerContentBounds } from "./shapeContentBox";
 import { anchorLayerPatch, localWordBoxes } from "./textMeasure";
+import { acceptsWordStyles } from "./wordStyles";
 import "./AnchorFields.css";
 
 const outsideSides: { id: AnchorSide; label: string }[] = [
@@ -38,8 +39,8 @@ export function AnchorFields({
   const [word, setWord] = useState("");
   const [fontsReady, setFontsReady] = useState(false);
   const target = others.find((layer) => layer.id === targetId) ?? others[0];
-  // Las palabras solo se ofrecen cuando la referencia es texto. El resto usa la caja completa.
-  const words = fontsReady && target?.kind === "text" ? localWordBoxes(target) : [];
+  // Las palabras se ofrecen cuando la referencia es texto o distintivo sin imagen. El resto usa la caja completa.
+  const words = fontsReady && target && acceptsWordStyles(target) ? localWordBoxes(target) : [];
 
   useEffect(() => {
     let live = true;
@@ -122,7 +123,7 @@ export function AnchorFields({
       <button type="button" onClick={apply}>Anclar</button>
       <p className="anchor-note">
         {usesInnerContentBox
-          ? "Usa la zona útil interior de esta forma (sin borde ni picos). Si la mueves, ancla de nuevo."
+          ? "Usa la zona útil interior de esta forma (sin borde, relleno ni picos). Si la mueves, ancla de nuevo."
           : place === "inside"
             ? "Escribe la posición dentro de la referencia. Si la mueves, ancla de nuevo."
             : "Escribe la posición. Si mueves la referencia, ancla de nuevo."}

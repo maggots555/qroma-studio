@@ -1,7 +1,7 @@
 import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
-import { resolveWordStyles } from "./wordStyles";
+import { acceptsWordStyles, resolveWordStyles } from "./wordStyles";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 
@@ -13,9 +13,9 @@ type Widths = { width: number; ascent: number; descent: number };
 // Este contexto solo mide. El contexto del lienzo dibuja con los mismos atributos.
 let measuring: CanvasRenderingContext2D | undefined;
 
-/** Distingue el texto con estilos guardados de los documentos que siguen usando el texto de Konva. */
+/** Distingue el texto o distintivo con estilos guardados de los documentos que siguen usando el texto de Konva. */
 export function hasWordText(item: LayerData) {
-  return item.kind === "text" && !item.assetId && Boolean(item.wordStyles?.words.length);
+  return acceptsWordStyles(item) && Boolean(item.wordStyles?.words.length);
 }
 
 /** Divide el texto en palabras, espacios y saltos conservando los índices usados por el inspector. */

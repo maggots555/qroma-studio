@@ -4212,4 +4212,64 @@ test("crea una plantilla con color inicial de fondo y la duplica como nueva lám
   await expect(inspector.getByLabel("Color", { exact: true })).toHaveValue("#f7f3eb");
 });
 
+/** Comprueba en pantalla: estilo por palabra y relleno en distintivos, relleno en tarjetas gráficas y aviso de salto extra en texto. */
+test("el inspector edita estilo por palabra y relleno en distintivos, padding en tarjetas y explica saltos extra de renglón", async ({ page }) => {
+  const doc = blank("Mejoras de motor", 1080, 1350, "#fbf4ea");
+  doc.layers.push(
+    layer("badge", "Tarjeta consejo", {
+      style: "plain", x: 72, y: 80, width: 610, height: 160,
+      color: "#ffffff", ink: "#2b2340", font: "Bricolage Grotesque", fontSize: 30,
+      bold: false, align: "left", text: "Separa datos de deseos",
+    }),
+    layer("graphic", "Caja tarjeta", {
+      style: "plain", x: 72, y: 280, width: 600, height: 200, color: "#ffffff",
+    }),
+    layer("text", "Titular salto", {
+      x: 72, y: 520, width: 936, height: 290, font: "Bricolage Grotesque", fontSize: 120,
+      bold: true, ink: "#2b2340", text: "La versión\nque inventamos",
+      design: { leading: 1 },
+    }),
+  );
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "mejoras.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. El distintivo abre Estilo por palabra, Alineación vertical, Relleno interior y Esquinas redondeadas.
+  await layers.getByRole("button", { name: "Tarjeta consejo", exact: true }).click();
+  const topAlignButton = inspector.getByRole("button", { name: "Alinear arriba", exact: true });
+  await expect(topAlignButton).toBeVisible();
+  await topAlignButton.click();
+  await expect(topAlignButton).toHaveAttribute("aria-pressed", "true");
+
+  const badgePadding = inspector.getByRole("slider", { name: "Relleno interior" });
+  await badgePadding.fill("24");
+  await expect(badgePadding).toHaveValue("24");
+
+  const badgeCorners = inspector.getByRole("slider", { name: "Esquinas redondeadas" });
+  await badgeCorners.fill("12");
+  await expect(badgeCorners).toHaveValue("12");
+
+  await inspector.getByText("Estilo por palabra", { exact: true }).click();
+  await expect(inspector.getByLabel("Palabra del texto")).toBeVisible();
+  await inspector.getByLabel("Peso de la palabra").selectOption("bold");
+  await expect(inspector.getByLabel("Peso de la palabra")).toHaveValue("bold");
+
+  // 2. El rectángulo gráfico plain también expone Relleno interior (padding).
+  await layers.getByRole("button", { name: "Caja tarjeta", exact: true }).click();
+  const cardPadding = inspector.getByRole("slider", { name: "Relleno interior" });
+  await cardPadding.fill("20");
+  await expect(cardPadding).toHaveValue("20");
+
+  // 3. El titular que salta de 2 a 3 renglones muestra el diagnóstico de salto y permite conservar 2 renglones.
+  await layers.getByRole("button", { name: "Titular salto", exact: true }).click();
+  await expect(inspector.getByText(/Al tamaño actual salta de 2 a 3 renglones\. Para conservar 2, usa \d+ px de ancho o baja el tamaño a \d+ px/)).toBeVisible();
+});
+
 

@@ -43,14 +43,18 @@ export function rectBorderGeometry(
 
 /**
  * Calcula la zona segura interior (en coordenadas del diseño) de un rectángulo gráfico `plain`
- * descontando por completo el grosor de su borde exterior (`strokeWidth` por cada lado).
- * Permite anclar o recortar capas dentro de una viñeta sin pisar nunca su borde cómic.
+ * descontando el grosor de su borde exterior (`strokeWidth`) y su relleno interior (`design.padding`)
+ * por cada lado, garantizando al menos 1 × 1 px útiles aunque el margen sea grande.
+ * Permite anclar o medir capas dentro de una tarjeta o viñeta sin pisar nunca el borde ni calcular márgenes a mano.
  */
 export function rectContentBounds(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design">,
 ): Bounds {
   const { strokeWidth } = rectBorderGeometry(item);
-  const innerW = Math.max(1, item.width - strokeWidth * 2);
-  const innerH = Math.max(1, item.height - strokeWidth * 2);
-  return localBoxOnLayer(item, { x: strokeWidth, y: strokeWidth, width: innerW, height: innerH });
+  const padding = Math.max(0, item.design?.padding ?? 0);
+  const insetX = Math.min(strokeWidth + padding, Math.max(0, (item.width - 1) / 2));
+  const insetY = Math.min(strokeWidth + padding, Math.max(0, (item.height - 1) / 2));
+  const innerW = Math.max(1, item.width - insetX * 2);
+  const innerH = Math.max(1, item.height - insetY * 2);
+  return localBoxOnLayer(item, { x: insetX, y: insetY, width: innerW, height: innerH });
 }

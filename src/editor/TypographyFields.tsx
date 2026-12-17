@@ -12,6 +12,7 @@ import { TextBoxSuggestion } from "./TextBoxSuggestion";
 import { fontNames, type LayerData } from "./model";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign } from "./textVerticalAlign";
 import { acceptsItalic, changeLayerFont } from "./typography";
+import { acceptsWordStyles } from "./wordStyles";
 
 /** Ajusta fuente, tamaño y estilo desde la misma sección de texto del inspector. */
 export function TypographyFields({ item, fontsReady, change }: {
@@ -40,7 +41,7 @@ export function TypographyFields({ item, fontsReady, change }: {
       </select>
     </label>
     <NumberField label="Tamaño" value={item.fontSize} min={1} max={8192} onChange={(fontSize) => change({ fontSize })} />
-    {item.kind === "text" && !item.assetId && <TextBoxSuggestion item={item} fontsReady={fontsReady} />}
+    {acceptsWordStyles(item) && <TextBoxSuggestion item={item} fontsReady={fontsReady} />}
     <div className="segments">
       <button type="button" aria-label="Negrita" aria-pressed={item.bold} onClick={() => change({ bold: !item.bold })}>
         <b>B</b>

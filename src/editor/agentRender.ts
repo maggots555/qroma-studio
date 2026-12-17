@@ -24,6 +24,7 @@ import {
   type PhotoCatalogCategory,
 } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
+import { formatSeriesSlideError } from "./recipeErrorContext";
 import { expandSeriesRecipe, selectSeriesSlides } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
@@ -363,11 +364,19 @@ export async function measureSeries(
   let slideWidth = 1080;
   let slideHeight = 1080;
   for (const item of expanded) {
-    const doc = await compose(item.recipe, archive, localIds);
-    slideWidth = doc.width;
-    slideHeight = doc.height;
-    const report = await measureDocument(doc, originalLayerIds);
-    const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
+    let doc: TemplateDocument;
+    let report: Awaited<ReturnType<typeof measureDocument>>;
+    let warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
+    try {
+      doc = await compose(item.recipe, archive, localIds);
+      slideWidth = doc.width;
+      slideHeight = doc.height;
+      report = await measureDocument(doc, originalLayerIds);
+      warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
+    } catch (error) {
+      // Incluye el número/nombre de la lámina y separa pasos de shared vs pasos propios para depurar al instante.
+      throw Error(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
+    }
     const counts = countWarningsBySeverity(warnings);
     totalWarnings += counts.total;
     totalIssues += counts.issueCount;

@@ -1,6 +1,7 @@
 import { isArcStyle } from "./arcGeometry";
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
 import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
+import { acceptsContainerPadding } from "./badgeLayout";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
@@ -89,6 +90,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsLayerFlip(target)
   ) {
     const { flip: _flip, flipY: _flipY, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar un rectángulo plain con relleno a una forma que no usa padding, limpia el campo para mantener el documento válido.
+  if (
+    item.design?.padding !== undefined
+    && patch.design?.padding === undefined
+    && !acceptsContainerPadding(target)
+  ) {
+    const { padding: _padding, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

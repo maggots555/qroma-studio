@@ -39,6 +39,7 @@ import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { resolveRecipeGradient } from "./recipeDesignFields";
+import { formatChangeError } from "./recipeErrorContext";
 
 // Carga las plantillas una vez y registra las diagonales SVG que sus capas usan como imágenes.
 const templates = presets();
@@ -484,10 +485,8 @@ export async function compose(
     ...brandAssetIdSet(),
   ]);
   for (const [index, change] of changes.entries()) {
-    try {
-      await applyChange(doc, change, imageIds);
-    } catch (error) {
-      throw Error(`Cambio ${index + 1} (${change.op}): ${error instanceof Error ? error.message : String(error)}`);
+    try { await applyChange(doc, change, imageIds); } catch (error) {
+      throw Error(formatChangeError(index, change, error));
     }
   }
   // Las máscaras se conservan al abrir el paquete o son generadas por el propio retoque.

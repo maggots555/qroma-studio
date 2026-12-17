@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type Konva from "konva";
+import { innerTextLayer } from "./badgeLayout";
 import { layerTextLimit, type LayerData } from "./model";
 import { effectiveVerticalAlign, verticalTextOffset, type TextVerticalAlign } from "./textVerticalAlign";
 import { layoutCurvedText } from "./curvedTextLayout";
@@ -31,13 +32,14 @@ export function canvasTextLayout(node: Konva.Text) {
   };
 }
 
-/** Coloca el campo nativo sobre la caja completa de un texto con estilos por palabra o curvatura. */
+/** Coloca el campo nativo sobre la caja completa de un texto o distintivo con estilos por palabra o curvatura. */
 export function canvasWordTextLayout(node: Konva.Shape, item: LayerData): ReturnType<typeof canvasTextLayout> {
   const { x, y, rotation } = node.getAbsoluteTransform(node.getStage() ?? undefined).decompose();
-  const text = hasCurvedText(item) ? layoutCurvedText(item) : layoutWordText(item);
-  // El borrador usa la tipografía general. Al confirmar, el lienzo vuelve a componer los estilos o el arco sobre el texto nuevo.
+  const inner = innerTextLayer(item);
+  const text = hasCurvedText(inner) ? layoutCurvedText(inner) : layoutWordText(inner);
+  // El borrador usa la tipografía general y las dimensiones útiles (descontando padding/recortes en distintivos).
   return {
-    x, y, rotation, width: item.width, height: item.height, fontFamily: fontFamilyStack(text.family), bold: item.bold, italic: Boolean(item.italic),
+    x, y, rotation, width: inner.width, height: inner.height, fontFamily: fontFamilyStack(text.family), bold: item.bold, italic: Boolean(item.italic),
     fontSize: text.fontSize, lineHeight: text.leading, letterSpacing: text.fontSize * text.tracking,
     align: item.align, verticalAlign: effectiveVerticalAlign(item), lines: text.lines.length,
   };

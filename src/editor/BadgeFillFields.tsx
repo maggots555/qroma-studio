@@ -3,9 +3,10 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
+import { containerPaddingLimits } from "./badgeLayout";
 import type { LayerData, PaletteAgreement } from "./model";
 
-/** Edita el borde, el color sólido o los dos colores y el ángulo del distintivo seleccionado. */
+/** Edita el borde, el relleno interior, las esquinas y el color sólido o degradado del distintivo seleccionado. */
 export function BadgeFillFields({ item, change, palette }: {
   item: LayerData;
   change: (patch: Partial<LayerData>) => void;
@@ -19,6 +20,12 @@ export function BadgeFillFields({ item, change, palette }: {
   const borderAvailable = acceptsBadgeBorder(item);
   const borderWidth = design?.badgeBorderWidth ?? 0;
   const borderColor = design?.badgeBorderColor ?? item.ink;
+  const padding = design?.padding ?? 0;
+  // Muestra en porcentaje la curvatura actual de la cápsula cuando frameCut todavía no se fijó a mano.
+  const defaultCut = Math.min(
+    designLimits.frameCut.max,
+    Math.max(designLimits.frameCut.min, Math.round((Math.min(item.height / 2, 35) / Math.max(1, Math.min(item.width, item.height))) * 100)),
+  );
   return <>
     {available && <label>
       Relleno del distintivo
@@ -28,6 +35,26 @@ export function BadgeFillFields({ item, change, palette }: {
         <option value="gradient">Degradado</option>
       </select>
     </label>}
+    <DesignRange
+      label="Relleno interior"
+      {...containerPaddingLimits}
+      step={1}
+      value={padding}
+      unit=" px"
+      onChange={(value) => {
+        const { padding: _removed, ...rest } = design ?? {};
+        change({ design: value > 0 ? { ...rest, padding: value } : Object.keys(rest).length ? rest : undefined });
+      }}
+    />
+    {item.style === "plain" && (
+      <DesignRange
+        label="Esquinas redondeadas"
+        {...designLimits.frameCut}
+        value={design?.frameCut ?? defaultCut}
+        unit=" %"
+        onChange={(frameCut) => change({ design: { ...design, frameCut } })}
+      />
+    )}
     <label className="color-line">
       {colorLabel}
       <input type="color" value={item.color} onChange={(event) => change({ color: event.target.value })} />

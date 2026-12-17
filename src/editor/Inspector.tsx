@@ -32,6 +32,7 @@ import { PhotoRetouchFields } from "./PhotoRetouchFields";
 import { TypographyFields } from "./TypographyFields";
 import { BadgeFillFields } from "./BadgeFillFields";
 import { WordStyleFields } from "./WordStyleFields";
+import { acceptsWordStyles } from "./wordStyles";
 import { useBrandKit } from "./useBrandKit";
 import type { LayerLayoutAction } from "./layerLayout";
 
@@ -204,7 +205,7 @@ function TransformFields({ item, patch }: { item: LayerData; patch: (change: Par
 /**
  * Permite a Diseño configurar la capa seleccionada, incluido qué podrá modificar Producción.
  * Cuando la capa está bloqueada, ofrece desbloquearla antes de editar sus propiedades.
- * Ofrece estilos, espaciado, contorno y sombra para las capas con texto dibujado, y formato por palabra para el texto.
+ * Ofrece estilos, espaciado, contorno y sombra para las capas con texto dibujado, y formato por palabra para texto y distintivos.
  * Muestra la caja sugerida cuando se encoge una capa de texto.
  * Al seleccionar varias capas, muestra alineación y distribución o las propiedades de un grupo guardado.
  * El conector se edita por sus dos extremos y el grosor de la línea.
@@ -308,7 +309,7 @@ export function Inspector({
                 )}
               </Section>
             )}
-            {l.kind === "text" && !l.assetId && (
+            {acceptsWordStyles(l) && (
               <Section name="Estilo por palabra" defaultOpen={false}>
                 <WordStyleFields item={l} change={change} palette={document?.palette} />
               </Section>

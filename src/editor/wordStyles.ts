@@ -6,6 +6,11 @@ type WordStyle = StoredStyles["words"][number];
 export type WordFormat = Omit<WordStyle, "index">;
 export type WordFormatPatch = { [Key in keyof WordFormat]?: WordFormat[Key] | null };
 
+/** Indica si una capa admite estilos independientes por palabra (capas de texto y distintivos sin imagen). */
+export function acceptsWordStyles(item: Pick<LayerData, "kind" | "assetId">): boolean {
+  return !item.assetId && (item.kind === "text" || item.kind === "badge");
+}
+
 /** Divide el texto por espacios. La puntuación queda con la palabra que acompaña. */
 export function textWords(text: string): string[] {
   return text.match(/\S+/gu) ?? [];
@@ -147,14 +152,14 @@ export function resolveStyleWordIndex(text: string, selector: StyleWordSelector)
 
 /**
  * Guarda el estilo de una palabra o frase consecutiva sobre el texto actual (elegida por índice o por `match`).
- * Valida primero que la capa sea de texto y un valor nulo restaura el ajuste de la capa.
+ * Valida primero que la capa sea de texto o distintivo sin imagen; un valor nulo restaura el ajuste de la capa.
  */
 export function styleWord(
   item: LayerData,
   target: number | StyleWordSelector,
   patch: WordFormatPatch | null,
 ): StoredStyles | undefined {
-  if (item.kind !== "text" || item.assetId) throw Error("El estilo por palabra se aplica a una capa de texto.");
+  if (!acceptsWordStyles(item)) throw Error("El estilo por palabra se aplica a una capa de texto o a un distintivo sin imagen.");
   const indices = typeof target === "number" ? [target] : resolveStyleWordIndices(item.text, target);
   const totalWords = textWords(item.text).length;
   const styles = resolveWordStyles(item.text, item.wordStyles);

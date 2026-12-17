@@ -1,4 +1,5 @@
 import { z, ZodError } from "zod";
+import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
 
 const MAX_SERIES_SLIDES = 12;
@@ -21,7 +22,9 @@ const seriesSchema = z.strictObject({
 /** Receta individual ya lista para pasar al mismo motor `composeDocument` / `measureComposition`. */
 export type ExpandedSlideRecipe = {
   index: number;
+  name: string;
   slug: string;
+  sharedCount: number;
   recipe: Record<string, unknown>;
 };
 
@@ -81,10 +84,17 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     // La paleta de la lámina (si viene) prevalece sobre la paleta general de la serie.
     const palette = slide.palette !== undefined ? slide.palette : parsed.palette;
     if (palette !== undefined) combined.palette = structuredClone(palette);
-    const normalized = normalizeRecipe(combined) as Record<string, unknown>;
+    let normalized: Record<string, unknown>;
+    try {
+      normalized = normalizeRecipe(combined) as Record<string, unknown>;
+    } catch (error) {
+      throw Error(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+    }
     return {
       index,
+      name,
       slug: slideFileSlug(name, index),
+      sharedCount: parsed.shared.length,
       recipe: normalized,
     };
   });

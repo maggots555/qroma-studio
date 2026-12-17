@@ -1,5 +1,6 @@
 import { diagonalDesignOf, diagonalDesignPatch, diagonalDesigns } from "./diagonals";
 import { arcArrowheads, arcLimits, arcSettings, isArcStyle } from "./arcGeometry";
+import { containerPaddingLimits } from "./badgeLayout";
 import { isFrameStrokeStyle } from "./frameGeometry";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, defaultGradientEnd, defaultGradientMiddle, defaultLineHeight,
@@ -243,17 +244,30 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
       });
     }} />
     {item.style === "plain" && (
-      <DesignRange
-        label="Esquinas redondeadas"
-        min={0}
-        max={designLimits.frameCut.max}
-        value={item.design?.frameCut ?? 0}
-        unit=" %"
-        onChange={(value) => {
-          const { frameCut: _removed, ...rest } = item.design ?? {};
-          change({ design: value > 0 ? { ...rest, frameCut: value } : Object.keys(rest).length ? rest : undefined });
-        }}
-      />
+      <>
+        <DesignRange
+          label="Esquinas redondeadas"
+          min={0}
+          max={designLimits.frameCut.max}
+          value={item.design?.frameCut ?? 0}
+          unit=" %"
+          onChange={(value) => {
+            const { frameCut: _removed, ...rest } = item.design ?? {};
+            change({ design: value > 0 ? { ...rest, frameCut: value } : Object.keys(rest).length ? rest : undefined });
+          }}
+        />
+        <DesignRange
+          label="Relleno interior"
+          {...containerPaddingLimits}
+          step={1}
+          value={item.design?.padding ?? 0}
+          unit=" px"
+          onChange={(value) => {
+            const { padding: _removed, ...rest } = item.design ?? {};
+            change({ design: value > 0 ? { ...rest, padding: value } : Object.keys(rest).length ? rest : undefined });
+          }}
+        />
+      </>
     )}
     <GraphicFillFields item={item} change={change} palette={palette} />
     {isBubbleStyle(item.style) && (

@@ -121,10 +121,13 @@ function recommendedContainerHeight(
     const targetInnerHeight = Math.ceil(contentHeight + padY * 2);
     return bubbleSizeForContent(item.style, innerBox.width, targetInnerHeight, item.design, borderWidth).height;
   }
-  // Para tarjetas rectangulares usa un margen vertical cómodo, aprovechando el margen superior si ya era equilibrado.
-  const padY = topGap >= minRecommendedPaddingY && topGap <= maxRecommendedPaddingY
-    ? Math.round(topGap)
-    : defaultCardPaddingY;
+  // Para tarjetas rectangulares respeta design.padding si está definido; si no, usa un margen cómodo.
+  const explicitPadding = item.design?.padding;
+  const padY = explicitPadding !== undefined && explicitPadding > 0
+    ? Math.round(explicitPadding)
+    : topGap >= minRecommendedPaddingY && topGap <= maxRecommendedPaddingY
+      ? Math.round(topGap)
+      : defaultCardPaddingY;
   const { strokeWidth } = rectBorderGeometry(item);
   return Math.ceil(contentHeight + padY * 2 + strokeWidth * 2);
 }

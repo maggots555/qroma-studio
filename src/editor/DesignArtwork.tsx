@@ -13,6 +13,7 @@ import { EditorialTexture } from "./EditorialTextures";
 import { isEditorialPattern } from "./editorialPatterns";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
 import { badgeBorderProps } from "./badgeBorder";
+import { badgeCornerRadius, badgeTextBox } from "./badgeLayout";
 
 /** Dibuja el degradado en la caja de la capa. Los fondos Espectro anteriores conservan su paleta original. */
 export function GradientArtwork({ item }: { item: LayerData }) {
@@ -256,26 +257,19 @@ function BadgePlate({ item }: { item: LayerData }) {
       <Line points={[width - fold, inset, width - inset, fold, width - fold, fold]} closed fill="#000000" opacity={0.2} />
     </>;
   }
-  // La misma figura contiene tanto el relleno sólido como el degradado, el borde y la sombra.
+  // La misma figura contiene tanto el relleno sólido como el degradado, el borde, las esquinas y la sombra.
   return <Rect x={inset} y={inset} width={Math.max(1, width - inset * 2)} height={Math.max(1, height - inset * 2)}
     {...badgeFillProps(item)} {...border} {...shadow}
-    cornerRadius={style === "badgeSquare" ? 0 : Math.min(height / 2, 35)} />;
+    cornerRadius={badgeCornerRadius(item)} />;
 }
 
-/** Ajusta el texto dentro de las placas nuevas, con espacio para recortes, perforaciones y bordes. */
+/** Ajusta el texto dentro de la placa respetando recortes estructurales, borde y relleno interior `design.padding`. */
 export function BadgeArtwork({ item, fontsReady }: { item: LayerData; fontsReady: boolean }) {
-  const { width, height, style } = item;
-  const edge = Math.min(width, height);
-  // Las placas anteriores conservan la caja original. Los diseños con adornos tienen márgenes internos.
-  const stamp = style === "badgeStamp";
-  const left = stamp ? width * 0.19 : style === "badgeTag" ? edge * 0.43
-    : style === "badgeTicket" || style === "badgeDouble" || style === "badgePennant" || style === "badgeFold" ? edge * 0.16 : 0;
-  const right = stamp ? left : style === "badgePennant" || style === "badgeFold" || style === "badgeTab" ? edge * 0.31 : left && edge * 0.16;
-  const top = stamp ? height * 0.19 : style === "badgeDouble" ? edge * 0.13 : 0;
+  const inner = badgeTextBox(item);
   return <>
     <BadgePlate item={item} />
-    <Group x={left} y={top}>
-      <TextArtwork item={{ ...item, width: width - left - right, height: height - top * 2 }} fontsReady={fontsReady} />
+    <Group x={inner.x} y={inner.y}>
+      <TextArtwork item={{ ...item, width: inner.width, height: inner.height }} fontsReady={fontsReady} />
     </Group>
   </>;
 }

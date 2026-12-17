@@ -2,7 +2,8 @@ import { z } from "zod";
 import { diagonalBandStyles } from "./diagonals";
 import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFrames, techDesigns } from "./designs";
 import { graphicStyles } from "./graphics";
-import { textWords } from "./wordStyles";
+import { acceptsWordStyles, textWords } from "./wordStyles";
+import { validateContainerPadding } from "./badgeLayout";
 import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaledConnector } from "./connectors";
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
@@ -222,8 +223,8 @@ export const documentSchema = z
             message: "Fija el extremo a una capa existente distinta de un fondo o conector" });
         }
       }
-      if (item.wordStyles && (item.kind !== "text" || item.assetId)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "wordStyles"], message: "Usa estilos por palabra en una capa de texto" });
+      if (item.wordStyles && !acceptsWordStyles(item)) {
+        ctx.addIssue({ code: "custom", path: ["layers", index, "wordStyles"], message: "Usa estilos por palabra en una capa de texto o en un distintivo sin imagen" });
       }
       // La cursiva solo se acepta cuando la capa puede dibujar una variante auténtica.
       if ((item.italic || item.wordStyles?.words.some((word) => word.italic)) && !acceptsItalic(item)) {
@@ -264,10 +265,10 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", bubbleField],
           message: "Usa la cola de globo solo en speechBubble, thoughtBubble o shoutBubble" });
       }
-      // La alineación vertical explícita solo aplica a capas de texto libre.
+      // La alineación vertical explícita aplica a capas de texto libre y distintivos sin imagen.
       if (item.design?.verticalAlign !== undefined && !acceptsTextVerticalAlign(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "verticalAlign"],
-          message: "Usa la alineación vertical en una capa de texto sin imagen" });
+          message: "Usa la alineación vertical en una capa de texto o un distintivo sin imagen" });
       }
       // Los logos y adornos con imagen conservan los controles de encuadre propios de su tipo.
       if (item.photoZoom !== undefined && item.kind !== "photo") {
@@ -298,6 +299,7 @@ export const documentSchema = z
       }
       validateLayerClip(item, index, layers, ctx);
       validateLayerFlip(item, index, ctx);
+      validateContainerPadding(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();

@@ -3551,6 +3551,187 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta estilos por palabra, alineación vertical, padding y esquinas en distintivo y padding en tarjeta gráfica",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "tarjeta-badge-valida",
+        "revision": 0,
+        "name": "Tarjeta distintivo",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "card-badge",
+            "name": "Consejo 1",
+            "kind": "badge",
+            "x": 72,
+            "y": 430,
+            "width": 610,
+            "height": 150,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#2b2340",
+            "text": "Separa datos\nde deseos",
+            "wordStyles": {
+              "text": "Separa datos\nde deseos",
+              "words": [
+                { "index": 0, "bold": true, "fontSize": 34 },
+                { "index": 3, "ink": "#6a4fc9", "highlight": "#dcd0ff" }
+              ]
+            },
+            "fontSize": 26,
+            "font": "Bricolage Grotesque",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": ["text"],
+            "style": "plain",
+            "design": {
+              "frameCut": 12,
+              "padding": 24,
+              "verticalAlign": "top",
+              "badgeBorderWidth": 4,
+              "badgeBorderColor": "#2b2340"
+            }
+          },
+          {
+            "id": "card-rect",
+            "name": "Tarjeta base",
+            "kind": "graphic",
+            "x": 72,
+            "y": 620,
+            "width": 610,
+            "height": 180,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fbf4ea",
+            "ink": "#2b2340",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "frameCut": 10, "padding": 20 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza padding en una capa de texto libre",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "padding-texto-invalido",
+        "revision": 0,
+        "name": "Padding en texto",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 100,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#2b2340",
+            "text": "Hola",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "padding": 20 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza padding mayor al tope de 400 px",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "padding-gigante-invalido",
+        "revision": 0,
+        "name": "Padding gigante",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "b1",
+            "name": "Distintivo",
+            "kind": "badge",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2b2340",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "padding": 450 }
+          }
+        ]
+      }
     }
   ]
 }

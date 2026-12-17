@@ -1,4 +1,5 @@
 import { shapeBorderGeometry } from "./badgeBorder";
+import { badgeContentBounds, hasBadgeContentBox } from "./badgeLayout";
 import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
 import { layerFlipState } from "./layerFlip";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
@@ -75,14 +76,18 @@ export function shapeContentBounds(
 
 /**
  * Devuelve la zona segura interior (`contentBox`) en píxeles del anuncio para cualquier capa contenedor:
- * globos de cómic, rectángulos gráficos con borde cómic y formas vectoriales contenedor.
- * Devuelve `null` si la capa no define una zona interior propia.
+ * globos de cómic, rectángulos gráficos con borde o `padding`, distintivos con relleno o márgenes propios
+ * y formas vectoriales contenedor.
+ * Devuelve `null` si la capa no define una zona interior propia distinta de su caja exterior.
  */
 export function layerContentBounds(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design">,
 ): Bounds | null {
   if (acceptsBubbleTail(item)) return bubbleContentBounds(item);
-  if (isPlainGraphicRect(item) && (item.design?.badgeBorderWidth ?? 0) > 0) return rectContentBounds(item);
+  if (isPlainGraphicRect(item) && ((item.design?.badgeBorderWidth ?? 0) > 0 || (item.design?.padding ?? 0) > 0)) {
+    return rectContentBounds(item);
+  }
+  if (hasBadgeContentBox(item)) return badgeContentBounds(item);
   if (hasShapeContentBox(item)) return shapeContentBounds(item);
   return null;
 }
