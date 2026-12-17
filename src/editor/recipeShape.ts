@@ -56,7 +56,7 @@ const opAliases: Record<string, string> = {
   edit: "edit", update: "edit", cambiar: "edit", modify: "edit",
   remove: "remove", delete: "remove", eliminar: "remove",
   move: "move", mover: "move",
-  anchor: "anchor", anclar: "anchor", place: "anchor",
+  anchor: "anchor", anclar: "anchor", place: "anchor", fitcontainer: "fit-container", "ajustar-contenedor": "fit-container",
 };
 
 // La foto no se guarda como photoId. El documento usa assetId con el id del catálogo.
@@ -454,12 +454,12 @@ function normalizeChange(change: unknown, index: number) {
   } else if (hinted) {
     next.op = hinted;
     // Un edit a veces trae name en vez de layer. name suelto no es un campo del cambio.
-    if (["edit", "remove", "move", "style-word", "retouch", "anchor", "connect"].includes(hinted)
+    if (["edit", "remove", "move", "style-word", "retouch", "anchor", "connect", "fit-container"].includes(hinted)
       && !hasLayerReference && typeof next.name === "string") {
       next.layer = next.name;
       delete next.name;
     }
-    if (hinted === "anchor" || hinted === "connect") {
+    if (hinted === "anchor" || hinted === "connect" || hinted === "fit-container") {
       normalizeSpatialChange(hinted, next, set);
     }
   } else if (hasLayerReference) {

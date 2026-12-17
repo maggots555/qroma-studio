@@ -5142,6 +5142,116 @@ test("el MCP compone conectores curvos, reporta trayectoria y ofrece pistas acci
   }
 });
 
+/** Comprueba por MCP `innerMargins` en tarjetas `plain` y la operación `fit-container` (`height` y `both`). */
+test("el MCP reporta innerMargins en tarjetas plain y ajusta su altura con fit-container", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. El esquema compacto expone la operación `fit-container` con sus opciones y valores permitidos.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: {
+        operations: Record<string, { required: string[]; optional: string[]; values?: Record<string, string[]> }>;
+      };
+    };
+    expect(schemaData.schema.operations["fit-container"]).toMatchObject({
+      required: ["layer"],
+      optional: expect.arrayContaining(["padding", "axis", "layers"]),
+      values: { axis: ["height", "both"] },
+    });
+
+    // 2. Sin fit-container, una tarjeta alta reporta innerMargins desbalanceados (abajo >> arriba).
+    const baseChanges = [
+      {
+        op: "add", kind: "graphic", name: "Tarjeta",
+        set: {
+          style: "plain", x: 72, y: 120, width: 756, height: 280, color: "#e8a838",
+          design: { frameCut: 10, badgeBorderWidth: 4, badgeBorderColor: "#1d1b18" },
+        },
+      },
+      {
+        op: "add", kind: "text", name: "Etiqueta",
+        set: {
+          x: 108, y: 148, width: 684, height: 32,
+          font: "Bricolage Grotesque", fontSize: 20, bold: true, ink: "#1d1b18",
+          text: "EL CORTOCIRCUITO SOCIAL",
+        },
+      },
+      {
+        op: "add", kind: "text", name: "Texto",
+        set: {
+          x: 108, y: 188, width: 684, height: 140,
+          font: "Bricolage Grotesque", fontSize: 24, bold: false, ink: "#1d1b18",
+          text: "Dos renglones breves dentro de una tarjeta que antes tenía tres líneas.",
+        },
+      },
+    ];
+
+    type CardMeasured = {
+      name: string;
+      bounds: { x: number; y: number; width: number; height: number };
+      innerMargins?: { top: number; bottom: number; left: number; right: number; recommendedHeight: number };
+    };
+
+    const beforeRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: { name: "Antes de fit-container", base: { type: "blank", width: 900, height: 600, color: "#f5efe4" }, changes: baseChanges },
+      },
+    });
+    expect(beforeRes.isError, JSON.stringify(beforeRes.content)).not.toBe(true);
+    const beforeCard = (toolData(beforeRes) as { layers: CardMeasured[] }).layers.find((entry) => entry.name === "Tarjeta");
+    expect(beforeCard?.innerMargins).toBeDefined();
+    expect(beforeCard!.innerMargins!.bottom - beforeCard!.innerMargins!.top).toBeGreaterThan(80);
+    expect(beforeCard!.innerMargins!.recommendedHeight).toBeLessThan(210);
+
+    // 3. Aplicar `fit-container` iguala el margen inferior al superior conservando el ancho de columna.
+    const afterRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Después de fit-container",
+          base: { type: "blank", width: 900, height: 600, color: "#f5efe4" },
+          changes: [...baseChanges, { op: "fit-container", layer: "Tarjeta", axis: "height" }],
+        },
+      },
+    });
+    expect(afterRes.isError, JSON.stringify(afterRes.content)).not.toBe(true);
+    const afterCard = (toolData(afterRes) as { layers: CardMeasured[] }).layers.find((entry) => entry.name === "Tarjeta");
+    expect(afterCard?.bounds.width).toBe(756);
+    expect(afterCard?.bounds.height).toBeLessThan(210);
+    expect(afterCard?.innerMargins).toBeDefined();
+    expect(Math.abs(afterCard!.innerMargins!.top - afterCard!.innerMargins!.bottom)).toBeLessThanOrEqual(1.5);
+
+    // 4. Con `axis: "both"`, `padding: 28` y `layers` explícitas envuelve con 28 px en los 4 lados.
+    const bothRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "fit-container ambos ejes",
+          base: { type: "blank", width: 900, height: 600, color: "#f5efe4" },
+          changes: [
+            ...baseChanges,
+            { op: "fit-container", layer: "Tarjeta", axis: "both", padding: 28, layers: ["Etiqueta", "Texto"] },
+          ],
+        },
+      },
+    });
+    expect(bothRes.isError, JSON.stringify(bothRes.content)).not.toBe(true);
+    const bothCard = (toolData(bothRes) as { layers: CardMeasured[] }).layers.find((entry) => entry.name === "Tarjeta");
+    expect(bothCard?.innerMargins).toBeDefined();
+    expect(Math.abs(bothCard!.innerMargins!.top - 28)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(bothCard!.innerMargins!.bottom - 28)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(bothCard!.innerMargins!.left - 28)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(bothCard!.innerMargins!.right - 28)).toBeLessThanOrEqual(1.5);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

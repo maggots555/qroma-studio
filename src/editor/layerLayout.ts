@@ -101,7 +101,7 @@ export function insetBox(layer: RotatedBounds, target: Bounds, gap: number) {
 }
 
 /** Calcula una caja que contiene todos los rectángulos ya proyectados al anuncio. */
-function unionBounds(boxes: readonly Bounds[]): Bounds | null {
+export function unionBounds(boxes: readonly Bounds[]): Bounds | null {
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((box) => box.x));
   const y = Math.min(...boxes.map((box) => box.y));

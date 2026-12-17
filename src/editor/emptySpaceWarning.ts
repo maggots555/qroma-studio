@@ -52,6 +52,8 @@ export type EmptySpaceWarning = {
   contentHeight: number;
   emptyHeightPx: number;
   occupancyPercent: number;
+  topMarginPx: number;
+  bottomMarginPx: number;
   recommendedHeight: number;
 };
 
@@ -219,6 +221,8 @@ export function containerEmptySpaceWarnings(
       contentHeight: Math.round(contentHeight),
       emptyHeightPx: Math.round(emptyHeightPx),
       occupancyPercent: Math.round(occupancy * 100),
+      topMarginPx: Math.round(clampedMinY - innerBox.y),
+      bottomMarginPx: Math.round((innerBox.y + innerBox.height) - clampedMaxY),
       recommendedHeight,
     });
   }

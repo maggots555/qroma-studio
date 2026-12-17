@@ -14,7 +14,8 @@ import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
 import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
-import { anchorLayerPatch } from "./textMeasure";
+import { fitContainerChangeSchema, resolveFitContainerChange } from "./containerFit";
+import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
 import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
   renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
@@ -127,6 +128,7 @@ const compositionSchema = z.strictObject({
       gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
         .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
     }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1 y opcionalmente gap en píxeles; sin to usa x e y en píxeles del anuncio."),
+    fitContainerChangeSchema(layerRef),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
     z.strictObject({ op: z.literal("rename-group"), group: groupNameSchema, name: groupNameSchema }),
@@ -401,6 +403,10 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       Object.assign(item, resolveConnectChange(item, target, change));
       break;
     }
+    case "fit-container":
+      await ensureDocumentFonts(doc);
+      Object.assign(item, resolveFitContainerChange(item, layers, change, (ref) => findLayer(layers, ref), localMeasuredTextBounds));
+      break;
   }
 }
 

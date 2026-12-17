@@ -14,6 +14,7 @@ import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { GraphicFillFields } from "./GraphicFillFields";
 import { BubbleFields } from "./BubbleFields";
+import { CardFitControl } from "./CardFitControl";
 import { FlipFields } from "./FlipFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
@@ -268,6 +269,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
             change({ design: value > 0 ? { ...rest, padding: value } : Object.keys(rest).length ? rest : undefined });
           }}
         />
+        <CardFitControl item={item} layers={layers} fontsReady={fontsReady} change={change} />
       </>
     )}
     <GraphicFillFields item={item} change={change} palette={palette} />

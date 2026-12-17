@@ -66,6 +66,9 @@ import {
 } from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles, compactStyleNote } from "../../src/editor/compactCatalog";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
+import {
+  analyzeCardContainer, fitContainerPatch, measuredCardInnerMargins,
+} from "../../src/editor/containerFit";
 import { containerEmptySpaceWarnings } from "../../src/editor/emptySpaceWarning";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
@@ -3097,4 +3100,112 @@ test("conectores con curva suave (route: curve), trayectoria auditable y pistas 
     ratio: 2.1, minimum: 4.5, fontSize: 16, bold: false, opacity: 1,
   });
   assert.deepEqual(trulyLow, {});
+});
+
+test("analyzeCardContainer, fitContainerPatch y normalización de fit-container ajustan tarjetas y globos", () => {
+  const doc = blank("Tarjetas simétricas", 1080, 1350);
+  const card = layer("graphic", "Tarjeta", {
+    style: "plain", x: 72, y: 200, width: 936, height: 240, color: "#e8a838",
+    design: { badgeBorderWidth: 4, badgeBorderColor: "#1d1b18" },
+  });
+  const label = layer("text", "Etiqueta", { x: 108, y: 228, width: 864, height: 34, text: "RESUMEN" });
+  const body = layer("text", "Cuerpo", { x: 108, y: 270, width: 864, height: 140, text: "Solo dos renglones." });
+  doc.layers.push(card, label, body);
+
+  // Simula los renglones reales dibujados (el cuerpo ocupa 66 px aunque su caja mida 140 px).
+  const realBoxes = new Map([
+    [label.id, { x: 108, y: 228, width: 160, height: 26 }],
+    [body.id, { x: 108, y: 270, width: 720, height: 66 }],
+  ]);
+  const measureChild = (entry: LayerData) => realBoxes.get(entry.id) ?? null;
+
+  // 1. analyzeCardContainer mide márgenes respecto al interior del borde (strokeWidth = 4 -> innerY = 204..436).
+  // Contenido va de y=228 a y=336 (alto 108 px) -> top = 24, bottom = 100.
+  const analysis = analyzeCardContainer(card, doc.layers, { canvasWidth: 1080, canvasHeight: 1350, measureChild });
+  assert.ok(analysis);
+  assert.equal(analysis.margins.top, 24);
+  assert.equal(analysis.margins.bottom, 100);
+  // Altura recomendada = 108 + 24*2 + 4*2 = 164 px.
+  assert.equal(analysis.margins.recommendedHeight, 164);
+
+  // 2. fitContainerPatch (axis: height) conserva ancho y deja margen superior = inferior = 24 px.
+  const heightPatch = fitContainerPatch(card, doc.layers, { axis: "height", measureChild });
+  assert.equal(heightPatch.x, undefined);
+  assert.equal(heightPatch.width, undefined);
+  assert.equal(heightPatch.y, 200);
+  assert.equal(heightPatch.height, 164);
+
+  // 3. Cuando la tarjeta tiene design.padding, fitContainerPatch respeta ese relleno arriba y abajo.
+  const paddedCard = { ...card, design: { ...card.design, padding: 32 } };
+  const paddedPatch = fitContainerPatch(paddedCard, [doc.layers[0], paddedCard, label, body], { measureChild });
+  // y = 228 - 32 - 4 = 192; height = 108 + 32*2 + 4*2 = 180.
+  assert.equal(paddedPatch.y, 192);
+  assert.equal(paddedPatch.height, 180);
+
+  // 4. Con axis: "both", padding explícito y explicitLayers envuelve exactamente X, Y, ancho y alto.
+  const bothPatch = fitContainerPatch(card, doc.layers, {
+    axis: "both", padding: 20, explicitLayers: [label, body], measureChild,
+  });
+  // Contenido: x=108..828 (w=720), y=228..336 (h=108); strokeWidth=4 -> x=84, y=204, w=768, h=156.
+  assert.equal(bothPatch.x, 84);
+  assert.equal(bothPatch.y, 204);
+  assert.equal(bothPatch.width, 768);
+  assert.equal(bothPatch.height, 156);
+
+  // 5. También ajusta globos (speechBubble) manteniendo su cuerpo útil centrado sobre el texto interior.
+  const bubble = layer("graphic", "Globo", {
+    style: "speechBubble", x: 100, y: 100, width: 320, height: 220, color: "#ffffff",
+    design: { bubbleTailSide: "bottom", badgeBorderWidth: 3 },
+  });
+  const bubbleText = layer("text", "Texto globo", { x: 140, y: 140, width: 200, height: 48, text: "Hola mundo" });
+  const bubblePatch = fitContainerPatch(bubble, [bubble, bubbleText], {
+    padding: 12, axis: "both",
+    measureChild: (entry) => entry.id === bubbleText.id ? { x: 140, y: 140, width: 200, height: 48 } : null,
+  });
+  assert.ok(bubblePatch.height < bubble.height);
+  assert.ok(typeof bubblePatch.x === "number" && typeof bubblePatch.width === "number");
+
+  // 6. Validaciones de seguridad: bloqueado, girado, estilo no contenedor o vacío.
+  assert.throws(() => fitContainerPatch({ ...card, locked: true }, doc.layers, { measureChild }), /Desbloquea/);
+  assert.throws(() => fitContainerPatch({ ...card, rotation: 15 }, doc.layers, { measureChild }), /girado/);
+  assert.throws(() => fitContainerPatch(layer("graphic", "Flecha", { style: "arrow" }), doc.layers), /rectángulo gráfico plain o un globo/);
+  const emptyCard = layer("graphic", "Vacía", { style: "plain", x: 50, y: 900, width: 200, height: 120 });
+  assert.throws(() => fitContainerPatch(emptyCard, [emptyCard]), /No hay capas visibles/);
+
+  // 7. measuredCardInnerMargins usa text.bounds y opaqueBounds de la medición real; emptySpaceWarning expone top/bottom.
+  const snapshots = [
+    { index: 0, name: doc.layers[0].name, kind: "background" as const, bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+    { index: 1, name: card.name, kind: "graphic" as const, bounds: { x: 72, y: 200, width: 936, height: 240 } },
+    { index: 2, name: label.name, kind: "text" as const, bounds: { x: 108, y: 228, width: 864, height: 34 }, text: { bounds: realBoxes.get(label.id)! } },
+    { index: 3, name: body.name, kind: "text" as const, bounds: { x: 108, y: 270, width: 864, height: 140 }, text: { bounds: realBoxes.get(body.id)! } },
+  ];
+  const marginsMap = measuredCardInnerMargins(doc, snapshots);
+  assert.deepEqual(marginsMap.get(1), { top: 24, bottom: 100, left: 32, right: 176, recommendedHeight: 164 });
+
+  const tallCardDoc = { ...doc, layers: [doc.layers[0], { ...card, height: 340 }, label, body] };
+  const emptyList = containerEmptySpaceWarnings(tallCardDoc, [
+    snapshots[0],
+    { ...snapshots[1], bounds: { x: 72, y: 200, width: 936, height: 340 } },
+    snapshots[2],
+    snapshots[3],
+  ]);
+  assert.equal(emptyList.length, 1);
+  assert.equal(emptyList[0].topMarginPx, 28);
+  assert.equal(emptyList[0].bottomMarginPx, 204);
+
+  // 8. normalizeRecipe traduce alias en español para fit-container y sube padding/axis/layers desde set.
+  const normalized = normalizeRecipe({
+    name: "Ajuste tarjeta",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [
+      { op: "ajustar-contenedor", name: "Tarjeta", set: { padding: 20, axis: "ambos", layers: ["Etiqueta", "Cuerpo"] } },
+      { op: "fit-container", layer: "Tarjeta", axis: "altura" },
+    ],
+  }) as { changes: Array<{ op?: string; layer?: string; padding?: number; axis?: string; layers?: string[] }> };
+  assert.equal(normalized.changes[0].op, "fit-container");
+  assert.equal(normalized.changes[0].layer, "Tarjeta");
+  assert.equal(normalized.changes[0].padding, 20);
+  assert.equal(normalized.changes[0].axis, "both");
+  assert.deepEqual(normalized.changes[0].layers, ["Etiqueta", "Cuerpo"]);
+  assert.equal(normalized.changes[1].axis, "height");
 });

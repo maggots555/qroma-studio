@@ -4,7 +4,7 @@ import { isConnector } from "./connectors";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
 import {
-  anchorOrigin, insetBox, insetOrigin, layerBounds, layerSelectionBounds, localBoxOnLayer,
+  anchorOrigin, insetBox, insetOrigin, layerBounds, layerSelectionBounds, localBoxOnLayer, unionBounds,
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
@@ -111,6 +111,37 @@ export function localMeasuredLines(item: LayerData): Array<{ text: string; width
   } finally {
     node.destroy();
   }
+}
+
+/**
+ * Devuelve la caja visual real (en coordenadas del anuncio) de los renglones dibujados de una capa de texto,
+ * sin contar el espacio vacío sobrante de `item.height`. Devuelve `null` si no es texto o está vacío.
+ * Comparte el mismo motor de medición local que `localMeasuredLines` para que el Inspector y `fit-container`
+ * calculen exactamente los mismos márgenes que `qroma_medir`.
+ */
+export function localMeasuredTextBounds(item: LayerData): Bounds | null {
+  if (item.kind !== "text" || !item.text.trim()) return null;
+  let localLines: Bounds[];
+  if (hasCurvedText(item)) {
+    const layout = layoutCurvedText(item);
+    const boxes = layout.lines.map((line) => line.bounds).filter((box) => box.width > 0);
+    localLines = boxes.length ? boxes : [layout.bounds];
+  } else if (hasWordText(item)) {
+    const layout = layoutWordText(item);
+    localLines = layout.lines
+      .filter((line) => line.width > 0)
+      .map((line) => ({ x: line.x, y: line.y, width: line.width, height: line.height }));
+  } else {
+    const node = openPlainText(item, effectiveVerticalAlign(item));
+    try {
+      localLines = konvaLineBoxes(node).filter((box) => box.width > 0);
+    } finally {
+      node.destroy();
+    }
+  }
+  if (!localLines.length) return null;
+  const projected = localLines.map((box) => localBoxOnLayer(item, box));
+  return unionBounds(projected);
 }
 
 /** Devuelve las palabras en coordenadas locales de una capa de texto o distintivo sin imagen. */

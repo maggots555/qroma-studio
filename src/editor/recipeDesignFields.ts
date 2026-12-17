@@ -215,6 +215,10 @@ const spatialSideAliases: Record<string, string> = {
 const anchorPlaceAliases: Record<string, string> = {
   outside: "outside", inside: "inside", fuera: "outside", dentro: "inside",
 };
+const fitContainerAxisAliases: Record<string, "height" | "both"> = {
+  height: "height", alto: "height", altura: "height", vertical: "height", y: "height",
+  both: "both", ambos: "both", ambas: "both", todo: "both", xy: "both",
+};
 
 /**
  * Normaliza los campos de dirección y posición de `anchor` y `connect` en una receta,
@@ -244,6 +248,16 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     }
     if (typeof next.side === "string" && spatialSideAliases[fold(next.side)]) {
       next.side = spatialSideAliases[fold(next.side)];
+    }
+  } else if (hinted === "fit-container") {
+    for (const key of ["padding", "axis", "layers"] as const) {
+      if (next[key] === undefined && set[key] !== undefined) {
+        next[key] = set[key];
+        delete set[key];
+      }
+    }
+    if (typeof next.axis === "string" && fitContainerAxisAliases[fold(next.axis)]) {
+      next.axis = fitContainerAxisAliases[fold(next.axis)];
     }
   }
 }

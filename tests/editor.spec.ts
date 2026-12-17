@@ -4488,5 +4488,53 @@ test("busca memes y varias emociones con coma y ajusta la separación del conect
   expect(curvedArrow?.connector?.curve).toBe(-0.6);
 });
 
+/** Comprueba el control «Ajustar tarjeta al contenido» en el Inspector para tarjetas rectangulares plain. */
+test("ajusta una tarjeta plain al contenido desde el inspector con márgenes simétricos", async ({ page }) => {
+  const doc = blank("Prueba ajustar tarjeta", 900, 700);
+  const card = layer("graphic", "Tarjeta resumen", {
+    x: 80, y: 120, width: 740, height: 320, style: "plain", color: "#e8a838",
+    design: { badgeBorderWidth: 4, badgeBorderColor: "#1d1b18", frameCut: 10 },
+  });
+  const title = layer("text", "Encabezado", {
+    x: 112, y: 148, width: 676, height: 34, font: "Bricolage Grotesque", fontSize: 22, bold: true, ink: "#1d1b18",
+    text: "EL CORTOCIRCUITO SOCIAL",
+  });
+  const paragraph = layer("text", "Párrafo", {
+    x: 112, y: 190, width: 676, height: 140, font: "Bricolage Grotesque", fontSize: 26, bold: false, ink: "#1d1b18",
+    text: "Dos líneas cortas dentro de una tarjeta demasiado alta.",
+  });
+  doc.layers.push(card, title, paragraph);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "tarjeta-alta.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await layers.getByRole("button", { name: "Tarjeta resumen", exact: true }).click();
+
+  const fitButton = inspector.getByRole("button", { name: "Ajustar tarjeta al contenido", exact: true });
+  await fitButton.scrollIntoViewIfNeeded();
+  await expect(fitButton).toBeVisible();
+  await expect(inspector.getByText(/Márgenes actuales: arriba \d+ px · abajo \d+ px/)).toBeVisible();
+
+  await fitButton.click();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const adjusted = exported.layers.find((item) => item.name === "Tarjeta resumen");
+  expect(adjusted).toBeDefined();
+  // La tarjeta bajó sustancialmente desde 320 px conservando su ancho de columna de 740 px.
+  expect(adjusted!.width).toBe(740);
+  expect(adjusted!.height).toBeLessThan(210);
+  expect(adjusted!.height).toBeGreaterThan(120);
+});
+
 
 

@@ -19,6 +19,7 @@ import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, glyphSamplePoints, type ContrastProbe, type ContrastWarning } from "./readability";
 import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
+import { measuredCardInnerMargins, type ContainerInnerMargins } from "./containerFit";
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
 import { canvasFont } from "./fonts";
 import { safeAreaForDocument } from "./safeArea";
@@ -50,6 +51,8 @@ type MeasuredLayer = {
   bounds: Bounds;
   /** Caja segura interior en píxeles para globos, rectángulos con borde cómic y formas contenedor (sellos, círculos, estrellas, etc.). */
   contentBox?: Bounds;
+  /** Márgenes internos reales (arriba, abajo, izquierda, derecha y altura recomendada) de una tarjeta `plain` con contenido. */
+  innerMargins?: ContainerInnerMargins;
   /** Caja visible real sin píxeles transparentes en píxeles del anuncio, para capas photo con fondo recortado. */
   opaqueBounds?: Bounds;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
@@ -442,6 +445,10 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
     warnings.push(...paletteWarnings(doc));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));
+    for (const [cardIndex, margins] of measuredCardInnerMargins(doc, layers)) {
+      const target = layers.find((entry) => entry.index === cardIndex);
+      if (target) target.innerMargins = margins;
+    }
     // El grupo reporta la caja de todos sus miembros, que es la esquina que usa transform-group.
     const groups = doc.groups?.map((group) => {
       const members = groupLayers(doc, group);
