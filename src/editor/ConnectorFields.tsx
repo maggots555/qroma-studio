@@ -1,7 +1,7 @@
 import { BrandColorChoices } from "./BrandColorChoices";
 import {
-  connectorBendLimits, connectorCaps, connectorDashes, connectorEndpointPatch, connectorFraction,
-  connectorOutlineLimits, connectorPoints, connectorRoutes, connectorSettings, connectorThickness,
+  connectorBendLimits, connectorCaps, connectorCurveLimits, connectorDashes, connectorEndpointPatch, connectorFraction,
+  connectorGapLimits, connectorOutlineLimits, connectorPoints, connectorRoutes, connectorSettings, connectorThickness,
   defaultConnectorOutlineColor, isConnectorTarget,
   type ConnectorDash, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
@@ -13,7 +13,7 @@ import "./ConnectorFields.css";
 
 // Las etiquetas nombran los remates, trazados, patrones y puertos que el lienzo y el MCP guardan en el documento v1.
 const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha" };
-const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°" };
+const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°", curve: "Curva suave" };
 const dashLabels: Record<ConnectorDash, string> = { solid: "Continua", dashed: "Guiones", dotted: "Punteada" };
 const sideLabels: Record<ConnectorSide, string> = {
   auto: "Automático (borde más cercano)",
@@ -37,9 +37,9 @@ export function ConnectorFields({ item, layers, change, palette }: {
   const points = connectorPoints(item, byId);
   const settings = connectorSettings(item);
 
-  /** Escribe un extremo libre en píxeles o fijo en proporciones (manual o borde automático) de su capa. */
-  function setPoint(end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false) {
-    change(connectorEndpointPatch(item, end, point, target, auto));
+  /** Escribe un extremo libre en píxeles o fijo en proporciones (manual, borde automático y separación `gap`) de su capa. */
+  function setPoint(end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false, gap?: number) {
+    change(connectorEndpointPatch(item, end, point, target, auto, gap));
   }
 
   return <>
@@ -54,12 +54,23 @@ export function ConnectorFields({ item, layers, change, palette }: {
     </label>
     {settings.route !== "straight" && (
       <DesignRange
-        label="Posición del quiebre"
+        label={settings.route === "curve" ? "Posición de la curva" : "Posición del quiebre"}
         value={Math.round(settings.bend * 100)}
         min={Math.round(connectorBendLimits.min * 100)}
         max={Math.round(connectorBendLimits.max * 100)}
         unit=" %"
         onChange={(percent) => change({ connector: { bend: percent / 100 } })}
+      />
+    )}
+    {settings.route === "curve" && (
+      <DesignRange
+        label="Arqueo de la curva"
+        value={Math.round(settings.curve * 100)}
+        min={Math.round(connectorCurveLimits.min * 100)}
+        max={Math.round(connectorCurveLimits.max * 100)}
+        step={5}
+        unit=" %"
+        onChange={(percent) => change({ connector: { curve: percent / 100 } })}
       />
     )}
     <NumberField label="Grosor del conector (px)" value={settings.thickness} {...connectorThickness}
@@ -126,18 +137,27 @@ export function ConnectorFields({ item, layers, change, palette }: {
           </select>
         </label>
         {reference && portMode && (
-          <label>
-            Anclaje de {end === "start" ? "inicio" : "final"}
-            <select value={portMode} onChange={(event) => {
-              const chosen = connectorSides.find((value) => value === event.target.value);
-              if (!chosen) return;
-              const port = connectorPortPatch(chosen);
-              setPoint(end, port.point, reference, port.auto);
-            }}>
-              {connectorSides.map((value) => <option key={value} value={value}>{sideLabels[value]}</option>)}
-              {portMode === "custom" && <option value="custom" disabled>Personalizado</option>}
-            </select>
-          </label>
+          <>
+            <label>
+              Anclaje de {end === "start" ? "inicio" : "final"}
+              <select value={portMode} onChange={(event) => {
+                const chosen = connectorSides.find((value) => value === event.target.value);
+                if (!chosen) return;
+                const port = connectorPortPatch(chosen);
+                setPoint(end, port.point, reference, port.auto);
+              }}>
+                {connectorSides.map((value) => <option key={value} value={value}>{sideLabels[value]}</option>)}
+                {portMode === "custom" && <option value="custom" disabled>Personalizado</option>}
+              </select>
+            </label>
+            <DesignRange
+              label={`Separación de ${end === "start" ? "inicio" : "final"}`}
+              {...connectorGapLimits}
+              value={Math.round(settings[end].gap ?? 0)}
+              unit=" px"
+              onChange={(gap) => setPoint(end, { x: settings[end].x, y: settings[end].y }, reference, Boolean(settings[end].auto), gap)}
+            />
+          </>
         )}
         <div className="fields">
           {(["x", "y"] as const).map((axis) => (

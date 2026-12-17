@@ -3732,6 +3732,110 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta conector con ruta curve y arqueo dentro de -1 a 1",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-curva-valido",
+        "revision": 0,
+        "name": "Conector curvo",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "c1",
+            "name": "Curva evolutiva",
+            "kind": "graphic",
+            "x": 120,
+            "y": 240,
+            "width": 600,
+            "height": 320,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#d95d39",
+            "ink": "#1d1b18",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "connector",
+            "connector": {
+              "start": { "x": 0, "y": 1 },
+              "end": { "x": 1, "y": 0 },
+              "thickness": 8,
+              "startCap": "dot",
+              "endCap": "arrow",
+              "route": "curve",
+              "bend": 0.7,
+              "curve": -0.6
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza conector con curve fuera del rango -1 a 1",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "conector-curva-invalido",
+        "revision": 0,
+        "name": "Conector curvo inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "c1",
+            "name": "Curva inválida",
+            "kind": "graphic",
+            "x": 120,
+            "y": 240,
+            "width": 600,
+            "height": 320,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#d95d39",
+            "ink": "#1d1b18",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "connector",
+            "connector": {
+              "route": "curve",
+              "curve": 1.5
+            }
+          }
+        ]
+      }
     }
   ]
 }

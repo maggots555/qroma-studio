@@ -2,7 +2,7 @@ import { z, ZodError } from "zod";
 import type { AgentArchive } from "./agentArchive";
 import { arcSettings } from "./arcGeometry";
 import {
-  connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences,
+  connectorGapLimits, connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences,
 } from "./connectors";
 import { connectorSides, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
@@ -124,7 +124,9 @@ const compositionSchema = z.strictObject({
         .describe("Posición horizontal. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
       y: z.number().min(-1e9).max(1e9).optional()
         .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
-    }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1; sin to usa x e y en píxeles del anuncio."),
+      gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
+        .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
+    }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1 y opcionalmente gap en píxeles; sin to usa x e y en píxeles del anuncio."),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
     z.strictObject({ op: z.literal("rename-group"), group: groupNameSchema, name: groupNameSchema }),

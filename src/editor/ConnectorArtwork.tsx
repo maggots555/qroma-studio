@@ -4,6 +4,7 @@ import {
   connectorDashArray, connectorPathPoints, connectorSettings, connectorStroke,
   type ConnectorEnd, type ConnectorPoint, type ConnectorPoints,
 } from "./connectors";
+import { pointAlongPathFromEnd, trimPolylineFromEnd } from "./connectorRouting";
 import type { ConnectorSnap } from "./connectorPorts";
 import type { LayerData } from "./model";
 
@@ -34,18 +35,18 @@ function trimEndpoint(tip: ConnectorPoint, next: ConnectorPoint, amount: number,
   };
 }
 
-/** Dibuja el mismo tramo (recto o con codos), patrón de línea, remates y borde cómic en editor, medición y PNG. */
+/** Dibuja el mismo tramo (recto, con codos o curvo), patrón de línea, remates y borde cómic en editor, medición y PNG. */
 export function ConnectorArtwork({ item, points }: { item: LayerData; points: ConnectorPoints }) {
   const { start, end } = points;
   const {
-    thickness, startCap, endCap, dash, outlineWidth, outlineColor, pointerLength, pointerWidth, dotRadius,
+    thickness, startCap, endCap, route, dash, outlineWidth, outlineColor, length, pointerLength, pointerWidth, dotRadius,
   } = connectorStroke(item, points);
   const path = connectorPathPoints(item, points);
-  // En trazos con codo redondeamos las esquinas intermedias para mantener un acabado técnico limpio.
+  // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
   const lineJoin = path.length > 2 ? "round" : "miter";
 
-  // El conector sólido sin borde conserva el nodo Arrow directo para máxima compatibilidad con diseños previos.
-  if (dash === "solid" && !(outlineWidth > 0)) {
+  // El conector sólido sin borde ni curva conserva el nodo Arrow directo para máxima compatibilidad con diseños previos.
+  if (route !== "curve" && dash === "solid" && !(outlineWidth > 0)) {
     const flatPoints = path.flatMap((point) => [point.x, point.y]);
     return <>
       <Arrow points={flatPoints}
@@ -59,29 +60,50 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
     </>;
   }
 
-  // Con guiones, puntos o borde cómic se dibuja en dos pasadas (borde detrás, relleno delante) sin costuras internas.
-  const shaft = path.map((point) => ({ ...point }));
+  // En curvas suaves, guiones, puntos o borde cómic dibujamos trazo y puntas aparte para alinear la tangente real sin costuras.
+  let shaft = path.map((point) => ({ ...point }));
   const maxTrim = shaft.length === 2 ? 0.45 : 0.9;
   const trimDist = pointerLength * 0.65;
-  if (startCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-    shaft[0] = trimEndpoint(path[0], path[1], trimDist, maxTrim);
-  }
-  if (endCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-    shaft[shaft.length - 1] = trimEndpoint(path[path.length - 1], path[path.length - 2], trimDist, maxTrim);
+  const arrowCount = Number(startCap === "arrow") + Number(endCap === "arrow");
+  let drawShaft = true;
+  if (route === "curve") {
+    // Acota el recorte en conectores diminutos con doble flecha para evitar que el trazo se invierta o deje un punto suelto.
+    const curveTrim = Math.min(trimDist, arrowCount === 2 ? length * 0.45 : length * 0.85);
+    if (startCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
+      shaft = trimPolylineFromEnd(shaft, true, curveTrim);
+    }
+    if (endCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
+      shaft = trimPolylineFromEnd(shaft, false, curveTrim);
+    }
+    // Si las puntas cubrieron casi todo el recorrido, basta pintar los triángulos sin un trazo colapsado.
+    let remainingLen = 0;
+    for (let i = 1; i < shaft.length; i += 1) {
+      remainingLen += Math.hypot(shaft[i].x - shaft[i - 1].x, shaft[i].y - shaft[i - 1].y);
+    }
+    drawShaft = remainingLen >= 0.5;
+  } else {
+    if (startCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
+      shaft[0] = trimEndpoint(path[0], path[1], trimDist, maxTrim);
+    }
+    if (endCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
+      shaft[shaft.length - 1] = trimEndpoint(path[path.length - 1], path[path.length - 2], trimDist, maxTrim);
+    }
   }
   const flatShaft = shaft.flatMap((point) => [point.x, point.y]);
   const dashPattern = connectorDashArray(dash, thickness, outlineWidth);
-  const startTri = startCap === "arrow" && path.length >= 2
-    ? arrowTriangle(path[0], path[1], pointerLength, pointerWidth) : null;
-  const endTri = endCap === "arrow" && path.length >= 2
-    ? arrowTriangle(path[path.length - 1], path[path.length - 2], pointerLength, pointerWidth) : null;
+  const startRef = route === "curve" ? pointAlongPathFromEnd(path, true, pointerLength) : path[1];
+  const endRef = route === "curve" ? pointAlongPathFromEnd(path, false, pointerLength) : path[path.length - 2];
+  const startTri = startCap === "arrow" && startRef
+    ? arrowTriangle(path[0], startRef, pointerLength, pointerWidth) : null;
+  const endTri = endCap === "arrow" && endRef
+    ? arrowTriangle(path[path.length - 1], endRef, pointerLength, pointerWidth) : null;
   const outerStroke = thickness + outlineWidth * 2;
   const hitWidth = Math.max(outerStroke, 12);
 
   return <>
     {outlineWidth > 0 && <>
-      <Line points={flatShaft} stroke={outlineColor} strokeWidth={outerStroke}
-        lineCap="round" lineJoin="round" dash={dashPattern} listening={false} />
+      {drawShaft && <Line points={flatShaft} stroke={outlineColor} strokeWidth={outerStroke}
+        lineCap="round" lineJoin="round" dash={dashPattern} listening={false} />}
       {startTri && <Line points={startTri} closed fill={outlineColor} stroke={outlineColor}
         strokeWidth={outerStroke} lineJoin="round" listening={false} />}
       {endTri && <Line points={endTri} closed fill={outlineColor} stroke={outlineColor}
@@ -89,8 +111,8 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
       {startCap === "dot" && <Circle {...start} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
       {endCap === "dot" && <Circle {...end} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
     </>}
-    <Line points={flatShaft} stroke={item.color} strokeWidth={thickness}
-      lineCap="round" lineJoin="round" dash={dashPattern} hitStrokeWidth={hitWidth} />
+    {drawShaft && <Line points={flatShaft} stroke={item.color} strokeWidth={thickness}
+      lineCap="round" lineJoin="round" dash={dashPattern} hitStrokeWidth={hitWidth} />}
     {startTri && <Line points={startTri} closed fill={item.color} stroke={item.color}
       strokeWidth={thickness} lineJoin="round" />}
     {endTri && <Line points={endTri} closed fill={item.color} stroke={item.color}

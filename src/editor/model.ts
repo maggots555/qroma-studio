@@ -209,6 +209,10 @@ export const documentSchema = z
           ctx.addIssue({ code: "custom", path: ["layers", index, "connector", end, "auto"],
             message: "El borde automático solo se usa cuando el extremo sigue a una capa" });
         }
+        if ((endpoint?.gap ?? 0) > 0 && !endpoint?.layerId) {
+          ctx.addIssue({ code: "custom", path: ["layers", index, "connector", end, "gap"],
+            message: "La separación del conector solo se usa cuando el extremo sigue a una capa" });
+        }
         const targetId = endpoint?.layerId;
         if (!targetId) continue;
         const target = layers.get(targetId);

@@ -7,7 +7,7 @@ import type { LayerData } from "./model";
 export { autoEdgeFraction };
 
 type Frame = Pick<LayerData, "x" | "y" | "width" | "height" | "rotation">;
-type EndpointLike = { x: number; y: number; layerId?: string; auto?: boolean };
+type EndpointLike = { x: number; y: number; layerId?: string; auto?: boolean; gap?: number };
 
 /** Puertos de anclaje que admite un extremo conectado a una capa (`auto` sigue dinámicamente el borde orientado al otro extremo). */
 export const connectorSides = ["auto", "top", "right", "bottom", "left", "center"] as const;
@@ -140,33 +140,37 @@ export function connectorMagneticSnap(
 }
 
 /**
- * Resuelve la operación `connect` de una receta, admitiendo `side` (`auto`, `top`, `right`, `bottom`, `left`, `center`)
- * o coordenadas `x`/`y` explícitas. Si se indica `to` sin `side` ni `x`/`y`, conecta en modo `auto`.
+ * Resuelve la operación `connect` de una receta, admitiendo `side` (`auto`, `top`, `right`, `bottom`, `left`, `center`),
+ * separación exterior `gap` en píxeles (0 a 200) cuando se fija a una capa, o coordenadas `x`/`y` explícitas.
+ * Si se indica `to` sin `side` ni `x`/`y`, conecta en modo `auto`.
  */
 export function resolveConnectChange(
   item: LayerData,
   target: LayerData | undefined,
-  change: { end: ConnectorEnd; side?: ConnectorSide; x?: number; y?: number },
+  change: { end: ConnectorEnd; side?: ConnectorSide; x?: number; y?: number; gap?: number },
 ): Partial<LayerData> {
-  const { end, side, x, y } = change;
+  const { end, side, x, y, gap } = change;
   if (target) {
     if (!isConnectorTarget(target)) {
       throw Error("Fija el extremo a una capa que no sea fondo ni conector.");
     }
     if (side !== undefined) {
       const port = connectorPortPatch(side);
-      return connectorEndpointPatch(item, end, port.point, target, port.auto);
+      return connectorEndpointPatch(item, end, port.point, target, port.auto, gap);
     }
     if (x === undefined && y === undefined) {
-      return connectorEndpointPatch(item, end, connectorPortFractions.center, target, true);
+      return connectorEndpointPatch(item, end, connectorPortFractions.center, target, true, gap);
     }
     if (x === undefined || y === undefined || x < 0 || x > 1 || y < 0 || y > 1) {
       throw Error("Fija el extremo a una capa que no sea fondo ni conector y usa x e y de 0 a 1 (o elige side).");
     }
-    return connectorEndpointPatch(item, end, { x, y }, target, false);
+    return connectorEndpointPatch(item, end, { x, y }, target, false, gap);
   }
   if (side !== undefined) {
     throw Error("Usa side solo cuando fijas el extremo a una capa con to.");
+  }
+  if (gap !== undefined) {
+    throw Error("Usa gap solo cuando fijas el extremo a una capa con to.");
   }
   if (x === undefined || y === undefined) {
     throw Error("Indica x e y en píxeles del anuncio para un extremo libre.");

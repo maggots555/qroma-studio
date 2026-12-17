@@ -122,6 +122,18 @@ function querySearchTerms(query: string): string[] {
 }
 
 /**
+ * Extrae las cláusulas de una consulta de búsqueda separadas por coma (`,`) o barra vertical (`|`).
+ * Cada cláusula exige coincidencia de todos sus términos (AND interno) y las cláusulas se combinan con OR,
+ * lo que permite buscar varios temas o emociones en una sola llamada (ej. `"orgullo, dinero, calma frente"`).
+ */
+function querySearchClauses(query: string): string[][] {
+  return query
+    .split(/[,|]+/)
+    .map((part) => querySearchTerms(part))
+    .filter((terms) => terms.length > 0);
+}
+
+/**
  * Comprueba si todos los términos de `terms` coinciden con el inicio de alguna palabra del índice
  * (`id`, `label` y metadatos de emoción/dirección), evitando falsos positivos como `"ira"` dentro de `"estiramiento"`.
  */
@@ -133,28 +145,42 @@ function matchesImageTokens(image: { id: string; label: string }, terms: readonl
 }
 
 /**
- * Comprueba si una imagen del catálogo coincide con todos los términos de `query`,
- * comparando contra el inicio de cada palabra en `id`, `label` y metadatos de emoción y dirección visual.
+ * Comprueba si una imagen del catálogo coincide con `query`, comparando cada término como inicio de palabra
+ * contra `id`, `label` y metadatos de emoción y dirección visual.
+ * Acepta múltiples cláusulas separadas por `,` o `|` (OR entre cláusulas, AND dentro de cada una).
  */
 export function photoMatchesQuery(image: { id: string; label: string }, query: string): boolean {
   if (!query.trim()) return true;
-  const terms = querySearchTerms(query);
-  // Si el texto traía solo signos sin letras ni números (ej. "!!!"), no coincide con nada en vez de devolver todo el catálogo.
-  if (!terms.length) return false;
-  return matchesImageTokens(image, terms);
+  const clauses = querySearchClauses(query);
+  // Si el texto traía solo signos sin letras ni números (ej. "!!!" o ",,,"), no coincide con nada.
+  if (!clauses.length) return false;
+  return clauses.some((terms) => matchesImageTokens(image, terms));
 }
 
 /**
- * Filtra imágenes del catálogo cuyo `id`, `label` o metadatos de emoción/orientación contengan todos los términos
- * indicados en `query` como inicio de palabra (sin distinguir mayúsculas ni acentos). Permite buscar dentro de
- * categorías grandes (como los 70 garabatos) por intención o dirección visual sin falsos positivos internos.
+ * Filtra imágenes del catálogo cuyo `id`, `label` o metadatos de emoción/orientación coincidan con `query`
+ * (inicio de palabra, sin distinguir mayúsculas ni acentos). Si `query` incluye varias cláusulas separadas
+ * por `,` o `|` (ej. `"orgullo, dinero, calma frente"`), agrupa los resultados en el orden de cada cláusula
+ * sin repetir `id`, útil para consultar varios temas de una serie en una sola llamada.
  */
 export function filterCatalogImagesByQuery<T extends { id: string; label: string }>(
   images: readonly T[],
   query: string,
 ): T[] {
   if (!query.trim()) return [...images];
-  const terms = querySearchTerms(query);
-  if (!terms.length) return [];
-  return images.filter((image) => matchesImageTokens(image, terms));
+  const clauses = querySearchClauses(query);
+  if (!clauses.length) return [];
+  if (clauses.length === 1) {
+    return images.filter((image) => matchesImageTokens(image, clauses[0]));
+  }
+  const seen = new Set<string>();
+  const ordered: T[] = [];
+  for (const terms of clauses) {
+    for (const image of images) {
+      if (seen.has(image.id) || !matchesImageTokens(image, terms)) continue;
+      seen.add(image.id);
+      ordered.push(image);
+    }
+  }
+  return ordered;
 }

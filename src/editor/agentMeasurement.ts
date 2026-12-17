@@ -3,7 +3,10 @@ import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
 import { innerTextLayer } from "./badgeLayout";
 import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
-import { connectorBounds, connectorPathPoints, connectorPoints, connectorSettings, isConnector, type ConnectorPoint } from "./connectors";
+import {
+  connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector,
+  type ConnectorPoint, type ConnectorRoute,
+} from "./connectors";
 import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
@@ -13,7 +16,7 @@ import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
-import { contrastWarnings, glyphSamplePoints, type ContrastProbe } from "./readability";
+import { contrastWarnings, glyphSamplePoints, type ContrastProbe, type ContrastWarning } from "./readability";
 import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
@@ -32,12 +35,11 @@ import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | OrphanWordWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | OrphanWordWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | ContrastWarning | (LayerReference & (
   | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
   | { code: "CLEAR_LIGHT_ON_DARK" }
-  | { code: "LOW_CONTRAST"; ratio: number; minimum: number; word?: number }
   | { code: "TEXT_COVERED"; word: number; cover: string; coverIndex: number }
 ));
 type MeasuredLayer = {
@@ -57,10 +59,12 @@ type MeasuredLayer = {
     start: ConnectorPoint;
     end: ConnectorPoint;
     thickness: number;
-    route?: "straight" | "elbow" | "chamfer";
+    route?: ConnectorRoute;
+    curve?: number;
     dash?: "solid" | "dashed" | "dotted";
     outlineWidth?: number;
     points?: ConnectorPoint[];
+    controlPoints?: [ConnectorPoint, ConnectorPoint];
   };
   safeAreaClearancePx?: Clearance;
 };
@@ -359,17 +363,16 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
       const layerNode = drawnLayers.get(item.id);
       if (layerNode && isConnector(item)) {
-        // La caja guardada permite editar los puntos libres. El informe usa el tramo, sus quiebres y los remates dibujados.
+        // El informe reporta los extremos, la ruta y la trayectoria real (`points` y, en curvas, `controlPoints`).
         const points = connectorPoints(item, frames);
-        const { start, end } = points;
         const settings = connectorSettings(item);
-        const path = connectorPathPoints(item, points);
+        const { points: path, controlPoints } = connectorReportPath(item, points);
         layer.bounds = roundBox(connectorBounds(item, points));
         layer.connector = {
-          start: roundPoint(start),
-          end: roundPoint(end),
-          thickness: settings.thickness,
+          start: roundPoint(points.start), end: roundPoint(points.end), thickness: settings.thickness,
           ...(settings.route !== "straight" && { route: settings.route, points: path.map(roundPoint) }),
+          ...(controlPoints && { controlPoints: [roundPoint(controlPoints[0]), roundPoint(controlPoints[1])] }),
+          ...(settings.route === "curve" && settings.curve !== 0 && { curve: settings.curve }),
           ...(settings.dash !== "solid" && { dash: settings.dash }),
           ...(settings.outlineWidth > 0 && { outlineWidth: settings.outlineWidth }),
         };

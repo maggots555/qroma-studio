@@ -2,7 +2,7 @@
 // El catálogo y la ficha de un recurso leen el mismo texto, para no contradecirse.
 export const shapeNotes: Record<string, string> = {
   arrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
-  connector: "Conector con extremos libres o fijos mediante connect (píxeles sin to; to + side o 0..1 con to). En set.connector, start y end son proporciones de 0 a 1 dentro de su caja; acepta route (straight, elbow o chamfer), bend (0.1 a 0.9), dash y outlineWidth.",
+  connector: "Conector con extremos libres o fijos mediante connect (píxeles sin to; to + side o 0..1 con to). En set.connector, start y end son proporciones de 0 a 1 dentro de su caja; acepta route (straight, elbow a 90° en bend, chamfer con tramo inicial bend*(|dx|-|dy|) + diagonal fija a 45°, o curve Bézier suave), bend (0.1 a 0.9), curve (-1 a 1 en route curve: 0 traza S tangente, distinto de 0 arquea para arcos o curvas exponenciales), dash y outlineWidth.",
   curvedArrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   chevrons: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   ribbon: "Es solo el dibujo. El texto va en otra capa.",

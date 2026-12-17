@@ -1,5 +1,5 @@
 /**
- * Metadatos semánticos de emoción, tema y orientación visual para los 70 garabatos del catálogo.
+ * Metadatos semánticos de emoción, tema y orientación visual para los 70 garabatos y los 16 memes del catálogo.
  *
  * Los consumen el filtro de búsqueda (`photoCatalogFilter.ts`), el catálogo compacto y de fichas
  * (`agentComposition.ts`, `agentRender.ts`, `compactCatalog.ts`) y el buscador de imágenes de muestra
@@ -107,9 +107,37 @@ export const garabatoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
   "studio-garabato-monito-temporizador": { facing: "front", tags: ["tiempo", "enfoque", "limite", "productividad", "ritmo"] },
 };
 
+/**
+ * Fichas curadas por inspección visual de los 16 recortes de `Memes y reacciones` en `photoCatalog.ts`.
+ */
+export const memeMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
+  "studio-gato-sorprendido": { facing: "front", tags: ["sorpresa", "asombro", "impacto", "susto", "reaccion"] },
+  "studio-perrito-mirada-lateral": { facing: "right", tags: ["sospecha", "desconfianza", "reojo", "duda", "ironia"] },
+  "studio-hamster-dramatico": { facing: "right", tags: ["drama", "sorpresa", "susto", "impacto", "reaccion"] },
+  "studio-gato-gritando": { facing: "front", tags: ["enojo", "grito", "estres", "caos", "reclamo"] },
+  "studio-zarigueya-en-panico": { facing: "front", tags: ["panico", "estres", "susto", "caos", "desesperacion"] },
+  "studio-rana-confundida": { facing: "front", tags: ["confusion", "duda", "curiosidad", "sorpresa", "pregunta"] },
+  "studio-mapache-sospechoso": { facing: "right", tags: ["sospecha", "travesura", "plan", "desconfianza", "malicia"] },
+  "studio-capibara-tranquilo": { facing: "front", tags: ["calma", "paz", "tranquilidad", "relajacion", "paciencia"] },
+  "studio-gato-habia-ponido": { facing: "front", tags: ["confusion", "reclamo", "perdida", "sorpresa", "incredulidad"] },
+  "studio-gato-ensalada": { facing: "front", tags: ["incomodidad", "confusion", "reclamo", "defensa", "sarcasmo"] },
+  "studio-gato-grunon": { facing: "front", tags: ["enojo", "molestia", "desagrado", "decepcion", "sarcasmo"] },
+  "studio-gato-platano": { facing: "front", tags: ["tristeza", "llorar", "decepcion", "ternura", "drama"] },
+  "studio-shiba-apenado": { facing: "left", tags: ["pena", "culpa", "verguenza", "arrepentimiento", "timidez"] },
+  "studio-foca-incomoda": { facing: "right", tags: ["incomodidad", "silencio", "pena", "tension", "verguenza"] },
+  "studio-bull-terrier-mirada": { facing: "front", tags: ["seriedad", "juicio", "silencio", "incomodidad", "observacion"] },
+  "studio-cabra-trabalenguas": { facing: "right", tags: ["burla", "humor", "risa", "caos", "energia"] },
+};
+
+// Índice unificado de todos los personajes expresivos (garabatos + memes) para consultas en O(1).
+const expressivePhotoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
+  ...garabatoMetadata,
+  ...memeMetadata,
+};
+
 /** Devuelve los metadatos semánticos (`facing` y `tags`) de una imagen instalada, o `undefined` si no tiene. */
 export function photoMetadataOf(id: string): PhotoSearchMeta | undefined {
-  return garabatoMetadata[id];
+  return expressivePhotoMetadata[id];
 }
 
 /**
@@ -117,7 +145,7 @@ export function photoMetadataOf(id: string): PhotoSearchMeta | undefined {
  * sinónimos de orientación visual en español e inglés) para indexarlo en `filterCatalogImagesByQuery`.
  */
 export function photoSearchMetadataText(id: string): string {
-  const meta = garabatoMetadata[id];
+  const meta = expressivePhotoMetadata[id];
   if (!meta) return "";
   return `${meta.tags.join(" ")} ${facingSearchKeywords[meta.facing]}`;
 }

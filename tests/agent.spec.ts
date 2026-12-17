@@ -4953,5 +4953,195 @@ test("el MCP filtra garabatos por emoción y dirección visual y expone facing y
   }
 });
 
+/** Comprueba por MCP la búsqueda OR multi-cláusula, metadatos en memes y separación `gap` en `connect`. */
+test("el MCP soporta búsqueda OR con comas, metadatos en memes y separación gap en conectores", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Consulta multi-cláusula OR combinando un meme y un garabato en una sola llamada compacta.
+    const multi = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "fotos", buscar: "sospecha derecha, decepcion izquierda", compacto: true },
+    });
+    expect(multi.isError, JSON.stringify(multi.content)).not.toBe(true);
+    const multiData = toolData(multi) as {
+      images: Array<{ id: string; facing?: string; tags?: string[] }>;
+    };
+    const ids = multiData.images.map((item) => item.id);
+    const perrito = multiData.images.find((item) => item.id === "studio-perrito-mirada-lateral");
+    const lluvia = multiData.images.find((item) => item.id === "studio-garabato-lluvia");
+    expect(perrito?.facing).toBe("right");
+    expect(perrito?.tags).toContain("sospecha");
+    expect(lluvia?.facing).toBe("left");
+    expect(lluvia?.tags).toContain("decepcion");
+    expect(ids.indexOf("studio-perrito-mirada-lateral")).toBeLessThan(ids.indexOf("studio-garabato-lluvia"));
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // 2. Medición de conector fijado con side: "auto" y gap exterior en ambos extremos.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Conector con separación",
+          base: { type: "blank", width: 900, height: 500, color: "#faf5eb" },
+          changes: [
+            { op: "add", kind: "graphic", name: "Origen", set: { style: "plain", x: 100, y: 200, width: 150, height: 80, color: "#1a1926" } },
+            { op: "add", kind: "graphic", name: "Destino", set: { style: "plain", x: 600, y: 200, width: 150, height: 80, color: "#5846d6" } },
+            { op: "add", kind: "graphic", name: "Flecha", set: { style: "connector", x: 250, y: 240, width: 350, height: 4, color: "#1a1926", connector: { thickness: 4, startCap: "none", endCap: "none" } } },
+            { op: "connect", layer: "Flecha", end: "start", to: "Origen", side: "auto", gap: 16 },
+            { op: "connect", layer: "Flecha", end: "end", to: "Destino", side: "auto", gap: 24 },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const arrowLayer = measuredLayers(toolData(measured)).find((entry) => entry.name === "Flecha");
+    if (!arrowLayer) throw Error("Falta la capa Flecha en la medición.");
+    // Sin remates y con grosor 4 (radio 2 px): el trazo va de x=250+16=266 hasta x=600-24=576.
+    expect(arrowLayer.bounds.x).toBeCloseTo(264, 0);
+    expect(arrowLayer.bounds.x + arrowLayer.bounds.width).toBeCloseTo(578, 0);
+
+    // 3. Rechaza gap cuando el extremo es libre (sin `to`).
+    const rejected = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Gap sin capa",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [
+            { op: "add", kind: "graphic", name: "Flecha", set: { style: "connector", x: 100, y: 100, width: 200, height: 4, color: "#1a1926" } },
+            { op: "connect", layer: "Flecha", end: "start", x: 100, y: 100, gap: 16 },
+          ],
+        },
+      },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain("Usa gap solo");
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP conectores con curva suave (`route: "curve"`), trayectoria auditable (`points` / `controlPoints`) y pistas accionables en `LOW_CONTRAST`. */
+test("el MCP compone conectores curvos, reporta trayectoria y ofrece pistas accionables en LOW_CONTRAST", async () => {
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    // 1. El catálogo compacto expone `curve` en connector.route, el campo `curve` y la nota detallada de chamfer/curve.
+    const catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["formas", "esquema"], compacto: true },
+    });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const catalogData = toolData(catalog) as {
+      partes: {
+        formas: { styles: { notes: Record<string, { note?: string }> } };
+        esquema: { schema: { layerSet: { connector: string[]; values: Record<string, string[]> } } };
+      };
+    };
+    expect(catalogData.partes.esquema.schema.layerSet.connector).toContain("curve");
+    expect(catalogData.partes.esquema.schema.layerSet.values["connector.route"]).toContain("curve");
+    expect(catalogData.partes.formas.styles.notes.connector?.note).toContain("connect");
+
+    // 2. Mide un diseño con conector curvo (arqueo exponencial), conector recto y dos casos de LOW_CONTRAST con atajo claro.
+    const receta = {
+      name: "Curva y contraste accionable",
+      base: { type: "blank", width: 900, height: 700, color: "#2d6a5b" },
+      changes: [
+        {
+          op: "add", kind: "graphic", name: "Curva exponencial",
+          set: {
+            style: "connector", color: "#e8a838", x: 100, y: 120, width: 640, height: 280,
+            connector: {
+              start: { x: 0, y: 1 }, end: { x: 1, y: 0 },
+              thickness: 8, startCap: "dot", endCap: "arrow",
+              route: "curve", bend: 0.75, curve: -0.6, dash: "dashed", outlineWidth: 3, outlineColor: "#1d1b18",
+            },
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Recta guía",
+          set: {
+            style: "connector", color: "#f5efe4", x: 100, y: 440, width: 400, height: 4,
+            connector: { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 }, thickness: 4, route: "straight" },
+          },
+        },
+        {
+          op: "add", kind: "badge", name: "Píldora borde WCAG",
+          set: {
+            style: "plain", x: 80, y: 490, width: 320, height: 46,
+            color: "#d95d39", ink: "#f5efe4", font: "Bricolage Grotesque", fontSize: 18, bold: true, align: "center",
+            text: "UMBRAL DE TEXTO GRANDE",
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Nota translúcida",
+          set: {
+            x: 80, y: 560, width: 520, height: 44,
+            ink: "#f5efe4", opacity: 0.76, font: "Bricolage Grotesque", fontSize: 20, bold: false, align: "left",
+            text: "Texto con opacidad baja sobre fondo oscuro",
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      layers: Array<{
+        name: string;
+        bounds: { x: number; y: number; width: number; height: number };
+        connector?: {
+          route: string;
+          curve?: number;
+          points: Array<{ x: number; y: number }>;
+          controlPoints?: Array<{ x: number; y: number }>;
+        };
+      }>;
+      warnings: Array<{
+        layer: string;
+        code: string;
+        ratio?: number;
+        minimum?: number;
+        largeTextFontSize?: number;
+        recommendedOpacity?: number;
+        hint?: string;
+      }>;
+    };
+
+    const curvedLayer = report.layers.find((entry) => entry.name === "Curva exponencial");
+    expect(curvedLayer?.connector?.route).toBe("curve");
+    expect(curvedLayer?.connector?.curve).toBe(-0.6);
+    expect(curvedLayer?.connector?.points).toHaveLength(9);
+    expect(curvedLayer?.connector?.controlPoints).toHaveLength(2);
+    // El punto inicial está en (100, 400) y el final en (740, 120); con curve = -0.6 el arco se curva hacia abajo-derecha.
+    expect(curvedLayer?.connector?.points[0]).toEqual({ x: 100, y: 400 });
+    expect(curvedLayer?.connector?.points[8]).toEqual({ x: 740, y: 120 });
+    expect(curvedLayer!.connector!.points[4].y).toBeGreaterThan(260);
+
+    const straightLayer = report.layers.find((entry) => entry.name === "Recta guía");
+    expect(straightLayer?.connector).toMatchObject({ start: { x: 100, y: 442 }, end: { x: 500, y: 442 }, thickness: 4 });
+    expect(straightLayer?.connector?.points).toBeUndefined();
+
+    const pillWarning = report.warnings.find((w) => w.code === "LOW_CONTRAST" && w.layer === "Píldora borde WCAG");
+    expect(pillWarning).toMatchObject({ minimum: 4.5, largeTextFontSize: 19 });
+    expect(pillWarning?.hint).toContain("19 px");
+
+    const opacityWarning = report.warnings.find((w) => w.code === "LOW_CONTRAST" && w.layer === "Nota translúcida");
+    expect(opacityWarning).toMatchObject({ minimum: 4.5, recommendedOpacity: 1 });
+    expect(opacityWarning?.hint).toContain("opacidad a 1");
+
+    // 3. Compone la receta y confirma que route: "curve" y curve: -0.6 viajan en el .qroma.
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } })) as { png: string; qroma: string };
+    dir = dirname(composed.png);
+    const opened = toolData(await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } })) as unknown as TemplateDocument;
+    const savedCurve = opened.layers.find((entry) => entry.name === "Curva exponencial");
+    expect(savedCurve?.connector).toMatchObject({ route: "curve", bend: 0.75, curve: -0.6, dash: "dashed", outlineWidth: 3 });
+  } finally {
+    if (dir) await rm(dir, { recursive: true, force: true });
+    await client.close();
+  }
+});
+
+
 
 

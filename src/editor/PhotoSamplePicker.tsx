@@ -46,7 +46,7 @@ export function PhotoSamplePicker({
         <input
           type="search"
           aria-label="Buscar imagen de muestra"
-          placeholder="Nombre, emoción o dirección…"
+          placeholder="Nombre, emoción o dirección (coma = varias)…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />

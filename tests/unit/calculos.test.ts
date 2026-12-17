@@ -8,13 +8,14 @@ import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
 import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
-  autoEdgeFraction, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints, connectorPoints,
-  connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
+  autoEdgeFraction, connectorBezier, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints,
+  connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
 } from "../../src/editor/connectors";
+import { pointAlongPathFromEnd, trimPolylineFromEnd } from "../../src/editor/connectorRouting";
 import { connectorMagneticSnap, connectorSideOfEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
 import {
-  contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
+  contrastFixAdvice, contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { expandSeriesRecipe, selectSeriesSlides, slideFileSlug } from "../../src/editor/seriesComposition";
@@ -81,7 +82,7 @@ import {
   photoCategoryOf,
   photoMatchesQuery,
 } from "../../src/editor/photoCatalogFilter";
-import { garabatoMetadata, photoFacings, photoMetadataOf } from "../../src/editor/garabatoMetadata";
+import { garabatoMetadata, memeMetadata, photoFacings, photoMetadataOf } from "../../src/editor/garabatoMetadata";
 import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
@@ -334,7 +335,7 @@ test("los conectores con codo calculan vértices a 90° y 45° y su caja los inc
 
   // En cajas diminutas y stroke al máximo, los marcos nunca invierten su hueco interior.
   assert.ok(frameThickness(4, 4, 300) < 2);
-  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer"]);
+  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve"]);
   assert.deepEqual(stripReflectionDesign({ reflectionOpacity: 0.3, reflectionHeight: 0.2, symbolColor: "#ffffff" }), { symbolColor: "#ffffff" });
   assert.equal(stripReflectionDesign({ reflectionOpacity: 0.3 }), undefined);
 });
@@ -2867,4 +2868,233 @@ test("garabatoMetadata cubre el 100 % de los garabatos y potencia la búsqueda p
     facing: "left",
     tags: ["decepcion", "realidad"],
   }]);
+});
+
+test("memeMetadata cubre todos los memes, buscar soporta cláusulas OR y los conectores admiten separación gap", () => {
+  // 1. Cobertura del 100 % de los 16 recortes en "Memes y reacciones" sin claves huérfanas.
+  const memes = filterCatalogImagesByCategory(photoSamples, "memes");
+  assert.equal(memes.length, 16);
+  const installedIds = new Set(photoSamples.map((photo) => photo.id));
+  for (const id of Object.keys(memeMetadata)) {
+    assert.ok(installedIds.has(id), `Clave huérfana en memeMetadata: ${id}`);
+    assert.equal(photoCategoryOf(id), "memes", `Metadato fuera de memes: ${id}`);
+  }
+  for (const item of memes) {
+    const meta = photoMetadataOf(item.id);
+    assert.ok(meta, `Falta metadato en memeMetadata para ${item.id}`);
+    assert.ok((photoFacings as readonly string[]).includes(meta.facing), `facing inválido en ${item.id}`);
+    assert.ok(meta.tags.length >= 3, `Muy pocas etiquetas en ${item.id}`);
+  }
+  const suspiciousRight = filterCatalogImagesByQuery(memes, "sospecha derecha").map((item) => item.id);
+  assert.ok(suspiciousRight.includes("studio-perrito-mirada-lateral"));
+  assert.ok(suspiciousRight.includes("studio-mapache-sospechoso"));
+  assert.ok(filterCatalogImagesByQuery(memes, "pena izquierda").some((item) => item.id === "studio-shiba-apenado"));
+
+  // 2. Búsqueda multi-cláusula OR separada por coma o barra vertical, preservando orden y sin duplicados.
+  const multi = filterCatalogImagesByQuery(photoSamples, "decepcion izquierda, sospecha derecha, calma frente");
+  const multiIds = multi.map((item) => item.id);
+  assert.equal(new Set(multiIds).size, multiIds.length, "No debe repetir ids entre cláusulas OR");
+  const idxLluvia = multiIds.indexOf("studio-garabato-lluvia");
+  const idxPerrito = multiIds.indexOf("studio-perrito-mirada-lateral");
+  const idxMeditando = multiIds.indexOf("studio-garabato-monito-meditando");
+  assert.ok(idxLluvia >= 0 && idxPerrito > idxLluvia && idxMeditando > idxPerrito);
+  assert.equal(
+    photoMatchesQuery({ id: "studio-perrito-mirada-lateral", label: "Perrito mirada lateral" }, "decepcion izquierda | sospecha derecha"),
+    true,
+  );
+  assert.deepEqual(filterCatalogImagesByQuery(photoSamples, ",,, | "), []);
+  assert.equal(photoMatchesQuery({ id: "studio-garabato-lluvia", label: "Garabato bajo la lluvia" }, ",,,"), false);
+  assert.ok(filterCatalogImagesByQuery(photoSamples, "orgullo, , calma frente,").length >= 2);
+
+  // 3. Separación exterior `gap` en extremos conectados del conector (contrato, geometría, giro, escala y validación).
+  assert.deepEqual(documentContract().connector.gap, [0, 200]);
+
+  const doc = blank("Prueba gap conector", 800, 600);
+  const boxA = layer("graphic", "Caja A", { x: 100, y: 200, width: 120, height: 80, style: "plain" });
+  const boxB = layer("graphic", "Caja B", { x: 400, y: 200, width: 120, height: 80, style: "plain" });
+  const line = layer("graphic", "Flecha", { x: 220, y: 240, width: 180, height: 4, style: "connector" });
+
+  // Conecta con side: "auto" y gap de 16 px en inicio y 20 px en final.
+  const patchedStart = { ...line, ...resolveConnectChange(line, boxA, { end: "start", side: "auto", gap: 16 }) };
+  const connected = { ...patchedStart, ...resolveConnectChange(patchedStart, boxB, { end: "end", side: "auto", gap: 20 }) };
+  assert.equal(connected.connector?.start?.gap, 16);
+  assert.equal(connected.connector?.end?.gap, 20);
+
+  const frames = new Map([[boxA.id, boxA], [boxB.id, boxB]]);
+  const pts = connectorPoints(connected, frames);
+  // Caja A termina en x=220 (borde derecho) -> con gap 16 queda en x=236; Caja B empieza en x=400 -> con gap 20 queda en x=380.
+  assert.ok(Math.abs(pts.start.x - 236) < 0.01);
+  assert.ok(Math.abs(pts.start.y - 240) < 0.01);
+  assert.ok(Math.abs(pts.end.x - 380) < 0.01);
+  assert.ok(Math.abs(pts.end.y - 240) < 0.01);
+
+  // Al girar Caja A 90°, su borde derecho apunta hacia abajo (+Y), por lo que gap desplaza en +Y.
+  const rotatedA = { ...boxA, rotation: 90 };
+  const fixedRight = { ...line, ...resolveConnectChange(line, rotatedA, { end: "start", side: "right", gap: 25 }) };
+  const rotPts = connectorPoints(fixedRight, new Map([[rotatedA.id, rotatedA], [boxB.id, boxB]]));
+  // Esquina superior derecha de Caja A girada 90° alrededor de (100, 200): local (120, 40) -> (100 - 40, 200 + 120) = (60, 320), +25 en +Y = (60, 345).
+  assert.ok(Math.abs(rotPts.start.x - 60) < 0.01);
+  assert.ok(Math.abs(rotPts.start.y - 345) < 0.01);
+
+  // En puerto interior `center`, gap avanza hacia el otro extremo.
+  const fromCenter = {
+    ...line,
+    ...resolveConnectChange(
+      { ...line, ...resolveConnectChange(line, boxA, { end: "start", side: "center", gap: 30 }) },
+      boxB,
+      { end: "end", side: "left", gap: 0 },
+    ),
+  };
+  const centerPts = connectorPoints(fromCenter, frames);
+  // Centro de Caja A está en (160, 240); hacia (400, 240) avanza 30 px -> (190, 240).
+  assert.ok(Math.abs(centerPts.start.x - 190) < 0.01);
+  assert.equal(fromCenter.connector?.end?.gap, undefined);
+
+  // Actualizar el lado sin enviar gap conserva el gap previo; gap: 0 lo elimina; sin `to` se rechaza.
+  const switchedSide = { ...connected, ...resolveConnectChange(connected, boxA, { end: "start", side: "right" }) };
+  assert.equal(switchedSide.connector?.start?.gap, 16);
+  const clearedGap = { ...switchedSide, ...resolveConnectChange(switchedSide, boxA, { end: "start", side: "right", gap: 0 }) };
+  assert.equal(clearedGap.connector?.start?.gap, undefined);
+  assert.throws(() => resolveConnectChange(line, undefined, { end: "start", x: 100, y: 100, gap: 12 }), /Usa gap solo/);
+
+  // normalizeRecipe sube gap si llegó dentro de set en una operación connect.
+  const hoisted = normalizeRecipe({
+    name: "Conector con gap",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [{ op: "connect", layer: "Flecha", end: "start", set: { to: "Caja A", side: "derecha", gap: 14 } }],
+  }) as { changes: Array<{ to?: string; side?: string; gap?: number }> };
+  assert.equal(hoisted.changes[0].to, "Caja A");
+  assert.equal(hoisted.changes[0].side, "right");
+  assert.equal(hoisted.changes[0].gap, 14);
+
+  // documentSchema acepta gap con layerId y rechaza gap > 0 en un extremo libre.
+  doc.layers.push(boxA, boxB, connected);
+  assert.equal(documentSchema.safeParse(doc).success, true);
+  const invalidDoc = structuredClone(doc);
+  invalidDoc.layers[invalidDoc.layers.length - 1].connector = { start: { x: 0, y: 0.5, gap: 12 } };
+  assert.equal(documentSchema.safeParse(invalidDoc).success, false);
+
+  // scaledConnector escala gap proporcionalmente y detachConnectorEnds conserva la posición visible sin gap residual.
+  const scaled = scaledConnector(connected, 1.5);
+  assert.equal(scaled?.start?.gap, 24);
+  assert.equal(scaled?.end?.gap, 30);
+  const detached = detachConnectorEnds(connected, frames, new Set([boxB.id]));
+  assert.equal(detached.connector?.start?.layerId, undefined);
+  assert.equal(detached.connector?.start?.gap, undefined);
+  const detachedPts = connectorPoints(detached, frames);
+  assert.ok(Math.abs(detachedPts.start.x - 236) < 0.01);
+});
+
+test("conectores con curva suave (route: curve), trayectoria auditable y pistas accionables en LOW_CONTRAST", () => {
+  // 1. Contrato de documento y normalización de recetas con alias en español y porcentajes de curve.
+  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve"]);
+  assert.deepEqual(documentContract().connector.curve, [-1, 1]);
+
+  const normalized = normalizeRecipe({
+    name: "Curva exponencial",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [
+      {
+        op: "add", kind: "graphic", name: "Curva",
+        set: {
+          style: "connector", color: "#d95d39",
+          connector: { route: "curva", bend: 0.75, curve: "-60%", dash: "guiones" },
+        },
+      },
+      {
+        op: "add", kind: "graphic", name: "Bisel",
+        set: { style: "connector", color: "#1d1b18", connector: { route: "chaflan", curve: 40 } },
+      },
+    ],
+  }) as { changes: Array<{ set: { connector?: { route?: string; curve?: number; dash?: string } } }> };
+  assert.equal(normalized.changes[0].set.connector?.route, "curve");
+  assert.equal(normalized.changes[0].set.connector?.curve, -0.6);
+  assert.equal(normalized.changes[0].set.connector?.dash, "dashed");
+  assert.equal(normalized.changes[1].set.connector?.route, "chamfer");
+  assert.equal(normalized.changes[1].set.connector?.curve, 0.4);
+
+  // 2. Curva en S suave (curve = 0) respeta ejes de puertos conectados y bend.
+  const sEndpoints = {
+    start: { x: 100, y: 400 },
+    end: { x: 500, y: 100 },
+    axes: { start: "horizontal" as const, end: "horizontal" as const },
+  };
+  const sLayer = { connector: { route: "curve", bend: 0.5, curve: 0, thickness: 8, startCap: "none", endCap: "arrow" } } as LayerData;
+  const sBezier = connectorBezier(sLayer, sEndpoints);
+  assert.ok(sBezier);
+  assert.deepEqual(sBezier.c1, { x: 300, y: 400 });
+  assert.deepEqual(sBezier.c2, { x: 300, y: 100 });
+  const sPath = connectorPathPoints(sLayer, sEndpoints);
+  assert.equal(sPath.length, 29);
+  assert.deepEqual(sPath[0], sEndpoints.start);
+  assert.deepEqual(sPath[sPath.length - 1], sEndpoints.end);
+
+  // En curvas muestreadas, la punta de flecha no se encoge al tamaño de un microsegmento.
+  const sStroke = connectorStroke(sLayer, sEndpoints);
+  assert.equal(sStroke.pointerLength, 28);
+
+  // 3. Curva en L suave entre puertos perpendiculares (horizontal -> vertical).
+  const lBezier = connectorBezier(
+    { connector: { route: "curve", bend: 0.5, curve: 0 } } as LayerData,
+    { start: { x: 0, y: 0 }, end: { x: 200, y: 200 }, axes: { start: "horizontal", end: "vertical" } },
+  );
+  assert.ok(lBezier);
+  assert.equal(lBezier.c1.y, 0);
+  assert.ok(lBezier.c1.x > 80 && lBezier.c1.x < 140);
+  assert.equal(lBezier.c2.x, 200);
+  assert.ok(lBezier.c2.y > 60 && lBezier.c2.y < 120);
+
+  // 4. Modo arco (curve != 0): arquea incluso extremos alineados horizontalmente; positivo va arriba, negativo abajo.
+  const flatEnds = { start: { x: 100, y: 300 }, end: { x: 500, y: 300 } };
+  const archUp = { connector: { route: "curve", bend: 0.5, curve: 0.6, thickness: 4, startCap: "none", endCap: "none" } } as LayerData;
+  const archDown = { connector: { route: "curve", bend: 0.5, curve: -0.6, thickness: 4, startCap: "none", endCap: "none" } } as LayerData;
+  const upReport = connectorReportPath(archUp, flatEnds);
+  const downReport = connectorReportPath(archDown, flatEnds);
+  assert.equal(upReport.points.length, 9);
+  assert.equal(upReport.controlPoints?.length, 2);
+  // Punto medio (índice 4): arriba tiene y < 300 y abajo tiene y > 300.
+  assert.ok(upReport.points[4].y < 250);
+  assert.ok(downReport.points[4].y > 350);
+  // La caja envolvente incluye el ápice del arco.
+  const archBounds = connectorBounds(archUp, flatEnds);
+  assert.ok(archBounds.y < 250);
+  assert.ok(archBounds.height > 55);
+
+  // En straight también reporta los dos extremos como trayectoria auditable sin controlPoints.
+  const straightReport = connectorReportPath({ connector: { route: "straight" } } as LayerData, flatEnds);
+  assert.deepEqual(straightReport, { points: [flatEnds.start, flatEnds.end] });
+
+  // Recorte y punto a distancia sobre una polilínea muestreada avanzan correctamente varios segmentos.
+  const trimmed = trimPolylineFromEnd(sPath, false, 40);
+  const lastTrimmed = trimmed[trimmed.length - 1];
+  assert.ok(Math.hypot(lastTrimmed.x - sEndpoints.end.x, lastTrimmed.y - sEndpoints.end.y) > 30);
+  const tangentRef = pointAlongPathFromEnd(sPath, false, 28);
+  assert.ok(tangentRef && tangentRef.x < sEndpoints.end.x);
+
+  // 5. Diagnóstico accionable en LOW_CONTRAST (umbral WCAG de texto grande y opacidad baja).
+  const nearBoldThreshold = contrastFixAdvice({
+    ratio: 3.29, minimum: 4.5, fontSize: 18, bold: true, opacity: 1,
+  });
+  assert.equal(nearBoldThreshold.largeTextFontSize, 19);
+  assert.equal(nearBoldThreshold.largeTextWithBold, undefined);
+  assert.ok(nearBoldThreshold.hint?.includes("19 px"));
+
+  const canUseBold = contrastFixAdvice({
+    ratio: 3.4, minimum: 4.5, fontSize: 20, bold: false, opacity: 1,
+  });
+  assert.equal(canUseBold.largeTextFontSize, 24);
+  assert.equal(canUseBold.largeTextWithBold, true);
+  assert.ok(canUseBold.hint?.includes("bold: true"));
+
+  const opacityIssue = contrastFixAdvice({
+    ratio: 4.3, minimum: 4.5, fontSize: 22, bold: false, opacity: 0.82, fullOpacityPasses: true,
+  });
+  assert.equal(opacityIssue.recommendedOpacity, 1);
+  assert.equal(opacityIssue.largeTextFontSize, 24);
+  assert.ok(opacityIssue.hint?.includes("opacidad a 1"));
+
+  const trulyLow = contrastFixAdvice({
+    ratio: 2.1, minimum: 4.5, fontSize: 16, bold: false, opacity: 1,
+  });
+  assert.deepEqual(trulyLow, {});
 });

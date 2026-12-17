@@ -18,6 +18,17 @@ export type ContrastProbe = {
   points: { x: number; y: number }[];
 };
 
+export type ContrastFixAdvice = {
+  /** Tamaño mínimo en píxeles (19 en negrita o 24 normal) para entrar en texto grande WCAG cuando ratio >= 3. */
+  largeTextFontSize?: number;
+  /** True si activar negrita sin cambiar tamaño ni colores ya convierte el texto (>= 18.66 px) en texto grande WCAG. */
+  largeTextWithBold?: boolean;
+  /** Presente con valor 1 cuando la opacidad menor a 1 causó el fallo y subirla a 1 cumple el mínimo actual. */
+  recommendedOpacity?: number;
+  /** Pista corta en español que explica el ajuste más directo para resolver el aviso. */
+  hint?: string;
+};
+
 export type ContrastWarning = {
   layer: string;
   index: number;
@@ -25,7 +36,53 @@ export type ContrastWarning = {
   ratio: number;
   minimum: number;
   word?: number;
-};
+  fontSize?: number;
+  bold?: boolean;
+} & ContrastFixAdvice;
+
+/**
+ * Calcula sugerencias concretas cuando un texto falla `LOW_CONTRAST`, evitando obligar a adivinar
+ * umbrales WCAG (18.66 px en negrita / 24 px normal) o notar tarde que el problema era una opacidad baja.
+ */
+export function contrastFixAdvice({
+  ratio,
+  minimum,
+  fontSize,
+  bold,
+  opacity,
+  fullOpacityPasses,
+}: {
+  ratio: number;
+  minimum: number;
+  fontSize: number;
+  bold: boolean;
+  opacity: number;
+  fullOpacityPasses?: boolean;
+}): ContrastFixAdvice {
+  const advice: ContrastFixAdvice = {};
+  const canFixWithOpacity = opacity < 1 && Boolean(fullOpacityPasses);
+  if (canFixWithOpacity) advice.recommendedOpacity = 1;
+
+  // Si el contraste ya alcanza 3:1 pero se exigió 4.5:1 (texto normal), cruzar el umbral de texto grande resuelve el aviso.
+  const canPassAsLarge = minimum === contrastMinimums.body && ratio >= contrastMinimums.large;
+  if (canPassAsLarge) {
+    advice.largeTextFontSize = bold ? Math.ceil(boldLargeTextPx) : largeTextPx;
+    if (!bold && fontSize >= boldLargeTextPx) advice.largeTextWithBold = true;
+  }
+
+  if (canFixWithOpacity && advice.largeTextFontSize !== undefined) {
+    const suffix = bold ? " (en negrita)" : "";
+    advice.hint = `Subir la opacidad a 1 resuelve el contraste con los mismos colores; también alcanza 3:1 si sube a texto grande (≥${advice.largeTextFontSize} px${suffix}).`;
+  } else if (canFixWithOpacity) {
+    advice.hint = "Subir la opacidad a 1 resuelve el contraste con los mismos colores.";
+  } else if (advice.largeTextWithBold) {
+    advice.hint = "El contraste ya supera 3:1: activa bold: true o sube fontSize a ≥24 px para entrar en texto grande WCAG, o mejora el contraste de color.";
+  } else if (advice.largeTextFontSize !== undefined) {
+    const suffix = bold ? " (en negrita)" : "";
+    advice.hint = `El contraste ya supera 3:1: subir fontSize a ≥${advice.largeTextFontSize} px${suffix} entra en texto grande WCAG, o mejora el contraste de color.`;
+  }
+  return advice;
+}
 
 /** Elige el contraste mínimo según el tamaño dibujado. Un título grande se lee con menos diferencia que una nota chica. */
 export function minimumReadableContrast(fontSize: number, bold: boolean) {
@@ -129,6 +186,8 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     const outline = probe.outlineColor ? rgbOf(probe.outlineColor) : null;
     const useOutline = outline !== null && outlineHelps(probe.outlineWidth ?? 0, probe.fontSize);
     const ratios: number[] = [];
+    const fullOpacityRatios: number[] = [];
+    const checkFullOpacity = probe.opacity < 1;
     for (const point of probe.points) {
       const x = Math.round(point.x);
       const y = Math.round(point.y);
@@ -141,17 +200,34 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
         : 0;
       // Si el contorno es grueso, basta con que el borde o el relleno se distingan del fondo.
       ratios.push(Math.max(fill, edge));
+      if (checkFullOpacity) {
+        const fullFill = contrastRatio(ink, background);
+        const fullEdge = useOutline && outline ? contrastRatio(outline, background) : 0;
+        fullOpacityRatios.push(Math.max(fullFill, fullEdge));
+      }
     }
     const ratio = unreadRatio(ratios, minimum);
     if (ratio === null) continue;
     const current = worst.get(probe.index);
     if (current && current.ratio <= ratio) continue;
+    const fullOpacityPasses = checkFullOpacity && unreadRatio(fullOpacityRatios, minimum) === null;
+    const advice = contrastFixAdvice({
+      ratio,
+      minimum,
+      fontSize: probe.fontSize,
+      bold: probe.bold,
+      opacity: probe.opacity,
+      fullOpacityPasses,
+    });
     worst.set(probe.index, {
       layer: probe.layer,
       index: probe.index,
       code: "LOW_CONTRAST",
       ratio,
       minimum,
+      fontSize: Number(probe.fontSize.toFixed(2)),
+      bold: probe.bold,
+      ...advice,
       ...(probe.word !== undefined && { word: probe.word }),
     });
   }

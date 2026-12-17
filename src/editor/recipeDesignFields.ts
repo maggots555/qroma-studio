@@ -22,6 +22,12 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
   dashed: "dashed", guiones: "dashed", discontinua: "dashed", rayas: "dashed",
   dotted: "dotted", punteada: "dotted", puntos: "dotted",
 };
+const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "curve"> = {
+  straight: "straight", recto: "straight", recta: "straight", directo: "straight",
+  elbow: "elbow", codo: "elbow", codo90: "elbow", "90": "elbow", ortogonal: "elbow",
+  chamfer: "chamfer", chaflan: "chamfer", bisel: "chamfer", codo45: "chamfer", "45": "chamfer",
+  curve: "curve", curva: "curve", suave: "curve", bezier: "curve", arco: "curve", spline: "curve",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
@@ -154,11 +160,37 @@ export function foldDesignFields(set: Record<string, unknown>) {
     const mapped = shadowStyleAliases[fold(design.shadowStyle)];
     if (mapped) design.shadowStyle = mapped;
   }
-  // Acepta alias en español para el patrón de línea dentro de set.connector ("guiones", "punteada", "continua").
+  // Acepta alias en español para dash y route, y convierte curve porcentual (-100..100 fuera de -1..1) a -1..1.
   const connector = asRecord(set.connector);
-  if (connector && typeof connector.dash === "string") {
-    const mapped = connectorDashAliases[fold(connector.dash)];
-    if (mapped) set.connector = { ...connector, dash: mapped };
+  if (connector) {
+    const nextConnector = { ...connector };
+    let changedConnector = false;
+    if (typeof nextConnector.dash === "string") {
+      const mapped = connectorDashAliases[fold(nextConnector.dash)];
+      if (mapped && mapped !== nextConnector.dash) {
+        nextConnector.dash = mapped;
+        changedConnector = true;
+      }
+    }
+    if (typeof nextConnector.route === "string") {
+      const mapped = connectorRouteAliases[fold(nextConnector.route)];
+      if (mapped && mapped !== nextConnector.route) {
+        nextConnector.route = mapped;
+        changedConnector = true;
+      }
+    }
+    if (typeof nextConnector.curve === "string") {
+      const parsed = Number(nextConnector.curve.trim().replace(/%$/, ""));
+      if (Number.isFinite(parsed)) {
+        nextConnector.curve = parsed;
+        changedConnector = true;
+      }
+    }
+    if (typeof nextConnector.curve === "number" && Math.abs(nextConnector.curve) > 1 && Math.abs(nextConnector.curve) <= 100) {
+      nextConnector.curve = nextConnector.curve / 100;
+      changedConnector = true;
+    }
+    if (changedConnector) set.connector = nextConnector;
   }
   // Reemplaza el objeto original aunque quede vacío después de mover su único color a la capa.
   if (originalDesign || Object.keys(design).length) set.design = design;
@@ -204,7 +236,7 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
       next.place = anchorPlaceAliases[fold(next.place)];
     }
   } else if (hinted === "connect") {
-    for (const key of ["end", "to", "side", "x", "y"] as const) {
+    for (const key of ["end", "to", "side", "x", "y", "gap"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {
         next[key] = set[key];
         delete set[key];

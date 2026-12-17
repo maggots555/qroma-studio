@@ -4396,4 +4396,97 @@ test("busca garabatos por emoción y dirección visual desde el selector de imá
   await expect(search).toHaveValue("");
 });
 
+/** Comprueba búsqueda de memes, cláusulas OR separadas por coma y separación `gap` de conector desde el Inspector. */
+test("busca memes y varias emociones con coma y ajusta la separación del conector en el inspector", async ({ page }) => {
+  const doc = blank("Prueba memes y separación conector", 800, 600);
+  const boxA = layer("graphic", "Caja A", { x: 80, y: 220, width: 140, height: 90, style: "plain", color: "#5846d6" });
+  const boxB = layer("graphic", "Caja B", { x: 520, y: 220, width: 140, height: 90, style: "plain", color: "#0f766e" });
+  const arrow = layer("graphic", "Flecha guía", {
+    x: 220, y: 265, width: 300, height: 4, style: "connector", color: "#1a1926",
+    connector: {
+      start: { x: 0.5, y: 0.5, layerId: boxA.id, auto: true },
+      end: { x: 0.5, y: 0.5, layerId: boxB.id, auto: true },
+      thickness: 4,
+      startCap: "none",
+      endCap: "arrow",
+    },
+  });
+  doc.layers.push(
+    layer("photo", "Reacción", { x: 260, y: 40, width: 180, height: 150, fit: "contain", assetId: null }),
+    boxA,
+    boxB,
+    arrow,
+  );
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "memes-y-gap.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Busca memes por emoción + dirección y combina dos consultas con coma (OR).
+  await layers.getByRole("button", { name: "Reacción", exact: true }).click();
+  const search = inspector.getByLabel("Buscar imagen de muestra", { exact: true });
+  const sampleSelect = inspector.getByRole("combobox", { name: "Imagen de muestra", exact: true });
+  await search.fill("sospecha derecha");
+  await sampleSelect.selectOption("studio-perrito-mirada-lateral");
+  await expect(sampleSelect).toHaveValue("studio-perrito-mirada-lateral");
+
+  await search.fill("decepcion izquierda, sospecha derecha");
+  await sampleSelect.selectOption("studio-garabato-lluvia");
+  await expect(sampleSelect).toHaveValue("studio-garabato-lluvia");
+  await sampleSelect.selectOption("studio-perrito-mirada-lateral");
+  await expect(sampleSelect).toHaveValue("studio-perrito-mirada-lateral");
+
+  // 2. Ajusta la separación de inicio y final del conector y verifica que viaje en el archivo .qroma.
+  await layers.getByRole("button", { name: "Flecha guía", exact: true }).click();
+  const startGap = inspector.getByRole("slider", { name: "Separación de inicio" });
+  const endGap = inspector.getByRole("slider", { name: "Separación de final" });
+  await expect(startGap).toBeVisible();
+  await expect(endGap).toBeVisible();
+  await startGap.fill("18");
+  await endGap.fill("24");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const exportedArrow = exported.layers.find((item) => item.name === "Flecha guía");
+  expect(exportedArrow?.connector?.start?.gap).toBe(18);
+  expect(exportedArrow?.connector?.end?.gap).toBe(24);
+
+  // 3. Al soltar el inicio del conector (Libre en el lienzo), el deslizador de separación de inicio desaparece.
+  await inspector.getByRole("combobox", { name: "Inicio del conector", exact: true }).selectOption("");
+  await expect(startGap).toHaveCount(0);
+  await expect(endGap).toBeVisible();
+
+  // 4. Cambia el trazado del conector a Curva suave (route: curve), ajusta posición y arqueo y confirma el .qroma.
+  const route = inspector.getByRole("combobox", { name: "Trazado del conector" });
+  await route.scrollIntoViewIfNeeded();
+  await route.selectOption("curve");
+  const curvePos = inspector.getByRole("slider", { name: "Posición de la curva" });
+  const curveArch = inspector.getByRole("slider", { name: "Arqueo de la curva" });
+  await expect(curvePos).toBeVisible();
+  await expect(curveArch).toBeVisible();
+  await curvePos.fill("70");
+  await curveArch.fill("-60");
+  await expect(curvePos).toHaveValue("70");
+  await expect(curveArch).toHaveValue("-60");
+
+  const curvedPack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const curvedDoc: TemplateDocument = JSON.parse(strFromU8(unzipSync(curvedPack)["template.json"]));
+  const curvedArrow = curvedDoc.layers.find((item) => item.name === "Flecha guía");
+  expect(curvedArrow?.connector?.route).toBe("curve");
+  expect(curvedArrow?.connector?.bend).toBe(0.7);
+  expect(curvedArrow?.connector?.curve).toBe(-0.6);
+});
+
+
 

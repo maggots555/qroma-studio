@@ -172,20 +172,27 @@ function designContract(shape: Record<string, Readable>) {
   };
 }
 
-/** Lee el grosor, los remates, el trazado y el estilo del conector. Los dos extremos ofrecen la misma lista. */
+/** Lee el grosor, los remates, el trazado, la separación y el estilo del conector. Ambos extremos comparten límites. */
 function connectorContract(shape: Record<string, Readable>) {
   const caps = enumOptions(shape.startCap, "connector.startCap");
   const endCaps = enumOptions(shape.endCap, "connector.endCap");
   if (caps.join("\0") !== endCaps.join("\0")) {
     throw Error("Los remates del inicio y del final del conector no coinciden.");
   }
+  const startGap = bounds(objectShape(shape.start, "connector.start").gap, "connector.start.gap");
+  const endGap = bounds(objectShape(shape.end, "connector.end").gap, "connector.end.gap");
+  if (startGap[0] !== endGap[0] || startGap[1] !== endGap[1]) {
+    throw Error("La separación del inicio y del final del conector no coinciden.");
+  }
   return {
     thickness: bounds(shape.thickness, "connector.thickness"),
     caps,
     routes: enumOptions(shape.route, "connector.route"),
     bend: bounds(shape.bend, "connector.bend"),
+    curve: bounds(shape.curve, "connector.curve"),
     dashes: enumOptions(shape.dash, "connector.dash"),
     outlineWidth: bounds(shape.outlineWidth, "connector.outlineWidth"),
+    gap: startGap,
     fields: Object.keys(shape),
   };
 }

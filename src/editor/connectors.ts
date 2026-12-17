@@ -2,9 +2,16 @@ import { z } from "zod";
 import type { LayerData } from "./model";
 import { acceptsLayerBlend } from "./layerBlend";
 import { acceptsShapeShadow } from "./shapeShadow";
+import {
+  computeConnectorBezier, computeConnectorPath, computeConnectorReportPath, pointAlongPathFromEnd,
+  type ConnectorCubicBezier, type ConnectorRoute, type ConnectorRouteInput,
+} from "./connectorRouting";
+
+export type { ConnectorCubicBezier, ConnectorRoute };
 
 // Los extremos guardan proporciones de su propia caja o de la capa identificada por layerId.
 const fraction = z.number().min(0).max(1);
+export const connectorGapLimits = { min: 0, max: 200 } as const;
 const endpointSchema = z.strictObject({
   x: fraction.describe("Proporción horizontal de la caja, de 0 a 1."),
   y: fraction.describe("Proporción vertical de la caja, de 0 a 1."),
@@ -12,13 +19,16 @@ const endpointSchema = z.strictObject({
     .describe("Clave de la capa a seguir. Si se omite, usa la caja del conector."),
   auto: z.boolean().optional()
     .describe("Si es true junto a layerId, elige automáticamente el borde de la capa orientado al otro extremo."),
+  gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
+    .describe("Separación exterior en píxeles del anuncio respecto al borde de la capa conectada (0 a 200; solo con layerId)."),
 });
 
 export const connectorCaps = ["none", "dot", "arrow"] as const;
-export const connectorRoutes = ["straight", "elbow", "chamfer"] as const;
+export const connectorRoutes = ["straight", "elbow", "chamfer", "curve"] as const;
 export const connectorDashes = ["solid", "dashed", "dotted"] as const;
 export const connectorThickness = { min: 0.25, max: 100 };
 export const connectorBendLimits = { min: 0.1, max: 0.9 } as const;
+export const connectorCurveLimits = { min: -1, max: 1 } as const;
 export const connectorOutlineLimits = { min: 0, max: 16 } as const;
 export const defaultConnectorOutlineColor = "#0f172a";
 export const connectorSchema = z.strictObject({
@@ -29,9 +39,11 @@ export const connectorSchema = z.strictObject({
   startCap: z.enum(connectorCaps).optional(),
   endCap: z.enum(connectorCaps).optional(),
   route: z.enum(connectorRoutes)
-    .describe("Trazado del conector: straight (recto), elbow (codo a 90°) o chamfer (codo técnico a 45°).").optional(),
+    .describe("Trazado del conector: straight (recto), elbow (codo a 90°), chamfer (tramo inicial + diagonal fija a 45°) o curve (curva Bézier suave).").optional(),
   bend: z.number().min(connectorBendLimits.min).max(connectorBendLimits.max)
-    .describe("Posición relativa del quiebre de 0.1 a 0.9 (0.5 por defecto) cuando route es elbow o chamfer.").optional(),
+    .describe("Posición relativa de 0.1 a 0.9 (0.5 por defecto): en elbow ubica el quiebre a 90°; en chamfer ubica la fracción del tramo sobrante (|dx|-|dy|) antes de la diagonal a 45°; en curve ubica el punto de inflexión o pico del arco.").optional(),
+  curve: z.number().min(connectorCurveLimits.min).max(connectorCurveLimits.max)
+    .describe("Arqueo de -1 a 1 (0 por defecto) cuando route es curve: 0 traza una curva en S tangente a los puertos; positivo arquea hacia arriba/izquierda y negativo hacia abajo/derecha (ideal para arcos o curvas exponenciales).").optional(),
   dash: z.enum(connectorDashes)
     .describe("Patrón del trazo: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   outlineWidth: z.number().min(connectorOutlineLimits.min).max(connectorOutlineLimits.max)
@@ -76,6 +88,7 @@ export function connectorSettings(item: LayerData): Required<z.infer<typeof conn
     endCap: options?.endCap ?? "arrow",
     route: options?.route ?? "straight",
     bend: options?.bend ?? 0.5,
+    curve: options?.curve ?? 0,
     dash: options?.dash ?? "solid",
     outlineWidth: options?.outlineWidth ?? 0,
     outlineColor: options?.outlineColor ?? defaultConnectorOutlineColor,
@@ -135,25 +148,36 @@ export function autoEdgeFraction(frame: Frame, towards: ConnectorPoint): Connect
 }
 
 /**
+ * Calcula el vector unitario exterior de un extremo anclado a un borde o esquina de la capa,
+ * respetando su giro en grados. Devuelve `null` si el punto es interior (como `center`).
+ */
+function edgeOutwardNormal(fractionPoint: ConnectorPoint, rotation = 0): ConnectorPoint | null {
+  const nx = fractionPoint.x <= 0.01 ? -1 : fractionPoint.x >= 0.99 ? 1 : 0;
+  const ny = fractionPoint.y <= 0.01 ? -1 : fractionPoint.y >= 0.99 ? 1 : 0;
+  if (!nx && !ny) return null;
+  // Normaliza diagonales de esquina (1,1) para que la separación `gap` mida exactamente esos píxeles.
+  const length = Math.hypot(nx, ny);
+  const local = { x: nx / length, y: ny / length };
+  return rotation ? rotate(local, rotation) : local;
+}
+
+/**
  * Deduce el eje de salida o entrada (horizontal o vertical) de un punto anclado a un borde de una capa.
  * Considera el giro de la capa en grados; devuelve undefined si el punto está en una esquina o en el interior.
  */
 function edgeAxis(fractionPoint: ConnectorPoint, rotation = 0): ConnectorAxis | undefined {
-  const onHorizontalEdge = fractionPoint.x <= 0.01 || fractionPoint.x >= 0.99;
-  const onVerticalEdge = fractionPoint.y <= 0.01 || fractionPoint.y >= 0.99;
+  const onX = fractionPoint.x <= 0.01 || fractionPoint.x >= 0.99;
+  const onY = fractionPoint.y <= 0.01 || fractionPoint.y >= 0.99;
   // Si el punto está en una esquina exacta o en el interior (como center), no impone un eje único.
-  if (onHorizontalEdge === onVerticalEdge) return undefined;
-  const localNormal: ConnectorPoint = onHorizontalEdge
-    ? { x: fractionPoint.x <= 0.01 ? -1 : 1, y: 0 }
-    : { x: 0, y: fractionPoint.y <= 0.01 ? -1 : 1 };
-  const worldNormal = rotation ? rotate(localNormal, rotation) : localNormal;
-  return Math.abs(worldNormal.x) >= Math.abs(worldNormal.y) ? "horizontal" : "vertical";
+  if (onX === onY) return undefined;
+  const world = edgeOutwardNormal(fractionPoint, rotation)!;
+  return Math.abs(world.x) >= Math.abs(world.y) ? "horizontal" : "vertical";
 }
 
 /**
- * Resuelve ambos extremos en píxeles del anuncio, incluyendo el giro, tamaño, eje de puerto y borde automático
- * (`auto: true`) de sus capas de referencia. `override` permite previsualizar un extremo arrastrado mientras
- * el otro en modo automático gira en tiempo real hacia el puntero.
+ * Resuelve ambos extremos en píxeles del anuncio, incluyendo giro, tamaño, eje de puerto,
+ * borde automático (`auto: true`) y separación exterior (`gap`) respecto a sus capas de referencia.
+ * `override` permite previsualizar un extremo arrastrado mientras el otro actualiza su posición en vivo.
  */
 export function connectorPoints(
   item: LayerData,
@@ -173,16 +197,30 @@ export function connectorPoints(
     return onCanvas(reference, { x: point.x * reference.width, y: point.y * reference.height });
   }
 
-  /** Resuelve la posición final en el lienzo y el eje perpendicular al borde de la capa conectada. */
+  /** Resuelve la posición final en el lienzo, aplicando la separación `gap` hacia afuera del borde conectado. */
   function resolveFinal(point: Endpoint, key: ConnectorEnd, base: ConnectorPoint, other: ConnectorPoint) {
     if (override?.end === key) return { point: override.point, axis: undefined };
     const reference = point.layerId ? layers.get(point.layerId) : undefined;
     if (!reference) return { point: base, axis: undefined };
     const frac = point.auto ? autoEdgeFraction(reference, other) : { x: point.x, y: point.y };
-    return {
-      point: point.auto ? onCanvas(reference, { x: frac.x * reference.width, y: frac.y * reference.height }) : base,
-      axis: edgeAxis(frac, reference.rotation),
-    };
+    const anchorPoint = point.auto
+      ? onCanvas(reference, { x: frac.x * reference.width, y: frac.y * reference.height })
+      : base;
+    let resolved = anchorPoint;
+    if (point.gap && point.gap > 0) {
+      // En un borde o esquina desplaza según la normal exterior; en un punto interior avanza hacia el otro extremo.
+      let normal = edgeOutwardNormal(frac, reference.rotation);
+      if (!normal) {
+        const dx = other.x - anchorPoint.x;
+        const dy = other.y - anchorPoint.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 0.5) normal = { x: dx / distance, y: dy / distance };
+      }
+      if (normal) {
+        resolved = { x: anchorPoint.x + normal.x * point.gap, y: anchorPoint.y + normal.y * point.gap };
+      }
+    }
+    return { point: resolved, axis: edgeAxis(frac, reference.rotation) };
   }
 
   const baseStart = resolveBase(start, "start");
@@ -199,70 +237,43 @@ export function connectorPoints(
   };
 }
 
+/** Prepara las opciones de trazado y los ejes inferidos de puertos fijos para delegar a `connectorRouting`. */
+function routeInputFor(item: LayerData, points: ConnectorPoints): ConnectorRouteInput {
+  const { route, bend, curve, start: startConfig, end: endConfig } = connectorSettings(item);
+  // Si no llegaron ejes precalculados (por ejemplo en llamadas directas), se infieren de puertos fijos sin giro.
+  const startAxis = points.axes?.start ?? (startConfig.layerId && !startConfig.auto ? edgeAxis(startConfig) : undefined);
+  const endAxis = points.axes?.end ?? (endConfig.layerId && !endConfig.auto ? edgeAxis(endConfig) : undefined);
+  return { route, bend, curve, startAxis, endAxis };
+}
+
+/**
+ * Calcula los puntos de control Bézier cúbicos cuando el conector usa `route: "curve"`.
+ * Devuelve `null` si la ruta no es curva o el trazo quedó degenerado.
+ */
+export function connectorBezier(item: LayerData, points: ConnectorPoints): ConnectorCubicBezier | null {
+  return computeConnectorBezier(routeInputFor(item, points), points);
+}
+
 /**
  * Calcula la secuencia completa de vértices del conector en píxeles del anuncio.
- * straight une ambos extremos directo; elbow quiebra en ángulo recto respetando la dirección de los puertos
- * conectados (left/right salen en horizontal, top/bottom en vertical); chamfer usa un tramo a 45° más tramos rectos.
+ * straight une ambos extremos directo; elbow quiebra a 90° respetando puertos conectados;
+ * chamfer usa un tramo a 45° más tramos rectos; curve muestrea una Bézier cúbica suave.
  */
-export function connectorPathPoints(item: LayerData, { start, end, axes }: ConnectorPoints): ConnectorPoint[] {
-  const { route, bend, start: startConfig, end: endConfig } = connectorSettings(item);
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const adx = Math.abs(dx);
-  const ady = Math.abs(dy);
-  // Si el trazo es recto o los extremos ya están alineados en un eje, no hace falta agregar vértices intermedios.
-  if (route === "straight" || adx < 0.5 || ady < 0.5) return [start, end];
+export function connectorPathPoints(item: LayerData, points: ConnectorPoints): ConnectorPoint[] {
+  return computeConnectorPath(routeInputFor(item, points), points);
+}
 
-  let raw: ConnectorPoint[];
-  if (route === "elbow") {
-    // Si no llegaron ejes precalculados (por ejemplo, en llamadas directas), se infieren de puertos fijos sin giro.
-    const startAxis = axes?.start ?? (startConfig.layerId && !startConfig.auto ? edgeAxis(startConfig) : undefined);
-    const endAxis = axes?.end ?? (endConfig.layerId && !endConfig.auto ? edgeAxis(endConfig) : undefined);
-    if (startAxis === "horizontal" && endAxis === "vertical") {
-      // Un extremo sale en horizontal y el otro entra en vertical: una esquina limpia en L.
-      raw = [start, { x: end.x, y: start.y }, end];
-    } else if (startAxis === "vertical" && endAxis === "horizontal") {
-      raw = [start, { x: start.x, y: end.y }, end];
-    } else {
-      // Si algún puerto define eje, se respeta; si ambos son libres o centrados, decide la mayor distancia.
-      const horizontalFirst = startAxis === "horizontal" || endAxis === "horizontal"
-        ? true
-        : startAxis === "vertical" || endAxis === "vertical"
-          ? false
-          : adx >= ady;
-      if (horizontalFirst) {
-        const midX = start.x + dx * bend;
-        raw = [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
-      } else {
-        const midY = start.y + dy * bend;
-        raw = [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
-      }
-    }
-  } else if (adx >= ady) {
-    // Recorre primero una fracción del tramo horizontal sobrante y luego gira exactamente 45° hacia end.y.
-    const diagX = Math.sign(dx) * ady;
-    const leadX = Math.sign(dx) * (adx - ady) * bend;
-    raw = [start, { x: start.x + leadX, y: start.y }, { x: start.x + leadX + diagX, y: end.y }, end];
-  } else {
-    const diagY = Math.sign(dy) * adx;
-    const leadY = Math.sign(dy) * (ady - adx) * bend;
-    raw = [start, { x: start.x, y: start.y + leadY }, { x: end.x, y: start.y + leadY + diagY }, end];
-  }
-
-  // Elimina vértices superpuestos cuando bend está muy cerca de un extremo para no deformar la orientación de flechas.
-  const deduped: ConnectorPoint[] = [raw[0]];
-  for (let i = 1; i < raw.length; i++) {
-    const prev = deduped[deduped.length - 1];
-    if (Math.hypot(raw[i].x - prev.x, raw[i].y - prev.y) >= 0.5 || i === raw.length - 1) {
-      deduped.push(raw[i]);
-    }
-  }
-  return deduped;
+/**
+ * Devuelve la trayectoria resumida (`points` y, si es `curve`, `controlPoints`) para `qroma_medir`,
+ * de modo que cualquier cliente pueda auditar por dónde pasa la línea sin adivinar quiebres ni arcos.
+ */
+export function connectorReportPath(item: LayerData, points: ConnectorPoints) {
+  return computeConnectorReportPath(routeInputFor(item, points), points);
 }
 
 /** Calcula el grosor, el borde exterior y el tamaño de los remates, en píxeles del anuncio. */
 export function connectorStroke(item: LayerData, points: ConnectorPoints) {
-  const { thickness, startCap, endCap, dash, outlineWidth, outlineColor } = connectorSettings(item);
+  const { thickness, startCap, endCap, route, dash, outlineWidth, outlineColor } = connectorSettings(item);
   const path = connectorPathPoints(item, points);
   const segmentLengths: number[] = [];
   let length = 0;
@@ -272,26 +283,27 @@ export function connectorStroke(item: LayerData, points: ConnectorPoints) {
     length += seg;
   }
   const arrows = Number(startCap === "arrow") + Number(endCap === "arrow");
-  // En trazos con codo, las puntas tampoco deben rebasar el primer o último segmento conectado a su extremo.
+  // En trazos con codo real (elbow/chamfer), las puntas no deben rebasar el primer o último tramo recto.
+  // En curvas muestreadas (curve) los segmentos son pequeños pasos de la Bézier, así que la punta usa el largo total.
   let maxEndReach = length / Math.max(1, arrows);
-  if (path.length > 2) {
+  if ((route === "elbow" || route === "chamfer") && path.length > 2) {
     if (startCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[0] ?? 0);
     if (endCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[segmentLengths.length - 1] ?? 0);
   }
   const pointerLength = Math.min(thickness * 3.5, maxEndReach);
   return {
-    thickness, startCap, endCap, dash, outlineWidth, outlineColor,
+    thickness, startCap, endCap, route, dash, outlineWidth, outlineColor,
     length, pointerLength, pointerWidth: pointerLength * 2 * pointerSlope,
     dotRadius: thickness * 1.25,
   };
 }
 
-/** Mide el trazo completo, incluidos los quiebres, los círculos, las puntas y su borde exterior opcional. */
+/** Mide el trazo completo, incluidos los quiebres, las curvas, los círculos, las puntas y su borde exterior opcional. */
 export function connectorBounds(item: LayerData, points: ConnectorPoints) {
   const path = connectorPathPoints(item, points);
   const start = path[0];
   const end = path[path.length - 1];
-  const { thickness, startCap, endCap, outlineWidth, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
+  const { thickness, startCap, endCap, route, outlineWidth, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
   const strokeRadius = thickness / 2 + outlineWidth;
   // Todos los vértices intermedios aportan el radio del trazo (más el borde exterior) a la caja envolvente.
   const extents: { point: ConnectorPoint; radius: number }[] = path.map((point, index) => ({
@@ -303,9 +315,12 @@ export function connectorBounds(item: LayerData, points: ConnectorPoints) {
   const tipReach = strokeRadius * hypotenuse / pointerSlope;
   const baseReach = pointerLength + strokeRadius;
   const halfWidth = pointerWidth / 2 + strokeRadius * (hypotenuse + pointerSlope);
+  // En curvas muestreadas, orientamos la punta con el punto situado a `pointerLength` sobre la propia curva.
+  const startRef = route === "curve" ? pointAlongPathFromEnd(path, true, pointerLength) : path[1];
+  const endRef = route === "curve" ? pointAlongPathFromEnd(path, false, pointerLength) : path[path.length - 2];
   const arrowEnds = [
-    { tip: start, next: path[1], cap: startCap },
-    { tip: end, next: path[path.length - 2], cap: endCap },
+    { tip: start, next: startRef, cap: startCap },
+    { tip: end, next: endRef, cap: endCap },
   ] as const;
   for (const { tip, next, cap } of arrowEnds) {
     if (cap !== "arrow" || !next) continue;
@@ -328,17 +343,25 @@ export function connectorBounds(item: LayerData, points: ConnectorPoints) {
     height: Math.max(...extents.map(({ point, radius }) => point.y + radius)) - y };
 }
 
-/** Registra un extremo fijo (con puerto manual o borde automático) o conserva una posición libre en píxeles. */
+/**
+ * Registra un extremo fijo (con puerto manual, borde automático y separación `gap` opcional en píxeles)
+ * o conserva una posición libre en píxeles. Si `gap` se omite al actualizar un extremo fijo, conserva la separación previa.
+ */
 export function connectorEndpointPatch(
-  item: LayerData, end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false,
+  item: LayerData, end: ConnectorEnd, point: ConnectorPoint, target?: LayerData, auto = false, gap?: number,
 ): Partial<LayerData> {
   if (target) {
-    return {
-      connector: {
-        ...item.connector,
-        [end]: { x: point.x, y: point.y, layerId: target.id, ...(auto && { auto: true }) },
+    const nextGap = gap !== undefined ? gap : item.connector?.[end]?.gap;
+    const clampedGap = nextGap && nextGap > 0
+      ? Math.min(connectorGapLimits.max, Math.round(nextGap * 10) / 10)
+      : undefined;
+    return { connector: {
+      ...item.connector,
+      [end]: {
+        x: point.x, y: point.y, layerId: target.id,
+        ...(auto && { auto: true }), ...(clampedGap !== undefined && { gap: clampedGap }),
       },
-    };
+    } };
   }
 
   const settings = connectorSettings(item);
@@ -402,7 +425,7 @@ export function remapConnector(item: LayerData, ids: ReadonlyMap<string, string>
   } };
 }
 
-/** Escala el grosor y el borde exterior en píxeles al cambiar el tamaño de todo el diseño o grupo. */
+/** Escala grosor, borde exterior y separaciones `gap` en píxeles al cambiar el tamaño del diseño o grupo. */
 export function scaledConnector(item: LayerData, scale: number) {
   if (!isConnector(item) || scale === 1) return item.connector;
   const settings = connectorSettings(item);
@@ -410,8 +433,16 @@ export function scaledConnector(item: LayerData, scale: number) {
   const outlineWidth = settings.outlineWidth > 0
     ? Math.min(connectorOutlineLimits.max, Math.max(0.1, Math.round(settings.outlineWidth * scale * 10) / 10))
     : undefined;
+  /** Escala la separación exterior del extremo en píxeles respetando los límites del documento v1. */
+  const scaleGap = (endpoint: Endpoint | undefined) => endpoint?.gap
+    ? { ...endpoint, gap: Math.min(connectorGapLimits.max, Math.max(0.1, Math.round(endpoint.gap * scale * 10) / 10)) }
+    : undefined;
+  const start = scaleGap(item.connector?.start);
+  const end = scaleGap(item.connector?.end);
   return {
     ...item.connector,
+    ...(start && { start }),
+    ...(end && { end }),
     thickness,
     ...(outlineWidth !== undefined && { outlineWidth }),
   };
