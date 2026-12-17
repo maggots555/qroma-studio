@@ -24,6 +24,7 @@ import {
   type LayerData, type TemplateDocument,
 } from "./model";
 import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
+import { photoMetadataOf } from "./garabatoMetadata";
 import { photoSamples } from "./photoCatalog";
 import { bundled, presets } from "./presets";
 import { missingLayerError } from "./missingLayer";
@@ -39,7 +40,7 @@ import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { resolveRecipeGradient } from "./recipeDesignFields";
-import { formatChangeError } from "./recipeErrorContext";
+import { formatChangeError, recipeValidationHint } from "./recipeErrorContext";
 
 // Carga las plantillas una vez y registra las diagonales SVG que sus capas usan como imágenes.
 const templates = presets();
@@ -123,7 +124,7 @@ const compositionSchema = z.strictObject({
         .describe("Posición horizontal. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
       y: z.number().min(-1e9).max(1e9).optional()
         .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
-    }),
+    }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1; sin to usa x e y en píxeles del anuncio."),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
     z.strictObject({ op: z.literal("rename-group"), group: groupNameSchema, name: groupNameSchema }),
@@ -162,7 +163,10 @@ export function compositionCatalog(id?: string) {
       id, name, width, height, ...(groups?.length && { groups: groups.map((group) => group.name) }),
     })),
     images: [
-      ...photoSamples.map(({ id, label }) => ({ id, label, kind: "photo" })),
+      ...photoSamples.map(({ id, label }) => {
+        const meta = photoMetadataOf(id);
+        return { id, label, kind: "photo", ...(meta && { facing: meta.facing, tags: [...meta.tags] }) };
+      }),
       ...kit.logos.map(({ id, label, width, height }) => ({ id, label, kind: "logo", width, height, source: "brandKit" })),
       ...kit.photos.map(({ id, label, width, height }) => ({ id, label, kind: "photo", width, height, source: "brandKit" })),
     ],
@@ -413,25 +417,14 @@ function softenValue(value: unknown): unknown {
   return value;
 }
 
-/** Traduce el rechazo de Zod a una frase con el campo y, cuando aplica, explica cómo ajustar una foto. */
+/** Traduce el rechazo de Zod a una frase con el campo y añade una pista breve cuando reconoce un tropiezo común. */
 function invalidRecipe(error: unknown): never {
   if (error instanceof ZodError) {
     const detail = error.issues.slice(0, 8).map((issue) => {
       const path = issue.path.length ? issue.path.join(".") : "receta";
       return `${path}: ${issue.message}`;
     }).join("; ");
-    // Si los ajustes quedaron en una operación incompatible, el modelo necesita saber en qué paso ponerlos.
-    const photoKeys = ["crop", "focusX", "focusY", "photoZoom", "contactShadow"];
-    const misplacedPhotoFields = error.issues.some((issue) => issue.code === "unrecognized_keys" &&
-      issue.path[0] === "changes" && issue.keys.some((key) => photoKeys.includes(key)));
-    const kindOnChange = error.issues.some((issue) => issue.code === "unrecognized_keys" &&
-      issue.keys.includes("kind"));
-    const hint = misplacedPhotoFields
-      ? " Usa add o edit y pon focusX, focusY, photoZoom y contactShadow en set. Para retouch usa actions."
-      : kindOnChange
-        ? " kind solo va en add, junto con name. En edit quítalo: la capa ya existe."
-        : "";
-    throw Error((detail || "La receta no cumple el formato de Qroma.") + hint);
+    throw Error((detail || "La receta no cumple el formato de Qroma.") + recipeValidationHint(error.issues));
   }
   throw error;
 }

@@ -12,6 +12,7 @@ const nonFlippableGraphicStyles = new Set<LayerData["style"]>([
   "connector",
   "spotlight",
   "speedLines",
+  "ruleLine",
 ]);
 
 /**

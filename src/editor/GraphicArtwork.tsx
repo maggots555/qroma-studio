@@ -1,4 +1,4 @@
-import { Group, Path, Rect } from "react-konva";
+import { Group, Line, Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
@@ -9,6 +9,7 @@ import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
+import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
 
@@ -151,6 +152,18 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     // Los marcos paramétricos se calculan en píxeles reales para mantener un trazo uniforme sin deformarse.
     return <Path data={framePath(style, w, h, item.design)} fill={item.color}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
+  }
+  if (isRuleLineStyle(style)) {
+    // La línea divisoria se traza en píxeles reales sobre el eje mayor con grosor y patrón sin deformarse al escalar.
+    const rule = ruleLineGeometry(item);
+    return <Line
+      points={rule.points}
+      stroke={item.color}
+      strokeWidth={rule.strokeWidth}
+      lineCap={rule.lineCap}
+      {...(rule.dash ? { dash: rule.dash } : {})}
+      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+    />;
   }
   if (isBubbleStyle(style)) {
     // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.

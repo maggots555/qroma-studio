@@ -15,6 +15,7 @@ import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
 import { pack } from "./storage";
+import { photoMetadataOf } from "./garabatoMetadata";
 import {
   filterCatalogImagesByCategory,
   filterCatalogImagesByQuery,
@@ -156,8 +157,13 @@ export async function agentCatalog({
         continue;
       }
       const card = await photoCard(item);
+      const meta = photoMetadataOf(item);
       nextCards[item] = card;
-      fichas[item] = { id: item, label: photo.label, kind: "photo" as const, ...card };
+      fichas[item] = {
+        id: item, label: photo.label, kind: "photo" as const,
+        ...(meta && { facing: meta.facing, tags: [...meta.tags] }),
+        ...card,
+      };
       if (includePreview) {
         sheetEntries.push({ id: item, preview: await photoThumbnail(item) });
       }
@@ -170,9 +176,12 @@ export async function agentCatalog({
     // La foto conserva su ficha de fondo y encuadre. Logo, gráfico y forma salen del mismo catálogo, no de un segundo dibujo.
     if (!photo) return describeResource(resource, includePreview);
     const card = await photoCard(resource);
+    const meta = photoMetadataOf(resource);
     const preview = includePreview ? await photoThumbnail(resource) : undefined;
     return {
-      id: resource, label: photo.label, kind: "photo" as const, ...card,
+      id: resource, label: photo.label, kind: "photo" as const,
+      ...(meta && { facing: meta.facing, tags: [...meta.tags] }),
+      ...card,
       ...(preview && { preview }),
       cards: { ...cards, [resource]: card },
     };

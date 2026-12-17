@@ -6,6 +6,7 @@ import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
+import { acceptsLineDash } from "./ruleLineGeometry";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
 export const badgeGradientStyles = ["plain", "badgeSquare"] as const satisfies readonly LayerData["style"][];
@@ -99,6 +100,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsContainerPadding(target)
   ) {
     const { padding: _padding, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar una línea divisoria a otra forma que no usa lineDash, limpia el patrón para mantener el documento válido.
+  if (
+    item.design?.lineDash !== undefined
+    && patch.design?.lineDash === undefined
+    && !acceptsLineDash(target)
+  ) {
+    const { lineDash: _lineDash, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

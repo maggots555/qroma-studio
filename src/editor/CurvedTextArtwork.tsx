@@ -3,7 +3,7 @@ import { Shape } from "react-konva";
 import { layoutCurvedText } from "./curvedTextLayout";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
-import { textHighlightProps } from "./textHighlight";
+import { balanceWordHighlightPads, groupHighlightRuns, textHighlightProps } from "./textHighlight";
 import { canvasFontSpec } from "./typography";
 
 // La escena y el medidor localizan el texto curvo con este nombre para editar y ocultar letras al leer contraste.
@@ -28,13 +28,19 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const lineHighlight = textHighlightProps(item);
 
-  /** Ajusta los ángulos de una cinta curva con `lineCap: "round"` para que el margen visible iguale al de las pastillas rectas. */
-  const ribbonAngles = (startPhi: number, endPhi: number, radius: number, thickness: number, fontSize: number) => {
-    const desiredPad = Math.max(6, fontSize * 0.24);
+  /** Ajusta los ángulos de una cinta curva con `lineCap: "round"` respetando márgenes izquierdo y derecho en píxeles de arco. */
+  const ribbonAngles = (
+    startPhi: number,
+    endPhi: number,
+    radius: number,
+    thickness: number,
+    padLeft: number,
+    padRight = padLeft,
+  ) => {
+    const safeRadius = Math.max(1, radius);
     // El remate redondo añade `thickness / 2` a cada extremo; restamos el sobrante para no abultar la pastilla.
-    const delta = (desiredPad - thickness / 2) / Math.max(1, radius);
-    const nextStart = startPhi - delta;
-    const nextEnd = endPhi + delta;
+    const nextStart = startPhi - (padLeft - thickness / 2) / safeRadius;
+    const nextEnd = endPhi + (padRight - thickness / 2) / safeRadius;
     if (nextStart >= nextEnd) {
       // Un arco de longitud cero puede omitirse en Canvas 2D; una milésima de radián asegura el remate redondo.
       const mid = (startPhi + endPhi) / 2;
@@ -53,7 +59,8 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
         const bandHeight = line.words.reduce((h, word) => Math.max(h, word.bandHeight), layout.fontSize);
         const midRadius = line.words.reduce((sum, word) => sum + word.midRadius, 0) / line.words.length;
         const thickness = bandHeight + Math.max(4, layout.fontSize * 0.14);
-        const angles = ribbonAngles(first.startPhi, last.endPhi, midRadius, thickness, layout.fontSize);
+        const linePad = Math.max(6, layout.fontSize * 0.24);
+        const angles = ribbonAngles(first.startPhi, last.endPhi, midRadius, thickness, linePad);
         return {
           cx: line.centerX,
           cy: line.centerY,
@@ -66,21 +73,37 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
       })
     : [];
 
-  const wordRibbons = layout.words
-    .filter((word) => Boolean(word.highlight))
-    .map((word) => {
-      const thickness = word.bandHeight + Math.max(4, word.fontSize * 0.14);
-      const angles = ribbonAngles(word.startPhi, word.endPhi, word.midRadius, thickness, word.fontSize);
+  // Fusiona palabras consecutivas del mismo color en una sola cinta curva y acota los extremos hacia palabras vecinas.
+  const wordRibbons = layout.lines.flatMap((line) =>
+    groupHighlightRuns(line.words).map((run) => {
+      const first = run.words[0];
+      const last = run.words[run.words.length - 1];
+      const prev = run.startIndex > 0 ? line.words[run.startIndex - 1] : undefined;
+      const next = run.endIndex < line.words.length - 1 ? line.words[run.endIndex + 1] : undefined;
+      const midRadius = run.words.reduce((sum, word) => sum + word.midRadius, 0) / run.words.length;
+      const maxFontSize = run.words.reduce((maxSize, word) => Math.max(maxSize, word.fontSize), 0);
+      const bandHeight = run.words.reduce((maxHeight, word) => Math.max(maxHeight, word.bandHeight), maxFontSize);
+      // Convierte los espacios angulares contiguos a píxeles de arco para aplicar el mismo equilibrio que en texto recto.
+      const gapLeft = prev ? Math.max(0, (first.startPhi - prev.endPhi) * midRadius) : undefined;
+      const gapRight = next ? Math.max(0, (next.startPhi - last.endPhi) * midRadius) : undefined;
+      const pads = balanceWordHighlightPads(
+        maxFontSize,
+        { gap: gapLeft, neighborHighlighted: Boolean(prev?.highlight) },
+        { gap: gapRight, neighborHighlighted: Boolean(next?.highlight) },
+      );
+      const thickness = bandHeight + Math.max(4, maxFontSize * 0.14);
+      const angles = ribbonAngles(first.startPhi, last.endPhi, midRadius, thickness, pads.left, pads.right);
       return {
-        cx: word.centerX,
-        cy: word.centerY,
-        radius: word.midRadius,
+        cx: line.centerX,
+        cy: line.centerY,
+        radius: midRadius,
         ...angles,
         thickness,
-        color: word.highlight!,
+        color: run.color,
         opacity: 1,
       };
-    });
+    }),
+  );
 
   /** Dibuja un conjunto de cintas curvas dejando que Konva componga su opacidad junto con la de la capa. */
   const renderRibbons = (entries: typeof lineRibbons, opacity: number) => (

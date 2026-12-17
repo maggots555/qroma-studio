@@ -146,6 +146,7 @@ function designContract(shape: Record<string, Readable>) {
   let verticalAlign: string[] | null = null;
   let shadowStyle: string[] | null = null;
   let badgeBorderDash: string[] | null = null;
+  let lineDash: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -158,14 +159,15 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "verticalAlign") verticalAlign = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "shadowStyle") shadowStyle = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "badgeBorderDash") badgeBorderDash = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "lineDash") lineDash = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !shadowStyle || !badgeBorderDash || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto, la alineación vertical, el estilo de sombra o el estilo del borde.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto, la alineación vertical, el estilo de sombra, el estilo del borde o el estilo de línea.");
   }
   return {
-    colors, density, intervals, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, badgeBorderDash, booleans,
+    colors, density, intervals, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, badgeBorderDash, lineDash, booleans,
     fields: Object.keys(shape),
   };
 }

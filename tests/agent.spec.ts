@@ -4823,5 +4823,135 @@ test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y 
   }
 });
 
+/** Comprueba por MCP la aclaración de conectores, la nueva línea ruleLine con nota en divider y highlight en títulos grandes. */
+test("el MCP expone guía de conectores, línea divisoria ruleLine y pastillas highlight limpias en títulos grandes", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Catálogo compacto: expone ruleLine, notas de divider/ruleLine/connector y guía de unidades en esquema.
+    const catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["formas", "esquema"], compacto: true },
+    });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const catalogData = toolData(catalog) as {
+      partes: {
+        formas: {
+          styles: {
+            graphic: Record<string, string[]>;
+            notes: Record<string, { note?: string }>;
+          };
+        };
+        esquema: {
+          schema: {
+            operations: Record<string, { note?: string }>;
+            layerSet: { connectorNote?: string; design: string[] };
+          };
+        };
+      };
+    };
+    expect(catalogData.partes.formas.styles.graphic["Gráficos"]).toContain("ruleLine");
+    expect(catalogData.partes.formas.styles.notes.divider?.note).toContain("ruleLine");
+    expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toContain("horizontal o vertical");
+    expect(catalogData.partes.formas.styles.notes.connector?.note).toContain("connect");
+    expect(catalogData.partes.esquema.schema.layerSet.design).toContain("lineDash");
+    expect(catalogData.partes.esquema.schema.layerSet.connectorNote).toContain("proporciones de 0 a 1");
+    expect(catalogData.partes.esquema.schema.operations.connect?.note).toContain("píxeles");
+
+    // 2. Si una receta envía píxeles en set.connector.start, el error orienta hacia la operación connect.
+    const badConnector = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Conector con píxeles",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [{
+            op: "add", kind: "graphic", name: "Flecha",
+            set: { style: "connector", color: "#1a1926", connector: { start: { x: 200, y: 100 }, end: { x: 500, y: 100 } } },
+          }],
+        },
+      },
+    });
+    expect(badConnector.isError).toBe(true);
+    const errorText = JSON.stringify(badConnector.content);
+    expect(errorText).toContain("proporciones de 0 a 1");
+    expect(errorText).toContain("operación connect");
+
+    // 3. Medición real en Chromium con ruleLine (horizontal dashed + vertical dotted) y titular grande con highlight.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        vistaPrevia: true,
+        receta: {
+          name: "Editorial con regla y resaltado",
+          base: { type: "blank", width: 1080, height: 640, color: "#faf5eb" },
+          changes: [
+            {
+              op: "add", kind: "text", name: "Titular",
+              set: {
+                x: 84, y: 90, width: 912, height: 120,
+                font: "Bricolage Grotesque", fontSize: 76, bold: true, ink: "#1a1926",
+                text: "que inventaste.",
+              },
+            },
+            {
+              op: "style-word", layer: "Titular", match: "inventaste.",
+              set: { ink: "#faf5eb", highlight: "#5846d6" },
+            },
+            {
+              op: "add", kind: "graphic", name: "Regla horizontal",
+              set: {
+                style: "ruleLine", x: 84, y: 260, width: 912, height: 14, color: "#1a1926",
+                design: { stroke: 140, lineDash: "dashed" },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Regla vertical",
+              set: {
+                style: "ruleLine", x: 534, y: 310, width: 12, height: 220, color: "#5846d6",
+                design: { stroke: 150, lineDash: "dotted" },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: Array<{ code: string; severity?: string }> };
+    expect(report.warnings.filter((w) => w.severity !== "info")).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP la búsqueda semántica de garabatos por emoción y dirección visual, más facing y tags en catálogo y ficha. */
+test("el MCP filtra garabatos por emoción y dirección visual y expone facing y tags en catálogo y fichas", async () => {
+  const client = await connectQroma();
+  try {
+    const filtered = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "fotos", categoria: "garabatos", buscar: "decepcion izquierda", compacto: true },
+    });
+    expect(filtered.isError, JSON.stringify(filtered.content)).not.toBe(true);
+    const filteredData = toolData(filtered) as {
+      images: Array<{ id: string; label: string; facing?: string; tags?: string[] }>;
+    };
+    expect(filteredData.images.map((item) => item.id)).toEqual(["studio-garabato-lluvia"]);
+    expect(filteredData.images[0].facing).toBe("left");
+    expect(filteredData.images[0].tags).toContain("decepcion");
+
+    const card = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-garabato-telescopio" },
+    });
+    expect(card.isError, JSON.stringify(card.content)).not.toBe(true);
+    const cardData = toolData(card) as { id: string; facing?: string; tags?: string[] };
+    expect(cardData.id).toBe("studio-garabato-telescopio");
+    expect(cardData.facing).toBe("right");
+    expect(cardData.tags).toContain("idealizacion");
+  } finally {
+    await client.close();
+  }
+});
+
 
 

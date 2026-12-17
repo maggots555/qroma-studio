@@ -79,12 +79,19 @@ import {
   isPhotoCatalogCategory,
   photoCategoryCounts,
   photoCategoryOf,
+  photoMatchesQuery,
 } from "../../src/editor/photoCatalogFilter";
+import { garabatoMetadata, photoFacings, photoMetadataOf } from "../../src/editor/garabatoMetadata";
 import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
-import { acceptsTextHighlight, highlightPillRect, textHighlightProps, wordHighlightPills } from "../../src/editor/textHighlight";
+import {
+  acceptsTextHighlight, groupHighlightRuns, highlightPillRect, textHighlightProps, wordHighlightPills, wordHighlightSidePadding,
+} from "../../src/editor/textHighlight";
+import { acceptsLineDash, ruleLineGeometry, ruleLineThickness } from "../../src/editor/ruleLineGeometry";
+import { shapeNotes } from "../../src/editor/shapeNotes";
+import { recipeValidationHint } from "../../src/editor/recipeErrorContext";
 import {
   acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubblePath, bubbleStyles, bubbleTailSides,
 } from "../../src/editor/bubbleGeometry";
@@ -2682,4 +2689,182 @@ test("armonía perceptual de paleta (OKLab) y aviso informativo ORPHAN_WORD", ()
     ]),
     [],
   );
+});
+
+test("conectores claros, línea divisoria ruleLine y pastillas highlight que respetan palabras vecinas", () => {
+  // 1. Pista de validación cuando una receta envía píxeles dentro de set.connector.start/end.
+  const connectorHint = recipeValidationHint([
+    { code: "too_big", path: ["changes", 2, "set", "connector", "start", "x"] },
+  ]);
+  assert.match(connectorHint, /proporciones de 0 a 1/);
+  assert.match(connectorHint, /operación connect/);
+  // Un error de rango en otro campo no dispara la pista de conectores.
+  assert.equal(recipeValidationHint([{ code: "too_big", path: ["changes", 0, "set", "opacity"] }]), "");
+
+  // Notas compactas de connector, divider y ruleLine conservan la pista clave en su primera oración.
+  assert.match(compactStyleNote(shapeNotes.connector), /connect/);
+  assert.match(compactStyleNote(shapeNotes.divider), /rombo|nodos/i);
+  assert.match(compactStyleNote(shapeNotes.ruleLine), /horizontal o vertical/i);
+
+  // 2. Geometría, contrato, normalización y limpieza de la línea divisoria ruleLine.
+  assert.ok(documentContract().styles.includes("ruleLine"));
+  assert.deepEqual(documentContract().design.lineDash, ["solid", "dashed", "dotted"]);
+
+  const horizontalRule = ruleLineGeometry({ width: 912, height: 12, design: { stroke: 100, lineDash: "solid" } });
+  assert.equal(horizontalRule.orientation, "horizontal");
+  assert.equal(horizontalRule.strokeWidth, 3);
+  assert.equal(horizontalRule.dash, undefined);
+  assert.equal(horizontalRule.lineCap, "butt");
+  assert.deepEqual(horizontalRule.points, [0, 6, 912, 6]);
+
+  const verticalDotted = ruleLineGeometry({ width: 16, height: 320, design: { stroke: 150, lineDash: "dotted" } });
+  assert.equal(verticalDotted.orientation, "vertical");
+  assert.equal(verticalDotted.strokeWidth, 6);
+  assert.equal(verticalDotted.lineCap, "round");
+  assert.ok(Array.isArray(verticalDotted.dash) && verticalDotted.dash.length === 2);
+  // Con remate redondo, los extremos se meten medio grosor para no sobresalir de la caja.
+  assert.deepEqual(verticalDotted.points, [8, 3, 8, 317]);
+  // El grosor siempre queda acotado al lado corto de la caja.
+  assert.equal(ruleLineThickness(400, 4, 300), 4);
+
+  const validDoc = blank("Regla editorial", 1080, 1350);
+  const ruleLayer = layer("graphic", "Separador", {
+    style: "ruleLine", x: 84, y: 1200, width: 912, height: 12, color: "#1a1926",
+    design: { stroke: 120, lineDash: "dashed" },
+  });
+  validDoc.layers.push(ruleLayer);
+  assert.doesNotThrow(() => documentSchema.parse(validDoc));
+  assert.equal(acceptsLineDash(ruleLayer), true);
+
+  // lineDash en una forma distinta de ruleLine se rechaza en documentSchema.
+  const invalidDoc = blank("Regla inválida", 1080, 1350);
+  invalidDoc.layers.push(layer("graphic", "Círculo", {
+    style: "circle", x: 100, y: 100, width: 120, height: 120,
+    design: { lineDash: "dashed" },
+  }));
+  assert.throws(() => documentSchema.parse(invalidDoc), /lineDash/);
+
+  // Al cambiar de ruleLine a otra forma (como divider), patchBadgeDesign limpia design.lineDash.
+  const switched = patchBadgeDesign(ruleLayer, { style: "divider" });
+  assert.equal(switched?.lineDash, undefined);
+
+  // normalizeRecipe traduce alias en español para lineDash y lo mueve dentro de set.design.
+  const normalized = normalizeRecipe({
+    name: "Regla",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [{
+      op: "add", kind: "graphic", name: "Divisor",
+      set: { style: "ruleLine", x: 40, y: 300, width: 720, height: 12, lineDash: "guiones" },
+    }],
+  }) as { changes: Array<{ set?: { design?: { lineDash?: string } } }> };
+  assert.equal(normalized.changes[0].set?.design?.lineDash, "dashed");
+
+  // 3. Pastillas de style-word + highlight dejan aire limpio frente a palabras vecinas en títulos grandes y chicos.
+  const headlinePills = wordHighlightPills({
+    x: 0,
+    y: 200,
+    height: 82,
+    words: [
+      { x: 0, width: 130, fontSize: 76 },
+      // Espacio real de 19 px entre "que" e "inventaste."
+      { x: 149, width: 371, fontSize: 76, highlight: "#5846d6" },
+    ],
+  }, 912);
+  assert.equal(headlinePills.length, 1);
+  // Debe dejar al menos 7 px de aire limpio tras "que" (x=130) en vez de pegarse a menos de 1 px.
+  assert.ok(headlinePills[0].x >= 137, `La pastilla quedó demasiado cerca de la palabra previa: x=${headlinePills[0].x}`);
+  assert.ok(headlinePills[0].x < 149);
+
+  // Dos palabras contiguas con distinto color de highlight nunca se enciman entre sí.
+  const dualPills = wordHighlightPills({
+    x: 0,
+    y: 100,
+    height: 60,
+    words: [
+      { x: 0, width: 140, fontSize: 56, highlight: "#f4b942" },
+      { x: 156, width: 180, fontSize: 56, highlight: "#5846d6" },
+    ],
+  }, 800);
+  assert.equal(dualPills.length, 2);
+  assert.ok(dualPills[0].x + dualPills[0].width < dualPills[1].x, "Dos pastillas contiguas de distinto color no deben encimarse");
+
+  // En texto pequeño con hueco estrecho (4 px), nunca invade la palabra anterior.
+  assert.ok(wordHighlightSidePadding(18, 4, false) < 3);
+  assert.ok(wordHighlightSidePadding(18, 4, true) < 2);
+
+  // groupHighlightRuns fusiona palabras consecutivas con el mismo color incluso si difieren en mayúsculas/minúsculas.
+  const runs = groupHighlightRuns([
+    { text: "Arco" },
+    { text: "con", highlight: "#F4B942" },
+    { text: "dos", highlight: "#f4b942" },
+    { text: "colores", highlight: "#5846D6" },
+    { text: "reales" },
+  ]);
+  assert.equal(runs.length, 2);
+  assert.deepEqual(runs[0].words.map((w) => w.text), ["con", "dos"]);
+  assert.deepEqual(runs[1].words.map((w) => w.text), ["colores"]);
+});
+
+test("garabatoMetadata cubre el 100 % de los garabatos y potencia la búsqueda por emoción y orientación visual", () => {
+  const garabatos = filterCatalogImagesByCategory(photoSamples, "garabatos");
+  assert.equal(garabatos.length, 70);
+
+  // Cobertura total: cada garabato instalado tiene ficha válida y no hay claves huérfanas en garabatoMetadata.
+  const installedIds = new Set(photoSamples.map((photo) => photo.id));
+  for (const id of Object.keys(garabatoMetadata)) {
+    assert.ok(installedIds.has(id), `Clave huérfana en garabatoMetadata: ${id}`);
+    assert.equal(photoCategoryOf(id), "garabatos", `Metadato fuera de garabatos: ${id}`);
+  }
+  for (const item of garabatos) {
+    const meta = photoMetadataOf(item.id);
+    assert.ok(meta, `Falta metadato en garabatoMetadata para ${item.id}`);
+    assert.ok((photoFacings as readonly string[]).includes(meta.facing), `facing inválido en ${item.id}`);
+    assert.ok(meta.tags.length >= 3, `Muy pocas etiquetas en ${item.id}`);
+    for (const tag of meta.tags) {
+      assert.ok(tag.trim().length > 0, `Etiqueta vacía en ${item.id}`);
+    }
+  }
+
+  // Búsqueda semántica por emoción + dirección visual (sin acentos ni mayúsculas).
+  assert.deepEqual(
+    filterCatalogImagesByQuery(garabatos, "decepción izquierda").map((item) => item.id),
+    ["studio-garabato-lluvia"],
+  );
+  assert.deepEqual(
+    filterCatalogImagesByQuery(garabatos, "decepcion mira derecha").map((item) => item.id),
+    ["studio-garabato-monito-helado"],
+  );
+  assert.ok(
+    filterCatalogImagesByQuery(garabatos, "asombro frente").some((item) => item.id === "studio-garabato-monito-estrellas"),
+  );
+  assert.ok(
+    filterCatalogImagesByQuery(garabatos, "calma frente").some((item) => item.id === "studio-garabato-monito-meditando"),
+  );
+  assert.equal(photoMatchesQuery({ id: "studio-garabato-telescopio", label: "Garabato con telescopio" }, "idealizacion derecha"), true);
+  assert.equal(photoMatchesQuery({ id: "studio-garabato-telescopio", label: "Garabato con telescopio" }, "idealizacion izquierda"), false);
+  // Búsqueda por inicio de palabra evita falsos positivos ("ira" solo coincide con enojo, no con "estiramiento" ni "respirar").
+  assert.deepEqual(
+    filterCatalogImagesByQuery(garabatos, "ira").map((item) => item.id),
+    ["studio-garabato-enojo"],
+  );
+  // Conectores de dirección ("mira", "hacia") funcionan junto a otro término sin romper buscar "mira" (mirada) aislado.
+  assert.ok(filterCatalogImagesByQuery(garabatos, "hacia izquierda").every((item) => photoMetadataOf(item.id)?.facing === "left"));
+  assert.ok(filterCatalogImagesByQuery(photoSamples, "mira").some((item) => item.id === "studio-perrito-mirada-lateral"));
+
+  // compactCatalogImages conserva facing y tags cuando vienen en la ficha sin inventarlos cuando faltan.
+  const compacted = compactCatalogImages([
+    {
+      id: "studio-garabato-lluvia",
+      label: "Garabato bajo la lluvia",
+      kind: "photo",
+      facing: "left",
+      tags: ["decepcion", "realidad"],
+    },
+  ]);
+  assert.deepEqual(compacted, [{
+    id: "studio-garabato-lluvia",
+    label: "Garabato bajo la lluvia",
+    facing: "left",
+    tags: ["decepcion", "realidad"],
+  }]);
 });

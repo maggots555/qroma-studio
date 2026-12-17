@@ -90,3 +90,43 @@ export function formatSeriesSlideError(
   }
   return `${prefix} · ${raw}`;
 }
+
+type ValidationIssueLike = {
+  code: string;
+  path: readonly PropertyKey[];
+  keys?: readonly string[];
+};
+
+// Campos de encuadre de foto que suelen colocarse por error fuera de `set` o dentro de `retouch`.
+const misplacedPhotoKeys = new Set(["crop", "focusX", "focusY", "photoZoom", "contactShadow"]);
+
+/**
+ * Devuelve una pista breve en español cuando un rechazo de Zod coincide con un tropiezo común al redactar recetas:
+ * propiedades de foto fuera de `set`, `kind` en una operación `edit` o coordenadas en píxeles dentro de `set.connector`.
+ */
+export function recipeValidationHint(issues: readonly ValidationIssueLike[]): string {
+  const misplacedPhotoFields = issues.some((issue) => issue.code === "unrecognized_keys"
+    && issue.path[0] === "changes"
+    && (issue.keys?.some((key) => misplacedPhotoKeys.has(key)) ?? false));
+  if (misplacedPhotoFields) {
+    return " Usa add o edit y pon focusX, focusY, photoZoom y contactShadow en set. Para retouch usa actions.";
+  }
+  const kindOnChange = issues.some((issue) => issue.code === "unrecognized_keys"
+    && (issue.keys?.includes("kind") ?? false));
+  if (kindOnChange) {
+    return " kind solo va en add, junto con name. En edit quítalo: la capa ya existe.";
+  }
+  // Si el modelo envió píxeles (> 1 o < 0) dentro de set.connector.start/end, explica la diferencia frente a `connect`.
+  const connectorOutOfUnitRange = issues.some((issue) => {
+    if (issue.code !== "too_big" && issue.code !== "too_small") return false;
+    const connectorAt = issue.path.indexOf("connector");
+    if (connectorAt < 0) return false;
+    const end = issue.path[connectorAt + 1];
+    const axis = issue.path[connectorAt + 2];
+    return (end === "start" || end === "end") && (axis === "x" || axis === "y");
+  });
+  if (connectorOutOfUnitRange) {
+    return " En set.connector, start y end usan proporciones de 0 a 1 dentro de su caja; para colocar extremos en píxeles del anuncio o fijarlos a otra capa usa la operación connect.";
+  }
+  return "";
+}

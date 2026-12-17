@@ -11,7 +11,7 @@ export const graphicStyles = [
   "plain", "arrow", "connector", "curvedArrow", "chevrons", "ribbon", "seal", "priceTag",
   "ticket", "speechBubble", "thoughtBubble", "shoutBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
   "underline", "marker", "dryBrush", "doubleStroke", "waveStroke",
-  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "shield",
+  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "ruleLine", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
@@ -167,6 +167,11 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   divider: {
     name: "Separador con nodos", group: "Gráficos", width: 120, height: 14,
     path: "M6 6H48V8H6Z M72 6H114V8H72Z M60 0L67 7L60 14L53 7Z M0 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0Z M112 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0Z",
+  },
+  ruleLine: {
+    name: "Línea divisoria", group: "Gráficos", width: 160, height: 16,
+    // En la galería muestra una regla horizontal limpia; el lienzo la dibuja en píxeles reales con grosor y trazo editables.
+    path: "M0 6H160V10H0Z",
   },
   steppedAccentLine: {
     name: "Línea de acento escalonada", group: "Gráficos", width: 418, height: 18,

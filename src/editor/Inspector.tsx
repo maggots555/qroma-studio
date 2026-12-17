@@ -18,7 +18,6 @@ import { ShapeShadowField } from "./ShapeShadowField";
 import { acceptsShapeShadow, defaultShapeShadowColor } from "./shapeShadow";
 import { hasBrandArtwork, techDesignOf } from "./designs";
 import { canAdjustPiecePhoto, kindNames, layerTextLimit, type LayerData } from "./model";
-import { photoSampleGroups, photoSamples } from "./photoCatalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadImage } from "./Scene";
 import { AnchorFields } from "./AnchorFields";
@@ -28,6 +27,7 @@ import { isConnector } from "./connectors";
 import { SelectionLayout } from "./SelectionLayout";
 import { NumberField } from "./NumberField";
 import { PhotoCropFields } from "./PhotoCropFields";
+import { PhotoSamplePicker } from "./PhotoSamplePicker";
 import { PhotoRetouchFields } from "./PhotoRetouchFields";
 import { TypographyFields } from "./TypographyFields";
 import { BadgeFillFields } from "./BadgeFillFields";
@@ -97,10 +97,6 @@ export function ContentFields({
   const photo = l.kind === "photo" || (l.kind === "logo" && !brand);
   const text = l.kind === "text" || l.kind === "badge" || brand;
   const kit = useBrandKit();
-  // Si la foto actual proviene del catálogo o del Kit de diseño local, la deja seleccionada en la lista.
-  const selectedSample = photoSamples.find(({ id }) => id === l.assetId)?.id
-    ?? kit.photos.find(({ id }) => id === l.assetId)?.id
-    ?? "";
   return (
     <>
       {(design || l.editable.includes("text")) && text && (
@@ -116,30 +112,17 @@ export function ContentFields({
         )}
       {photo && (design || l.editable.includes("asset")) && (
         <>
-          {design && l.kind === "photo" && <label>
-            Imagen de muestra
-            <select value={selectedSample}
-              onChange={(event) => {
-                const chosen = event.target.value;
-                const valid = photoSamples.some(({ id }) => id === chosen)
-                  || kit.photos.some(({ id }) => id === chosen);
+          {design && l.kind === "photo" && (
+            <PhotoSamplePicker
+              key={l.id}
+              assetId={l.assetId}
+              kitPhotos={kit.photos}
+              onPick={(chosen) => {
                 // Los retoques y la máscara pertenecen a la foto anterior. El marco y su encuadre se conservan.
-                if (valid) patch({ assetId: chosen, maskId: null, enhanced: false, reflection: false, contactShadow: 0 });
-              }}>
-              <option value="" disabled>Elegir de la colección</option>
-              {kit.photos.length > 0 && (
-                <optgroup label="Mi kit de diseño">
-                  {kit.photos.map(({ id, label: name }) => <option key={id} value={id}>{name}</option>)}
-                </optgroup>
-              )}
-              {/* La clave de la foto sigue siendo la misma al ordenar las opciones por familia. */}
-              {photoSampleGroups.map(({ label, photos }) => (
-                <optgroup key={label} label={label}>
-                  {photos.map(({ id, label: name }) => <option key={id} value={id}>{name}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>}
+                patch({ assetId: chosen, maskId: null, enhanced: false, reflection: false, contactShadow: 0 });
+              }}
+            />
+          )}
           <div className="asset-card">
             <span className="thumb">
               <AssetThumb id={l.assetId} />

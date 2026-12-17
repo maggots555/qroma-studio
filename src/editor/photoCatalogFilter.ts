@@ -1,3 +1,4 @@
+import { photoSearchMetadataText } from "./garabatoMetadata";
 import { photoSampleGroups } from "./photoCatalog";
 
 /** Categorías consultables al filtrar la sección `fotos` del catálogo (MCP, CLI y chat BYOK). */
@@ -104,21 +105,56 @@ function normalizeCatalogSearch(value: string): string {
     .trim();
 }
 
+// Verbos o preposiciones de dirección frecuentes en frases naturales ("mira derecha", "hacia izquierda").
+// Solo se descartan cuando acompañan a otro término real para que buscar "mira" siga encontrando "mirada".
+const directionFillerTerms = new Set(["mira", "mirando", "hacia", "viendo"]);
+
 /**
- * Filtra imágenes del catálogo cuyo `id` o `label` contenga todos los términos indicados en `query`
- * (sin distinguir mayúsculas ni acentos). Permite buscar dentro de categorías grandes (como los 70 garabatos)
- * devolviendo solo las candidatas relevantes en lugar de todo el listado.
+ * Extrae los términos normalizados de una consulta de búsqueda.
+ * Si la consulta combina un conector de dirección ("mira", "hacia") con otro término (ej. "mira derecha"),
+ * descarta el conector para evitar falsos negativos sin afectar búsquedas aisladas como "mira".
+ */
+function querySearchTerms(query: string): string[] {
+  const raw = normalizeCatalogSearch(query).split(" ").filter(Boolean);
+  if (raw.length <= 1) return raw;
+  const meaningful = raw.filter((term) => !directionFillerTerms.has(term));
+  return meaningful.length ? meaningful : raw;
+}
+
+/**
+ * Comprueba si todos los términos de `terms` coinciden con el inicio de alguna palabra del índice
+ * (`id`, `label` y metadatos de emoción/dirección), evitando falsos positivos como `"ira"` dentro de `"estiramiento"`.
+ */
+function matchesImageTokens(image: { id: string; label: string }, terms: readonly string[]): boolean {
+  const tokens = normalizeCatalogSearch(`${image.id} ${image.label} ${photoSearchMetadataText(image.id)}`)
+    .split(" ")
+    .filter(Boolean);
+  return terms.every((term) => tokens.some((token) => token.startsWith(term)));
+}
+
+/**
+ * Comprueba si una imagen del catálogo coincide con todos los términos de `query`,
+ * comparando contra el inicio de cada palabra en `id`, `label` y metadatos de emoción y dirección visual.
+ */
+export function photoMatchesQuery(image: { id: string; label: string }, query: string): boolean {
+  if (!query.trim()) return true;
+  const terms = querySearchTerms(query);
+  // Si el texto traía solo signos sin letras ni números (ej. "!!!"), no coincide con nada en vez de devolver todo el catálogo.
+  if (!terms.length) return false;
+  return matchesImageTokens(image, terms);
+}
+
+/**
+ * Filtra imágenes del catálogo cuyo `id`, `label` o metadatos de emoción/orientación contengan todos los términos
+ * indicados en `query` como inicio de palabra (sin distinguir mayúsculas ni acentos). Permite buscar dentro de
+ * categorías grandes (como los 70 garabatos) por intención o dirección visual sin falsos positivos internos.
  */
 export function filterCatalogImagesByQuery<T extends { id: string; label: string }>(
   images: readonly T[],
   query: string,
 ): T[] {
   if (!query.trim()) return [...images];
-  const terms = normalizeCatalogSearch(query).split(" ").filter(Boolean);
-  // Si el texto traía solo signos sin letras ni números (ej. "!!!"), no coincide con nada en vez de devolver todo el catálogo.
+  const terms = querySearchTerms(query);
   if (!terms.length) return [];
-  return images.filter((image) => {
-    const haystack = normalizeCatalogSearch(`${image.id} ${image.label}`);
-    return terms.every((term) => haystack.includes(term));
-  });
+  return images.filter((image) => matchesImageTokens(image, terms));
 }

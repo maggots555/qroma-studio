@@ -7,6 +7,7 @@ import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
+import { ruleLineDashes } from "./ruleLineGeometry";
 import { shadowStyles } from "./shapeShadow";
 import { textCurveLimits } from "./textCurve";
 import { textHighlightLimits } from "./textHighlight";
@@ -27,6 +28,8 @@ export const layerDesignSchema = z.strictObject({
   badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
   badgeBorderDash: z.enum(badgeBorderDashes)
     .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
+  lineDash: z.enum(ruleLineDashes)
+    .describe("Patrón del trazo de una línea divisoria (style ruleLine): solid (continua, defecto), dashed (guiones) o dotted (punteada).").optional(),
   progress: number.min(progressBarLimits.progress.min).max(progressBarLimits.progress.max)
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)

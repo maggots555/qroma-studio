@@ -2,7 +2,7 @@
 // El catálogo y la ficha de un recurso leen el mismo texto, para no contradecirse.
 export const shapeNotes: Record<string, string> = {
   arrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
-  connector: "Línea con extremos libres o fijos a otras capas. Usa connect con end y las coordenadas x e y. Agrega to para fijar el extremo. Acepta connector.route (straight, elbow o chamfer) y connector.bend (0.1 a 0.9).",
+  connector: "Conector con extremos libres o fijos mediante connect (píxeles sin to; to + side o 0..1 con to). En set.connector, start y end son proporciones de 0 a 1 dentro de su caja; acepta route (straight, elbow o chamfer), bend (0.1 a 0.9), dash y outlineWidth.",
   curvedArrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   chevrons: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
   ribbon: "Es solo el dibujo. El texto va en otra capa.",
@@ -19,6 +19,8 @@ export const shapeNotes: Record<string, string> = {
   photoCorners: "Cuatro escuadras de encuadre con grosor uniforme. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   polaroidFrame: "Marco polaroid con ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
   arrowThin: "Flecha fina que apunta a la derecha. Ideal para señalizar detalles en carteles e invitaciones.",
+  divider: "Separador ornamental con rombo central y nodos en los extremos (para una línea simple usa ruleLine).",
+  ruleLine: "Línea divisoria horizontal o vertical según el lado más largo de su caja. Ajusta el grosor con design.stroke (1 a 300 %, base 100) y el trazo con design.lineDash (solid, dashed o dotted).",
   megaphoneIcon: "Apunta hacia la derecha. Es solo el icono; el texto va en otra capa.",
   progressBar: "Barra de progreso paramétrica. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
 };

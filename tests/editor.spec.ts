@@ -4317,4 +4317,83 @@ test("el acuerdo visual acepta tintes cercanos y el inspector avisa si queda una
   await expect(orphanHint).toHaveCount(0);
 });
 
+/** Comprueba que la galería y el inspector permiten insertar, personalizar y guardar una línea divisoria ruleLine. */
+test("inserta y personaliza una línea divisoria ruleLine desde la galería y el inspector", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Crear plantilla" });
+  await creation.getByLabel("Nombre").fill("Prueba de regla editorial");
+  await creation.getByLabel("Ancho (px)").fill("800");
+  await creation.getByLabel("Alto (px)").fill("600");
+  await creation.getByRole("button", { name: "Crear plantilla" }).click();
+
+  // 1. Inserta "Línea divisoria" desde la galería de formas y verifica sus controles en el inspector.
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await dialog.getByRole("button", { name: "Línea divisoria", exact: true }).click();
+
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await expect(inspector.getByRole("combobox", { name: "Diseño", exact: true })).toHaveValue("ruleLine");
+  const strokeSlider = inspector.getByRole("slider", { name: "Grosor de la línea" });
+  await expect(strokeSlider).toBeVisible();
+  await strokeSlider.fill("180");
+  const dashSelect = inspector.getByRole("combobox", { name: "Estilo de línea", exact: true });
+  await dashSelect.selectOption("dashed");
+  await expect(dashSelect).toHaveValue("dashed");
+
+  // 2. El archivo .qroma exportado conserva style: "ruleLine", design.stroke y design.lineDash.
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const ruleLayer = exported.layers.find((item) => item.style === "ruleLine");
+  expect(ruleLayer?.design?.stroke).toBe(180);
+  expect(ruleLayer?.design?.lineDash).toBe("dashed");
+
+  // 3. Al cambiar a "Separador con nodos" (divider), los controles de ruleLine se ocultan y el documento sigue válido.
+  await inspector.getByRole("combobox", { name: "Diseño", exact: true }).selectOption("divider");
+  await expect(strokeSlider).toHaveCount(0);
+  await expect(dashSelect).toHaveCount(0);
+});
+
+/** Comprueba que el buscador del Inspector filtra garabatos por emoción y dirección visual con el mismo motor del MCP. */
+test("busca garabatos por emoción y dirección visual desde el selector de imágenes del inspector", async ({ page }) => {
+  const doc = blank("Prueba buscador garabatos", 800, 800);
+  doc.layers.push(
+    layer("photo", "Personaje", {
+      x: 120, y: 200, width: 260, height: 260, fit: "contain", assetId: null,
+    }),
+    layer("photo", "Segunda foto", {
+      x: 420, y: 200, width: 260, height: 260, fit: "contain", assetId: null,
+    }),
+  );
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "buscador-garabatos.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await layers.getByRole("button", { name: "Personaje", exact: true }).click();
+
+  const search = inspector.getByLabel("Buscar imagen de muestra", { exact: true });
+  const sampleSelect = inspector.getByRole("combobox", { name: "Imagen de muestra", exact: true });
+  await search.fill("decepción izquierda");
+  await sampleSelect.selectOption("studio-garabato-lluvia");
+  await expect(sampleSelect).toHaveValue("studio-garabato-lluvia");
+
+  await search.fill("asombro frente");
+  await sampleSelect.selectOption("studio-garabato-monito-estrellas");
+  await expect(sampleSelect).toHaveValue("studio-garabato-monito-estrellas");
+
+  // Al cambiar a otra capa de foto, el buscador se limpia para no ocultar las opciones de la nueva capa.
+  await layers.getByRole("button", { name: "Segunda foto", exact: true }).click();
+  await expect(search).toHaveValue("");
+});
+
 

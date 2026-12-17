@@ -25,7 +25,7 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
-  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash",
+  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "padding",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
@@ -144,6 +144,11 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.badgeBorderDash === "string") {
     const mapped = connectorDashAliases[fold(design.badgeBorderDash)];
     if (mapped) design.badgeBorderDash = mapped;
+  }
+  // Acepta alias en español ("continua", "guiones", "punteada") para el trazo de una línea divisoria ruleLine.
+  if (typeof design.lineDash === "string") {
+    const mapped = connectorDashAliases[fold(design.lineDash)];
+    if (mapped) design.lineDash = mapped;
   }
   if (typeof design.shadowStyle === "string") {
     const mapped = shadowStyleAliases[fold(design.shadowStyle)];

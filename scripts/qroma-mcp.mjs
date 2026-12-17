@@ -69,9 +69,9 @@ async function main() {
       categoria: photoCategory.optional()
         .describe("Filtra la sección fotos por familia (tecnologia, reparacion, memes, garabatos, collage o estilo-de-vida) para reducir el tamaño de la respuesta."),
       buscar: z.string().trim().min(1).max(100).optional()
-        .describe("Filtra la sección fotos por palabras clave en id o etiqueta (sin acentos ni mayúsculas), combinable con categoria."),
+        .describe("Filtra la sección fotos por palabras clave en id, etiqueta y, en garabatos, también por emoción/tema o dirección visual (izquierda, derecha, frente; sin acentos ni mayúsculas), combinable con categoria."),
       compacto: z.boolean().optional()
-        .describe("Reduce el JSON al consultar secciones: omite fichas de píxeles en fotos, agrupa estilos por familia con paintByGroup y notas breves en formas, y devuelve una guía estructural compacta con palette y valores permitidos en esquema. No se combina con id, recurso ni recursos."),
+        .describe("Reduce el JSON al consultar secciones: omite fichas de píxeles en fotos (conservando facing y tags en garabatos), agrupa estilos por familia con paintByGroup y notas breves en formas, y devuelve una guía estructural compacta con palette y valores permitidos en esquema. No se combina con id, recurso ni recursos."),
       vistaPrevia: z.boolean().optional().describe("Con recurso adjunta su miniatura; con recursos adjunta una sola hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },

@@ -42,21 +42,25 @@ type CatalogImageEntry = {
   label: string;
   kind?: string;
   source?: string;
+  facing?: string;
+  tags?: readonly string[];
 };
 
 /**
- * Compacta la lista de imágenes del catálogo conservando `id`, `label`, `source` (si es del Kit)
- * y `kind` cuando no es `"photo"` (por ejemplo `"logo"` del Kit de diseño) para evitar que una receta
- * inserte un logo propio como capa `photo`.
+ * Compacta la lista de imágenes del catálogo conservando `id`, `label`, `source` (si es del Kit),
+ * `kind` cuando no es `"photo"` (por ejemplo `"logo"` del Kit de diseño) y las pistas ligeras
+ * de orientación (`facing`) y emoción/tema (`tags`) cuando existen (como en los garabatos).
  * Omite fichas de píxeles (`crop`, `opaqueBounds`, `note`) para que el agente elija rápido y luego consulte
  * `recurso` o `recursos` con `vistaPrevia: true` solo sobre las imágenes candidatas.
  */
 export function compactCatalogImages(images: readonly CatalogImageEntry[]) {
-  return images.map(({ id, label, kind, source }) => ({
+  return images.map(({ id, label, kind, source, facing, tags }) => ({
     id,
     label,
     ...(kind && kind !== "photo" ? { kind } : {}),
     ...(source ? { source } : {}),
+    ...(facing ? { facing } : {}),
+    ...(tags?.length ? { tags: [...tags] } : {}),
   }));
 }
 
@@ -426,6 +430,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
       fields: Object.keys(setProps),
       design: designFields,
       connector: connectorFields,
+      connectorNote: "En set.connector, start y end usan proporciones de 0 a 1 dentro de su caja (no píxeles). Para extremos en píxeles del anuncio o fijados a una capa usa la operación connect.",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       partialMergeInEdit: ["design", "connector"],
       stylesNote: "Consulta los estilos válidos en parte: 'formas' y las fuentes en parte: 'fuentes'.",

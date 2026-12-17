@@ -2,6 +2,7 @@ import { diagonalDesignOf, diagonalDesignPatch, diagonalDesigns } from "./diagon
 import { arcArrowheads, arcLimits, arcSettings, isArcStyle } from "./arcGeometry";
 import { containerPaddingLimits } from "./badgeLayout";
 import { isFrameStrokeStyle } from "./frameGeometry";
+import { isRuleLineStyle, ruleLineDashes, ruleLineDashLabels } from "./ruleLineGeometry";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, defaultGradientEnd, defaultGradientMiddle, defaultLineHeight,
   designLimits, gradientAngleOf, hasBrandArtwork, hasBrandSymbol, isBrandStyle, isGradientStyle, isRadialStyle,
@@ -289,6 +290,24 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
       <DesignRange label="Grosor del marco" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
         onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
     )}
+    {isRuleLineStyle(item.style) && <>
+      <DesignRange label="Grosor de la línea" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
+        onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
+      <label>
+        Estilo de línea
+        <select
+          value={item.design?.lineDash ?? "solid"}
+          onChange={(event) => {
+            const next = ruleLineDashes.find((option) => option === event.target.value);
+            if (next) change({ design: { ...item.design, lineDash: next } });
+          }}
+        >
+          {ruleLineDashes.map((option) => (
+            <option key={option} value={option}>{ruleLineDashLabels[option]}</option>
+          ))}
+        </select>
+      </label>
+    </>}
     {item.style === "spotlight" && (
       <DesignRange label="Suavidad del foco" {...designLimits.balance} value={item.design?.balance ?? 40} unit=" %"
         onChange={(balance) => change({ design: { ...item.design, balance } })} />

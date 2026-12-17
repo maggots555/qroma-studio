@@ -47,20 +47,107 @@ export function textHighlightProps(item: Pick<LayerData, "kind" | "assetId" | "d
 }
 
 /**
- * Calcula la pastilla redondeada para un renglón de texto, con margen horizontal cómodo
+ * Calcula la pastilla redondeada para un renglón de texto (o un tramo de palabras), con margen horizontal cómodo
  * y limitada al ancho de la capa para no salirse de la caja al alinear a la izquierda o derecha.
+ * `horizontalPad` permite ajustar por separado el margen izquierdo y derecho (por ejemplo, para respetar palabras vecinas).
  */
-export function highlightPillRect(line: TextLineBox, fontSize: number, maxWidth: number): HighlightPill | null {
+export function highlightPillRect(
+  line: TextLineBox,
+  fontSize: number,
+  maxWidth: number,
+  horizontalPad?: { left?: number; right?: number },
+): HighlightPill | null {
   if (!(line.width > 0) || !(line.height > 0)) return null;
-  const padX = Math.max(6, fontSize * 0.24);
+  const defaultPadX = Math.max(6, fontSize * 0.24);
+  const padLeft = Math.max(0, horizontalPad?.left ?? defaultPadX);
+  const padRight = Math.max(0, horizontalPad?.right ?? defaultPadX);
   const padY = Math.max(2, fontSize * 0.06);
-  const x = Math.max(0, line.x - padX);
-  const right = Math.min(maxWidth, line.x + line.width + padX);
+  const x = Math.max(0, line.x - padLeft);
+  const right = Math.min(maxWidth, line.x + line.width + padRight);
   const width = Math.max(0, right - x);
   if (!(width > 0)) return null;
   const height = line.height + padY * 2;
   const radius = Math.min(height / 2, Math.max(6, fontSize * 0.2));
   return { x, y: line.y - padY, width, height, radius };
+}
+
+/**
+ * Calcula el margen lateral ideal en píxeles de una pastilla por palabra (`style-word` + `highlight`).
+ * Cuando existe una palabra vecina en el mismo renglón a una distancia `gap` en píxeles, acota el margen
+ * para dejar aire limpio (sin morder la letra vecina) y evitar que dos pastillas de distinto color se encimen.
+ */
+export function wordHighlightSidePadding(
+  fontSize: number,
+  gap?: number,
+  neighborHighlighted = false,
+): number {
+  const ideal = Math.max(5, Math.min(20, fontSize * 0.2));
+  if (gap === undefined) return ideal;
+  const safeGap = Math.max(0, gap);
+  // Si la palabra vecina también lleva pastilla (de otro color), cada lado toma menos de la mitad del hueco.
+  const limit = safeGap * (neighborHighlighted ? 0.42 : 0.56);
+  return Math.min(ideal, limit);
+}
+
+/** Corrida consecutiva de palabras dentro de un renglón que comparten el mismo color de marcador `highlight`. */
+export type HighlightWordRun<T extends { highlight?: string }> = {
+  /** Índice de la primera palabra de la corrida dentro del renglón. */
+  startIndex: number;
+  /** Índice de la última palabra de la corrida dentro del renglón. */
+  endIndex: number;
+  /** Color hexadecimal original de la corrida. */
+  color: string;
+  /** Palabras pertenecientes a esta pastilla continua, en orden de lectura. */
+  words: T[];
+};
+
+/**
+ * Agrupa palabras consecutivas de un renglón que comparten el mismo color `highlight` (sin distinguir mayúsculas).
+ * Lo comparten el texto recto (`wordHighlightPills`) y el texto curvo (`CurvedTextArtwork`) para garantizar
+ * la misma fusión continua en ambos renderizadores.
+ */
+export function groupHighlightRuns<T extends { highlight?: string }>(
+  words: readonly T[],
+): HighlightWordRun<T>[] {
+  const runs: HighlightWordRun<T>[] = [];
+  let current: HighlightWordRun<T> | null = null;
+  let currentKey = "";
+  for (const [index, word] of words.entries()) {
+    if (!word.highlight) {
+      current = null;
+      currentKey = "";
+      continue;
+    }
+    const key = word.highlight.toLowerCase();
+    if (current && key === currentKey) {
+      current.endIndex = index;
+      current.words.push(word);
+    } else {
+      current = { startIndex: index, endIndex: index, color: word.highlight, words: [word] };
+      currentKey = key;
+      runs.push(current);
+    }
+  }
+  return runs;
+}
+
+/**
+ * Equilibra el margen de un borde libre (inicio o fin del renglón) cuando el lado opuesto quedó acotado
+ * por una palabra vecina, para que la pastilla se vea visualmente centrada alrededor de la palabra.
+ */
+export function balanceWordHighlightPads(
+  fontSize: number,
+  left: { gap?: number; neighborHighlighted: boolean },
+  right: { gap?: number; neighborHighlighted: boolean },
+): { left: number; right: number } {
+  let padLeft = wordHighlightSidePadding(fontSize, left.gap, left.neighborHighlighted);
+  let padRight = wordHighlightSidePadding(fontSize, right.gap, right.neighborHighlighted);
+  if (left.gap !== undefined && right.gap === undefined) {
+    padRight = Math.min(padRight, Math.max(padLeft * 1.25, padLeft + 2));
+  } else if (right.gap !== undefined && left.gap === undefined) {
+    padLeft = Math.min(padLeft, Math.max(padRight * 1.25, padRight + 2));
+  }
+  return { left: padLeft, right: padRight };
 }
 
 /** Palabra ya posicionada dentro de un renglón para agrupar pastillas consecutivas del mismo color. */
@@ -74,47 +161,37 @@ export type HighlightableLineWord = {
 /**
  * Construye las pastillas de resaltado por palabra para un renglón completo.
  * Cuando dos o más palabras consecutivas comparten el mismo color `highlight`, las fusiona en una sola
- * pastilla continua de marcador sin cortes en los espacios entre ellas.
+ * pastilla continua de marcador sin cortes en los espacios entre ellas, respetando el aire hacia palabras vecinas.
  */
 export function wordHighlightPills(
   line: { x: number; y: number; height: number; words: readonly HighlightableLineWord[] },
   maxWidth: number,
 ): Array<HighlightPill & { color: string }> {
   const pills: Array<HighlightPill & { color: string }> = [];
-  let runStart = 0;
-  let runEnd = 0;
-  let runFontSize = 0;
-  let runColor: string | null = null;
-
-  /** Cierra y agrega el tramo continuo actual si tenía un color de resaltado activo. */
-  function flush() {
-    if (!runColor) return;
+  for (const run of groupHighlightRuns(line.words)) {
+    const runStart = run.words[0].x;
+    const runEnd = run.words.reduce((maxRight, word) => Math.max(maxRight, word.x + word.width), runStart);
+    const runFontSize = run.words.reduce((maxSize, word) => Math.max(maxSize, word.fontSize), 0);
+    const prev = run.startIndex > 0 ? line.words[run.startIndex - 1] : undefined;
+    const next = run.endIndex < line.words.length - 1 ? line.words[run.endIndex + 1] : undefined;
+    const pads = balanceWordHighlightPads(
+      runFontSize,
+      {
+        gap: prev ? Math.max(0, runStart - (prev.x + prev.width)) : undefined,
+        neighborHighlighted: Boolean(prev?.highlight),
+      },
+      {
+        gap: next ? Math.max(0, next.x - runEnd) : undefined,
+        neighborHighlighted: Boolean(next?.highlight),
+      },
+    );
     const pill = highlightPillRect(
       { x: line.x + runStart, y: line.y, width: runEnd - runStart, height: line.height },
       runFontSize,
       maxWidth,
+      pads,
     );
-    if (pill) pills.push({ ...pill, color: runColor });
-    runColor = null;
+    if (pill) pills.push({ ...pill, color: run.color });
   }
-
-  for (const word of line.words) {
-    if (!word.highlight) {
-      flush();
-      continue;
-    }
-    if (runColor === word.highlight) {
-      // Extiende la misma pastilla sobre el espacio hasta el borde derecho de esta palabra.
-      runEnd = Math.max(runEnd, word.x + word.width);
-      runFontSize = Math.max(runFontSize, word.fontSize);
-    } else {
-      flush();
-      runColor = word.highlight;
-      runStart = word.x;
-      runEnd = word.x + word.width;
-      runFontSize = word.fontSize;
-    }
-  }
-  flush();
   return pills;
 }
