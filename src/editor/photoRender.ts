@@ -157,3 +157,79 @@ export function renderStickerSurface(
   ctx.drawImage(image, scaledPad, scaledPad, safeWidth, safeHeight);
   return { canvas: output, pad };
 }
+
+/**
+ * Recorta una foto a su marco geométrico o caja visible (`frameWidth × frameHeight`) sobre un
+ * lienzo auxiliar, aplicando espejo horizontal/vertical y borde sticker de marco cuando corresponda.
+ *
+ * Se usa únicamente cuando una foto enmarcada, en modo `cover`, con `photoZoom > 1` o con reflejo
+ * activa la sombra proyectada de silueta (`photoShadowOpacity > 0`): al pintar el resultado fuera
+ * del recorte Konva, la sombra sigue el contorno real del recorte y se proyecta libremente hacia afuera.
+ */
+export function renderFramedPhotoSurface(
+  image: Bitmap,
+  options: {
+    frameWidth: number;
+    frameHeight: number;
+    drawX: number;
+    drawY: number;
+    drawWidth: number;
+    drawHeight: number;
+    flipX: boolean;
+    flipY: boolean;
+    clipFunc?: (ctx: CanvasRenderingContext2D) => void;
+    borderSticker?: { width: number; color: string; isCoverPlain: boolean } | null;
+  },
+): HTMLCanvasElement {
+  const { frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight, flipX, flipY, clipFunc, borderSticker } = options;
+  const safeW = Math.max(1, frameWidth);
+  const safeH = Math.max(1, frameHeight);
+  const scale = Math.min(1, maxStickerSide / Math.max(safeW, safeH));
+  const canvas = surface(Math.max(1, Math.round(safeW * scale)), Math.max(1, Math.round(safeH * scale)));
+  const ctx = canvas.getContext("2d")!;
+  ctx.save();
+  ctx.scale(scale, scale);
+
+  // Aplica el recorte del marco geométrico (arco, círculo, bisel, redondeado) o la caja rectangular.
+  ctx.beginPath();
+  if (clipFunc) {
+    clipFunc(ctx);
+  } else {
+    ctx.rect(0, 0, safeW, safeH);
+  }
+  ctx.clip();
+
+  // Dibuja la imagen aplicando espejo horizontal y vertical exactamente igual que PhotoArtwork.
+  ctx.save();
+  if (flipX) {
+    ctx.translate(safeW, 0);
+    ctx.scale(-1, 1);
+  }
+  if (flipY) {
+    ctx.translate(0, safeH);
+    ctx.scale(1, -1);
+  }
+  ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+  ctx.restore();
+
+  // Traza el borde sticker interior cuando la foto usa marco geométrico o modo cover sin marco.
+  if (borderSticker && borderSticker.width > 0) {
+    ctx.save();
+    ctx.strokeStyle = borderSticker.color;
+    ctx.lineJoin = "round";
+    if (clipFunc) {
+      ctx.lineWidth = borderSticker.width * 2;
+      ctx.beginPath();
+      clipFunc(ctx);
+      ctx.stroke();
+    } else if (borderSticker.isCoverPlain) {
+      ctx.lineWidth = borderSticker.width;
+      const half = borderSticker.width / 2;
+      ctx.strokeRect(half, half, Math.max(1, safeW - borderSticker.width), Math.max(1, safeH - borderSticker.width));
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+  return canvas;
+}

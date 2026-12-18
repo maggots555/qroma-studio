@@ -10,6 +10,7 @@ import {
 } from "./model";
 import { photoOverlayProps, photoStickerProps } from "./photoStyle";
 import { defaultTextOutlineColor } from "./textEffects";
+import { hasTextGradient } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
 
 export type PaletteWarning = {
@@ -61,11 +62,12 @@ export function paintedColors(item: LayerData): string[] {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
   if (item.kind === "photo") {
-    // Una foto por sí sola no entra al acuerdo; si activa velo o borde sticker, esos colores sí se vigilan.
+    // Una foto por sí sola no entra al acuerdo; si activa velo, borde sticker o color explícito de sombra, sí se vigilan.
     const overlay = photoOverlayProps(item);
     if (overlay) add(overlay.fill);
     const sticker = photoStickerProps(item);
     if (sticker) add(sticker.color);
+    if ((item.design?.photoShadowOpacity ?? 0) > 0) add(item.design?.photoShadowColor);
     return colors;
   }
   if (item.kind === "background") {
@@ -77,7 +79,10 @@ export function paintedColors(item: LayerData): string[] {
     }
   } else if (item.kind === "text" || hasBrandArtwork(item)) {
     // Sin letras no hay tinta que vigilar. Una capa vacía no debe avisar.
-    if (item.text.trim()) add(item.ink);
+    if (item.text.trim()) {
+      add(item.ink);
+      if (hasTextGradient(item)) add(item.design?.endColor ?? defaultGradientEnd);
+    }
     // Un logo con símbolo dibuja su emblema con symbolColor (o hereda ink si no se cambió).
     if (hasBrandArtwork(item) && hasBrandSymbol(item.style)) {
       add(item.design?.symbolColor ?? item.ink);

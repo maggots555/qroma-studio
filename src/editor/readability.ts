@@ -9,6 +9,8 @@ export type ContrastProbe = {
   layer: string;
   index: number;
   ink: string;
+  /** Colores por punto cuando el texto usa degradado lineal; si se omite, todos los puntos usan `ink`. */
+  pointInks?: readonly string[];
   fontSize: number;
   bold: boolean;
   opacity: number;
@@ -159,17 +161,21 @@ function overWhite(r: number, g: number, b: number, alpha: number): RGB {
 
 /**
  * Avisa si una parte importante del texto no se separa del fondo.
- * Usa la mediana y también el tramo más débil, para no ignorar un renglón que cruza una zona clara.
+ * Usa la mediana y el percentil 35; cuando el texto usa degradado (`checkExtremes: true`),
+ * revisa además el tramo extremo más débil (percentil 12) para detectar si un extremo del
+ * degradado desaparece contra el fondo aunque el resto sea legible.
  * Devuelve null si hay pocas muestras o si el texto sí se lee.
  */
-function unreadRatio(ratios: number[], minimum: number) {
+function unreadRatio(ratios: number[], minimum: number, checkExtremes = false) {
   if (ratios.length < 3) return null;
   const sorted = [...ratios].sort((left, right) => left - right);
   const median = sorted[Math.floor((sorted.length - 1) / 2)];
   // El percentil 35 representa una franja del texto, no un solo píxel suelto.
   const weak = sorted[Math.floor((sorted.length - 1) * 0.35)];
-  if (median >= minimum && weak >= minimum) return null;
-  return Number(Math.min(median, weak).toFixed(2));
+  // En textos degradados, el percentil 12 vigila que ningún extremo del gradiente quede ilegible.
+  const extreme = checkExtremes ? sorted[Math.floor((sorted.length - 1) * 0.12)] : weak;
+  if (median >= minimum && weak >= minimum && extreme >= minimum) return null;
+  return Number(Math.min(median, weak, extreme).toFixed(2));
 }
 
 /** Compara cada sonda con los píxeles que quedaron detrás de las letras y deja un aviso por capa. */
@@ -188,29 +194,33 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     const ratios: number[] = [];
     const fullOpacityRatios: number[] = [];
     const checkFullOpacity = probe.opacity < 1;
-    for (const point of probe.points) {
+    for (let pointIndex = 0; pointIndex < probe.points.length; pointIndex += 1) {
+      const point = probe.points[pointIndex];
       const x = Math.round(point.x);
       const y = Math.round(point.y);
       if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) continue;
+      // En textos con degradado lineal, usa el color interpolado exactamente en esta coordenada.
+      const pointInk = (probe.pointInks?.[pointIndex] ? rgbOf(probe.pointInks[pointIndex]) : null) ?? ink;
       const offset = (y * canvas.width + x) * 4;
       const background = overWhite(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
-      const fill = contrastRatio(blend(ink, background, probe.opacity), background);
+      const fill = contrastRatio(blend(pointInk, background, probe.opacity), background);
       const edge = useOutline && outline
         ? contrastRatio(blend(outline, background, probe.opacity), background)
         : 0;
       // Si el contorno es grueso, basta con que el borde o el relleno se distingan del fondo.
       ratios.push(Math.max(fill, edge));
       if (checkFullOpacity) {
-        const fullFill = contrastRatio(ink, background);
+        const fullFill = contrastRatio(pointInk, background);
         const fullEdge = useOutline && outline ? contrastRatio(outline, background) : 0;
         fullOpacityRatios.push(Math.max(fullFill, fullEdge));
       }
     }
-    const ratio = unreadRatio(ratios, minimum);
+    const isGradient = Boolean(probe.pointInks?.length);
+    const ratio = unreadRatio(ratios, minimum, isGradient);
     if (ratio === null) continue;
     const current = worst.get(probe.index);
     if (current && current.ratio <= ratio) continue;
-    const fullOpacityPasses = checkFullOpacity && unreadRatio(fullOpacityRatios, minimum) === null;
+    const fullOpacityPasses = checkFullOpacity && unreadRatio(fullOpacityRatios, minimum, isGradient) === null;
     const advice = contrastFixAdvice({
       ratio,
       minimum,

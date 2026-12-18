@@ -15,7 +15,10 @@ import { BlendField } from "./BlendField";
 import { ClipFields } from "./ClipFields";
 import { acceptsLayerBlend } from "./layerBlend";
 import { ShapeShadowField } from "./ShapeShadowField";
+import { ShapeBlurField } from "./ShapeBlurField";
 import { acceptsShapeShadow, defaultShapeShadowColor } from "./shapeShadow";
+import { TextGradientFields } from "./TextGradientFields";
+import { hasTextGradient } from "./textGradient";
 import { hasBrandArtwork, techDesignOf } from "./designs";
 import { canAdjustPiecePhoto, kindNames, layerTextLimit, type LayerData } from "./model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -315,10 +318,11 @@ export function Inspector({
                   onStyle={(shadowStyle) => change({ design: { ...l.design, shadowStyle } })}
                 />
               )}
+              <ShapeBlurField item={l} change={change} />
               {!photo && !l.assetId && l.kind !== "background" && (
                 <>
                   <label className="color-line">
-                    Color
+                    {hasTextGradient(l) ? "Color inicial" : "Color"}
                     <input
                       type="color"
                       value={usesInk ? l.ink : l.color}
@@ -342,6 +346,7 @@ export function Inspector({
                   />
                 </>
               )}
+              <TextGradientFields item={l} change={change} palette={document?.palette} />
               {l.kind === "badge" && <BadgeFillFields item={l} change={change} palette={document?.palette} />}
             </Section>
             {isConnector(l) ? <Section name="Extremos del conector">

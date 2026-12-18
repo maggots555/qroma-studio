@@ -4983,6 +4983,73 @@ test("inspector permite anclar pinceladas a una frase o renglón e igualar su an
   expect(savedMarker.height).toBe(50);
 });
 
+test("inspector permite activar sombra de silueta en fotos, degradado en texto y desenfoque en formas", async ({ page }) => {
+  const doc = blank("Acabados visuales", 900, 900, "#0f172a");
+  const halo = layer("graphic", "Halo Aurora", {
+    style: "circle", x: 180, y: 180, width: 320, height: 320, color: "#38bdf8", opacity: 0.85,
+  });
+  const title = layer("text", "Titular Gradiente", {
+    x: 80, y: 80, width: 740, height: 140,
+    text: "QROMA STUDIO", font: "Barlow Condensed", fontSize: 96, bold: true, align: "center", ink: "#f8fafc",
+  });
+  const photo = layer("photo", "Taza Recorte", {
+    x: 260, y: 360, width: 380, height: 380, assetId: "studio-taza-cafe", fit: "contain",
+  });
+  doc.layers.push(halo, photo, title);
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "acabados-visuales.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Desenfoque gaussiano en la forma gráfica «Halo Aurora».
+  await page.getByRole("button", { name: "Halo Aurora", exact: true }).click();
+  await inspector.getByRole("slider", { name: "Desenfoque" }).fill("48");
+
+  // 2. Degradado lineal en el texto «Titular Gradiente» (el selector de color pasa a «Color inicial»).
+  await page.getByRole("button", { name: "Titular Gradiente", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Relleno del texto" }).selectOption("gradient");
+  await expect(inspector.getByText("Color inicial", { exact: true })).toBeVisible();
+  await inspector.getByLabel("Color final del texto").fill("#38bdf8");
+  await inspector.getByRole("slider", { name: "Ángulo del degradado" }).fill("90");
+
+  // 3. Sombra proyectada de silueta en la foto «Taza Recorte».
+  await page.getByRole("button", { name: "Taza Recorte", exact: true }).click();
+  await inspector.getByRole("slider", { name: "Sombra de silueta" }).fill("65");
+  await inspector.getByLabel("Color de sombra de silueta").fill("#020617");
+  await inspector.getByRole("slider", { name: "Difuminado de sombra" }).fill("28");
+  await inspector.getByRole("slider", { name: "Desplazamiento horizontal" }).fill("10");
+  await inspector.getByRole("slider", { name: "Desplazamiento vertical" }).fill("18");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedHalo = exported.layers.find((entry) => entry.name === "Halo Aurora")!;
+  const savedTitle = exported.layers.find((entry) => entry.name === "Titular Gradiente")!;
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Taza Recorte")!;
+
+  expect(savedHalo.design?.blur).toBe(48);
+  expect(savedTitle.design?.gradientFill).toBe(true);
+  expect(savedTitle.design?.endColor).toBe("#38bdf8");
+  expect(savedTitle.design?.angle).toBe(90);
+  expect(savedPhoto.design?.photoShadowOpacity).toBe(0.65);
+  expect(savedPhoto.design?.photoShadowColor).toBe("#020617");
+  expect(savedPhoto.design?.photoShadowBlur).toBe(28);
+  expect(savedPhoto.design?.photoShadowOffsetX).toBe(10);
+  expect(savedPhoto.design?.photoShadowOffsetY).toBe(18);
+});
+
 
 
 

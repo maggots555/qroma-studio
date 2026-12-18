@@ -15,7 +15,8 @@ import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
-import { contrastWarnings, glyphSamplePoints, type ContrastProbe, type ContrastWarning } from "./readability";
+import { contrastWarnings, type ContrastProbe, type ContrastWarning } from "./readability";
+import { buildLayerContrastProbes } from "./contrastProbes";
 import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
 import { measuredCardInnerMargins, type ContainerInnerMargins } from "./containerFit";
@@ -25,7 +26,6 @@ import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
-import { defaultTextOutlineColor } from "./textEffects";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
@@ -207,83 +207,6 @@ function clearanceOf(bounds: Bounds, safe: Bounds): Clearance {
   };
 }
 
-/** Pasa los puntos locales del texto a píxeles del lienzo, donde se lee el fondo. */
-function canvasPoints(node: Konva.Node, boxes: { x: number; y: number; width: number; height: number }[]) {
-  const transform = node.getAbsoluteTransform();
-  return boxes.flatMap((box) => glyphSamplePoints(box).map((point) => transform.point(point)));
-}
-
-/** Arma una sonda con la tinta, el contorno y la opacidad que realmente se dibujaron. */
-function contrastProbe(
-  item: LayerData,
-  index: number,
-  node: Konva.Node,
-  boxes: { x: number; y: number; width: number; height: number }[],
-  ink: string,
-  fontSize: number,
-  bold: boolean,
-  word?: number,
-): ContrastProbe | null {
-  const points = canvasPoints(node, boxes);
-  if (!points.length) return null;
-  return {
-    layer: item.name,
-    index,
-    ink,
-    fontSize,
-    bold,
-    opacity: item.opacity,
-    outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
-    outlineWidth: item.design?.textOutlineWidth ?? 0,
-    ...(word !== undefined && { word }),
-    points,
-  };
-}
-
-/**
- * Prepara las zonas de texto que hay que comparar con el fondo.
- * Cada palabra con estilo propio se mide aparte, porque puede tener otra tinta o otro tamaño.
- */
-function contrastProbes(
-  item: LayerData,
-  index: number,
-  curved: Konva.Shape | undefined,
-  styled: Konva.Shape | undefined,
-  textNode: Konva.Text | undefined,
-) {
-  if (!item.text.trim()) return [];
-  if (curved) {
-    const transform = curved.getAbsoluteTransform();
-    return layoutCurvedText(item).words.flatMap((word) => {
-      const points = word.samplePoints.map((point) => transform.point(point));
-      if (!points.length) return [];
-      return [{
-        layer: item.name,
-        index,
-        ink: word.ink,
-        fontSize: word.fontSize,
-        bold: word.bold,
-        opacity: item.opacity,
-        outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
-        outlineWidth: item.design?.textOutlineWidth ?? 0,
-        word: word.index,
-        points,
-      }];
-    });
-  }
-  if (styled) {
-    return layoutWordText(innerTextLayer(item)).lines.flatMap((line) => line.words.flatMap((word) => {
-      const probe = contrastProbe(item, index, styled, [{
-        x: line.x + word.x, y: line.y, width: word.width, height: line.height,
-      }], word.ink, word.fontSize, word.bold, word.index);
-      return probe ? [probe] : [];
-    }));
-  }
-  if (!textNode) return [];
-  const probe = contrastProbe(item, index, textNode, konvaLineBoxes(textNode), item.ink, textNode.fontSize(), item.bold);
-  return probe ? [probe] : [];
-}
-
 /**
  * Reúne las medidas en píxeles e identifica las capas cuya clave ya existía antes de la receta.
  * También revisa el contraste, los logos cubiertos y qué caja conservaría el tamaño del texto.
@@ -365,7 +288,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
           ? measureCurvedText(curved, item, art)
           : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
         // El texto decorativo de fondo busca contraste sutil a propósito; no entra en el examen de contraste WCAG.
-        if (!decorative) probes.push(...contrastProbes(item, index, curved, styled, textNode));
+        if (!decorative) probes.push(...buildLayerContrastProbes(item, index, curved, styled, textNode));
       }
       if (layer.text) {
         const text = layer.text;

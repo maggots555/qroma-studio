@@ -14,8 +14,11 @@ import { acceptsLayerBlend, blendModes } from "./layerBlend";
 import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
 import { acceptsPhotoStyle } from "./photoStyle";
+import { validatePhotoShadow } from "./photoShadow";
+import { validateShapeBlur } from "./shapeBlur";
 import { acceptsBubbleTail } from "./bubbleGeometry";
 import { validateTextDesign } from "./textDecorative";
+import { acceptsTextGradient } from "./textGradient";
 import { remapClipTarget, validateLayerClip } from "./layerClip";
 import { validateLayerFlip } from "./layerFlip";
 import { validateRuleLine } from "./ruleLineGeometry";
@@ -228,10 +231,10 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "italic"],
           message: `La capa «${item.name}» no puede usar cursiva con la fuente «${item.font}». Usa una capa de texto o un distintivo con una fuente compatible` });
       }
-      // El degradado respeta la caja y el contorno de los distintivos y formas rellenas que lo pueden pintar.
-      if (item.design?.gradientFill && !acceptsBadgeGradient(item)) {
+      // El degradado respeta la caja y el contorno de los distintivos, formas rellenas y textos que lo pueden pintar.
+      if (item.design?.gradientFill && !acceptsBadgeGradient(item) && !acceptsTextGradient(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
-          message: "Usa el degradado de relleno en una cápsula, placa rectangular o forma vectorial rellena sin imagen" });
+          message: "Usa el degradado de relleno en una cápsula, placa rectangular, forma vectorial rellena o capa de texto sin imagen" });
       }
       // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos, globos y formas vectoriales rellenas.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
@@ -287,6 +290,8 @@ export const documentSchema = z
       validateLayerFlip(item, index, ctx);
       validateContainerPadding(item, index, ctx);
       validateRuleLine(item, index, ctx);
+      validatePhotoShadow(item, index, ctx);
+      validateShapeBlur(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();

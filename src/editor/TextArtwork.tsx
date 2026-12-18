@@ -4,6 +4,7 @@ import { Text } from "react-konva";
 import type { LayerData } from "./model";
 import { textEffects } from "./textEffects";
 import { fitTextSize, textFitSettings } from "./textFit";
+import { hasTextGradient, textFillProps, textGradientBox } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { konvaLineBoxes } from "./textMeasure";
@@ -33,10 +34,11 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     [text, width, height, fontSize, fontFamily, fontStyle, lineHeight, tracking],
   );
   const highlight = textHighlightProps(item);
+  const gradientActive = hasTextGradient(item);
 
-  // Calcula la caja de cada renglón con el mismo motor de Konva solo cuando el resaltado está activo.
-  const highlightLines = useMemo(() => {
-    if (!highlight || !text.trim()) return [];
+  // Calcula la caja real de cada renglón con el mismo motor de Konva cuando el resaltado o el degradado está activo.
+  const lineBoxes = useMemo(() => {
+    if ((!highlight && !gradientActive) || !text.trim()) return [];
     const probe = new Konva.Text({
       text,
       width,
@@ -54,14 +56,18 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     } finally {
       probe.destroy();
     }
-  }, [highlight, text, width, height, fitted, fontFamily, fontStyle, align, resolvedVerticalAlign, lineHeight, tracking]);
+  }, [highlight, gradientActive, text, width, height, fitted, fontFamily, fontStyle, align, resolvedVerticalAlign, lineHeight, tracking]);
+
+  const fillProps = gradientActive
+    ? textFillProps(item, textGradientBox(lineBoxes, width, height))
+    : { fill: ink };
 
   // El contorno y la sombra se aplican después de calcular cómo cabe el contenido en la caja.
   return (
     <>
-      {highlight && highlightLines.length > 0 && (
+      {highlight && lineBoxes.length > 0 && (
         <TextHighlightPills
-          lines={highlightLines}
+          lines={lineBoxes}
           fontSize={fitted}
           maxWidth={width}
           height={height}
@@ -70,6 +76,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
       )}
       <Text
         {...textEffects(item.design, fitted)}
+        {...fillProps}
         name={canvasTextNodeName}
         width={width}
         height={height}
@@ -77,7 +84,6 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
         fontSize={fitted}
         fontFamily={fontFamily}
         fontStyle={fontStyle}
-        fill={ink}
         align={align}
         verticalAlign={resolvedVerticalAlign}
         lineHeight={lineHeight}

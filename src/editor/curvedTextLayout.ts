@@ -18,6 +18,8 @@ export type CurvedGlyph = {
   ascent: number;
   descent: number;
   ink: string;
+  /** true cuando el glifo pertenece a una palabra con color propio en `wordStyles`. */
+  customInk?: boolean;
   bold: boolean;
   italic: boolean;
   fontSize: number;
@@ -29,6 +31,8 @@ export type CurvedWord = {
   text: string;
   line: number;
   ink: string;
+  /** true cuando la palabra recibió un color propio en `wordStyles`. */
+  customInk?: boolean;
   bold: boolean;
   italic: boolean;
   fontSize: number;
@@ -74,6 +78,7 @@ type Run = {
   text: string;
   index: number;
   ink: string;
+  customInk?: boolean;
   bold: boolean;
   italic: boolean;
   requestedSize: number;
@@ -98,6 +103,7 @@ function styledRuns(item: LayerData): Run[] {
       text,
       index: word,
       ink: format?.ink ?? item.ink,
+      ...(format?.ink !== undefined && { customInk: true }),
       bold: format?.bold ?? item.bold,
       italic: format?.italic ?? item.italic ?? false,
       requestedSize: format?.fontSize ?? item.fontSize,
@@ -254,6 +260,7 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
             ascent: glyph.ascent,
             descent: glyph.descent,
             ink: piece.run.ink,
+            ...(piece.run.customInk && { customInk: true }),
             bold: piece.run.bold,
             italic: piece.run.italic,
             fontSize: piece.fontSize,
@@ -269,6 +276,7 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
           text: piece.run.text,
           line: lineIndex,
           ink: piece.run.ink,
+          ...(piece.run.customInk && { customInk: true }),
           bold: piece.run.bold,
           italic: piece.run.italic,
           fontSize: piece.fontSize,

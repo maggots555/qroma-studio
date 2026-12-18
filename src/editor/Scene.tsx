@@ -14,6 +14,7 @@ import { ensureDocumentFonts } from "./fonts";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
+import { BlurredGroup } from "./BlurredGroup";
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
@@ -102,14 +103,14 @@ function Artwork({
   if (l.assetId || l.kind === "photo" || (l.kind === "logo" && !hasBrandArtwork(l)))
     return image ? <PhotoArtwork item={l} image={image} /> : <PhotoLayer item={l} load={renderPhoto} />;
   if (diagonalDesignOf(l)) {
-    return <DiagonalBands item={l} />;
+    return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
   }
   if (l.kind === "graphic" && isGraphicStyle(l.style)) {
-    return <GraphicArtwork item={{ ...l, style: l.style }} />;
+    return <BlurredGroup item={l}><GraphicArtwork item={{ ...l, style: l.style }} /></BlurredGroup>;
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
-  if (pattern) return <PatternArtwork item={l} style={pattern.id} />;
+  if (pattern) return <BlurredGroup item={l}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
   if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} />;

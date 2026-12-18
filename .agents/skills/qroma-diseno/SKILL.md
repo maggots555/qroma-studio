@@ -70,15 +70,17 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
   - `tracking`, `leading`, `verticalAlign` (`top`, `middle`, `bottom`), `decorative: true` (texto monumental de fondo o marca de agua en capas `text` sin imagen: omite `LOW_CONTRAST`, `TEXT_COVERED` y `OUTSIDE_SAFE_AREA` conservando `TEXT_SHRUNK`, `TEXT_CLIPPED` y `MISSING_GLYPH`).
   - `textCurve` (`-100` a `100` %: positivos en bóveda hacia arriba, negativos en sonrisa hacia abajo, `0` recto; compatible con varias líneas, `style-word`, contorno y sombra).
   - `textOutlineWidth` (`0..64` px) + `textOutlineColor`; `textHighlightColor` + `textHighlightOpacity` (`0..1`, pastilla por renglón); `textShadowOpacity` + `textShadowColor`; `shadowStyle` (`soft` difuminada por defecto o `hard` dura estilo cómic/neo-brutalista).
+  - Relleno degradado en texto libre (`kind: "text"` sin imagen): `gradientFill: true` + `endColor` + `angle` (grados); va de `ink` a `endColor` en texto recto, con `style-word` (las palabras con `ink` propio conservan su color sólido) o curvo (`textCurve`), y `qroma_medir` verifica contraste WCAG a lo largo del degradado.
   - Fuentes de impacto y cómic: `Anton` y `Bangers`.
 - **Tarjetas, distintivos y formas vectoriales**:
   - `padding` (`0..400` px en `badge` y rectángulos gráficos `plain` sin imagen, descontando `badgeBorderWidth`); `frameCut` (`1..50` % para esquinas redondeadas en fotos, `plain`, `progressBar` y distintivos `plain`).
   - Relleno degradado: `gradientFill: true` + `endColor` (+ `middleColor` en `gradientTrio`) + `angle` (grados).
+  - Desenfoque gaussiano en formas gráficas sin imagen (`kind: "graphic"`, excepto conectores): `blur` (`0..120` px del anuncio; `0` apagado) para halos ambientales, fondos tipo aurora/mesh o profundidad suave.
   - Borde cómic y sombra: `badgeBorderWidth` (`0..16` px) + `badgeBorderColor` + `badgeBorderDash` (`solid`, `dashed`, `dotted`), `shapeShadowColor` y `shadowStyle` (`soft`/`hard`).
   - Espejo: `flip: true` (horizontal) y `flipY: true` (vertical) en fotos, diagonales y formas vectoriales.
 - **Fotos y recortes transparentes**:
   - `photoFilter` (`none`, `bw`, `warm`, `cool`, `contrast`), `reflectionOpacity` (`0.05..0.8`), `reflectionHeight` (`0.1..0.5`).
-  - Velo sobre la silueta transparente: `photoOverlayColor` + `photoOverlayOpacity` (`0..1`); borde calcomanía: `photoStickerWidth` (`0..40` px) + `photoStickerColor`.
+  - Velo sobre la silueta transparente: `photoOverlayColor` + `photoOverlayOpacity` (`0..1`); borde calcomanía: `photoStickerWidth` (`0..40` px) + `photoStickerColor`; sombra proyectada de silueta: `photoShadowOpacity` (`0..1`), `photoShadowColor` (defecto `#000000`), `photoShadowBlur` (`0..80` px, defecto `18`), `photoShadowOffsetX` (`-80..80` px, defecto `0`) y `photoShadowOffsetY` (`-80..80` px, defecto `12`).
   - Colecciones de recortes transparentes en el catálogo: `Memes y reacciones`, `Garabatos de reacción` y `Detalles para collage`.
 - **Globos (`speechBubble`, `thoughtBubble`, `shoutBubble`)**:
   - `bubbleTailSide` (`bottom`, `top`, `left`, `right`, `none`), `bubbleTailOffset` (`15..85` %), borde cómic (`badgeBorderWidth` + `badgeBorderColor`), caja segura `contentBox` en `qroma_medir` y `anchor` interior con `fit: true`. En `shoutBubble`, por los picos y la cola el área interior útil es ~57 % de ancho × 41–52 % de alto (dimensiona la caja holgada desde el inicio).

@@ -5,7 +5,18 @@ import { acceptsWordStyles, resolveWordStyles } from "./wordStyles";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 
-type Run = { text: string; index: number; ink: string; bold: boolean; italic: boolean; requestedSize: number; highlight?: string; shadowColor?: string };
+type Run = {
+  text: string;
+  index: number;
+  ink: string;
+  /** true cuando la palabra recibió un color propio en `wordStyles` y no debe heredar el degradado de la capa. */
+  customInk?: boolean;
+  bold: boolean;
+  italic: boolean;
+  requestedSize: number;
+  highlight?: string;
+  shadowColor?: string;
+};
 type DrawnWord = Run & { x: number; width: number; fontSize: number };
 type Line = { text: string; x: number; y: number; width: number; height: number; baseline: number; words: DrawnWord[] };
 type Widths = { width: number; ascent: number; descent: number };
@@ -29,6 +40,7 @@ function styledRuns(item: LayerData): Run[] {
     const format = formats.get(word);
     return {
       text, index: word, ink: format?.ink ?? item.ink,
+      ...(format?.ink !== undefined && { customInk: true }),
       bold: format?.bold ?? item.bold, italic: format?.italic ?? item.italic ?? false,
       requestedSize: format?.fontSize ?? item.fontSize,
       ...(format?.highlight && { highlight: format.highlight }),

@@ -6023,6 +6023,159 @@ test("MCP anchor soporta match, line y fitWidth al píxel exacto de palabras y r
   }
 });
 
+/** Comprueba por MCP sombra de silueta en PNG, degradado en texto (con contraste WCAG) y blur gaussiano en formas. */
+test("el MCP renderiza sombra de silueta en PNG, degradado en texto y desenfoque en formas", async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Acabados MCP",
+      base: { type: "blank", width: 900, height: 900, color: "#0f172a" },
+      changes: [
+        // 1. Forma circular con desenfoque gaussiano (48 px) para crear un halo suave.
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Halo difuso",
+          set: {
+            style: "circle", x: 100, y: 100, width: 200, height: 200, color: "#38bdf8",
+            design: { blur: 48 },
+          },
+        },
+        // 2. Titular con degradado lineal de alto contraste sobre fondo oscuro.
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular degradado",
+          set: {
+            x: 80, y: 360, width: 740, height: 140,
+            text: "ENERGÍA SOLAR", font: "Barlow Condensed", fontSize: 96, bold: true, align: "center", ink: "#f8fafc",
+            design: { gradientFill: true, endColor: "#38bdf8", angle: 0 },
+          },
+        },
+        // 3. Recorte PNG transparente con sombra proyectada de silueta desplazada hacia abajo-derecha.
+        {
+          op: "add",
+          kind: "photo",
+          name: "Taza con sombra",
+          set: {
+            x: 520, y: 520, width: 260, height: 260, assetId: "studio-taza-cafe", fit: "contain",
+            design: {
+              photoShadowOpacity: 0.85,
+              photoShadowColor: "#f43f5e",
+              photoShadowBlur: 18,
+              photoShadowOffsetX: 28,
+              photoShadowOffsetY: 28,
+            },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const measuredData = toolData(measured) as { warnings: Array<{ code: string }> };
+    expect(measuredData.warnings).toEqual([]);
+
+    // Un degradado de texto que termina en color casi igual al fondo debe disparar LOW_CONTRAST en qroma_medir.
+    const badGradientMeasured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Degradado bajo contraste",
+          base: { type: "blank", width: 800, height: 400, color: "#0f172a" },
+          changes: [
+            {
+              op: "add",
+              kind: "text",
+              name: "Texto ilegible",
+              set: {
+                x: 80, y: 120, width: 640, height: 140,
+                text: "BLANCO A INVISIBLE", font: "Barlow Condensed", fontSize: 76, bold: true, align: "center",
+                ink: "#ffffff",
+                design: { gradientFill: true, endColor: "#0f172a", angle: 0 },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(badGradientMeasured.isError, JSON.stringify(badGradientMeasured.content)).not.toBe(true);
+    const badWarnings = (toolData(badGradientMeasured) as { warnings: Array<{ code: string; layer: string }> }).warnings;
+    expect(badWarnings.some((warning) => warning.code === "LOW_CONTRAST" && warning.layer === "Texto ilegible")).toBe(true);
+
+    // Exporta la receta con efectos y una versión control sin blur ni sombra para verificar los píxeles reales en el PNG.
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    const control = toolData(await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          ...receta,
+          name: "Control sin efectos",
+          changes: [
+            { op: "add", kind: "graphic", name: "Halo difuso", set: { style: "circle", x: 100, y: 100, width: 200, height: 200, color: "#38bdf8" } },
+            {
+              op: "add", kind: "text", name: "Titular degradado",
+              set: {
+                x: 80, y: 360, width: 740, height: 140,
+                text: "ENERGÍA SOLAR", font: "Barlow Condensed", fontSize: 96, bold: true, align: "center", ink: "#f8fafc",
+              },
+            },
+            { op: "add", kind: "photo", name: "Taza con sombra", set: { x: 520, y: 520, width: 260, height: 260, assetId: "studio-taza-cafe", fit: "contain" } },
+          ],
+        },
+      },
+    }));
+    if (typeof composed.png !== "string" || typeof composed.qroma !== "string" || typeof control.png !== "string") {
+      throw Error("Faltaron los archivos exportados de Acabados MCP.");
+    }
+    dirs.push(dirname(composed.qroma), dirname(control.png));
+
+    const fxB64 = (await readFile(composed.png)).toString("base64");
+    const ctrlB64 = (await readFile(control.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const metrics = await page.evaluate(async ([fx, ctrl]) => {
+      async function loadImageData(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx;
+      }
+      const fxCtx = await loadImageData(fx);
+      const ctrlCtx = await loadImageData(ctrl);
+      const regionDiff = (x: number, y: number, w: number, h: number) => {
+        const a = fxCtx.getImageData(x, y, w, h).data;
+        const b = ctrlCtx.getImageData(x, y, w, h).data;
+        let diff = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 20) diff += 1;
+        }
+        return diff;
+      };
+      // 1. Halo del círculo difuminado desborda por fuera de x=300..360 (el control sólido ahí es puro fondo #0f172a).
+      const blurHaloPixels = regionDiff(305, 140, 60, 120);
+      // 2. El tramo derecho del titular degradado cambia de blanco (#f8fafc) hacia celeste (#38bdf8).
+      const gradientTextPixels = regionDiff(460, 360, 320, 140);
+      // 3. La sombra proyectada rojiza (#f43f5e) aparece fuera del borde inferior derecho de la taza.
+      const shadowPixels = regionDiff(660, 740, 140, 80);
+      return { blurHaloPixels, gradientTextPixels, shadowPixels };
+    }, [fxB64, ctrlB64]);
+
+    expect(metrics.blurHaloPixels).toBeGreaterThan(500);
+    expect(metrics.gradientTextPixels).toBeGreaterThan(200);
+    expect(metrics.shadowPixels).toBeGreaterThan(200);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

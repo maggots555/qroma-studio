@@ -2,6 +2,7 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
 import { FlipFields } from "./FlipFields";
 import type { LayerData, PaletteAgreement } from "./model";
+import { PhotoShadowFields } from "./PhotoShadowFields";
 import {
   defaultPhotoOverlayColor,
   defaultPhotoStickerColor,
@@ -116,6 +117,7 @@ export function PhotoStyleFields({
           />
         </>
       )}
+      <PhotoShadowFields item={item} patch={patch} palette={palette} />
     </>
   );
 }

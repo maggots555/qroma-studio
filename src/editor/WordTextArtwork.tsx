@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
+import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
 import { textHighlightProps, wordHighlightPills } from "./textHighlight";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { layoutWordText } from "./wordTextLayout";
@@ -19,6 +20,8 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   const layerShadowOpacity = effects.shadowOpacity ?? 0;
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const highlight = textHighlightProps(item);
+  const gradientActive = hasTextGradient(item);
+  const gradientBox = gradientActive ? textGradientBox(layout.lines, item.width, item.height) : null;
   // Recolecta las pastillas por palabra/frase (fusionando palabras contiguas del mismo color) para que el medidor de contraste las lea.
   const wordPills = layout.lines.flatMap((line) => wordHighlightPills(line, item.width));
   return (
@@ -69,12 +72,15 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           }
           context.setAttr("textAlign", "left");
           context.setAttr("textBaseline", "alphabetic");
+          // Cuando el degradado está activo, crea un único CanvasGradient sobre el bloque para que fluya continuo entre palabras.
+          const textGradient = gradientBox ? createCanvasTextGradient(context, item, gradientBox) : null;
           for (const line of layout.lines) {
             for (const word of line.words) {
               // La medición usa exactamente esta familia, peso y estilo para calcular cada renglón.
               context.setAttr("font", canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic));
               context.setAttr("letterSpacing", word.fontSize * layout.tracking + "px");
-              context.setAttr("fillStyle", word.ink);
+              // Las palabras con color propio en style-word conservan su color sólido; el resto hereda el degradado de la capa.
+              context.setAttr("fillStyle", word.customInk || !textGradient ? word.ink : textGradient);
               if (layerShadowOpacity > 0) {
                 // Ajusta el color de sombra de cada palabra (o la apaga con "none") conservando la opacidad de la capa.
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));

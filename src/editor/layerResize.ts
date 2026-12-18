@@ -2,7 +2,9 @@ import { badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { designLimits } from "./designs";
 import type { LayerData } from "./model";
+import { scaledPhotoShadowDesign } from "./photoShadow";
 import { photoStickerLimits } from "./photoStyle";
+import { scaledShapeBlurDesign } from "./shapeBlur";
 
 /**
  * Redondea un grosor en píxeles a una décima y lo acota al rango aceptado por el documento v1.
@@ -13,9 +15,10 @@ function clampPx(value: number, min: number, max: number) {
 }
 
 /**
- * Escala los grosores y rellenos guardados en píxeles dentro de `layer.design` al cambiar el tamaño del lienzo.
+ * Escala los grosores, rellenos, desplazamientos de sombra de silueta y desenfoque guardados en píxeles
+ * dentro de `layer.design` al cambiar el tamaño del lienzo.
  * Recibe el objeto `design` actual de la capa y el factor uniforme `scale`; devuelve un `design`
- * nuevo solo si había contorno de texto, borde de distintivo, borde sticker o relleno interior que ajustar.
+ * nuevo solo si había alguna medida en píxeles que ajustar.
  */
 export function scaledLayerDesign(design: LayerData["design"], scale: number): LayerData["design"] {
   if (!design) return design;
@@ -23,8 +26,11 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
   const hasBorder = (design.badgeBorderWidth ?? 0) > 0;
   const hasSticker = (design.photoStickerWidth ?? 0) > 0;
   const hasPadding = (design.padding ?? 0) > 0;
-  if (!hasOutline && !hasBorder && !hasSticker && !hasPadding) return design;
-  // Los contornos, bordes y rellenos están en píxeles del anuncio: al escalar conservan su proporción visual.
+  const shadowScaled = scaledPhotoShadowDesign(design, scale);
+  const blurScaled = scaledShapeBlurDesign(design, scale);
+  const hasExtra = Object.keys(shadowScaled).length > 0 || Object.keys(blurScaled).length > 0;
+  if (!hasOutline && !hasBorder && !hasSticker && !hasPadding && !hasExtra) return design;
+  // Los contornos, bordes, rellenos, sombras y desenfoques están en píxeles del anuncio: al escalar conservan su proporción.
   return {
     ...design,
     ...(hasOutline && {
@@ -55,5 +61,7 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
         containerPaddingLimits.max,
       ),
     }),
+    ...shadowScaled,
+    ...blurScaled,
   };
 }

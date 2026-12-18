@@ -1,8 +1,16 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
 import { layoutCurvedText } from "./curvedTextLayout";
+import { gradientAngleOf } from "./designs";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
+import {
+  createLocalGlyphGradient,
+  hasTextGradient,
+  textGradientBox,
+  textGradientColors,
+  textGradientEndpoints,
+} from "./textGradient";
 import { balanceWordHighlightPads, groupHighlightRuns, textHighlightProps } from "./textHighlight";
 import { canvasFontSpec } from "./typography";
 
@@ -27,6 +35,14 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
   const layerShadowOpacity = effects.shadowOpacity ?? 0;
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const lineHighlight = textHighlightProps(item);
+  const gradientActive = hasTextGradient(item);
+  const gradientEndpoints = gradientActive
+    ? textGradientEndpoints(
+      textGradientBox(layout.lines.map((line) => line.bounds), item.width, item.height),
+      gradientAngleOf(item),
+    )
+    : null;
+  const gradientColors = gradientActive ? textGradientColors(item) : null;
 
   /** Ajusta los ángulos de una cinta curva con `lineCap: "round"` respetando márgenes izquierdo y derecho en píxeles de arco. */
   const ribbonAngles = (
@@ -186,7 +202,18 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
               context.translate(glyph.x, glyph.y);
               context.rotate(glyph.rotation);
               context.setAttr("font", canvasFontSpec(layout.family, glyph.bold, glyph.fontSize, glyph.italic));
-              context.setAttr("fillStyle", glyph.ink);
+              const fillStyle = !glyph.customInk && gradientEndpoints && gradientColors
+                ? createLocalGlyphGradient(
+                  context,
+                  gradientEndpoints,
+                  gradientColors.startColor,
+                  gradientColors.endColor,
+                  glyph.x,
+                  glyph.y,
+                  glyph.rotation,
+                )
+                : glyph.ink;
+              context.setAttr("fillStyle", fillStyle);
               context.fillText(glyph.char, 0, 0);
               context.restore();
             }
@@ -196,7 +223,18 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
               context.translate(glyph.x, glyph.y);
               context.rotate(glyph.rotation);
               context.setAttr("font", canvasFontSpec(layout.family, glyph.bold, glyph.fontSize, glyph.italic));
-              context.setAttr("fillStyle", glyph.ink);
+              const fillStyle = !glyph.customInk && gradientEndpoints && gradientColors
+                ? createLocalGlyphGradient(
+                  context,
+                  gradientEndpoints,
+                  gradientColors.startColor,
+                  gradientColors.endColor,
+                  glyph.x,
+                  glyph.y,
+                  glyph.rotation,
+                )
+                : glyph.ink;
+              context.setAttr("fillStyle", fillStyle);
               if (layerShadowOpacity > 0) {
                 context.setAttr(
                   "shadowColor",

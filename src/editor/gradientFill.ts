@@ -7,6 +7,8 @@ import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
 import { acceptsLineDash } from "./ruleLineGeometry";
+import { acceptsShapeBlur } from "./shapeBlur";
+import { acceptsTextGradient } from "./textGradient";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
 export const badgeGradientStyles = ["plain", "badgeSquare"] as const satisfies readonly LayerData["style"][];
@@ -67,7 +69,7 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   let design = patch.design && { ...item.design, ...patch.design };
   const target = { ...item, ...patch };
   // Una solicitud explícita se valida contra la forma elegida. Solo se apaga el efecto que ya estaba puesto.
-  if (item.design?.gradientFill && patch.design?.gradientFill === undefined && !acceptsBadgeGradient(target)) {
+  if (item.design?.gradientFill && patch.design?.gradientFill === undefined && !acceptsBadgeGradient(target) && !acceptsTextGradient(target)) {
     design = { ...item.design, ...design, gradientFill: false };
   }
   if ((item.design?.badgeBorderWidth ?? 0) > 0 && patch.design?.badgeBorderWidth === undefined && !acceptsBadgeBorder(target)) {
@@ -109,6 +111,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsLineDash(target)
   ) {
     const { lineDash: _lineDash, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar una forma con desenfoque a un estilo que no lo admite (como un conector), limpia blur.
+  if (
+    item.design?.blur !== undefined
+    && patch.design?.blur === undefined
+    && !acceptsShapeBlur(target)
+  ) {
+    const { blur: _blur, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

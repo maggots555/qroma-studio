@@ -3932,6 +3932,252 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta foto con sombra proyectada de silueta",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-sombra-silueta-valida",
+        "revision": 0,
+        "name": "Foto con sombra de silueta",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "p1",
+            "name": "Taza",
+            "kind": "photo",
+            "x": 200,
+            "y": 200,
+            "width": 400,
+            "height": 400,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#111111",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-taza-cafe",
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "photoShadowOpacity": 0.55,
+              "photoShadowColor": "#1f1b18",
+              "photoShadowBlur": 24,
+              "photoShadowOffsetX": 8,
+              "photoShadowOffsetY": 14
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza sombra de silueta de foto en una capa de texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-sombra-silueta-invalida",
+        "revision": 0,
+        "name": "Sombra de foto inválida",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Texto",
+            "kind": "text",
+            "x": 100,
+            "y": 100,
+            "width": 400,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "photoShadowOpacity": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Acepta degradado lineal en una capa de texto sin imagen",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "texto-degradado-valido",
+        "revision": 0,
+        "name": "Texto degradado",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Titular degradado",
+            "kind": "text",
+            "x": 80,
+            "y": 140,
+            "width": 920,
+            "height": 160,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#f8fafc",
+            "text": "SONIDO PURO",
+            "fontSize": 96,
+            "font": "Barlow Condensed",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "gradientFill": true,
+              "endColor": "#38bdf8",
+              "angle": 90
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Acepta desenfoque gaussiano en una forma gráfica sin imagen",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "forma-blur-valido",
+        "revision": 0,
+        "name": "Forma con blur",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Halo aurora",
+            "kind": "graphic",
+            "x": 120,
+            "y": 120,
+            "width": 480,
+            "height": 480,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 0.7,
+            "color": "#38bdf8",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "circle",
+            "design": {
+              "blur": 64
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza desenfoque gaussiano en una capa de texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "forma-blur-invalido",
+        "revision": 0,
+        "name": "Blur inválido en texto",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Texto",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "blur": 20
+            }
+          }
+        ]
+      }
     }
   ]
 }

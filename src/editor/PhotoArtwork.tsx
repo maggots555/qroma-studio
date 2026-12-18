@@ -6,7 +6,8 @@ import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
 import { photoFrameClip } from "./photoFrame";
 import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
-import { renderStickerSurface, type Bitmap } from "./photoRender";
+import { renderFramedPhotoSurface, renderStickerSurface, type Bitmap } from "./photoRender";
+import { photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps } from "./photoShadow";
 import {
   photoOverlayProps,
   photoStickerInset,
@@ -40,6 +41,8 @@ export function PhotoArtwork({
   const sticker = photoStickerProps(l);
   const stickerPad = photoStickerInset(l);
   const usesCutoutSticker = stickerPad > 0;
+  const photoShadow = photoShadowProps(l);
+  const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -68,6 +71,51 @@ export function PhotoArtwork({
       sticker.color,
     );
   }, [image, cutoutBox?.width, cutoutBox?.imageHeight, sticker?.width, sticker?.color, usesCutoutSticker]);
+
+  // Cuando una foto con marco, cover, zoom o reflejo lleva sombra de silueta, pre-recorta su silueta visible
+  // en un lienzo auxiliar para que la sombra se proyecte libremente por fuera del marco sin cortarse.
+  const framedShadowCanvas = useMemo(() => {
+    if (!image || !box || !usesFramedShadow) return null;
+    const source = stickerSurface?.canvas ?? image;
+    const drawX = cutoutBox ? cutoutBox.x : box.x;
+    const drawY = cutoutBox ? cutoutBox.y : box.y;
+    const drawWidth = cutoutBox && stickerSurface ? cutoutBox.width + stickerSurface.pad * 2 : box.width;
+    const drawHeight = cutoutBox && stickerSurface ? cutoutBox.imageHeight + stickerSurface.pad * 2 : box.imageHeight;
+    return renderFramedPhotoSurface(source, {
+      frameWidth: l.width,
+      frameHeight: box.height,
+      drawX,
+      drawY,
+      drawWidth,
+      drawHeight,
+      flipX: flipped,
+      flipY: flippedY,
+      clipFunc: clipFunc ? (ctx) => clipFunc(ctx as unknown as Parameters<NonNullable<typeof clipFunc>>[0]) : undefined,
+      borderSticker: sticker && (clipFunc || l.fit === "cover")
+        ? { width: sticker.width, color: sticker.color, isCoverPlain: !clipFunc && l.fit === "cover" }
+        : null,
+    });
+  }, [
+    image,
+    stickerSurface,
+    usesFramedShadow,
+    l.width,
+    l.fit,
+    box?.height,
+    box?.x,
+    box?.y,
+    box?.width,
+    box?.imageHeight,
+    cutoutBox?.x,
+    cutoutBox?.y,
+    cutoutBox?.width,
+    cutoutBox?.imageHeight,
+    flipped,
+    flippedY,
+    clipFunc,
+    sticker?.width,
+    sticker?.color,
+  ]);
 
   const reflection = reflectionSettings(l);
   const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
@@ -139,11 +187,57 @@ export function PhotoArtwork({
     );
   }
 
+  const shadowProps = photoShadowKonvaProps(photoShadow);
+  // En recortes plain + contain sin zoom ni reflejo, evita recortar la caja para que el blur de la sombra no se corte.
+  const openShadowBounds = Boolean(photoShadow && !usesFramedShadow);
+
+  if (usesFramedShadow && framedShadowCanvas) {
+    return (
+      <Group>
+        <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
+          <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
+            <Group clipWidth={l.width} clipHeight={box.height}>
+              {cutoutFrame ? (
+                <Group x={stickerPad} y={stickerPad}>
+                  <ContactShadow item={cutoutFrame} image={image} />
+                </Group>
+              ) : (
+                <ContactShadow item={l} image={image} />
+              )}
+            </Group>
+            {reflectionCanvas && (
+              <CanvasImage
+                image={reflectionCanvas}
+                y={box.height}
+                width={l.width}
+                height={reflectionHeight}
+              />
+            )}
+          </Group>
+        </Group>
+        <CanvasImage
+          name={photoBitmapNodeName}
+          image={framedShadowCanvas}
+          width={l.width}
+          height={box.height}
+          {...shadowProps}
+        />
+      </Group>
+    );
+  }
+
   return (
-    <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
+    <Group
+      clipWidth={openShadowBounds ? undefined : l.width}
+      clipHeight={openShadowBounds ? undefined : l.height}
+      clipFunc={clipFunc}
+    >
       {/* El espejo horizontal invierte foto, sombra de apoyo, borde troquelado y reflejo juntos dentro del marco. */}
       <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
-        <Group clipWidth={l.width} clipHeight={box.height}>
+        <Group
+          clipWidth={openShadowBounds ? undefined : l.width}
+          clipHeight={openShadowBounds ? undefined : box.height}
+        >
           {cutoutFrame ? (
             // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
             <Group x={stickerPad} y={stickerPad}>
@@ -162,6 +256,7 @@ export function PhotoArtwork({
                 y={cutoutBox.y}
                 width={cutoutBox.width + stickerSurface.pad * 2}
                 height={cutoutBox.imageHeight + stickerSurface.pad * 2}
+                {...shadowProps}
               />
             ) : (
               <CanvasImage
@@ -171,6 +266,7 @@ export function PhotoArtwork({
                 y={box.y}
                 width={box.width}
                 height={box.imageHeight}
+                {...shadowProps}
               />
             )}
           </Group>

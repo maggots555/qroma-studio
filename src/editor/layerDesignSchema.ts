@@ -5,9 +5,11 @@ import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
+import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
 import { ruleLineDashes } from "./ruleLineGeometry";
+import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
 import { textCurveLimits } from "./textCurve";
 import { textHighlightLimits } from "./textHighlight";
@@ -22,7 +24,7 @@ const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
  */
 export const layerDesignSchema = z.strictObject({
   endColor: hex.optional(),
-  gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula, placa rectangular o forma vectorial rellena."),
+  gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula, placa rectangular, forma vectorial rellena o capa de texto sin imagen (en texto va de ink a endColor)."),
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
     .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
   badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
@@ -81,6 +83,19 @@ export const layerDesignSchema = z.strictObject({
   photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
     .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),
   photoStickerColor: hex.describe("Color hexadecimal del borde tipo sticker de una foto (defecto #ffffff).").optional(),
+  // La sombra de silueta proyecta el contorno real de una foto PNG recortada o enmarcada con color, difuminado y desplazamiento.
+  photoShadowOpacity: number.min(photoShadowLimits.opacity.min).max(photoShadowLimits.opacity.max)
+    .describe("Opacidad de la sombra proyectada de silueta en una foto, de 0 (apagada) a 1.").optional(),
+  photoShadowColor: hex.describe("Color hexadecimal de la sombra de silueta de una foto (defecto #000000).").optional(),
+  photoShadowBlur: number.min(photoShadowLimits.blur.min).max(photoShadowLimits.blur.max)
+    .describe("Difuminado de la sombra de silueta de una foto en píxeles del anuncio, de 0 (dura) a 80 (defecto 18).").optional(),
+  photoShadowOffsetX: number.min(photoShadowLimits.offset.min).max(photoShadowLimits.offset.max)
+    .describe("Desplazamiento horizontal de la sombra de silueta en píxeles del anuncio, de -80 a 80 (defecto 0).").optional(),
+  photoShadowOffsetY: number.min(photoShadowLimits.offset.min).max(photoShadowLimits.offset.max)
+    .describe("Desplazamiento vertical de la sombra de silueta en píxeles del anuncio, de -80 a 80 (defecto 12).").optional(),
+  // El desenfoque gaussiano suaviza formas gráficas para crear halos ambientales, fondos tipo aurora o profundidad.
+  blur: number.min(shapeBlurLimits.min).max(shapeBlurLimits.max)
+    .describe("Radio de desenfoque gaussiano en píxeles del anuncio para formas gráficas sin imagen, de 0 (apagado) a 120.").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
   bubbleTailSide: z.enum(bubbleTailSides)
     .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),

@@ -38,6 +38,8 @@ const designKeys = new Set([
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
+  "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
+  "blur",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -137,6 +139,14 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.textHighlightOpacity === "number" && design.textHighlightOpacity > 1 && design.textHighlightOpacity <= 100) {
     design.textHighlightOpacity = design.textHighlightOpacity / 100;
   }
+  // Normaliza la opacidad de la sombra de silueta de foto si llegó como porcentaje (2..100) o texto numérico.
+  if (typeof design.photoShadowOpacity === "string") {
+    const parsed = Number(design.photoShadowOpacity.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.photoShadowOpacity = parsed;
+  }
+  if (typeof design.photoShadowOpacity === "number" && design.photoShadowOpacity > 1 && design.photoShadowOpacity <= 100) {
+    design.photoShadowOpacity = design.photoShadowOpacity / 100;
+  }
   // Acepta alias frecuentes como "center", "arriba", "centro" o "abajo" para la alineación vertical.
   if (typeof design.verticalAlign === "string") {
     const mapped = verticalAlignAliases[fold(design.verticalAlign)];
@@ -197,13 +207,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (originalDesign || Object.keys(design).length) set.design = design;
 }
 
-/** Aplica al distintivo o gráfico relleno el degradado que pidió una receta a través del estilo lineal. */
+/** Aplica al distintivo, gráfico relleno o texto el degradado que pidió una receta a través del estilo lineal. */
 export function resolveRecipeGradient(
   target: Pick<LayerData, "kind" | "style">,
   set: Partial<LayerData>,
 ): Partial<LayerData> {
-  if ((target.kind !== "badge" && target.kind !== "graphic") || set.style !== "gradientLinear") return set;
-  // Las recetas que piden degradado sobre un distintivo o tarjeta plain conservan el estilo base con gradientFill activo.
+  if ((target.kind !== "badge" && target.kind !== "graphic" && target.kind !== "text") || set.style !== "gradientLinear") return set;
+  // Las recetas que piden degradado sobre un distintivo, tarjeta plain o texto conservan el estilo base con gradientFill activo.
   const style = target.style === "gradientLinear" ? "plain" : target.style;
   return { ...set, style, design: { ...set.design, gradientFill: set.design?.gradientFill ?? true } };
 }

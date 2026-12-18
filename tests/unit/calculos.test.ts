@@ -55,7 +55,7 @@ import { stripReflectionDesign } from "../../src/editor/photoReflection";
 import { designLimits, graphicStylePaint, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
-import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
+import { paintedColors, paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony";
 import { orphanWordWarnings } from "../../src/editor/orphanWordWarning";
 import { comicMemePoster, memePoster, quotePoster } from "../../src/editor/posterPresets";
@@ -104,6 +104,14 @@ import { garabatoMetadata, memeMetadata, photoFacings, photoMetadataOf } from ".
 import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
+import {
+  acceptsPhotoShadow, photoShadowDefaults, photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps,
+} from "../../src/editor/photoShadow";
+import {
+  acceptsTextGradient, hasTextGradient, localGlyphGradientEndpoints, sampleTextGradientHex,
+  textFillProps, textGradientBox, textGradientEndpoints,
+} from "../../src/editor/textGradient";
+import { acceptsShapeBlur, shapeBlurCacheConfig, shapeBlurRadius } from "../../src/editor/shapeBlur";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
 import {
   acceptsTextHighlight, groupHighlightRuns, highlightPillRect, textHighlightProps, wordHighlightPills, wordHighlightSidePadding,
@@ -4008,4 +4016,96 @@ test("anclaje por frase, renglón y fitWidth: resolución pura, rotación compar
   assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "center", place: "inside", gap: 0, fit: true, fitWidth: true }));
   assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "bottom", gap: 4, word: 0, match: "tres" }));
   assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "bottom", gap: 4, occurrence: 2 }));
+});
+
+test("sombra de silueta en fotos, degradado en texto y desenfoque en formas: contrato, escala, paleta y normalización", () => {
+  const contract = documentContract();
+  assert.deepEqual(contract.design.intervals.photoShadowOpacity, [0, 1]);
+  assert.deepEqual(contract.design.intervals.photoShadowBlur, [0, 80]);
+  assert.deepEqual(contract.design.intervals.photoShadowOffsetX, [-80, 80]);
+  assert.deepEqual(contract.design.intervals.photoShadowOffsetY, [-80, 80]);
+  assert.deepEqual(contract.design.intervals.blur, [0, 120]);
+
+  // 1. Sombra de silueta en fotos: defaults, Konva, buffer de marco, escala, paleta y porcentaje en receta.
+  assert.equal(acceptsPhotoShadow({ kind: "photo" }), true);
+  assert.equal(acceptsPhotoShadow({ kind: "text" }), false);
+  const photo = layer("photo", "Taza", {
+    assetId: "studio-taza-cafe",
+    design: { photoShadowOpacity: 0.6, photoShadowBlur: 20, photoShadowOffsetX: 6, photoShadowOffsetY: 14 },
+  });
+  const shadow = photoShadowProps(photo);
+  assert.deepEqual(shadow, {
+    opacity: 0.6,
+    color: photoShadowDefaults.color,
+    blur: 20,
+    offsetX: 6,
+    offsetY: 14,
+  });
+  assert.equal(photoShadowKonvaProps(shadow).shadowBlur, 20);
+  assert.equal(photoShadowNeedsFrameBuffer(photo), false);
+  assert.equal(photoShadowNeedsFrameBuffer({ ...photo, style: "photoArch" }), true);
+  assert.equal(photoShadowNeedsFrameBuffer({ ...photo, fit: "cover" }), true);
+  assert.equal(photoShadowNeedsFrameBuffer({ ...photo, photoZoom: 1.5 }), true);
+  assert.equal(photoShadowNeedsFrameBuffer({ ...photo, design: { ...photo.design, flip: true } }), true);
+  assert.equal(photoShadowNeedsFrameBuffer({ ...photo, design: { ...photo.design, flipY: true } }), true);
+  // Sin photoShadowColor explícito, la sombra negra implícita no ensucia paintedColors; si se elige color, sí entra.
+  assert.deepEqual(paintedColors(photo), []);
+  assert.deepEqual(
+    paintedColors({ ...photo, design: { ...photo.design, photoShadowColor: "#1f1b18" } }),
+    ["#1f1b18"],
+  );
+  const scaledPhoto = scaledLayerDesign(photo.design, 0.5);
+  assert.equal(scaledPhoto?.photoShadowBlur, 10);
+  assert.equal(scaledPhoto?.photoShadowOffsetX, 3);
+  assert.equal(scaledPhoto?.photoShadowOffsetY, 7);
+
+  const normalizedPhoto = normalizeRecipe({
+    name: "Foto sombra",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      { op: "add", kind: "photo", name: "Recorte", set: { assetId: "studio-taza-cafe", photoShadowOpacity: "55%", photoShadowBlur: 24 } },
+    ],
+  }) as { changes: Array<{ set: { design?: { photoShadowOpacity?: number; photoShadowBlur?: number } } }> };
+  assert.equal(normalizedPhoto.changes[0].set.design?.photoShadowOpacity, 0.55);
+  assert.equal(normalizedPhoto.changes[0].set.design?.photoShadowBlur, 24);
+
+  // 2. Degradado en texto: proyección, relleno Konva, transformación local en curva, muestreo WCAG y paleta.
+  const gradText = layer("text", "Titular", {
+    text: "SONIDO",
+    ink: "#ffffff",
+    width: 400,
+    height: 100,
+    design: { gradientFill: true, endColor: "#000000", angle: 0 },
+  });
+  assert.equal(acceptsTextGradient(gradText), true);
+  assert.equal(hasTextGradient(gradText), true);
+  const box = textGradientBox([{ x: 20, y: 10, width: 200, height: 80 }], 400, 100);
+  assert.deepEqual(box, { x: 20, y: 10, width: 200, height: 80 });
+  const endpoints = textGradientEndpoints(box, 0);
+  assert.deepEqual(endpoints, { start: { x: 20, y: 50 }, end: { x: 220, y: 50 } });
+  const fill = textFillProps(gradText, box);
+  assert.deepEqual("fillLinearGradientColorStops" in fill ? fill.fillLinearGradientColorStops : null, [0, "#ffffff", 1, "#000000"]);
+  assert.equal(sampleTextGradientHex(gradText, box, { x: 20, y: 50 }), "#ffffff");
+  assert.equal(sampleTextGradientHex(gradText, box, { x: 120, y: 50 }), "#808080");
+  assert.equal(sampleTextGradientHex(gradText, box, { x: 220, y: 50 }), "#000000");
+  // En un glifo trasladado a (120, 50) y rotado 90°, el inicio (20, 50) pasa a (0, 100) en coordenadas locales.
+  const localEnds = localGlyphGradientEndpoints(endpoints, 120, 50, Math.PI / 2);
+  assert.ok(Math.abs(localEnds.start.x - 0) < 0.001);
+  assert.ok(Math.abs(localEnds.start.y - 100) < 0.001);
+  assert.deepEqual(paintedColors(gradText), ["#ffffff", "#000000"]);
+
+  // 3. Desenfoque en formas: aceptación, caché con 3*blur y tope de memoria, escala y limpieza al pasar a conector.
+  const circle = layer("graphic", "Halo", { style: "circle", width: 400, height: 400, design: { blur: 40 } });
+  assert.equal(acceptsShapeBlur(circle), true);
+  assert.equal(acceptsShapeBlur(layer("graphic", "Flecha", { style: "connector" })), false);
+  assert.equal(acceptsShapeBlur(gradText), false);
+  assert.equal(shapeBlurRadius(circle), 40);
+  const cache = shapeBlurCacheConfig(400, 400, 40);
+  assert.equal(cache.offset, 120);
+  assert.equal(cache.pixelRatio, 1);
+  const hugeCache = shapeBlurCacheConfig(2000, 2000, 100);
+  assert.ok(hugeCache.pixelRatio < 1);
+  assert.equal(scaledLayerDesign(circle.design, 0.5)?.blur, 20);
+  const cleaned = patchBadgeDesign(circle, { style: "connector" });
+  assert.equal(cleaned?.blur, undefined);
 });
