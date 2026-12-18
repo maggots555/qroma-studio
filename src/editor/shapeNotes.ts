@@ -31,6 +31,8 @@ export const shapeNotes: Record<string, string> = {
   megaphoneIcon: "Derecha; texto aparte. Es solo el icono.",
   cometIcon: "Cae abajo a la izquierda. Usa design.flip o rotation con pivot center para cambiar su dirección.",
   progressBar: "Barra de progreso. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
+  barChart: "Gráfica de barras con datos reales. Usa design.chartValues (2 a 12 números >= 0), color (o design.gradientFill + design.endColor), design.chartHighlightIndex (0..11, resalta una barra con endColor), design.trackColor (pistas y base), design.frameCut (0..50 %) y borde opcional.",
+  sparkline: "Gráfica de tendencia con datos reales. Usa design.chartValues (2 a 12 números >= 0), color (o design.gradientFill + design.endColor), design.chartShowArea (true), design.chartShowDots (true), design.chartSmooth (true), design.chartHighlightIndex (0..11), design.stroke (1..300 %) y design.trackColor (guías).",
   blobWave: "Nube lobulada (contentBox al centro). Para franja inferior de borde a borde, extiéndela o combínala con backgroundSplit.",
 };
 

@@ -14,6 +14,8 @@ import { acceptsLayerBlend, blendModes } from "./layerBlend";
 import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
 import { acceptsPhotoStyle } from "./photoStyle";
+import { validateBackdropBlur } from "./backdropBlur";
+import { validateChartDesign } from "./chartGeometry";
 import { validatePhotoShadow } from "./photoShadow";
 import { validateShapeBlur } from "./shapeBlur";
 import { acceptsBubbleTail } from "./bubbleGeometry";
@@ -127,7 +129,7 @@ export const layerSchema = z.object({
     .describe("Fuerza de la sombra corta de un distintivo o una forma, de 0 a 1. 0 la apaga y 0.4 deja una sombra baja y suave.")
     .optional(),
   connector: connectorSchema.optional(),
-  clipTo: id.nullable().optional().describe("Clave de una capa marco (rectángulo, círculo, globo o forma rellena) que recorta esta capa a su interior."),
+  clipTo: id.nullable().optional().describe("Clave de una capa marco (texto, rectángulo, círculo, globo o forma rellena) que recorta esta capa a su interior."),
   editable: z.array(z.enum(["text", "asset", "crop"])),
   style: z.enum([
     ...graphicStyles, ...diagonalBandStyles,
@@ -292,6 +294,8 @@ export const documentSchema = z
       validateRuleLine(item, index, ctx);
       validatePhotoShadow(item, index, ctx);
       validateShapeBlur(item, index, ctx);
+      validateBackdropBlur(item, index, ctx);
+      validateChartDesign(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();

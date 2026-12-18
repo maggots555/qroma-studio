@@ -2,6 +2,8 @@ import { Group, Line, Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
+import { ChartArtwork } from "./ChartArtwork";
+import { isChartStyle } from "./chartGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
@@ -144,6 +146,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     </Group>;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
+  if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.
     return <Path data={speedLinesPath(w, h, item.design)} fill={item.color} />;

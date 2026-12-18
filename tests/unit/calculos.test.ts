@@ -112,6 +112,14 @@ import {
   textFillProps, textGradientBox, textGradientEndpoints,
 } from "../../src/editor/textGradient";
 import { acceptsShapeBlur, shapeBlurCacheConfig, shapeBlurRadius } from "../../src/editor/shapeBlur";
+import { acceptsBackdropBlur, backdropBlurRadius } from "../../src/editor/backdropBlur";
+import { effectiveTextOpacity } from "../../src/editor/contrastProbes";
+import {
+  barChartGeometry, effectiveChartValues, formatChartValuesInput, isChartStyle,
+  parseChartValuesInput, sparklineGeometry,
+} from "../../src/editor/chartGeometry";
+import { acceptsTextClipFrame } from "../../src/editor/layerClip";
+import { documentTextLayersForFonts } from "../../src/editor/fonts";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
 import {
   acceptsTextHighlight, groupHighlightRuns, highlightPillRect, textHighlightProps, wordHighlightPills, wordHighlightSidePadding,
@@ -1474,8 +1482,8 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 14 gráficos de naturaleza, infografía, astronomía y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 14);
+test("los 16 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
+  assert.equal(infographicGraphicStyles.length, 16);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
@@ -4108,4 +4116,112 @@ test("sombra de silueta en fotos, degradado en texto y desenfoque en formas: con
   assert.equal(scaledLayerDesign(circle.design, 0.5)?.blur, 20);
   const cleaned = patchBadgeDesign(circle, { style: "connector" });
   assert.equal(cleaned?.blur, undefined);
+});
+
+test("vidrio esmerilado backdropBlur, texto como máscara clipTo y gráficas paramétricas barChart/sparkline", () => {
+  const contract = documentContract();
+  assert.deepEqual(contract.design.intervals.backdropBlur, [0, 60]);
+  assert.deepEqual(contract.design.intervals.chartHighlightIndex, [0, 11]);
+  assert.deepEqual(contract.design.arrays.chartValues, { value: [0, 1_000_000] });
+  assert.ok(contract.design.booleans.includes("chartShowArea"));
+  assert.ok(contract.design.booleans.includes("chartShowDots"));
+  assert.ok(contract.design.booleans.includes("chartSmooth"));
+
+  // 1. Vidrio esmerilado (backdropBlur): aceptación, radio efectivo, escala al redimensionar y limpieza al cambiar de estilo.
+  const glassCard = layer("graphic", "Tarjeta cristal", {
+    style: "plain", x: 100, y: 100, width: 400, height: 260, color: "#ffffff", opacity: 0.25,
+    design: { backdropBlur: 24, frameCut: 24 },
+  });
+  const glassBadge = layer("badge", "Cápsula cristal", {
+    style: "plain", x: 100, y: 400, width: 220, height: 64, color: "#ffffff", opacity: 0.28,
+    design: { backdropBlur: 18 },
+  });
+  assert.equal(acceptsBackdropBlur(glassCard), true);
+  assert.equal(acceptsBackdropBlur(glassBadge), true);
+  assert.equal(acceptsBackdropBlur(layer("graphic", "Barras", { style: "barChart" })), false);
+  assert.equal(acceptsBackdropBlur(layer("graphic", "Flecha", { style: "connector" })), false);
+  assert.equal(acceptsBackdropBlur(layer("text", "Texto", { text: "Hola" })), false);
+  assert.equal(backdropBlurRadius(glassCard), 24);
+  assert.equal(effectiveTextOpacity(glassBadge), 1);
+  assert.equal(effectiveTextOpacity(layer("badge", "Normal", { style: "plain", opacity: 0.28 })), 0.28);
+  assert.equal(scaledLayerDesign(glassCard.design, 0.5)?.backdropBlur, 12);
+  assert.equal(patchBadgeDesign(glassCard, { style: "connector" })?.backdropBlur, undefined);
+
+  // 2. Texto como máscara (clipTo): aceptación en layerClip y omisión de falso positivo TEXT_COVERED.
+  const textMask = layer("text", "Máscara", {
+    x: 80, y: 200, width: 800, height: 180, text: "QROMA", font: "Anton", fontSize: 140, bold: true, visible: false,
+  });
+  const fillShape = layer("graphic", "Relleno", {
+    style: "plain", x: 60, y: 180, width: 840, height: 220, color: "#38bdf8", clipTo: textMask.id,
+  });
+  const unusedHiddenText = layer("text", "Oculto sin uso", { text: "NO", font: "Bangers", visible: false });
+  assert.deepEqual(
+    documentTextLayersForFonts({ layers: [textMask, fillShape, unusedHiddenText] }).map((entry) => entry.id),
+    [textMask.id],
+  );
+  assert.equal(acceptsTextClipFrame(textMask), true);
+  assert.equal(acceptsClipFrame(textMask), true);
+  assert.equal(acceptsClipFrame(layer("graphic", "Barras", { style: "barChart" })), false);
+  assert.equal(acceptsClipFrame(layer("graphic", "Línea", { style: "sparkline" })), false);
+  assert.deepEqual(clipFrameCandidates(fillShape, [textMask, fillShape]).map((item) => item.id), [textMask.id]);
+  assert.deepEqual(clipFrameCandidates(textMask, [textMask, fillShape]), []);
+  const textProbe = {
+    index: 1, name: "Máscara", bounds: { x: 80, y: 200, width: 800, height: 180 },
+    text: { words: [{ index: 0, x: 140, y: 210, width: 680, height: 150 }] },
+  };
+  assert.deepEqual(
+    coveredTextWarnings([textProbe, { index: 2, name: "Relleno", bounds: { x: 60, y: 180, width: 840, height: 220 }, clipToIndex: 1 }], new Map()),
+    [],
+  );
+  assert.equal(
+    coveredTextWarnings([textProbe, { index: 2, name: "Tapa", bounds: { x: 60, y: 180, width: 840, height: 220 } }], new Map()).length,
+    1,
+  );
+
+  // 3. Gráficas paramétricas (barChart y sparkline): parseo, geometría, paleta, normalización de receta y limpieza.
+  assert.equal(isChartStyle("barChart"), true);
+  assert.equal(isChartStyle("sparkline"), true);
+  assert.equal(isChartStyle("progressBar"), false);
+  assert.deepEqual(parseChartValuesInput("20, 45.5, 80, 62"), { values: [20, 45.5, 80, 62] });
+  assert.ok("error" in parseChartValuesInput("10"));
+  assert.ok("error" in parseChartValuesInput("10, -5, 20"));
+  assert.equal(formatChartValuesInput([20, 45.5, 80]), "20, 45.5, 80");
+
+  const bars = layer("graphic", "Ventas", {
+    style: "barChart", x: 80, y: 120, width: 600, height: 240, color: "#38bdf8",
+    design: { chartValues: [25, 50, 100, 75], chartHighlightIndex: 2, endColor: "#f43f5e", trackColor: "#334155" },
+  });
+  assert.deepEqual(effectiveChartValues(bars), [25, 50, 100, 75]);
+  const barGeom = barChartGeometry(bars);
+  assert.equal(barGeom.bars.length, 4);
+  assert.equal(barGeom.bars[2].highlighted, true);
+  assert.ok(barGeom.bars[2].height > barGeom.bars[1].height && barGeom.bars[1].height > barGeom.bars[0].height);
+  assert.deepEqual(paintedColors(bars), ["#38bdf8", "#334155", "#f43f5e"]);
+
+  const line = layer("graphic", "Tendencia", {
+    style: "sparkline", x: 80, y: 400, width: 600, height: 220, color: "#22c55e",
+    design: { chartValues: [10, 40, 25, 80], chartShowArea: true, chartShowDots: true, chartSmooth: true, chartHighlightIndex: 3, endColor: "#f59e0b" },
+  });
+  const lineGeom = sparklineGeometry(line);
+  assert.equal(lineGeom.points.length, 4);
+  assert.equal(lineGeom.points[3].highlighted, true);
+  assert.ok(lineGeom.points[3].y < lineGeom.points[0].y);
+  assert.equal(lineGeom.gridYs.length, 3);
+  assert.equal(lineGeom.showArea, true);
+  assert.equal(lineGeom.smooth, true);
+  assert.deepEqual(paintedColors(line), ["#22c55e", "#f59e0b"]);
+
+  const normalizedChart = normalizeRecipe({
+    name: "Gráfica texto",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [
+      { op: "add", kind: "graphic", name: "Barras", set: { style: "barChart", chartValues: "15, 35, 70, 50", chartHighlightIndex: 2 } },
+    ],
+  }) as { changes: Array<{ set: { design?: { chartValues?: number[]; chartHighlightIndex?: number } } }> };
+  assert.deepEqual(normalizedChart.changes[0].set.design?.chartValues, [15, 35, 70, 50]);
+  assert.equal(normalizedChart.changes[0].set.design?.chartHighlightIndex, 2);
+
+  const clearedChart = patchBadgeDesign(bars, { style: "circle" });
+  assert.equal(clearedChart?.chartValues, undefined);
+  assert.equal(clearedChart?.chartHighlightIndex, undefined);
 });

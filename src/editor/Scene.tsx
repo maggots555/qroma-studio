@@ -14,12 +14,15 @@ import { ensureDocumentFonts } from "./fonts";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
+import { BackdropBlurArtwork } from "./BackdropBlurArtwork";
+import { backdropBlurRadius } from "./backdropBlur";
 import { BlurredGroup } from "./BlurredGroup";
 import { GraphicArtwork } from "./GraphicArtwork";
 import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
-import { acceptsClipFrame } from "./layerClip";
+import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
+import { TextMaskedGroup } from "./TextMaskedGroup";
 import { photoOverlayProps } from "./photoStyle";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
@@ -90,18 +93,20 @@ function Artwork({
   item: l,
   image,
   fontsReady,
+  onPhotoReady,
 }: {
   item: LayerData;
   image?: Bitmap;
   // Hasta que los archivos cargan, no se pinta el texto: si no, el
   // navegador lo mediría con Arial del sistema y luego lo movería.
   fontsReady: boolean;
+  onPhotoReady?: () => void;
 }) {
   const w = l.width,
     h = l.height;
   // Las fotos y logos con imagen usan el recurso guardado. Un logo de texto se dibuja en el lienzo.
   if (l.assetId || l.kind === "photo" || (l.kind === "logo" && !hasBrandArtwork(l)))
-    return image ? <PhotoArtwork item={l} image={image} /> : <PhotoLayer item={l} load={renderPhoto} />;
+    return image ? <PhotoArtwork item={l} image={image} /> : <PhotoLayer item={l} load={renderPhoto} onReady={onPhotoReady} />;
   if (diagonalDesignOf(l)) {
     return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
   }
@@ -274,7 +279,25 @@ export function Scene({
               // En una plantilla, el nodo movible ya recibe los clics y puede abrir su propio campo.
               const editableText = doc.type === "template" && onEditText && fontsReady && canEditCanvasText(l, doc.type);
               const clipFrame = l.clipTo ? layerMap.get(l.clipTo) : undefined;
-              const clipFunc = clipFrame && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
+              const isTextClip = Boolean(clipFrame && acceptsTextClipFrame(clipFrame));
+              const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
+              const hasGlass = backdropBlurRadius(l) > 0;
+              const activeItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
+              const renderArtwork = (onPhotoReady?: () => void) => {
+                const artNode = (
+                  <Artwork item={activeItem} image={images?.get(l.id)} fontsReady={fontsReady} onPhotoReady={onPhotoReady} />
+                );
+                if (!hasGlass) return artNode;
+                // Con vidrio esmerilado, el fondo difuminado se pinta al 100 % y la opacidad regula solo el tinte encima.
+                return (
+                  <>
+                    <BackdropBlurArtwork item={activeItem} />
+                    {l.kind === "badge" ? artNode : (
+                      <Group opacity={l.opacity} {...layerBlendProps(l.blend)}>{artNode}</Group>
+                    )}
+                  </>
+                );
+              };
               return <Group
                 key={l.id}
                 id={l.id}
@@ -284,9 +307,9 @@ export function Scene({
                 width={l.width}
                 height={l.height}
                 rotation={l.rotation}
-                opacity={l.opacity}
+                opacity={hasGlass ? 1 : l.opacity}
                 clipFunc={clipFunc}
-                {...layerBlendProps(l.blend)}
+                {...(!hasGlass && layerBlendProps(l.blend))}
                 draggable={draggable}
                 onClick={transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}
                 onTap={transformable ? () => onSelect?.(l.id) : undefined}
@@ -319,11 +342,14 @@ export function Scene({
               >
                 {connector ? <ConnectorArtwork item={l} points={connectors.localPoints(l)} /> : <>
                   <Rect width={l.width} height={l.height} fill="transparent" />
-                  <Artwork
-                    item={l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l}
-                    image={images?.get(l.id)}
-                    fontsReady={fontsReady}
-                  />
+                  {isTextClip && clipFrame ? (
+                    <TextMaskedGroup
+                      item={activeItem}
+                      frame={clipFrame}
+                      fontsReady={fontsReady}
+                      renderChildren={renderArtwork}
+                    />
+                  ) : renderArtwork()}
                 </>}
               </Group>;
             })}

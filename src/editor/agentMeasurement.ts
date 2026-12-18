@@ -16,6 +16,7 @@ import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
 import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, type ContrastProbe, type ContrastWarning } from "./readability";
+import { backdropBlurRadius } from "./backdropBlur";
 import { buildLayerContrastProbes } from "./contrastProbes";
 import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
@@ -61,6 +62,8 @@ type MeasuredLayer = {
   opaqueBounds?: Bounds;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
   clipTo?: string;
+  /** Índice interno del marco `clipTo` (usado para no marcar como cobertura las capas que rellenan una máscara de texto). */
+  clipToIndex?: number;
   /** Orientación, grosor real en píxeles y patrón de una línea divisoria (`style: "ruleLine"`). */
   ruleLine?: MeasuredRuleLine;
   /** true cuando la capa de texto está marcada como fondo decorativo (`design.decorative`). */
@@ -227,13 +230,25 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
     const drawnLayers = new Map(art.getChildren().map((node) => [node.id(), node]));
     const layers: MeasuredLayer[] = [];
     const frames = new Map(doc.layers.map((item) => [item.id, item]));
+    const frameIndices = new Map(doc.layers.map((item, idx) => [item.id, idx]));
+    // Identifica las capas de texto usadas como máscara por alguna capa visible encima (su relleno real viene de la hija).
+    const maskedTextIds = new Set(
+      doc.layers
+        .filter((entry, idx) => {
+          if (!entry.visible || entry.opacity <= 0 || !entry.clipTo) return false;
+          const targetIdx = frameIndices.get(entry.clipTo);
+          return targetIdx !== undefined && idx > targetIdx && frames.get(entry.clipTo)?.kind === "text";
+        })
+        .map((entry) => entry.clipTo!),
+    );
     const connectorNodes = new Map<number, Konva.Node>();
     const warnings: MeasurementWarning[] = [];
     const probes: ContrastProbe[] = [];
 
     for (const [index, item] of doc.layers.entries()) {
       // El índice sigue la pila final de capas, incluso cuando hay capas ocultas o nombres repetidos.
-      if (!item.visible || item.opacity === 0) continue;
+      // Una capa de vidrio esmerilado con opacidad 0 sigue dibujando el fondo difuminado y el texto del distintivo.
+      if (!item.visible || (item.opacity === 0 && backdropBlurRadius(item) === 0)) continue;
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
       const contentBox = layerContentBounds(item);
@@ -255,7 +270,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         ...(contentBox && { contentBox: roundBox(contentBox) }),
         ...(contentZones && { contentZones }),
         ...(opaqueBounds && { opaqueBounds: roundBox(opaqueBounds) }),
-        ...(clipFrame && { clipTo: clipFrame.name }),
+        ...(clipFrame && { clipTo: clipFrame.name, clipToIndex: frameIndices.get(clipFrame.id) }),
         ...(ruleLine && { ruleLine }),
         ...(decorative && { decorative: true }),
       };
@@ -287,8 +302,10 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         layer.text = curved
           ? measureCurvedText(curved, item, art)
           : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
-        // El texto decorativo de fondo busca contraste sutil a propósito; no entra en el examen de contraste WCAG.
-        if (!decorative) probes.push(...buildLayerContrastProbes(item, index, curved, styled, textNode));
+        // El texto decorativo de fondo y el texto usado como máscara rellenada por otra capa omiten contraste de tinta plana.
+        if (!decorative && !maskedTextIds.has(item.id)) {
+          probes.push(...buildLayerContrastProbes(item, index, curved, styled, textNode));
+        }
       }
       if (layer.text) {
         const text = layer.text;
@@ -340,6 +357,8 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       warnings.push(...contrastWarnings(pixels, probes));
     }
     warnings.push(...coveredTextWarnings(layers, connectorNodes));
+    // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).
+    for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));
     warnings.push(...connectorCrossingWarnings(doc, layers));
     warnings.push(...paletteWarnings(doc));

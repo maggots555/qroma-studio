@@ -12,6 +12,7 @@ import { TechTexture } from "./TechTextures";
 import { EditorialTexture } from "./EditorialTextures";
 import { isEditorialPattern } from "./editorialPatterns";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
+import { backdropBlurRadius } from "./backdropBlur";
 import { badgeBorderProps } from "./badgeBorder";
 import { badgeCornerRadius, badgeTextBox } from "./badgeLayout";
 
@@ -266,8 +267,12 @@ function BadgePlate({ item }: { item: LayerData }) {
 /** Ajusta el texto dentro de la placa respetando recortes estructurales, borde y relleno interior `design.padding`. */
 export function BadgeArtwork({ item, fontsReady }: { item: LayerData; fontsReady: boolean }) {
   const inner = badgeTextBox(item);
+  // Con vidrio esmerilado activo, la opacidad regula solo el tinte de la placa para mantener el texto legible al 100 %.
+  const glass = backdropBlurRadius(item) > 0;
   return <>
-    <BadgePlate item={item} />
+    <Group opacity={glass ? item.opacity : 1}>
+      <BadgePlate item={item} />
+    </Group>
     <Group x={inner.x} y={inner.y}>
       <TextArtwork item={{ ...item, width: inner.width, height: inner.height }} fontsReady={fontsReady} />
     </Group>

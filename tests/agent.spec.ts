@@ -6176,6 +6176,220 @@ test("el MCP renderiza sombra de silueta en PNG, degradado en texto y desenfoque
   }
 });
 
+/** Comprueba por MCP vidrio esmerilado real, texto como máscara (recto y curvo) y gráficas paramétricas con píxeles reales. */
+test("el MCP renderiza vidrio esmerilado, texto como máscara y gráficas paramétricas barChart/sparkline", async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Bloque 2 MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#0b1120" },
+      changes: [
+        // 1. Franja roja nítida detrás de una tarjeta de vidrio esmerilado (backdropBlur: 28).
+        {
+          op: "add", kind: "graphic", name: "Franja nítida",
+          set: { style: "plain", x: 180, y: 40, width: 120, height: 280, color: "#f43f5e" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Tarjeta cristal",
+          set: {
+            style: "plain", x: 60, y: 70, width: 380, height: 220, color: "#ffffff", opacity: 0.22,
+            design: { frameCut: 24, backdropBlur: 28, badgeBorderWidth: 2, badgeBorderColor: "#ffffff" },
+          },
+        },
+        {
+          op: "add", kind: "badge", name: "Badge cristal",
+          set: {
+            style: "badgeSquare", x: 80, y: 310, width: 260, height: 56, color: "#ffffff", ink: "#ffffff", opacity: 0.25,
+            text: "VIDRIO REAL", font: "Inter Variable", fontSize: 20, bold: true,
+            design: { backdropBlur: 18, badgeBorderWidth: 2, badgeBorderColor: "#ffffff" },
+          },
+        },
+        // 2. Máscara tipográfica recta (texto oculto + relleno degradado recortado en las letras).
+        {
+          op: "add", kind: "text", name: "Máscara recta",
+          set: {
+            x: 480, y: 70, width: 460, height: 150, visible: false,
+            text: "QROMA", font: "Anton", fontSize: 132, bold: true, align: "center", ink: "#ffffff",
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Relleno máscara recta",
+          set: {
+            style: "plain", x: 470, y: 60, width: 480, height: 170, color: "#38bdf8",
+            design: { gradientFill: true, endColor: "#f43f5e", angle: 0 },
+            clipTo: "Máscara recta",
+          },
+        },
+        // 3. Máscara tipográfica curva (texto con textCurve + relleno recortado en el arco).
+        {
+          op: "add", kind: "text", name: "Máscara curva",
+          set: {
+            x: 480, y: 230, width: 460, height: 140, visible: false,
+            text: "ESTUDIO", font: "Anton", fontSize: 82, bold: true, align: "center", ink: "#ffffff",
+            design: { textCurve: 24 },
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Relleno máscara curva",
+          set: {
+            style: "plain", x: 470, y: 220, width: 480, height: 160, color: "#22c55e",
+            clipTo: "Máscara curva",
+          },
+        },
+        // 4. Gráfica de barras paramétrica con datos reales y barra destacada.
+        {
+          op: "add", kind: "graphic", name: "Barras ventas",
+          set: {
+            style: "barChart", x: 60, y: 440, width: 420, height: 280, color: "#38bdf8",
+            design: {
+              chartValues: [20, 48, 96, 62, 78],
+              chartHighlightIndex: 2,
+              endColor: "#f43f5e",
+              trackColor: "#334155",
+              frameCut: 18,
+            },
+          },
+        },
+        // 5. Gráfica de tendencia (sparkline) suave con área y punto destacado.
+        {
+          op: "add", kind: "graphic", name: "Curva crecimiento",
+          set: {
+            style: "sparkline", x: 520, y: 440, width: 420, height: 280, color: "#22c55e",
+            design: {
+              chartValues: [15, 34, 28, 60, 52, 92],
+              chartShowArea: true,
+              chartShowDots: true,
+              chartSmooth: true,
+              chartHighlightIndex: 5,
+              endColor: "#f59e0b",
+              stroke: 120,
+            },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const measuredWarnings = (toolData(measured) as { warnings: Array<{ code: string }> }).warnings;
+    // Las capas recortadas en máscaras de texto no deben disparar falsos avisos TEXT_COVERED ni LOW_CONTRAST.
+    expect(measuredWarnings.some((warning) => warning.code === "TEXT_COVERED" || warning.code === "LOW_CONTRAST")).toBe(false);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    const control = toolData(await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          ...receta,
+          name: "Control bloque 2",
+          changes: [
+            { op: "add", kind: "graphic", name: "Franja nítida", set: { style: "plain", x: 180, y: 40, width: 120, height: 280, color: "#f43f5e" } },
+            {
+              op: "add", kind: "graphic", name: "Tarjeta cristal",
+              set: { style: "plain", x: 60, y: 70, width: 380, height: 220, color: "#ffffff", opacity: 0.22, design: { frameCut: 24 } },
+            },
+            {
+              op: "add", kind: "graphic", name: "Barras ventas",
+              set: { style: "barChart", x: 60, y: 440, width: 420, height: 280, color: "#38bdf8", design: { chartValues: [90, 80, 20, 30, 15] } },
+            },
+            {
+              op: "add", kind: "graphic", name: "Curva crecimiento",
+              set: { style: "sparkline", x: 520, y: 440, width: 420, height: 280, color: "#22c55e", design: { chartValues: [90, 70, 50, 30, 20, 10] } },
+            },
+          ],
+        },
+      },
+    }));
+
+    if (typeof composed.png !== "string" || typeof composed.qroma !== "string" || typeof control.png !== "string") {
+      throw Error("Faltaron los archivos exportados de Bloque 2 MCP.");
+    }
+    dirs.push(dirname(composed.qroma), dirname(control.png));
+
+    // Valida ida y vuelta completa del .qroma con qroma_abrir.
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } });
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((entry) => entry.name === "Tarjeta cristal")?.design?.backdropBlur).toBe(28);
+    expect(savedDoc.layers.find((entry) => entry.name === "Barras ventas")?.design?.chartValues).toEqual([20, 48, 96, 62, 78]);
+
+    const fxB64 = (await readFile(composed.png)).toString("base64");
+    const ctrlB64 = (await readFile(control.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const metrics = await page.evaluate(async ([fx, ctrl]) => {
+      async function loadCtx(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx;
+      }
+      const fxCtx = await loadCtx(fx);
+      const ctrlCtx = await loadCtx(ctrl);
+      const regionDiff = (x: number, y: number, w: number, h: number) => {
+        const a = fxCtx.getImageData(x, y, w, h).data;
+        const b = ctrlCtx.getImageData(x, y, w, h).data;
+        let diff = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 20) diff += 1;
+        }
+        return diff;
+      };
+      // 1. Vidrio esmerilado: al cruzar el borde x=180 de la franja roja dentro de la tarjeta (y=180),
+      //    sin blur hay un salto brusco de rojo (>140); con backdropBlur: 28 el salto por píxel es suave (<35).
+      const maxRedJump = (ctx: CanvasRenderingContext2D) => {
+        const row = ctx.getImageData(150, 180, 60, 1).data;
+        let maxJump = 0;
+        for (let x = 1; x < 60; x += 1) {
+          maxJump = Math.max(maxJump, Math.abs(row[x * 4] - row[(x - 1) * 4]));
+        }
+        return maxJump;
+      };
+      const glassMaxJump = maxRedJump(fxCtx);
+      const controlMaxJump = maxRedJump(ctrlCtx);
+
+      // 2. Máscara tipográfica recta: tiene píxeles de relleno coloreado dentro de QROMA y mantiene fondo puro en la esquina exterior.
+      const straightPixels = fxCtx.getImageData(480, 70, 460, 150).data;
+      let straightColored = 0;
+      let straightBackground = 0;
+      for (let i = 0; i < straightPixels.length; i += 4) {
+        if (straightPixels[i] + straightPixels[i + 1] + straightPixels[i + 2] > 180) straightColored += 1;
+        else if (straightPixels[i] < 20 && straightPixels[i + 1] < 25 && straightPixels[i + 2] < 45) straightBackground += 1;
+      }
+      // 3. Máscara tipográfica curva: píxeles verdes dentro del texto curvo "ESTUDIO" y fondo oscuro fuera.
+      const curvedPixels = fxCtx.getImageData(480, 230, 460, 140).data;
+      let curvedGreen = 0;
+      let curvedBackground = 0;
+      for (let i = 0; i < curvedPixels.length; i += 4) {
+        if (curvedPixels[i + 1] > 150 && curvedPixels[i] < 80) curvedGreen += 1;
+        else if (curvedPixels[i] < 20 && curvedPixels[i + 1] < 25 && curvedPixels[i + 2] < 45) curvedBackground += 1;
+      }
+      // 4. Gráficas paramétricas: cambiar chartValues produce grandes diferencias de píxeles en barras y sparkline.
+      const barDiff = regionDiff(60, 440, 420, 280);
+      const sparkDiff = regionDiff(520, 440, 420, 280);
+      return { glassMaxJump, controlMaxJump, straightColored, straightBackground, curvedGreen, curvedBackground, barDiff, sparkDiff };
+    }, [fxB64, ctrlB64]);
+
+    expect(metrics.controlMaxJump).toBeGreaterThan(100);
+    expect(metrics.glassMaxJump).toBeLessThan(35);
+    expect(metrics.straightColored).toBeGreaterThan(4000);
+    expect(metrics.straightBackground).toBeGreaterThan(10000);
+    expect(metrics.curvedGreen).toBeGreaterThan(1500);
+    expect(metrics.curvedBackground).toBeGreaterThan(15000);
+    expect(metrics.barDiff).toBeGreaterThan(5000);
+    expect(metrics.sparkDiff).toBeGreaterThan(3000);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

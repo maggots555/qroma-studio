@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { arcArrowheads, arcLimits } from "./arcGeometry";
+import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
+import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { photoShadowLimits } from "./photoShadow";
@@ -96,6 +98,23 @@ export const layerDesignSchema = z.strictObject({
   // El desenfoque gaussiano suaviza formas gráficas para crear halos ambientales, fondos tipo aurora o profundidad.
   blur: number.min(shapeBlurLimits.min).max(shapeBlurLimits.max)
     .describe("Radio de desenfoque gaussiano en píxeles del anuncio para formas gráficas sin imagen, de 0 (apagado) a 120.").optional(),
+  // El vidrio esmerilado desenfoca las capas dibujadas detrás de una tarjeta, globo, forma rellena o distintivo translúcido.
+  backdropBlur: number.min(backdropBlurLimits.min).max(backdropBlurLimits.max)
+    .describe("Radio de desenfoque del fondo (vidrio esmerilado / glassmorphism) en píxeles del anuncio, de 0 (apagado) a 60.").optional(),
+  // Datos numéricos y opciones visuales para las gráficas paramétricas barChart y sparkline.
+  chartValues: z.array(number.min(chartLimits.minValue).max(chartLimits.maxValue))
+    .min(chartLimits.minItems)
+    .max(chartLimits.maxItems)
+    .describe("Serie de 2 a 12 valores numéricos (>= 0) para gráficas paramétricas barChart y sparkline.")
+    .optional(),
+  chartShowArea: z.boolean()
+    .describe("Muestra relleno de área suave bajo la curva en sparkline (defecto true).").optional(),
+  chartShowDots: z.boolean()
+    .describe("Muestra nodos circulares en cada dato de sparkline (defecto true).").optional(),
+  chartSmooth: z.boolean()
+    .describe("Traza curva suave Bézier en sparkline (true, defecto) o segmentos rectos (false).").optional(),
+  chartHighlightIndex: number.int().min(0).max(chartLimits.maxItems - 1)
+    .describe("Índice base cero (0 a 11) de la barra o punto destacado con design.endColor en barChart o sparkline.").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
   bubbleTailSide: z.enum(bubbleTailSides)
     .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),

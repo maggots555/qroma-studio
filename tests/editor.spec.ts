@@ -5014,7 +5014,7 @@ test("inspector permite activar sombra de silueta en fotos, degradado en texto y
 
   // 1. Desenfoque gaussiano en la forma gráfica «Halo Aurora».
   await page.getByRole("button", { name: "Halo Aurora", exact: true }).click();
-  await inspector.getByRole("slider", { name: "Desenfoque" }).fill("48");
+  await inspector.getByRole("slider", { name: "Desenfoque", exact: true }).fill("48");
 
   // 2. Degradado lineal en el texto «Titular Gradiente» (el selector de color pasa a «Color inicial»).
   await page.getByRole("button", { name: "Titular Gradiente", exact: true }).click();
@@ -5048,6 +5048,88 @@ test("inspector permite activar sombra de silueta en fotos, degradado en texto y
   expect(savedPhoto.design?.photoShadowBlur).toBe(28);
   expect(savedPhoto.design?.photoShadowOffsetX).toBe(10);
   expect(savedPhoto.design?.photoShadowOffsetY).toBe(18);
+});
+
+test("inspector permite vidrio esmerilado, texto como máscara y gráficas paramétricas con datos reales", async ({ page }) => {
+  const doc = blank("Bloque 2 interactivo", 1000, 1000, "#0f172a");
+  const stripe = layer("graphic", "Franja fondo", {
+    style: "plain", x: 120, y: 60, width: 120, height: 280, color: "#f43f5e",
+  });
+  const glass = layer("graphic", "Tarjeta cristal", {
+    style: "plain", x: 60, y: 80, width: 380, height: 220, color: "#ffffff", opacity: 1,
+    design: { frameCut: 20 },
+  });
+  const textMask = layer("text", "Máscara QROMA", {
+    x: 480, y: 80, width: 460, height: 180,
+    text: "QROMA", font: "Anton", fontSize: 130, bold: true, align: "center", ink: "#ffffff", visible: false,
+  });
+  const maskFill = layer("graphic", "Relleno máscara", {
+    style: "plain", x: 470, y: 70, width: 480, height: 200, color: "#38bdf8",
+    design: { gradientFill: true, endColor: "#a855f7", angle: 0 },
+  });
+  const bars = layer("graphic", "Ventas barras", {
+    style: "barChart", x: 60, y: 380, width: 420, height: 260, color: "#38bdf8",
+  });
+  const spark = layer("graphic", "Tendencia línea", {
+    style: "sparkline", x: 520, y: 380, width: 420, height: 260, color: "#22c55e",
+  });
+  doc.layers.push(stripe, glass, textMask, maskFill, bars, spark);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "bloque-2.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Vidrio esmerilado: al activar desenfoque de fondo desde opacidad 100 %, ajusta automáticamente el tinte a 28 %.
+  await page.getByRole("button", { name: "Tarjeta cristal", exact: true }).click();
+  await inspector.getByRole("slider", { name: "Desenfoque de fondo" }).fill("28");
+
+  // 2. Texto como máscara: el selector Recortar en marco ofrece la capa de texto y guarda clipTo.
+  await page.getByRole("button", { name: "Relleno máscara", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Recortar en marco" }).selectOption(textMask.id);
+
+  // 3. Gráfica de barras paramétrica: serie real, barra destacada, color destacado y esquinas redondeadas.
+  await page.getByRole("button", { name: "Ventas barras", exact: true }).click();
+  await inspector.getByRole("textbox", { name: "Valores de datos" }).fill("15, 40, 85, 60");
+  await inspector.getByRole("combobox", { name: "Dato destacado" }).selectOption("2");
+  await inspector.getByLabel("Color destacado").fill("#f43f5e");
+  await inspector.getByRole("slider", { name: "Esquinas redondeadas" }).fill("24");
+
+  // 4. Gráfica de tendencia (sparkline): serie real, punto destacado y toggles de curva/puntos.
+  await page.getByRole("button", { name: "Tendencia línea", exact: true }).click();
+  await inspector.getByRole("textbox", { name: "Valores de datos" }).fill("12, 30, 22, 55, 78");
+  await inspector.getByRole("combobox", { name: "Dato destacado" }).selectOption("4");
+  await inspector.getByRole("checkbox", { name: "Curva suave" }).uncheck();
+  await inspector.getByRole("checkbox", { name: "Mostrar puntos" }).uncheck();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedGlass = exported.layers.find((entry) => entry.name === "Tarjeta cristal")!;
+  const savedFill = exported.layers.find((entry) => entry.name === "Relleno máscara")!;
+  const savedBars = exported.layers.find((entry) => entry.name === "Ventas barras")!;
+  const savedSpark = exported.layers.find((entry) => entry.name === "Tendencia línea")!;
+
+  expect(savedGlass.design?.backdropBlur).toBe(28);
+  expect(savedGlass.opacity).toBeCloseTo(0.28, 2);
+  expect(savedFill.clipTo).toBe(textMask.id);
+  expect(savedBars.design?.chartValues).toEqual([15, 40, 85, 60]);
+  expect(savedBars.design?.chartHighlightIndex).toBe(2);
+  expect(savedBars.design?.endColor).toBe("#f43f5e");
+  expect(savedBars.design?.frameCut).toBe(24);
+  expect(savedSpark.design?.chartValues).toEqual([12, 30, 22, 55, 78]);
+  expect(savedSpark.design?.chartHighlightIndex).toBe(4);
+  expect(savedSpark.design?.chartSmooth).toBe(false);
+  expect(savedSpark.design?.chartShowDots).toBe(false);
 });
 
 

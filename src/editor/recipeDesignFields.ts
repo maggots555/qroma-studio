@@ -39,7 +39,8 @@ const designKeys = new Set([
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
-  "blur",
+  "blur", "backdropBlur",
+  "chartValues", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -146,6 +147,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
   }
   if (typeof design.photoShadowOpacity === "number" && design.photoShadowOpacity > 1 && design.photoShadowOpacity <= 100) {
     design.photoShadowOpacity = design.photoShadowOpacity / 100;
+  }
+  // Acepta chartValues como cadena separada por comas (p. ej. "20, 45, 80") y convierte a números.
+  if (typeof design.chartValues === "string") {
+    const parts = design.chartValues.split(/[\s,;]+/).map((token) => token.trim()).filter(Boolean).map(Number);
+    if (parts.length > 0 && parts.every((value) => Number.isFinite(value))) {
+      design.chartValues = parts;
+    }
   }
   // Acepta alias frecuentes como "center", "arriba", "centro" o "abajo" para la alineación vertical.
   if (typeof design.verticalAlign === "string") {

@@ -316,6 +316,7 @@ export function PhotoArtwork({
 export function PhotoLayer({
   item: l,
   load,
+  onReady,
 }: {
   item: LayerData;
   load: (
@@ -325,6 +326,8 @@ export function PhotoLayer({
     filter?: PhotoFilter,
     overlay?: PhotoOverlay | null,
   ) => Promise<Bitmap>;
+  /** Aviso opcional al terminar de decodificar la imagen (usado por máscaras tipográficas `TextMaskedGroup`). */
+  onReady?: () => void;
 }) {
   const filter = l.design?.photoFilter;
   const overlay = photoOverlayProps(l);
@@ -343,7 +346,10 @@ export function PhotoLayer({
     if (l.assetId)
       load(l.assetId, l.maskId, l.enhanced, filter, overlay)
         .then((image) => {
-          if (alive) set({ key, image });
+          if (alive) {
+            set({ key, image });
+            onReady?.();
+          }
         })
         .catch(() => {
           if (alive) set({ key, image: null });
@@ -351,7 +357,7 @@ export function PhotoLayer({
     return () => {
       alive = false;
     };
-  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, load]);
+  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, load, onReady]);
   const image = loaded?.key === key ? loaded.image : null;
   return (
     <PhotoArtwork

@@ -1,4 +1,5 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartFields } from "./ChartFields";
 import { DesignRange } from "./DesignFields";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
@@ -58,6 +59,7 @@ export function GraphicFillFields({ item, change, palette }: {
         onChange={(frameCut) => change({ design: { ...design, frameCut } })}
       />
     </>}
+    <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>
       <label>
         Relleno de la forma

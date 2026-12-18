@@ -139,6 +139,7 @@ function objectShape(schema: Readable, label: string) {
 function designContract(shape: Record<string, Readable>) {
   const colors: string[] = [];
   const intervals: Record<string, [number, number]> = {};
+  const arrays: Record<string, { value: [number, number] }> = {};
   let density: [number, number] | null = null;
   let arcArrowheads: string[] | null = null;
   let bubbleTailSide: string[] | null = null;
@@ -161,13 +162,14 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "badgeBorderDash") badgeBorderDash = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "lineDash") lineDash = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
+    else if (inner.type === "array" && inner.element) arrays[key] = { value: bounds(inner.element, `design.${key}[]`) };
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
   if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !booleans.includes("flip")) {
     throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto, la alineación vertical, el estilo de sombra, el estilo del borde o el estilo de línea.");
   }
   return {
-    colors, density, intervals, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, badgeBorderDash, lineDash, booleans,
+    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, badgeBorderDash, lineDash, booleans,
     fields: Object.keys(shape),
   };
 }

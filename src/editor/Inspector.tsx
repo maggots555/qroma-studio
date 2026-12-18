@@ -16,6 +16,7 @@ import { ClipFields } from "./ClipFields";
 import { acceptsLayerBlend } from "./layerBlend";
 import { ShapeShadowField } from "./ShapeShadowField";
 import { ShapeBlurField } from "./ShapeBlurField";
+import { BackdropBlurField } from "./BackdropBlurField";
 import { acceptsShapeShadow, defaultShapeShadowColor } from "./shapeShadow";
 import { TextGradientFields } from "./TextGradientFields";
 import { hasTextGradient } from "./textGradient";
@@ -319,6 +320,7 @@ export function Inspector({
                 />
               )}
               <ShapeBlurField item={l} change={change} />
+              <BackdropBlurField item={l} change={change} />
               {!photo && !l.assetId && l.kind !== "background" && (
                 <>
                   <label className="color-line">

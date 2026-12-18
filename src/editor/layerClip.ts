@@ -1,18 +1,27 @@
 import type { z } from "zod";
 import { isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { acceptsBubbleTail, bubbleBorderInset } from "./bubbleGeometry";
+import { isChartStyle } from "./chartGeometry";
 import { layerBounds, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect, rectBorderGeometry } from "./rectDesign";
 
+/** Indica si una capa de texto libre sin imagen puede actuar como máscara tipográfica (`clipTo`). */
+export function acceptsTextClipFrame(item: Pick<LayerData, "kind" | "assetId">): boolean {
+  return item.kind === "text" && !item.assetId;
+}
+
 /**
  * Indica si una capa puede actuar como marco de recorte (`clipTo`) para otras capas.
- * Incluye rectángulos gráficos `plain`, globos de cómic y formas vectoriales rellenas sin imagen.
+ * Incluye capas de texto sin imagen (máscara tipográfica), rectángulos gráficos `plain`,
+ * globos de cómic y formas vectoriales rellenas sin imagen.
  */
 export function acceptsClipFrame(item: Pick<LayerData, "kind" | "style" | "assetId">) {
-  return item.kind === "graphic"
-    && !item.assetId
-    && (isPlainGraphicRect(item) || acceptsBubbleTail(item) || isBorderedGraphicStyle(item.style));
+  return acceptsTextClipFrame(item)
+    || (item.kind === "graphic"
+      && !item.assetId
+      && !isChartStyle(item.style)
+      && (isPlainGraphicRect(item) || acceptsBubbleTail(item) || isBorderedGraphicStyle(item.style)));
 }
 
 /** Indica si una capa puede recortarse dentro de un marco. El fondo siempre llena el lienzo completo. */
@@ -73,7 +82,7 @@ export function validateLayerClip(
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "clipTo"],
-      message: "Elige una capa marco existente (rectángulo, círculo, globo o forma rellena sin imagen)",
+      message: "Elige una capa marco existente (texto, rectángulo, círculo, globo o forma rellena sin imagen)",
     });
     return;
   }

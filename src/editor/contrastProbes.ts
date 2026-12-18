@@ -1,4 +1,5 @@
 import type Konva from "konva";
+import { backdropBlurRadius } from "./backdropBlur";
 import { innerTextLayer } from "./badgeLayout";
 import { layoutCurvedText } from "./curvedTextLayout";
 import type { Bounds } from "./layerLayout";
@@ -27,6 +28,15 @@ function sampleProbePoints(
   return { points, pointInks };
 }
 
+/**
+ * Devuelve la opacidad real con la que se dibujan las letras de la capa.
+ * En distintivos con vidrio esmerilado (`backdropBlur > 0`), `item.opacity` solo regula el tinte
+ * translúcido de la placa, mientras el texto se mantiene al 100 % para conservar nitidez.
+ */
+export function effectiveTextOpacity(item: Pick<LayerData, "kind" | "style" | "assetId" | "opacity" | "design">): number {
+  return item.kind === "badge" && backdropBlurRadius(item) > 0 ? 1 : item.opacity;
+}
+
 /** Arma una sonda individual con la tinta (o gradiente por punto), el contorno y la opacidad dibujados. */
 function buildContrastProbe(
   item: LayerData,
@@ -48,7 +58,7 @@ function buildContrastProbe(
     ...(pointInks && { pointInks }),
     fontSize,
     bold,
-    opacity: item.opacity,
+    opacity: effectiveTextOpacity(item),
     outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
     outlineWidth: item.design?.textOutlineWidth ?? 0,
     ...(word !== undefined && { word }),
@@ -90,7 +100,7 @@ export function buildLayerContrastProbes(
         ...(pointInks && { pointInks }),
         fontSize: word.fontSize,
         bold: word.bold,
-        opacity: item.opacity,
+        opacity: effectiveTextOpacity(item),
         outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
         outlineWidth: item.design?.textOutlineWidth ?? 0,
         word: word.index,

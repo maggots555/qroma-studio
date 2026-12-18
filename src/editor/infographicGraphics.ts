@@ -20,6 +20,8 @@ export const infographicGraphicStyles = [
   "barChartIcon",
   "trendUpIcon",
   "progressBar",
+  "barChart",
+  "sparkline",
   "blobSoft",
   "blobPebble",
   "blobWave",
@@ -132,6 +134,22 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 28,
     // Vista previa representativa para la galería: cápsula exterior con relleno parcial al 68 %.
     path: "M14 0H106A14 14 0 0 1 106 28H14A14 14 0 0 1 14 0Z M76 5H106A9 9 0 0 1 106 23H76Z",
+  },
+  barChart: {
+    name: "Gráfica de barras (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 84,
+    // Vista previa representativa para la galería: cinco barras de distinta altura sobre línea base.
+    path: "M6 48H22V74H6Z M28 32H44V74H28Z M50 40H66V74H50Z M72 16H88V74H72Z M94 6H110V74H94Z M0 78H120V84H0Z",
+  },
+  sparkline: {
+    name: "Gráfica de tendencia (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 76,
+    // Vista previa representativa para la galería: curva de tendencia con puntos marcados.
+    path: "M6 62L32 42L56 50L84 22L112 10L116 18L88 30L58 58L34 50L10 68Z M112 6A6 6 0 1 1 112 18A6 6 0 1 1 112 6Z",
   },
   blobSoft: {
     name: "Mancha suave",

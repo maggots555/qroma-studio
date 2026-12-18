@@ -48,7 +48,7 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
 | Rotación y ángulo | `rotation` y `design.angle` en grados. Por defecto el giro sale de la esquina superior izquierda (`top-left`); pasa `pivot: "center"` (u otro punto: `top`, `top-right`, `left`, `right`, `bottom-left`, `bottom`, `bottom-right`) en `add`/`edit` o usa la operación `rotate` (defecto `center`) para girar sin desplazar ese punto. |
 | Factores y sombras | `opacity`, `focusX`, `focusY`, `contactShadow` (sombra de apoyo bajo fotos) y `shapeShadow` (sombra corta en distintivos o formas rellenas) de `0` a `1` (un entero `2..100` se lee como porcentaje donde aplica). |
 | Pintura y mezcla | `ink` para tinta de texto o tramas; `color` para rellenos. `blend`: `multiply`, `screen` u `overlay` (no usar en el fondo). |
-| Recorte a marco | `clipTo` (en `add`/`edit`, dentro de `set`): nombre exacto o `{ "id": "..." }` de un marco (`plain` con `frameCut`, `circle`, globo o forma rellena) o `null` para quitarlo. Recorta cualquier capa al contorno interior respetando `flip`/`flipY` y descontando `badgeBorderWidth`. |
+| Recorte a marco | `clipTo` (en `add`/`edit`, dentro de `set`): nombre exacto o `{ "id": "..." }` de un marco (`text` como máscara tipográfica —recto, con `style-word` o curvo—, `plain` con `frameCut`, `circle`, globo o forma rellena) o `null` para quitarlo. Recorta cualquier capa al contorno interior respetando `flip`/`flipY` y descontando `badgeBorderWidth`. |
 
 ### Operaciones de receta (`changes`)
 
@@ -76,6 +76,7 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
   - `padding` (`0..400` px en `badge` y rectángulos gráficos `plain` sin imagen, descontando `badgeBorderWidth`); `frameCut` (`1..50` % para esquinas redondeadas en fotos, `plain`, `progressBar` y distintivos `plain`).
   - Relleno degradado: `gradientFill: true` + `endColor` (+ `middleColor` en `gradientTrio`) + `angle` (grados).
   - Desenfoque gaussiano en formas gráficas sin imagen (`kind: "graphic"`, excepto conectores): `blur` (`0..120` px del anuncio; `0` apagado) para halos ambientales, fondos tipo aurora/mesh o profundidad suave.
+  - Vidrio esmerilado real (*glassmorphism*): `backdropBlur` (`0..60` px) en rectángulos `plain`, globos, formas cerradas rellenas y distintivos `plain`/`badgeSquare` sin imagen. Desenfoca al 100 % lo dibujado detrás mientras `opacity` regula la densidad del tinte encima.
   - Borde cómic y sombra: `badgeBorderWidth` (`0..16` px) + `badgeBorderColor` + `badgeBorderDash` (`solid`, `dashed`, `dotted`), `shapeShadowColor` y `shadowStyle` (`soft`/`hard`).
   - Espejo: `flip: true` (horizontal) y `flipY: true` (vertical) en fotos, diagonales y formas vectoriales.
 - **Fotos y recortes transparentes**:
@@ -88,9 +89,10 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
   - **`ruleLine`** (línea editorial horizontal o vertical según el lado más largo): usa `color`, `design.stroke` (`1..300 %`, **no píxeles**: `100 % = 25 %` del lado corto con mínimo `2 px` y tope el lado corto; `qroma_medir` reporta `ruleLine.strokeWidth` en px) y `design.lineDash` (`solid`, `dashed`, `dotted`). `divider` es un separador ornamental con rombo y nodos.
   - **Conectores (`connector`)**: en `set.connector`, `start` y `end` son proporciones `0..1` dentro de su caja (usa `connect` para píxeles o anclar a capas). Acepta `route` (`straight`, `elbow` a 90° en `bend`, `chamfer` con tramo inicial `bend * (|dx| - |dy|)` + diagonal a 45°, `curve` Bézier suave), `bend` (`0.1..0.9`), `curve` (`-1..1`: `0` curva S tangente, positivo arquea arriba/izquierda, negativo abajo/derecha), `dash` (`solid`, `dashed`, `dotted`), `outlineWidth` (`0..16` px) + `outlineColor`.
   - **Marcos y tramas**: `frame`, `ovalFrame` y `photoCorners` usan `design.stroke` (`1..300 %`). Tramas (`ink`): `patGrain` (grano de papel), `patHalftone` (`ink`, `opacity`, `blend`, `density`, `stroke`, `angle` `0..360°`), `patNotebook`, `patStripes`, `patPolka`, `patWaves`, `patCrosses`. Rayos radiales: `speedLines` (`color`, `opacity`, `blend`, `density` `3..60`, `balance` `10..90 %`, `angle` `0..360°`).
-- **Arcos y barra de progreso**:
+- **Arcos, barra de progreso y gráficas con datos reales**:
   - `arc` / `ring`: `arcThickness` (% del radio), `arcStart` (0° arriba), `arcSweep` (horario; `360°` cierra), `arcArrowheads` (`none`, `start`, `end`, `both`).
   - `progressBar`: `progress` (`0..100 %`), `segments` (`1..12` bloques estilo historias), `trackColor` y `frameCut`.
+  - `barChart` y `sparkline`: gráficas paramétricas del grupo `Infografía` con `chartValues` (2 a 12 números `>= 0`), `chartHighlightIndex` (`0..11`, destaca con `endColor`), `trackColor` (pistas/guías), `gradientFill`, `frameCut` en `barChart` y `chartShowArea`, `chartShowDots`, `chartSmooth` y `stroke` en `sparkline`.
 - **Biblioteca de íconos y formas compatibles con degradado y borde cómic**:
   - *Reacciones*: `fireIcon`, `warningSign`, `questionMark`, `exclamationMark`, `crossMark`, `checkMark`, `boltComic`, `sweatDrop`.
   - *Infografía y naturaleza*: `leafIcon`, `globeIcon`, `planetIcon`, `cometIcon`, `waterDrop`, `sunIcon`, `recycleIcon`, `sproutIcon`, `barChartIcon`, `trendUpIcon`, `blobSoft`, `blobPebble`, `blobWave`.

@@ -53,6 +53,22 @@ function drawsText(layer: LayerData): boolean {
   );
 }
 
+/**
+ * Devuelve todas las capas del documento cuya tipografía debe estar cargada antes de dibujar o exportar.
+ * Además de los textos visibles, incluye capas `text` ocultas cuando actúan como máscara tipográfica (`clipTo`)
+ * de alguna capa visible, para evitar que el lienzo caiga a una fuente de respaldo del sistema.
+ */
+export function documentTextLayersForFonts(doc: Pick<TemplateDocument, "layers">): LayerData[] {
+  const activeMaskIds = new Set<string>();
+  for (const layer of doc.layers) {
+    if (layer.visible && layer.clipTo) activeMaskIds.add(layer.clipTo);
+  }
+  return doc.layers.filter((layer) =>
+    drawsText(layer)
+    || (layer.kind === "text" && !layer.assetId && layer.text.length > 0 && activeMaskIds.has(layer.id)),
+  );
+}
+
 /** Describe la variante con que se dibuja la capa, con el tamaño en píxeles del anuncio. */
 function faceOf(layer: LayerData): string {
   if (layer.style === "wordmark") {
@@ -178,12 +194,12 @@ function registerFace(font: LayerData["font"], weight: string, style: string): P
 }
 
 /**
- * Espera a que el navegador tenga lista la fuente de cada texto visible del documento.
+ * Espera a que el navegador tenga lista la fuente de cada texto visible o máscara tipográfica activa del documento.
  * Carga únicamente las familias usadas por esas capas (más Arial si hay wordmark) para que una familia
  * ajena no bloquee el diseño. Si falta alguna fuente usada, lanza error y no se genera el PNG.
  */
 export async function ensureDocumentFonts(doc: TemplateDocument) {
-  const textLayers = doc.layers.filter(drawsText);
+  const textLayers = documentTextLayersForFonts(doc);
   if (!textLayers.length) return;
   const requiredFonts = new Set<LayerData["font"]>();
   for (const layer of textLayers) {

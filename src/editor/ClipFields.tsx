@@ -3,7 +3,7 @@ import type { LayerData } from "./model";
 
 /**
  * Selector del inspector para recortar la capa seleccionada dentro del contorno interior
- * de otra capa marco (rectángulo, círculo, globo o forma rellena) sin pisar su borde cómic.
+ * de otra capa marco (texto como máscara tipográfica, rectángulo, círculo, globo o forma rellena).
  */
 export function ClipFields({
   item,
@@ -36,7 +36,7 @@ export function ClipFields({
       </label>
       {active && (
         <small>
-          Solo se muestra la parte que cae dentro del borde interior del marco elegido.
+          Solo se muestra la parte que cae dentro de las letras o el borde interior del marco elegido.
         </small>
       )}
     </>

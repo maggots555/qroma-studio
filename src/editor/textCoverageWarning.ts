@@ -11,6 +11,8 @@ export type MeasuredTextCoverageLayer = {
   name: string;
   bounds: Bounds;
   opaqueBounds?: Bounds;
+  /** Índice de la capa marco cuando `clipTo` recorta esta capa dentro de otra (ej. relleno de una máscara de texto). */
+  clipToIndex?: number;
   /** Si es true, la capa es texto decorativo de fondo y quedar detrás de otros objetos es intencional. */
   decorative?: boolean;
   text?: {
@@ -55,6 +57,8 @@ export function coveredTextWarnings(
       const box = { x: word.x, y: word.y, width: word.width, height: word.height };
       for (const cover of layers) {
         if (cover.index <= textLayer.index) continue;
+        // Una capa recortada dentro de este texto (`clipTo`) actúa como su relleno visual y no lo cubre por error.
+        if (cover.clipToIndex === textLayer.index) continue;
         const overlap = boxOverlapSize(box, cover.opaqueBounds ?? cover.bounds);
         if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
         const connector = connectors.get(cover.index);

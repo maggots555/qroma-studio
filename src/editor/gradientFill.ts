@@ -1,8 +1,10 @@
 import { isArcStyle } from "./arcGeometry";
 import { defaultGradientEnd, gradientAngleOf } from "./designs";
+import { acceptsBackdropBlur } from "./backdropBlur";
 import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
 import { acceptsContainerPadding } from "./badgeLayout";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
+import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
@@ -120,6 +122,37 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsShapeBlur(target)
   ) {
     const { blur: _blur, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar una capa con vidrio esmerilado a un estilo incompatible, limpia backdropBlur.
+  if (
+    item.design?.backdropBlur !== undefined
+    && patch.design?.backdropBlur === undefined
+    && !acceptsBackdropBlur(target)
+  ) {
+    const { backdropBlur: _backdropBlur, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar una gráfica paramétrica a otra forma que no usa datos de serie, limpia los campos chart*.
+  const hasChartField = item.design?.chartValues !== undefined
+    || item.design?.chartShowArea !== undefined
+    || item.design?.chartShowDots !== undefined
+    || item.design?.chartSmooth !== undefined
+    || item.design?.chartHighlightIndex !== undefined;
+  const patchHasChartField = patch.design?.chartValues !== undefined
+    || patch.design?.chartShowArea !== undefined
+    || patch.design?.chartShowDots !== undefined
+    || patch.design?.chartSmooth !== undefined
+    || patch.design?.chartHighlightIndex !== undefined;
+  if (hasChartField && !patchHasChartField && (target.kind !== "graphic" || Boolean(target.assetId) || !isChartStyle(target.style))) {
+    const {
+      chartValues: _cv,
+      chartShowArea: _ca,
+      chartShowDots: _cd,
+      chartSmooth: _cs,
+      chartHighlightIndex: _ch,
+      ...rest
+    } = { ...item.design, ...design };
     design = rest;
   }
   return design;
