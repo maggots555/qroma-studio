@@ -1,21 +1,33 @@
 import { useMemo } from "react";
+import { detachedUnitWarnings, joinDetachedUnitInText } from "./detachedUnitWarning";
 import type { LayerData } from "./model";
 import { orphanWordWarnings } from "./orphanWordWarning";
 import { diagnoseTextShrink } from "./textFit";
 import { localMeasuredLines } from "./textMeasure";
 
 /**
- * Muestra la recomendación del inspector cuando una capa de texto o distintivo se encoge para caber en su caja
- * o deja una palabra huérfana corta en el último renglón de un párrafo envuelto.
+ * Muestra la recomendación del inspector cuando una capa de texto o distintivo se encoge para caber en su caja,
+ * separa una unidad/símbolo de su número entre renglones (`DETACHED_UNIT`) o deja una palabra huérfana corta.
  */
-export function TextBoxSuggestion({ item, fontsReady }: { item: LayerData; fontsReady: boolean }) {
+export function TextBoxSuggestion({ item, fontsReady, onApplyText }: {
+  item: LayerData;
+  fontsReady: boolean;
+  onApplyText?: (text: string) => void;
+}) {
   // Espera la fuente del anuncio para que tanto el lienzo como el inspector midan con la misma tipografía.
   const diagnosis = useMemo(() => fontsReady ? diagnoseTextShrink(item) : null, [item, fontsReady]);
-  const orphan = useMemo(() => {
-    if (!fontsReady || diagnosis) return null;
-    const lines = localMeasuredLines(item);
-    return orphanWordWarnings(item.name, 0, item.text, lines)[0] ?? null;
-  }, [item, fontsReady, diagnosis]);
+  const measuredLines = useMemo(
+    () => (fontsReady && !diagnosis ? localMeasuredLines(item) : []),
+    [item, fontsReady, diagnosis],
+  );
+  const detached = useMemo(
+    () => (measuredLines.length ? detachedUnitWarnings(item.name, 0, item.text, measuredLines)[0] ?? null : null),
+    [item.name, item.text, measuredLines],
+  );
+  const orphan = useMemo(
+    () => (measuredLines.length && !detached ? orphanWordWarnings(item.name, 0, item.text, measuredLines)[0] ?? null : null),
+    [item.name, item.text, measuredLines, detached],
+  );
 
   if (diagnosis) {
     if (diagnosis.cause === "wrap" && diagnosis.recommendedSameLinesBox) {
@@ -38,6 +50,25 @@ export function TextBoxSuggestion({ item, fontsReady }: { item: LayerData; fonts
       {box.width > item.width ? `Para conservar el tamaño de letra, usa ${box.width} px de ancho y ${box.height} px de alto.`
         : `Para conservar el tamaño de letra, usa ${box.height} px de alto con el ancho actual.`}
     </small>;
+  }
+
+  if (detached) {
+    return (
+      <>
+        <small>
+          «{detached.pair}» quedó partido entre renglones. Únelo con espacio inseparable o ajusta el ancho.
+        </small>
+        {onApplyText && (
+          <button
+            type="button"
+            className="full"
+            onClick={() => onApplyText(joinDetachedUnitInText(item.text, detached.word))}
+          >
+            Unir «{detached.pair}»
+          </button>
+        )}
+      </>
+    );
   }
 
   if (orphan) {

@@ -377,6 +377,35 @@ export function bubbleContentBox(
 }
 
 /**
+ * Porcentajes aproximados del área interior útil (`contentBox`) de un globo frente a su caja total,
+ * medidos sobre una caja de referencia de 1000 × 1000 px para informar al catálogo y las notas.
+ */
+export type BubbleContentRatios = {
+  /** Porcentaje aproximado del ancho total disponible para texto (con cola vertical o sin cola). */
+  widthPercent: number;
+  /** Porcentaje aproximado del alto total disponible cuando el globo lleva cola abajo o arriba. */
+  heightWithTailPercent: number;
+  /** Porcentaje aproximado del alto total disponible cuando el globo no lleva cola (`bubbleTailSide: "none"`). */
+  heightWithoutTailPercent: number;
+};
+
+/**
+ * Calcula los porcentajes reales del área interior útil de un globo (`speechBubble`, `thoughtBubble`
+ * o `shoutBubble`) directamente a partir de `bubbleContentBox` para que las notas del catálogo
+ * nunca queden desincronizadas de la geometría real.
+ */
+export function bubbleContentRatios(style: BubbleStyle): BubbleContentRatios {
+  const sample = 1000;
+  const withTail = bubbleContentBox(style, sample, sample, { bubbleTailSide: "bottom" }, 0);
+  const withoutTail = bubbleContentBox(style, sample, sample, { bubbleTailSide: "none" }, 0);
+  return {
+    widthPercent: Math.round((withoutTail.width / sample) * 100),
+    heightWithTailPercent: Math.round((withTail.height / sample) * 100),
+    heightWithoutTailPercent: Math.round((withoutTail.height / sample) * 100),
+  };
+}
+
+/**
  * Proyecta la caja segura interior de un globo a las coordenadas del diseño (en píxeles),
  * respetando su posición, borde exterior y rotación.
  */

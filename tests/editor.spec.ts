@@ -4592,5 +4592,132 @@ test("gira una capa alrededor de su centro desde el selector de pivote del inspe
   expect(rect).toMatchObject({ x: 290, y: 70, width: 120, height: 60, rotation: 0 });
 });
 
+/** Comprueba estilizar por renglón y rango en WordStyleFields y unir una unidad separada (`DETACHED_UNIT`) desde el Inspector. */
+test("estiliza un renglón y un rango desde el inspector y une una unidad separada entre renglones", async ({ page }) => {
+  const doc = blank("Renglón y unidad separada", 900, 700, "#f7f2e8");
+  doc.layers.push(
+    layer("text", "Tarjeta con renglones", {
+      x: 80, y: 80, width: 520, height: 220,
+      font: "Atkinson Hyperlegible Next", fontSize: 28, ink: "#14192b",
+      text: "Paso uno destacado\nTexto normal con más del 80 % de historia",
+      design: { leading: 1.3 },
+    }),
+    layer("text", "Dato separado", {
+      x: 80, y: 340, width: 344, height: 180,
+      font: "Atkinson Hyperlegible Next", fontSize: 28, ink: "#14192b",
+      text: "Esto consumió más del 80 % de toda la historia terrestre.",
+      design: { leading: 1.3 },
+    }),
+  );
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "renglon-y-unidad.qroma", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)), "assets.json": strToU8("{}"),
+    })),
+  });
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Aplica negrita y resaltado al renglón completo 1 ("Paso uno destacado") en un solo paso.
+  await layers.getByRole("button", { name: "Tarjeta con renglones", exact: true }).click();
+  await inspector.getByText("Estilo por palabra", { exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Aplicar a", exact: true }).selectOption("line");
+  await expect(inspector.getByRole("combobox", { name: "Renglón del texto", exact: true })).toBeVisible();
+  await inspector.getByRole("combobox", { name: "Peso de la palabra", exact: true }).selectOption("bold");
+  await inspector.getByRole("checkbox", { name: "Resaltar palabra", exact: true }).check();
+
+  // Cambia a rango de palabras y pinta "Texto normal" (palabras 3 y 4) con color propio.
+  await inspector.getByRole("combobox", { name: "Aplicar a", exact: true }).selectOption("range");
+  await inspector.getByRole("combobox", { name: "Desde la palabra", exact: true }).selectOption("3");
+  await inspector.getByRole("combobox", { name: "Hasta la palabra", exact: true }).selectOption("4");
+  await inspector.getByLabel("Color de la palabra").fill("#2c8c8e");
+
+  // 2. Detecta "80 %" separado entre renglones y lo une con espacio inseparable (\u00a0) en un clic.
+  await layers.getByRole("button", { name: "Dato separado", exact: true }).click();
+  const detachedButton = inspector.getByRole("button", { name: "Unir «80 %»", exact: true });
+  await expect(detachedButton).toBeVisible();
+  await detachedButton.click();
+  await expect(detachedButton).toHaveCount(0);
+
+  // 3. Verifica que ambos cambios quedaron persistidos limpiamente en el archivo .qroma exportado.
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const styledLayer = exported.layers.find((item) => item.name === "Tarjeta con renglones");
+  const styledWords = styledLayer?.wordStyles?.words ?? [];
+  expect(styledWords.filter((w) => w.index <= 2).every((w) => w.bold === true && Boolean(w.highlight))).toBe(true);
+  expect(styledWords.filter((w) => w.index === 3 || w.index === 4).every((w) => w.ink === "#2c8c8e")).toBe(true);
+
+  const joinedLayer = exported.layers.find((item) => item.name === "Dato separado");
+  expect(joinedLayer?.text).toContain("80\u00a0%");
+});
+
+/** Comprueba insertar íconos astronómicos (Planeta con anillo, Cometa) y anclar con Desfase X/Y desde el Inspector. */
+test("inserta planeta con anillo y cometa desde la galería y ancla con desfase fino X/Y en el inspector", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Crear plantilla" });
+  await creation.getByLabel("Nombre").fill("Astronomía y desfase");
+  await creation.getByLabel("Ancho (px)").fill("800");
+  await creation.getByLabel("Alto (px)").fill("600");
+  await creation.getByRole("button", { name: "Crear plantilla" }).click();
+
+  // 1. Inserta Planeta con anillo y Cometa desde la galería de formas (sección Infografía).
+  const tools = page.getByRole("complementary", { name: "Herramientas" });
+  const shapeDialog = page.getByRole("dialog", { name: "Insertar forma" });
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Infografía", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Planeta con anillo", exact: true }).click();
+
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  for (const [label, value] of [["X", "200"], ["Y", "200"], ["Ancho", "200"], ["Alto", "150"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+
+  await tools.getByRole("button", { name: "Forma", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Infografía", exact: true }).click();
+  await shapeDialog.getByRole("button", { name: "Cometa", exact: true }).click();
+  for (const [label, value] of [["Ancho", "100"], ["Alto", "80"]] as const) {
+    const field = inspector.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  }
+
+  // 2. Ancla el Cometa al centro interior del Planeta con anillo con Desfase X = -18 y Desfase Y = 14.
+  await inspector.getByRole("combobox", { name: "Capa de referencia", exact: true }).selectOption({ label: "Planeta con anillo" });
+  await inspector.getByRole("combobox", { name: "Lugar del anclaje", exact: true }).selectOption("inside");
+  await inspector.getByRole("combobox", { name: "Lado del anclaje", exact: true }).selectOption("center");
+  const offsetX = inspector.getByLabel("Desfase X", { exact: true });
+  const offsetY = inspector.getByLabel("Desfase Y", { exact: true });
+  await offsetX.fill("-18");
+  await offsetX.press("Enter");
+  await offsetY.fill("14");
+  await offsetY.press("Enter");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  // Planeta en (200, 200, 200x150) -> centro (300, 275). Cometa 100x80 centrado en (250, 235) + (-18, 14) = (232, 249).
+  await expect(inspector.getByLabel("X", { exact: true })).toHaveValue("232");
+  await expect(inspector.getByLabel("Y", { exact: true })).toHaveValue("249");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const planet = exported.layers.find((item) => item.style === "planetIcon");
+  const comet = exported.layers.find((item) => item.style === "cometIcon");
+  expect(planet).toBeDefined();
+  expect(comet).toMatchObject({ x: 232, y: 249, width: 100, height: 80 });
+});
+
+
+
 
 

@@ -11,6 +11,8 @@ export type InfographicGraphicGroup = (typeof infographicGraphicGroups)[number];
 export const infographicGraphicStyles = [
   "leafIcon",
   "globeIcon",
+  "planetIcon",
+  "cometIcon",
   "waterDrop",
   "sunIcon",
   "recycleIcon",
@@ -58,6 +60,22 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 100,
     // Globo terráqueo con ecuador horizontal y meridiano elíptico, recortando seis ventanas en sentido antihorario.
     path: "M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z M50 10C36 10 30 26 30 46H70C70 26 64 10 50 10Z M30 54C30 74 36 90 50 90C64 90 70 74 70 54Z M33 13A41 41 0 0 0 9 46H22C22 30 26 19 33 13Z M9 54A41 41 0 0 0 33 87C26 81 22 70 22 54Z M78 46H91A41 41 0 0 0 67 13C74 19 78 30 78 46Z M67 87A41 41 0 0 0 91 54H78C78 70 74 81 67 87Z",
+  },
+  planetIcon: {
+    name: "Planeta con anillo",
+    group: "Infografía",
+    width: 112,
+    height: 84,
+    // Esfera dividida en dos casquetes con canal limpio y anillo orbital inclinado a -22° pasando por delante.
+    path: "M29.1 49.7A28 28 0 0 1 80.7 28.9Q58.2 47.6 29.1 49.7Z M82 52.5A28 28 0 0 1 44.6 67.6Q64.6 63.3 82 52.5Z M75.2 20.1A54 15 -22 1 1 27 39.6L30.4 45.4A42 8 -22 1 0 76.8 26.7Z",
+  },
+  cometIcon: {
+    name: "Cometa",
+    group: "Infografía",
+    width: 108,
+    height: 88,
+    // Cabeza redonda con núcleo interior recortado en sentido antihorario, cola principal y dos estelas veloces.
+    path: "M39.8 77.8A21 21 0 1 1 15.2 44.9Q58.2 29.5 104 4Q65.7 41.6 39.8 77.8Z M24 56A8 8 0 1 0 24 72A8 8 0 1 0 24 56Z M24 32L76 2L66 16L30 37Z M52 72L106 34L94 50L57 76Z",
   },
   waterDrop: {
     name: "Gota de agua",

@@ -16,6 +16,45 @@ export function textWords(text: string): string[] {
   return text.match(/\S+/gu) ?? [];
 }
 
+/** Rango de índices de palabra (base cero) que corresponde a un renglón escrito separado por saltos de línea. */
+export type TextLineWordRange = {
+  /** Índice del renglón escrito desde cero (el mismo que recibe `line` en `style-word`). */
+  line: number;
+  /** Texto original de ese renglón tal como se escribió. */
+  text: string;
+  /** Primer índice global de palabra en este renglón, o -1 si el renglón está vacío. */
+  start: number;
+  /** Último índice global de palabra en este renglón, o -1 si el renglón está vacío. */
+  end: number;
+  /** Lista ordenada de índices globales de palabra que pertenecen a este renglón. */
+  indices: number[];
+};
+
+/**
+ * Agrupa los índices globales de palabra por renglón escrito (`\n`, `\r\n`, `\u2028` o `\u2029`).
+ * Lo comparten la receta (`style-word` con `line`) y el Inspector para que ambos cuenten renglones igual.
+ */
+export function textLineWordRanges(text: string): TextLineWordRange[] {
+  const rawLines = text.split(/\r\n|[\r\n\u2028\u2029]/u);
+  const ranges: TextLineWordRange[] = [];
+  let cursor = 0;
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    const rawLine = rawLines[lineIndex];
+    const words = textWords(rawLine);
+    const start = words.length ? cursor : -1;
+    const indices = words.map((_, offset) => cursor + offset);
+    cursor += words.length;
+    ranges.push({
+      line: lineIndex,
+      text: rawLine,
+      start,
+      end: words.length ? cursor - 1 : -1,
+      indices,
+    });
+  }
+  return ranges;
+}
+
 /** Ubica los estilos guardados en el texto actual, en índices de palabra desde cero. */
 export function resolveWordStyles(text: string, stored?: StoredStyles) {
   const styles = new Map<number, WordFormat>();
@@ -68,11 +107,12 @@ export function resolveWordStyles(text: string, stored?: StoredStyles) {
   return styles;
 }
 
-/** Selector admitido por la operación `style-word`: posición numérica o palabra buscada. */
+/** Selector admitido por la operación `style-word`: posición numérica, palabra/frase buscada o renglón escrito. */
 export type StyleWordSelector = {
   index?: number;
   match?: string;
   occurrence?: number;
+  line?: number;
 };
 
 /** Quita signos de puntuación y símbolos solo en los extremos de una palabra, conservando su cuerpo. */
@@ -99,14 +139,28 @@ function tokenMatches(word: string, queryToken: string, caseSensitive: boolean):
 }
 
 /**
- * Resuelve todos los índices de palabra (base cero) que coinciden con `index` o con `match`
- * (una sola palabra o una frase corta de palabras consecutivas, con `occurrence` opcional desde 1).
- * Busca primero respetando mayúsculas y solo flexibiliza a minúsculas si no hubo ninguna coincidencia.
+ * Resuelve todos los índices de palabra (base cero) que coinciden con `index`, `line` (renglón escrito desde 0)
+ * o `match` (una sola palabra o una frase corta de palabras consecutivas, con `occurrence` opcional desde 1).
+ * Con `match`, busca primero respetando mayúsculas y solo flexibiliza a minúsculas si no hubo ninguna coincidencia.
  */
 export function resolveStyleWordIndices(text: string, selector: StyleWordSelector): number[] {
   if (selector.index !== undefined) return [selector.index];
+  if (selector.line !== undefined) {
+    if (!Number.isInteger(selector.line) || selector.line < 0) {
+      throw Error("line debe ser un entero mayor o igual a 0.");
+    }
+    const ranges = textLineWordRanges(text);
+    if (selector.line >= ranges.length) {
+      throw Error(`La capa solo tiene ${ranges.length} ${ranges.length === 1 ? "renglón" : "renglones"}; line usa índice desde 0.`);
+    }
+    const chosen = ranges[selector.line];
+    if (!chosen.indices.length) {
+      throw Error(`El renglón ${selector.line} está vacío y no tiene palabras.`);
+    }
+    return chosen.indices;
+  }
   const query = selector.match?.trim() ?? "";
-  if (!query) throw Error("Indica index o match para elegir la palabra o frase.");
+  if (!query) throw Error("Indica index, match o line para elegir la palabra, frase o renglón.");
   const occurrence = selector.occurrence ?? 1;
   if (!Number.isInteger(occurrence) || occurrence < 1) {
     throw Error("occurrence debe ser un entero mayor o igual a 1.");
@@ -151,16 +205,21 @@ export function resolveStyleWordIndex(text: string, selector: StyleWordSelector)
 }
 
 /**
- * Guarda el estilo de una palabra o frase consecutiva sobre el texto actual (elegida por índice o por `match`).
+ * Guarda el estilo de una palabra, un arreglo de índices, una frase consecutiva (`match`) o un renglón (`line`).
  * Valida primero que la capa sea de texto o distintivo sin imagen; un valor nulo restaura el ajuste de la capa.
  */
 export function styleWord(
   item: LayerData,
-  target: number | StyleWordSelector,
+  target: number | readonly number[] | StyleWordSelector,
   patch: WordFormatPatch | null,
 ): StoredStyles | undefined {
   if (!acceptsWordStyles(item)) throw Error("El estilo por palabra se aplica a una capa de texto o a un distintivo sin imagen.");
-  const indices = typeof target === "number" ? [target] : resolveStyleWordIndices(item.text, target);
+  const indices = typeof target === "number"
+    ? [target]
+    : Array.isArray(target)
+      ? [...new Set(target)]
+      : resolveStyleWordIndices(item.text, target as StyleWordSelector);
+  if (!indices.length) throw Error("Selecciona al menos una palabra para aplicar el estilo.");
   const totalWords = textWords(item.text).length;
   const styles = resolveWordStyles(item.text, item.wordStyles);
   for (const index of indices) {

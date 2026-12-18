@@ -19,7 +19,11 @@ import {
 } from "../../src/editor/readability";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 import { expandSeriesRecipe, selectSeriesSlides, slideFileSlug } from "../../src/editor/seriesComposition";
-import { acceptsWordStyles, resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textWords } from "../../src/editor/wordStyles";
+import { acceptsWordStyles, resolveStyleWordIndex, resolveStyleWordIndices, resolveWordStyles, styleWord, textLineWordRanges, textWords } from "../../src/editor/wordStyles";
+import { styleWordChangeSchema } from "../../src/editor/styleWordChange";
+import { anchorChangeSchema } from "../../src/editor/anchorChange";
+import { detachedUnitWarnings, joinDetachedUnitInText } from "../../src/editor/detachedUnitWarning";
+import { wrongPaintFieldWarnings } from "../../src/editor/paintFieldWarning";
 import {
   acceptsContainerPadding, badgeContentBounds, badgeCornerRadius, badgeOuterSizeForInner, badgeTextBox, innerTextLayer,
 } from "../../src/editor/badgeLayout";
@@ -101,7 +105,7 @@ import {
 import { shapeNotes } from "../../src/editor/shapeNotes";
 import { recipeValidationHint } from "../../src/editor/recipeErrorContext";
 import {
-  acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubblePath, bubbleStyles, bubbleTailSides,
+  acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubbleContentRatios, bubblePath, bubbleStyles, bubbleTailSides,
 } from "../../src/editor/bubbleGeometry";
 import { isReactionGraphicStyle, reactionGraphicStyles } from "../../src/editor/reactionGraphics";
 import { graphics } from "../../src/editor/graphics";
@@ -1451,8 +1455,8 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 12 gráficos de naturaleza, infografía y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 12);
+test("los 14 gráficos de naturaleza, infografía, astronomía y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
+  assert.equal(infographicGraphicStyles.length, 14);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
@@ -3296,4 +3300,146 @@ test("layerRotation gira capas alrededor de cualquier pivote sin desplazar ese p
   assert.equal(normalized.changes[1].layer, "Llave");
   assert.equal(normalized.changes[1].angle, 45);
   assert.equal(normalized.changes[1].pivot, "bottom");
+});
+
+test("style-word por renglón (line), DETACHED_UNIT y proporciones reales de área útil en globos", () => {
+  // 1. textLineWordRanges y style-word con line estilizan todo un renglón escrito y validan bordes.
+  const multi = "2 · El oxígeno casi borra todo\n\nMicrobios llenaron el aire.";
+  const lineRanges = textLineWordRanges(multi);
+  assert.equal(lineRanges.length, 3);
+  assert.deepEqual(lineRanges[0].indices, [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(lineRanges[1].indices, []);
+  assert.deepEqual(lineRanges[2].indices, [7, 8, 9, 10]);
+
+  assert.deepEqual(resolveStyleWordIndices(multi, { line: 0 }), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(resolveStyleWordIndices(multi, { line: 2 }), [7, 8, 9, 10]);
+  assert.throws(() => resolveStyleWordIndices(multi, { line: 1 }), /vacío/);
+  assert.throws(() => resolveStyleWordIndices(multi, { line: 5 }), /solo tiene 3 renglones/);
+
+  const cardText = layer("text", "Ficha", { text: multi });
+  const styledLine = styleWord(cardText, { line: 0 }, { bold: true, highlight: "#e7b944" });
+  assert.deepEqual(styledLine?.words.map((entry) => entry.index), [0, 1, 2, 3, 4, 5, 6]);
+  assert.ok(styledLine?.words.every((entry) => entry.bold === true && entry.highlight === "#e7b944"));
+
+  // styleWord también acepta un arreglo directo de índices (rango del Inspector).
+  const styledRange = styleWord(cardText, [7, 8], { ink: "#2c8c8e" });
+  assert.deepEqual(styledRange?.words.map((entry) => entry.index), [7, 8]);
+
+  // El esquema Zod de style-word exige exactamente uno de index, match o line, y occurrence solo con match.
+  const changeSchema = styleWordChangeSchema(layerSchema.shape.name);
+  assert.equal(changeSchema.safeParse({ op: "style-word", layer: "Ficha", line: 0, set: { bold: true } }).success, true);
+  assert.equal(changeSchema.safeParse({ op: "style-word", layer: "Ficha", line: 0, index: 0, set: { bold: true } }).success, false);
+  assert.equal(changeSchema.safeParse({ op: "style-word", layer: "Ficha", line: 0, match: "aire", set: { bold: true } }).success, false);
+  assert.equal(changeSchema.safeParse({ op: "style-word", layer: "Ficha", line: 0, occurrence: 2, set: { bold: true } }).success, false);
+  assert.equal(changeSchema.safeParse({ op: "style-word", layer: "Ficha", set: { bold: true } }).success, false);
+
+  // 2. detachedUnitWarnings detecta unidades, monedas y signos separados entre renglones envueltos.
+  const percentText = "Esto consumió más del 80 % de la historia y costó $ 199 hace 3,800 Ma.";
+  const percentWarnings = detachedUnitWarnings("Cuerpo", 2, percentText, [
+    { text: "Esto consumió más del 80" },
+    { text: "% de la historia y costó $" },
+    { text: "199 hace 3,800" },
+    { text: "Ma." },
+  ]);
+  assert.deepEqual(percentWarnings, [
+    { layer: "Cuerpo", index: 2, code: "DETACHED_UNIT", severity: "info", word: 5, pair: "80 %", line: 2, suggestion: "80\u00a0%" },
+    { layer: "Cuerpo", index: 2, code: "DETACHED_UNIT", severity: "info", word: 12, pair: "$ 199", line: 3, suggestion: "$\u00a0199" },
+    { layer: "Cuerpo", index: 2, code: "DETACHED_UNIT", severity: "info", word: 15, pair: "3,800 Ma.", line: 4, suggestion: "3,800\u00a0Ma." },
+  ]);
+  assert.equal(isInfoWarning(percentWarnings[0]), true);
+
+  // Respeta saltos de línea escritos a mano y no dispara falsos positivos con preposiciones ("a", "o", "y").
+  assert.deepEqual(
+    detachedUnitWarnings("Poema", 0, "80\n%", [{ text: "80" }, { text: "%" }]),
+    [],
+  );
+  assert.deepEqual(
+    detachedUnitWarnings("Rango", 0, "Tarda de 5 a 10 minutos o 2 o 3 días", [
+      { text: "Tarda de 5" },
+      { text: "a 10 minutos o 2" },
+      { text: "o 3 días" },
+    ]),
+    [],
+  );
+
+  // joinDetachedUnitInText une solo el par reportado con espacio inseparable y nunca borra saltos explícitos.
+  assert.equal(
+    joinDetachedUnitInText("Más del 80 % de historia", 3),
+    "Más del 80\u00a0% de historia",
+  );
+  assert.equal(joinDetachedUnitInText("80\n%", 1), "80\n%");
+
+  // 3. bubbleContentRatios deriva de la geometría real y shapeNotes conserva la pista en modo compacto.
+  const shoutRatios = bubbleContentRatios("shoutBubble");
+  assert.equal(shoutRatios.widthPercent, 57);
+  assert.equal(shoutRatios.heightWithTailPercent, 41);
+  assert.equal(shoutRatios.heightWithoutTailPercent, 52);
+
+  const thoughtRatios = bubbleContentRatios("thoughtBubble");
+  assert.ok(thoughtRatios.widthPercent > shoutRatios.widthPercent);
+  assert.ok(thoughtRatios.heightWithoutTailPercent > thoughtRatios.heightWithTailPercent);
+
+  const compactShoutNote = compactStyleNote(shapeNotes.shoutBubble);
+  assert.match(compactShoutNote, /57 %/);
+  assert.match(compactShoutNote, /41–52 %/);
+  assert.match(compactStyleNote(shapeNotes.thoughtBubble), /área interior útil/);
+});
+
+test("anchor con offsetX/offsetY, íconos astronómicos (planetIcon, cometIcon) y aviso accionable WRONG_PAINT_FIELD", () => {
+  // 1. anchorChangeSchema acepta offsetX y offsetY positivos/negativos y valida límites.
+  const anchorSchema = anchorChangeSchema(layerSchema.shape.name);
+  assert.equal(
+    anchorSchema.safeParse({ op: "anchor", layer: "A", to: "B", side: "center", place: "inside", gap: 0, offsetX: -24, offsetY: 16 }).success,
+    true,
+  );
+  assert.equal(
+    anchorSchema.safeParse({ op: "anchor", layer: "A", to: "B", side: "right", gap: 8, offsetX: 9000 }).success,
+    false,
+  );
+
+  // 2. planetIcon y cometIcon están registrados con geometría válida, borde, degradado y nota de orientación.
+  assert.ok(graphics.planetIcon.width > 0 && graphics.planetIcon.path.includes("A"));
+  assert.ok(graphics.cometIcon.width > 0 && graphics.cometIcon.path.includes("Q"));
+  assert.match(shapeNotes.cometIcon, /abajo a la izquierda/i);
+
+  // 3. wrongPaintFieldWarnings detecta color en tramas (ink) e ink en formas rellenas (color), con casos borde reales.
+  const doc = blank("Prueba pintura", 900, 700, "#f7f2e8");
+  const grain = layer("graphic", "Grano renombrado", { style: "patGrain", x: 0, y: 0, width: 900, height: 700, ink: "#14192b" });
+  const rule = layer("graphic", "Regla", { style: "ruleLine", x: 80, y: 120, width: 400, height: 8, color: "#14192b" });
+  const corrected = layer("graphic", "Puntos corregidos", { style: "patPolka", x: 0, y: 0, width: 900, height: 700, ink: "#2c8c8e" });
+  const comicComet = layer("graphic", "Cometa con borde", {
+    style: "cometIcon", x: 100, y: 200, width: 140, height: 114, color: "#e7b944", ink: "#14192b",
+    design: { badgeBorderWidth: 4 },
+  });
+  doc.layers.push(grain, rule, corrected, comicComet);
+
+  const recipe = {
+    name: "Prueba pintura",
+    base: { type: "blank", width: 900, height: 700 },
+    changes: [
+      { op: "add", kind: "graphic", name: "Grano", set: { style: "patGrain", color: "#2c8c8e" } },
+      { op: "edit", layer: "Grano", set: { name: "Grano renombrado" } },
+      { op: "add", kind: "graphic", name: "Regla", set: { style: "ruleLine", ink: "#d9584f" } },
+      // Primero manda color por error en patPolka, pero luego otro paso corrige con ink -> no debe avisar.
+      { op: "add", kind: "graphic", name: "Puntos corregidos", set: { style: "patPolka", color: "#ff0000" } },
+      { op: "edit", layer: "Puntos corregidos", set: { ink: "#2c8c8e" } },
+      // En un gráfico con borde cómic sin badgeBorderColor, ink pinta el borde -> no es falso positivo.
+      { op: "add", kind: "graphic", name: "Cometa con borde", set: { style: "cometIcon", ink: "#14192b", design: { badgeBorderWidth: 4 } } },
+    ],
+  };
+
+  const warnings = wrongPaintFieldWarnings(recipe, doc);
+  assert.equal(warnings.length, 2);
+  assert.deepEqual(
+    warnings.map(({ layer: name, code, style, sentField, expectedField, ignoredValue }) => ({
+      layer: name, code, style, sentField, expectedField, ignoredValue,
+    })),
+    [
+      { layer: "Grano renombrado", code: "WRONG_PAINT_FIELD", style: "patGrain", sentField: "color", expectedField: "ink", ignoredValue: "#2c8c8e" },
+      { layer: "Regla", code: "WRONG_PAINT_FIELD", style: "ruleLine", sentField: "ink", expectedField: "color", ignoredValue: "#d9584f" },
+    ],
+  );
+  // Es un aviso accionable (no info), porque el color solicitado se perdió silenciosamente.
+  assert.equal(isInfoWarning(warnings[0]), false);
+  assert.match(warnings[0].hint, /ink: "#2c8c8e"/);
 });

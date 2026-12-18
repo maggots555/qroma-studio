@@ -5355,6 +5355,205 @@ test("el MCP expone pivote de giro en add/edit y la operación rotate alrededor 
   }
 });
 
+/** Comprueba por MCP `style-word` con `line`, aviso `DETACHED_UNIT` con `\u00a0` en texto plano/estilizado y pista de área útil en `shoutBubble`. */
+test("el MCP soporta style-word por renglón, avisa unidades separadas (DETACHED_UNIT) y documenta el área útil de shoutBubble", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. El catálogo compacto expone `line` y `note` en style-word, y el área interior útil en shoutBubble.
+    const catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["formas", "esquema"], compacto: true },
+    });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const catalogData = toolData(catalog) as {
+      partes: {
+        formas: { styles: { notes: Record<string, { note?: string }> } };
+        esquema: { schema: { operations: Record<string, { optional?: string[]; note?: string }> } };
+      };
+    };
+    expect(catalogData.partes.esquema.schema.operations["style-word"]?.optional).toContain("line");
+    expect(catalogData.partes.esquema.schema.operations["style-word"]?.note).toContain("line");
+    expect(catalogData.partes.formas.styles.notes.shoutBubble?.note).toContain("57 %");
+
+    // 2. style-word con `line: 0` estiliza todo el primer renglón y DETACHED_UNIT avisa cuando "80 %" se parte entre líneas.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Renglón y unidad separada",
+          base: { type: "blank", width: 900, height: 700, color: "#f7f2e8" },
+          changes: [
+            {
+              op: "add", kind: "text", name: "Tarjeta",
+              set: {
+                x: 80, y: 80, width: 520, height: 180,
+                font: "Atkinson Hyperlegible Next", fontSize: 26, ink: "#14192b",
+                text: "CUESTIÓN DE 30 MINUTOS\nSi el asteroide llega antes, cae al océano.",
+                design: { leading: 1.3 },
+              },
+            },
+            {
+              op: "style-word", layer: "Tarjeta", line: 0,
+              set: { bold: true, ink: "#14192b", highlight: "#e7b944" },
+            },
+            {
+              op: "add", kind: "text", name: "Dato partido",
+              set: {
+                x: 80, y: 310, width: 344, height: 180,
+                font: "Atkinson Hyperlegible Next", fontSize: 28, ink: "#14192b",
+                text: "Esto consumió más del 80 % de toda la historia terrestre.",
+                design: { leading: 1.3 },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: Array<{ code: string; layer: string; severity?: string; pair?: string; suggestion?: string }>;
+      layers: Array<{ name: string; text?: { words?: Array<{ index: number; text: string; highlight?: string }> } }>;
+    };
+    const cardWords = report.layers.find((entry) => entry.name === "Tarjeta")?.text?.words ?? [];
+    expect(cardWords.slice(0, 4).every((word) => word.highlight === "#e7b944")).toBe(true);
+    expect(cardWords[4]?.highlight).toBeUndefined();
+
+    const detached = report.warnings.find((w) => w.code === "DETACHED_UNIT");
+    expect(detached).toMatchObject({
+      code: "DETACHED_UNIT",
+      layer: "Dato partido",
+      severity: "info",
+      pair: "80 %",
+      suggestion: "80\u00a0%",
+    });
+
+    // 3. Al unir con espacio inseparable (\u00a0), incluso con style-word activo (wordTextLayout), "80\u00a0%" no se parte y DETACHED_UNIT desaparece.
+    const fixed = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Unidad unida con wordStyles",
+          base: { type: "blank", width: 900, height: 700, color: "#f7f2e8" },
+          changes: [
+            {
+              op: "add", kind: "text", name: "Dato unido",
+              set: {
+                x: 80, y: 310, width: 344, height: 180,
+                font: "Atkinson Hyperlegible Next", fontSize: 28, ink: "#14192b",
+                text: "Esto consumió más del 80\u00a0% de toda la historia terrestre.",
+                design: { leading: 1.3 },
+              },
+            },
+            {
+              op: "style-word", layer: "Dato unido", match: "80 %",
+              set: { bold: true, ink: "#2c8c8e" },
+            },
+          ],
+        },
+      },
+    });
+    expect(fixed.isError, JSON.stringify(fixed.content)).not.toBe(true);
+    const fixedReport = toolData(fixed) as {
+      warnings: Array<{ code: string }>;
+      layers: Array<{ name: string; text?: { lines: Array<{ text: string }> } }>;
+    };
+    expect(fixedReport.warnings.some((w) => w.code === "DETACHED_UNIT")).toBe(false);
+    const joinedLines = fixedReport.layers.find((entry) => entry.name === "Dato unido")?.text?.lines ?? [];
+    expect(joinedLines.some((line) => line.text.includes("80\u00a0%"))).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP `offsetX`/`offsetY` en `anchor`, íconos astronómicos (`planetIcon`, `cometIcon`) y aviso `WRONG_PAINT_FIELD`. */
+test("el MCP soporta offsetX/offsetY en anchor, íconos astronómicos y avisa WRONG_PAINT_FIELD en gráficos", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. El catálogo compacto expone offsetX/offsetY en anchor, planetIcon/cometIcon en Infografía y nota de cometIcon.
+    const catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["formas", "esquema"], compacto: true },
+    });
+    expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
+    const catalogData = toolData(catalog) as {
+      partes: {
+        formas: { styles: { graphic: Record<string, string[]>; notes: Record<string, { note?: string }> } };
+        esquema: { schema: { operations: Record<string, { optional?: string[]; note?: string }> } };
+      };
+    };
+    expect(catalogData.partes.esquema.schema.operations.anchor?.optional).toEqual(
+      expect.arrayContaining(["offsetX", "offsetY"]),
+    );
+    expect(catalogData.partes.formas.styles.graphic["Infografía"]).toEqual(
+      expect.arrayContaining(["planetIcon", "cometIcon"]),
+    );
+    expect(catalogData.partes.formas.styles.notes.cometIcon?.note).toContain("abajo a la izquierda");
+
+    // 2. Mide anchor con offsetX/offsetY sobre planetIcon/cometIcon y verifica WRONG_PAINT_FIELD en patGrain y ruleLine.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Desfase y pintura gráfica",
+          base: { type: "blank", width: 900, height: 700, color: "#14192b" },
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Grano mal pintado",
+              set: { style: "patGrain", x: 0, y: 0, width: 900, height: 700, color: "#f7f2e8", opacity: 0.12 },
+            },
+            {
+              op: "add", kind: "graphic", name: "Regla mal pintada",
+              set: { style: "ruleLine", x: 80, y: 100, width: 740, height: 8, ink: "#e7b944", design: { stroke: 100 } },
+            },
+            {
+              op: "add", kind: "graphic", name: "Planeta",
+              set: { style: "planetIcon", x: 200, y: 200, width: 200, height: 150, color: "#2c8c8e" },
+            },
+            {
+              op: "add", kind: "graphic", name: "Cometa",
+              set: {
+                style: "cometIcon", x: 0, y: 0, width: 100, height: 80, color: "#e7b944", ink: "#f7f2e8",
+                design: { badgeBorderWidth: 4 },
+              },
+            },
+            {
+              op: "anchor", layer: "Cometa", to: "Planeta",
+              side: "center", place: "inside", gap: 0, offsetX: -24, offsetY: 16,
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      warnings: Array<{ code: string; layer: string; style?: string; sentField?: string; expectedField?: string; ignoredValue?: string }>;
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number } }>;
+    };
+
+    // Planeta (200, 200, 200x150) centro (300, 275). Cometa 100x80 centrado (250, 235) + (-24, 16) = (226, 251).
+    expect(report.layers.find((entry) => entry.name === "Cometa")?.bounds).toEqual({
+      x: 226, y: 251, width: 100, height: 80,
+    });
+
+    const paintWarnings = report.warnings.filter((w) => w.code === "WRONG_PAINT_FIELD");
+    expect(paintWarnings).toHaveLength(2);
+    expect(paintWarnings[0]).toMatchObject({
+      layer: "Grano mal pintado", code: "WRONG_PAINT_FIELD", style: "patGrain",
+      sentField: "color", expectedField: "ink", ignoredValue: "#f7f2e8",
+    });
+    expect(paintWarnings[1]).toMatchObject({
+      layer: "Regla mal pintada", code: "WRONG_PAINT_FIELD", style: "ruleLine",
+      sentField: "ink", expectedField: "color", ignoredValue: "#e7b944",
+    });
+    // Cometa con borde cómic sin badgeBorderColor usa ink como respaldo de borde: no dispara falso positivo.
+    expect(paintWarnings.some((w) => w.layer === "Cometa")).toBe(false);
+  } finally {
+    await client.close();
+  }
+});
+
+
+
 
 
 

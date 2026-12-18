@@ -89,7 +89,11 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
       words = [];
     }
 
-    for (const run of runs) {
+    // Un espacio inseparable (\u00a0 o \u202f) une dos palabras en el mismo bloque indivisible al envolver renglones.
+    const nonBreakingSpace = /^[\u00a0\u202f]+$/u;
+
+    for (let runIndex = 0; runIndex < runs.length; runIndex += 1) {
+      const run = runs[runIndex];
       if (/^[\r\n\u2028\u2029]/u.test(run.text)) {
         finishLine();
         continue;
@@ -101,8 +105,20 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
         spaces += run.text;
         continue;
       }
-      // Primero intenta saltar por palabra. Si una sola palabra queda ancha, se reduce la capa completa.
-      if (words.length && width + gap + metrics.width > item.width) finishLine();
+      // Calcula el ancho completo del bloque unido por espacios inseparables (ej. "80\u00a0%") antes de decidir el salto.
+      let clusterWidth = metrics.width;
+      let lookAhead = runIndex;
+      while (lookAhead + 2 < runs.length) {
+        const spaceRun = runs[lookAhead + 1];
+        const nextWordRun = runs[lookAhead + 2];
+        if (spaceRun.index >= 0 || !nonBreakingSpace.test(spaceRun.text) || nextWordRun.index < 0) break;
+        const spaceMetrics = measure(spaceRun.text, spaceRun.bold, spaceRun.italic, spaceRun.requestedSize * scale);
+        const nextMetrics = measure(nextWordRun.text, nextWordRun.bold, nextWordRun.italic, nextWordRun.requestedSize * scale);
+        clusterWidth += spaceMetrics.width + nextMetrics.width;
+        lookAhead += 2;
+      }
+      // Primero intenta saltar por bloque indivisible. Nunca parte justo después de un espacio inseparable.
+      if (words.length && !nonBreakingSpace.test(spaces) && width + gap + clusterWidth > item.width) finishLine();
       words.push({ ...run, x: width + gap, width: metrics.width, fontSize });
       width += gap + metrics.width;
       text += spaces + run.text;

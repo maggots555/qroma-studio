@@ -191,20 +191,23 @@ export function referenceBox(item: LayerData, word?: number, place: AnchorPlace 
 }
 
 /**
- * Calcula el parche de posición (y de tamaño cuando `fit` es true) para anclar `item` respecto a `target`.
- * Si `place` es `"inside"` sobre un globo, usa su `contentBox` sin la cola ni los picos.
+ * Calcula el parche de posición (y de tamaño cuando `fit` es true) para anclar `item` respecto a `target`,
+ * sumando al final un desplazamiento fino opcional (`offsetX`, `offsetY`) en píxeles del anuncio.
+ * Si `place` es `"inside"` sobre un globo o forma contenedor, usa su `contentBox` sin la cola ni los picos.
  * Lo comparten `AnchorFields` en la pantalla del editor y `agentComposition` en recetas, BYOK y MCP.
  */
 export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap, word, fit = false }: {
+  { side, place = "outside", gap, word, fit = false, offsetX = 0, offsetY = 0 }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap: number;
     word?: number;
     fit?: boolean;
+    offsetX?: number;
+    offsetY?: number;
   },
 ): { x: number; y: number; width?: number; height?: number } {
   if (side === "center" && place !== "inside") throw Error("center solo se usa con place inside.");
@@ -213,10 +216,13 @@ export function anchorLayerPatch(
   }
   const box = isConnector(target) && word === undefined
     ? layerSelectionBounds([target], layers)! : referenceBox(target, word, place);
-  if (fit) return insetBox(item, box, gap);
-  return place === "inside"
-    ? insetOrigin(item, box, side, gap)
-    : anchorOrigin(item, box, side === "center" ? "right" : side, gap);
+  const base = fit
+    ? insetBox(item, box, gap)
+    : place === "inside"
+      ? insetOrigin(item, box, side, gap)
+      : anchorOrigin(item, box, side === "center" ? "right" : side, gap);
+  // Suma el desfase fino opcional en píxeles del anuncio sin alterar el tamaño ajustado por fit.
+  return offsetX || offsetY ? { ...base, x: base.x + offsetX, y: base.y + offsetY } : base;
 }
 
 export type PhraseMeasure = {

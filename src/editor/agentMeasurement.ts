@@ -26,15 +26,14 @@ import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
-import { highlightSplitWarnings, type HighlightSplitWarning } from "./highlightSplitWarning";
-import { orphanWordWarnings, type OrphanWordWarning } from "./orphanWordWarning";
-import { wordBreakWarnings, type WordBreakWarning } from "./wordBreakWarning";
+import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
+import type { WrongPaintFieldWarning } from "./paintFieldWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | WordBreakWarning | HighlightSplitWarning | OrphanWordWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | ContrastWarning | (LayerReference & (
+type MeasurementWarning = LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | (LayerReference & (
   | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
   | { code: "TEXT_CLIPPED" }
   | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
@@ -403,9 +402,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
           });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
-        warnings.push(...wordBreakWarnings(item.name, index, item.text, text.lines));
-        warnings.push(...highlightSplitWarnings(item.name, index, item.text, text.words));
-        if (!text.clipped) warnings.push(...orphanWordWarnings(item.name, index, item.text, text.lines));
+        warnings.push(...textLineWarnings(item.name, index, item.text, text));
       }
 
       // El texto usa sus renglones. En logos y distintivos importa toda la caja, incluido su gráfico.

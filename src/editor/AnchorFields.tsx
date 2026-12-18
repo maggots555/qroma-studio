@@ -35,6 +35,8 @@ export function AnchorFields({
   const [place, setPlace] = useState<AnchorPlace>("outside");
   const [side, setSide] = useState<InsetSide>("right");
   const [gap, setGap] = useState(8);
+  const [offsetX, setOffsetX] = useState(0);
+  const [offsetY, setOffsetY] = useState(0);
   const [fit, setFit] = useState(false);
   const [word, setWord] = useState("");
   const [fontsReady, setFontsReady] = useState(false);
@@ -60,10 +62,12 @@ export function AnchorFields({
   const usesInnerContentBox = Boolean(target && place === "inside" && word === "" && layerContentBounds(target));
   if (!target) return null;
 
-  /** Aplica el anclaje una sola vez. Escribe X e Y, y también ancho/alto si está activo el ajuste interior. */
+  /** Aplica el anclaje una sola vez. Escribe X e Y (sumando el desfase fino), y ancho/alto si está activo el ajuste interior. */
   function apply() {
     const chosen = word === "" ? undefined : Number(word);
-    onMove(anchorLayerPatch(item, target, layers, { side, place, gap, word: chosen, fit: canFitInside && fit }));
+    onMove(anchorLayerPatch(item, target, layers, {
+      side, place, gap, word: chosen, fit: canFitInside && fit, offsetX, offsetY,
+    }));
   }
 
   return (
@@ -120,6 +124,8 @@ export function AnchorFields({
       {(side !== "center" || fit) && (
         <NumberField label={margin ? "Margen" : "Separación"} value={gap} min={0} max={8192} onChange={setGap} />
       )}
+      <NumberField label="Desfase X" value={offsetX} min={-8192} max={8192} onChange={setOffsetX} />
+      <NumberField label="Desfase Y" value={offsetY} min={-8192} max={8192} onChange={setOffsetY} />
       <button type="button" onClick={apply}>Anclar</button>
       <p className="anchor-note">
         {usesInnerContentBox

@@ -4,6 +4,7 @@ import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
+import { wrongPaintFieldWarnings } from "./paintFieldWarning";
 import {
   compactMeasurementReport, countWarningsBySeverity, orderMeasurementReport, warningsOnlyMeasurementReport,
 } from "./compactMeasurement";
@@ -46,6 +47,14 @@ function formatMeasurementOutput(
   return compact ? compactMeasurementReport(full) : full;
 }
 
+/** Reúne los avisos derivados de la receta aplicada (`CLEAR_LIGHT_ON_DARK` y `WRONG_PAINT_FIELD`). */
+async function recipeAuditWarnings(input: unknown, doc: TemplateDocument) {
+  return [
+    ...await clearLightOnDarkWarnings(input, doc),
+    ...wrongPaintFieldWarnings(input, doc),
+  ];
+}
+
 /** Aplica una receta con sus imágenes y devuelve las medidas junto con las claves que conserva el origen. */
 export async function measureComposition(
   input: unknown,
@@ -60,8 +69,8 @@ export async function measureComposition(
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
   const report = await measureDocument(doc, originalLayerIds);
-  // El aviso nombra la capa ya compuesta. No impide exportar: informa, como el texto recortado.
-  const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
+  // Los avisos de receta nombran la capa ya compuesta. No impiden exportar: informan, como el texto recortado.
+  const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
   return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
 }
@@ -316,7 +325,7 @@ export async function measureInBrowser(
   const originalLayerIds = currentDoc && new Set(currentDoc.layers.map(({ id }) => id));
   const doc = await compose(input, undefined, undefined, currentDoc);
   const report = await measureDocument(doc, originalLayerIds);
-  const warnings = [...report.warnings, ...await clearLightOnDarkWarnings(input, doc)];
+  const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
   return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
 }
@@ -381,7 +390,7 @@ export async function measureSeries(
       slideWidth = doc.width;
       slideHeight = doc.height;
       report = await measureDocument(doc, originalLayerIds);
-      warnings = [...report.warnings, ...await clearLightOnDarkWarnings(item.recipe, doc)];
+      warnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
     } catch (error) {
       // Incluye el número/nombre de la lámina y separa pasos de shared vs pasos propios para depurar al instante.
       throw Error(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
