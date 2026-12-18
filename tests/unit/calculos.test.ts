@@ -43,6 +43,7 @@ import {
   contentBoxGraphicStyles, contentZoneOptionsFor, hasShapeContentBox, layerContentBounds, layerContentZones, shapeContentBounds,
 } from "../../src/editor/shapeContentBox";
 import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "../../src/editor/textDecorative";
+import { anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox } from "../../src/editor/textAnchorSpan";
 import { coveredTextWarnings } from "../../src/editor/textCoverageWarning";
 import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument } from "../../src/editor/layerGroups";
 import { insetBox } from "../../src/editor/layerLayout";
@@ -3925,4 +3926,86 @@ test("callouts técnicos en conectores: pines interiores fijos al optimizar, lla
   assert.equal(optimized!.patch.connector?.end?.x, 0.52);
   assert.equal(optimized!.patch.connector?.end?.y, 0.44);
   assert.equal(optimized!.crossings, 0);
+});
+
+test("anclaje por frase, renglón y fitWidth: resolución pura, rotación compartida y esquema de receta", () => {
+  const title = layer("text", "Titular", {
+    x: 80, y: 140, width: 920, height: 150, rotation: -4,
+    text: "De la chispa al cartel\nen tres pasos claros",
+  });
+  // Simula las cajas locales medidas de las 9 palabras del titular (5 en renglón 0 y 4 en renglón 1).
+  const mockWords = [
+    { index: 0, text: "De", line: 0, x: 0, y: 0, width: 70, height: 60 },
+    { index: 1, text: "la", line: 0, x: 84, y: 0, width: 52, height: 60 },
+    { index: 2, text: "chispa", line: 0, x: 150, y: 0, width: 170, height: 60 },
+    { index: 3, text: "al", line: 0, x: 334, y: 0, width: 50, height: 60 },
+    { index: 4, text: "cartel", line: 0, x: 398, y: 0, width: 152, height: 60 },
+    { index: 5, text: "en", line: 1, x: 0, y: 68, width: 66, height: 60 },
+    { index: 6, text: "tres", line: 1, x: 80, y: 68, width: 108, height: 60 },
+    { index: 7, text: "pasos", line: 1, x: 202, y: 68, width: 154, height: 60 },
+    { index: 8, text: "claros", line: 1, x: 370, y: 68, width: 162, height: 60 },
+  ];
+
+  // 1. match resuelve la unión exacta de las 3 palabras consecutivas ("tres pasos claros": x 80..532, width 452).
+  assert.equal(hasTextSpanSelector({ match: "tres pasos claros" }), true);
+  assert.equal(hasTextSpanSelector({}), false);
+  const phraseBox = resolveTextSpanLocalBox(title, mockWords, { match: "TRES PASOS CLAROS" });
+  assert.deepEqual(phraseBox, { x: 80, y: 68, width: 452, height: 60 });
+
+  // 2. line: 1 resuelve todo el segundo renglón ("en tres pasos claros": x 0..532, width 532).
+  const lineBox = resolveTextSpanLocalBox(title, mockWords, { line: 1 });
+  assert.deepEqual(lineBox, { x: 0, y: 68, width: 532, height: 60 });
+
+  // 3. anchorSpanTargetWidth usa el ancho local exacto si la pincelada comparte inclinación con el texto,
+  //    descuenta gap*2 en inside+center y usa el AABB cuando la rotación difiere.
+  const sameAngleWidth = anchorSpanTargetWidth({
+    item: { rotation: -4 },
+    target: { rotation: -4 },
+    targetBox: { x: 150, y: 200, width: 490, height: 90 },
+    localSpanWidth: 452,
+    place: "outside",
+    side: "bottom",
+    gap: 6,
+  });
+  assert.equal(sameAngleWidth, 452);
+
+  const insideHighlightWidth = anchorSpanTargetWidth({
+    item: { rotation: 0 },
+    target: { rotation: 0 },
+    targetBox: { x: 150, y: 200, width: 452, height: 60 },
+    localSpanWidth: 452,
+    place: "inside",
+    side: "center",
+    gap: 10,
+  });
+  assert.equal(insideHighlightWidth, 432);
+
+  const diffAngleWidth = anchorSpanTargetWidth({
+    item: { rotation: 0 },
+    target: { rotation: -4 },
+    targetBox: { x: 150, y: 200, width: 490, height: 90 },
+    localSpanWidth: 452,
+    place: "outside",
+    side: "bottom",
+    gap: 4,
+  });
+  assert.equal(diffAngleWidth, 490);
+
+  // 4. Esquema Zod y normalización de alias (frase, renglon, ajustarAncho) y rechazos por mezcla de selectores.
+  const schema = anchorChangeSchema(layerSchema.shape.name.min(1));
+  const norm = normalizeRecipe({
+    name: "Subrayado frase",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [
+      { op: "anchor", layer: "Trazo", set: { to: "Titular", frase: "tres pasos claros", side: "abajo", gap: 4, ajustarAncho: true } },
+    ],
+  }) as { changes: unknown[] };
+  const parsed = schema.parse(norm.changes[0]);
+  assert.equal(parsed.match, "tres pasos claros");
+  assert.equal(parsed.side, "bottom");
+  assert.equal(parsed.fitWidth, true);
+
+  assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "center", place: "inside", gap: 0, fit: true, fitWidth: true }));
+  assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "bottom", gap: 4, word: 0, match: "tres" }));
+  assert.throws(() => schema.parse({ op: "anchor", layer: "A", to: "B", side: "bottom", gap: 4, occurrence: 2 }));
 });

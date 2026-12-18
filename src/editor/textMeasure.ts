@@ -9,6 +9,10 @@ import {
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { layerContentBounds, type ContentZoneName } from "./shapeContentBox";
+import {
+  anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox, validateTextSpanSelector,
+  type TextSpanSelector,
+} from "./textAnchorSpan";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
@@ -171,9 +175,31 @@ export function localWordBoxes(item: LayerData): LocalWord[] {
 }
 
 /**
+ * Resuelve la caja de referencia (en píxeles del anuncio) y, cuando el objetivo es un tramo de texto
+ * (`word`, `match` o `line`), también devuelve su ancho local exacto antes de rotar para `fitWidth`.
+ */
+function referenceSpanBox(
+  item: LayerData,
+  options: TextSpanSelector & { place?: AnchorPlace; zone?: ContentZoneName },
+): { box: Bounds; localWidth?: number } {
+  const place = options.place ?? "outside";
+  validateTextSpanSelector(options);
+  if (options.zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
+  if (hasTextSpanSelector(options)) {
+    const local = resolveTextSpanLocalBox(item, localWordBoxes(item), options);
+    return { box: localBoxOnLayer(item, local), localWidth: local.width };
+  }
+  if (place === "inside") {
+    const contentBox = layerContentBounds(item, options.zone);
+    if (contentBox) return { box: contentBox };
+  }
+  return { box: layerBounds(item) };
+}
+
+/**
  * Caja de la capa completa, de su zona útil interior (en globos, rectángulos con borde y formas contenedor
  * como sellos, círculos, boletos o marcos polaroid cuando `place` es `"inside"`, admitiendo además una `zone`
- * nombrada como `"stub"` o `"caption"`) o de una de sus palabras, en píxeles del diseño.
+ * nombrada como `"stub"` o `"caption"`) o de una palabra/frase/renglón, en píxeles del diseño.
  * Sirve para anclar otra capa sin volver a dibujar el lienzo.
  */
 export function referenceBox(
@@ -181,40 +207,34 @@ export function referenceBox(
   word?: number,
   place: AnchorPlace = "outside",
   zone?: ContentZoneName,
+  span?: Omit<TextSpanSelector, "word">,
 ): Bounds {
-  if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
-  if (zone !== undefined && word !== undefined) throw Error("No combines zone con word en el mismo anclaje.");
-  if (word === undefined) {
-    // Al anclar por dentro de un globo, viñeta con borde o forma contenedor, usa su caja segura interior (o zona elegida).
-    if (place === "inside") {
-      const contentBox = layerContentBounds(item, zone);
-      if (contentBox) return contentBox;
-    }
-    return layerBounds(item);
-  }
-  if (!acceptsWordStyles(item)) throw Error("La palabra solo se usa cuando la referencia es texto o distintivo sin imagen.");
-  const local = localWordBoxes(item).find((entry) => entry.index === word);
-  if (!local) throw Error(`La capa «${item.name}» no tiene la palabra ${word}.`);
-  return localBoxOnLayer(item, local);
+  return referenceSpanBox(item, { word, ...span, place, zone }).box;
 }
 
 /**
- * Calcula el parche de posición (y de tamaño cuando `fit` es true) para anclar `item` respecto a `target`,
+ * Calcula el parche de posición (y de tamaño cuando `fit` o `fitWidth` está activo) para anclar `item` respecto a `target`,
  * sumando al final un desplazamiento fino opcional (`offsetX`, `offsetY`) en píxeles del anuncio.
- * Si `place` es `"inside"` sobre un globo o forma contenedor, usa su `contentBox` (o la subzona `zone` pedida).
+ * Admite palabra (`word`), frase consecutiva (`match` + `occurrence`), renglón (`line`) o subzona (`zone`).
+ * Con `fitWidth: true`, iguala `width` al ancho exacto de la referencia conservando la altura de la capa
+ * (ideal para subrayados `underline` o resaltadores `highlighter`).
  * Lo comparten `AnchorFields` en la pantalla del editor y `agentComposition` en recetas, BYOK y MCP.
  */
 export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap, word, zone, fit = false, offsetX = 0, offsetY = 0 }: {
+  { side, place = "outside", gap, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0 }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap: number;
     word?: number;
+    match?: string;
+    occurrence?: number;
+    line?: number;
     zone?: ContentZoneName;
     fit?: boolean;
+    fitWidth?: boolean;
     offsetX?: number;
     offsetY?: number;
   },
@@ -223,16 +243,30 @@ export function anchorLayerPatch(
   if (fit && (place !== "inside" || side !== "center")) {
     throw Error("fit solo se usa con place inside y side center.");
   }
+  if (fit && fitWidth) throw Error("No combines fit con fitWidth: fit ya ajusta ancho y alto.");
+  const spanSelector: TextSpanSelector = { word, match, occurrence, line };
+  validateTextSpanSelector({ ...spanSelector, zone });
   if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
-  if (zone !== undefined && word !== undefined) throw Error("No combines zone con word en el mismo anclaje.");
-  const box = isConnector(target) && word === undefined && zone === undefined
-    ? layerSelectionBounds([target], layers)! : referenceBox(target, word, place, zone);
+  const resolved = isConnector(target) && !hasTextSpanSelector(spanSelector) && zone === undefined
+    ? { box: layerSelectionBounds([target], layers)! }
+    : referenceSpanBox(target, { ...spanSelector, place, zone });
+  const { box, localWidth } = resolved;
+  const sizedWidth = fitWidth
+    ? anchorSpanTargetWidth({ item, target, targetBox: box, localSpanWidth: localWidth, place, side, gap })
+    : undefined;
+  const effectiveItem = sizedWidth !== undefined ? { ...item, width: sizedWidth } : item;
   const base = fit
     ? insetBox(item, box, gap)
     : place === "inside"
-      ? insetOrigin(item, box, side, gap)
-      : anchorOrigin(item, box, side === "center" ? "right" : side, gap);
-  // Suma el desfase fino opcional en píxeles del anuncio sin alterar el tamaño ajustado por fit.
+      ? {
+        ...insetOrigin(effectiveItem, box, side, gap),
+        ...(sizedWidth !== undefined && { width: sizedWidth }),
+      }
+      : {
+        ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
+        ...(sizedWidth !== undefined && { width: sizedWidth }),
+      };
+  // Suma el desfase fino opcional en píxeles del anuncio sin alterar el tamaño ajustado por fit/fitWidth.
   return offsetX || offsetY ? { ...base, x: base.x + offsetX, y: base.y + offsetY } : base;
 }
 

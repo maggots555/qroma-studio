@@ -14,7 +14,7 @@ export const shapeNotes: Record<string, string> = {
   ribbon: "Solo dibujo. El texto va en otra capa.",
   seal: "Solo dibujo. El texto va en otra capa.",
   priceTag: "Solo dibujo. El texto va en otra capa.",
-  ticket: "Boleto con zonas main y stub (anchor zone). Incluye muescas laterales y perforaciones verticales (~74 %); el texto va en otra capa.",
+  ticket: "Zonas main y stub. Boleto con muescas laterales y perforaciones verticales (~74 %); usa anchor con zone y el texto va en otra capa.",
   speechBubble: "Globo de diálogo editable (el texto va en otra capa). Ajusta la cola con design.bubbleTailSide (bottom, top, left, right, none) y design.bubbleTailOffset (15 a 85 %), y agrega borde cómic con design.badgeBorderWidth y design.badgeBorderColor. Usa anchor con place inside o consulta contentBox al medir para centrar el texto en el cuerpo sin la cola.",
   thoughtBubble: `Nube (área interior útil ~${thoughtRatios.widthPercent} % × ${thoughtRatios.heightWithTailPercent}–${thoughtRatios.heightWithoutTailPercent} %; texto aparte). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se ignora la cola.`,
   shoutBubble: `Grito (área interior útil ~${shoutRatios.widthPercent} % × ${shoutRatios.heightWithTailPercent}–${shoutRatios.heightWithoutTailPercent} %; texto aparte). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se respetan los picos interiores.`,

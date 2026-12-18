@@ -5,7 +5,7 @@ import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
 import { contentZoneOptionsFor, layerContentBounds, type ContentZoneName } from "./shapeContentBox";
 import { anchorLayerPatch, localWordBoxes } from "./textMeasure";
-import { acceptsWordStyles } from "./wordStyles";
+import { acceptsWordStyles, resolveStyleWordIndices, textLineWordRanges } from "./wordStyles";
 import "./AnchorFields.css";
 
 const outsideSides: { id: AnchorSide; label: string }[] = [
@@ -21,6 +21,8 @@ const insideSides: { id: InsetSide; label: string }[] = [
 
 /**
  * Coloca la capa seleccionada junto a otra, o dentro de ella con un margen, y escribe X e Y.
+ * Admite anclar a la capa completa, a una subzona de una forma compuesta, o a una palabra,
+ * frase o renglón de texto, pudiendo igualar el ancho exacto (`fitWidth`) para subrayados o resaltadores.
  * No guarda la relación: si después se mueve la referencia, hay que anclar otra vez.
  */
 export function AnchorFields({
@@ -38,14 +40,32 @@ export function AnchorFields({
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
   const [fit, setFit] = useState(false);
+  const [fitWidth, setFitWidth] = useState(false);
+  // Guarda "" (toda la capa), un índice de palabra ("0", "1"...) o un renglón ("line:0", "line:1"...).
   const [word, setWord] = useState("");
+  const [phrase, setPhrase] = useState("");
   const [zone, setZone] = useState<ContentZoneName | "">("");
   const [fontsReady, setFontsReady] = useState(false);
   const target = others.find((layer) => layer.id === targetId) ?? others[0];
-  // Las palabras se ofrecen cuando la referencia es texto o distintivo sin imagen. El resto usa la caja completa.
-  const words = fontsReady && target && acceptsWordStyles(target) ? localWordBoxes(target) : [];
+  // Las palabras, renglones y frases se ofrecen cuando la referencia es texto o distintivo sin imagen.
+  const isTextTarget = Boolean(target && acceptsWordStyles(target));
+  const words = fontsReady && target && isTextTarget ? localWordBoxes(target) : [];
+  const lineRanges = target && isTextTarget
+    ? textLineWordRanges(target.text).filter((entry) => entry.indices.length > 0)
+    : [];
+  const trimmedPhrase = phrase.trim();
+  // Comprueba en vivo que la frase escrita exista en el texto para avisar antes de pulsar «Anclar».
+  let phraseError: string | null = null;
+  if (trimmedPhrase && target && isTextTarget) {
+    try {
+      resolveStyleWordIndices(target.text, { match: trimmedPhrase });
+    } catch (error) {
+      phraseError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  const hasTextTargetSelection = Boolean(word !== "" || trimmedPhrase);
   // Zonas interiores nombradas para formas compuestas (ej. main/stub en ticket o window/caption en polaroidFrame).
-  const zones = target && place === "inside" && word === "" ? contentZoneOptionsFor(target) : [];
+  const zones = target && place === "inside" && !hasTextTargetSelection ? contentZoneOptionsFor(target) : [];
   const activeZone = zones.some((option) => option.id === zone) ? zone as ContentZoneName : zones[0]?.id;
 
   useEffect(() => {
@@ -62,15 +82,30 @@ export function AnchorFields({
 
   const sides = place === "inside" ? insideSides : outsideSides;
   const canFitInside = place === "inside" && side === "center";
-  const margin = place === "inside" && (side !== "center" || fit);
-  const usesInnerContentBox = Boolean(target && place === "inside" && word === "" && layerContentBounds(target));
+  const effectiveFit = canFitInside && fit;
+  const effectiveFitWidth = !effectiveFit && fitWidth;
+  const margin = place === "inside" && (side !== "center" || effectiveFit || effectiveFitWidth);
+  const usesInnerContentBox = Boolean(target && place === "inside" && !hasTextTargetSelection && layerContentBounds(target));
   if (!target) return null;
 
-  /** Aplica el anclaje una sola vez. Escribe X e Y (sumando el desfase fino), y ancho/alto si está activo el ajuste interior. */
+  /** Aplica el anclaje una sola vez. Escribe X e Y (sumando el desfase fino) y el tamaño si aplica fit o fitWidth. */
   function apply() {
-    const chosen = word === "" ? undefined : Number(word);
+    const match = trimmedPhrase || undefined;
+    const isLine = !match && word.startsWith("line:");
+    const line = isLine ? Number(word.slice("line:".length)) : undefined;
+    const chosenWord = !match && !isLine && word !== "" ? Number(word) : undefined;
     onMove(anchorLayerPatch(item, target, layers, {
-      side, place, gap, word: chosen, zone: activeZone, fit: canFitInside && fit, offsetX, offsetY,
+      side,
+      place,
+      gap,
+      word: chosenWord,
+      match,
+      line,
+      zone: activeZone,
+      fit: effectiveFit,
+      fitWidth: effectiveFitWidth,
+      offsetX,
+      offsetY,
     }));
   }
 
@@ -81,6 +116,7 @@ export function AnchorFields({
         <select aria-label="Capa de referencia" value={target.id} onChange={(event) => {
           setTargetId(event.target.value);
           setWord("");
+          setPhrase("");
           setZone("");
         }}>
           {others.map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
@@ -124,27 +160,79 @@ export function AnchorFields({
       )}
       {canFitInside && (
         <label className="check">
-          <input type="checkbox" checked={fit} onChange={(event) => setFit(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={fit}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setFit(checked);
+              if (checked) setFitWidth(false);
+            }}
+          />
           Ajustar al tamaño interior
         </label>
       )}
-      {words.length > 0 && (
-        <label>
-          Palabra
-          <select aria-label="Palabra de referencia" value={word} onChange={(event) => setWord(event.target.value)}>
-            <option value="">Toda la capa</option>
-            {words.map((entry) => (
-              <option key={entry.index} value={entry.index}>{entry.index} · {entry.text}</option>
-            ))}
-          </select>
+      {!effectiveFit && (
+        <label className="check" title="Iguala el ancho de la capa al ancho exacto de la palabra, frase, renglón o referencia conservando su altura.">
+          <input
+            type="checkbox"
+            checked={fitWidth}
+            onChange={(event) => setFitWidth(event.target.checked)}
+          />
+          Igualar ancho
         </label>
       )}
-      {(side !== "center" || fit) && (
+      {words.length > 0 && (
+        <>
+          <label>
+            Palabra o renglón
+            <select
+              aria-label="Palabra de referencia"
+              value={trimmedPhrase ? "" : word}
+              onChange={(event) => {
+                setWord(event.target.value);
+                setPhrase("");
+              }}
+            >
+              <option value="">Toda la capa</option>
+              {lineRanges.length > 1 && (
+                <optgroup label="Renglones">
+                  {lineRanges.map((entry) => (
+                    <option key={`line:${entry.line}`} value={`line:${entry.line}`}>
+                      Renglón {entry.line + 1} · {entry.text.trim().slice(0, 32)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Palabras">
+                {words.map((entry) => (
+                  <option key={entry.index} value={entry.index}>{entry.index} · {entry.text}</option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <label>
+            Frase de referencia
+            <input
+              type="text"
+              aria-label="Frase de referencia"
+              placeholder="Ej. tres pasos claros"
+              value={phrase}
+              onChange={(event) => {
+                setPhrase(event.target.value);
+                if (event.target.value.trim()) setWord("");
+              }}
+            />
+          </label>
+          {phraseError && <p className="anchor-note">{phraseError}</p>}
+        </>
+      )}
+      {(side !== "center" || effectiveFit || effectiveFitWidth) && (
         <NumberField label={margin ? "Margen" : "Separación"} value={gap} min={0} max={8192} onChange={setGap} />
       )}
       <NumberField label="Desfase X" value={offsetX} min={-8192} max={8192} onChange={setOffsetX} />
       <NumberField label="Desfase Y" value={offsetY} min={-8192} max={8192} onChange={setOffsetY} />
-      <button type="button" onClick={apply}>Anclar</button>
+      <button type="button" disabled={Boolean(phraseError)} onClick={apply}>Anclar</button>
       <p className="anchor-note">
         {usesInnerContentBox
           ? "Usa la zona útil interior de esta forma (sin borde, relleno ni picos). Si la mueves, ancla de nuevo."

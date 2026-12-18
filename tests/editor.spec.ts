@@ -4914,6 +4914,75 @@ test("inspector permite activar texto decorativo, anclar a subzonas de boleto y 
   expect(savedCallout.connector?.end?.y).toBeLessThan(0.99);
 });
 
+test("inspector permite anclar pinceladas a una frase o renglón e igualar su ancho exacto", async ({ page }) => {
+  const doc = blank("Subrayado frase", 1080, 1350, "#fffdf7");
+  const title = layer("text", "Titular Demo", {
+    x: 80, y: 150, width: 920, height: 180,
+    text: "De la chispa al cartel\nen tres pasos claros",
+    font: "Bricolage Grotesque", fontSize: 60, bold: true, align: "left", ink: "#1e293b",
+  });
+  const underline = layer("graphic", "Subrayado Demo", {
+    style: "underline", x: 500, y: 600, width: 200, height: 24, color: "#f59e0b",
+  });
+  const marker = layer("graphic", "Resaltador Demo", {
+    style: "highlighter", x: 500, y: 700, width: 180, height: 50, color: "#fde68a", opacity: 0.65,
+  });
+  doc.layers.push(marker, underline, title);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "anclaje-frase.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Anclar «Subrayado Demo» debajo de la frase «tres pasos claros» con Igualar ancho.
+  await page.getByRole("button", { name: "Subrayado Demo", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Capa de referencia" }).selectOption(title.id);
+  await inspector.getByRole("combobox", { name: "Lado del anclaje" }).selectOption("bottom");
+  await inspector.getByRole("checkbox", { name: "Igualar ancho" }).check();
+  const phraseInput = inspector.getByRole("textbox", { name: "Frase de referencia" });
+  await phraseInput.fill("frase inexistente");
+  await expect(inspector.getByRole("button", { name: "Anclar", exact: true })).toBeDisabled();
+  await phraseInput.fill("tres pasos claros");
+  await expect(inspector.getByRole("button", { name: "Anclar", exact: true })).toBeEnabled();
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  // 2. Anclar «Resaltador Demo» detrás del Renglón 1 («De la chispa al cartel») igualando su ancho.
+  await page.getByRole("button", { name: "Resaltador Demo", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Capa de referencia" }).selectOption(title.id);
+  await inspector.getByRole("combobox", { name: "Lugar del anclaje" }).selectOption("inside");
+  await inspector.getByRole("combobox", { name: "Lado del anclaje" }).selectOption("center");
+  await inspector.getByRole("combobox", { name: "Palabra de referencia" }).selectOption("line:0");
+  await inspector.getByRole("checkbox", { name: "Igualar ancho" }).check();
+  await inspector.getByLabel("Margen").fill("0");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedUnderline = exported.layers.find((entry) => entry.name === "Subrayado Demo")!;
+  const savedMarker = exported.layers.find((entry) => entry.name === "Resaltador Demo")!;
+
+  // El subrayado empieza a la derecha de «en » (x > 130), iguala el ancho de las 3 palabras (entre 350 y 620 px) y conserva su alto (24 px).
+  expect(savedUnderline.x).toBeGreaterThan(130);
+  expect(savedUnderline.width).toBeGreaterThan(350);
+  expect(savedUnderline.width).toBeLessThan(620);
+  expect(savedUnderline.height).toBe(24);
+
+  // El resaltador del renglón 0 arranca en x ≈ 80, supera al subrayado en ancho y conserva su alto (50 px).
+  expect(savedMarker.x).toBeCloseTo(80, 0);
+  expect(savedMarker.width).toBeGreaterThan(savedUnderline.width);
+  expect(savedMarker.height).toBe(50);
+});
+
 
 
 

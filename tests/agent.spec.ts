@@ -5916,6 +5916,113 @@ test("MCP qroma_medir soporta contentZones en boleto, texto decorativo sin falso
   }
 });
 
+/** Comprueba por MCP que anchor soporta match, line y fitWidth al píxel exacto para subrayados y resaltadores. */
+test("MCP anchor soporta match, line y fitWidth al píxel exacto de palabras y renglones", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Anclaje pinceladas frase",
+      base: { type: "blank", width: 1080, height: 1350, color: "#f5efe4" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Resaltador palabra",
+          set: { x: 100, y: 100, width: 120, height: 52, style: "highlighter", color: "#d8a444", opacity: 0.48 },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Subrayado renglon",
+          set: { x: 100, y: 500, width: 120, height: 22, style: "underline", color: "#9e3b2e", opacity: 0.85 },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular",
+          set: {
+            x: 80, y: 140, width: 920, height: 210,
+            text: "El arte lento\nde las mañanas",
+            font: "Fraunces", fontSize: 84, bold: true, align: "left", ink: "#1f1b18",
+          },
+        },
+        // Resaltador centrado detrás de «mañanas» con el ancho exacto de esa palabra y conservando su alto (52 px).
+        {
+          op: "anchor",
+          layer: "Resaltador palabra",
+          to: "Titular",
+          match: "mañanas",
+          place: "inside",
+          side: "center",
+          gap: 0,
+          fitWidth: true,
+        },
+        // Subrayado debajo del renglón 1 («de las mañanas») con 4 px de separación y ancho exacto del renglón.
+        {
+          op: "anchor",
+          layer: "Subrayado renglon",
+          to: "Titular",
+          line: 1,
+          place: "outside",
+          side: "bottom",
+          gap: 4,
+          fitWidth: true,
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const data = toolData(measured) as {
+      warnings: Array<{ code: string }>;
+      layers: Array<{
+        name: string;
+        bounds: { x: number; y: number; width: number; height: number };
+        text?: { words: Array<{ index: number; text: string; line: number; x: number; y: number; width: number; height: number }> };
+      }>;
+    };
+
+    expect(data.warnings).toEqual([]);
+    const title = data.layers.find((entry) => entry.name === "Titular")!;
+    const highlight = data.layers.find((entry) => entry.name === "Resaltador palabra")!;
+    const underline = data.layers.find((entry) => entry.name === "Subrayado renglon")!;
+    const words = title.text!.words;
+    const mananas = words.find((w) => w.text === "mañanas")!;
+    const line1Words = words.filter((w) => w.line === 1);
+    const line1Left = Math.min(...line1Words.map((w) => w.x));
+    const line1Right = Math.max(...line1Words.map((w) => w.x + w.width));
+    const line1Bottom = Math.max(...line1Words.map((w) => w.y + w.height));
+
+    // El resaltador calza exacto en X y ancho con «mañanas», conservando su altura propia de 52 px.
+    expect(highlight.bounds.x).toBeCloseTo(mananas.x, 1);
+    expect(highlight.bounds.width).toBeCloseTo(mananas.width, 1);
+    expect(highlight.bounds.height).toBeCloseTo(52, 1);
+
+    // El subrayado calza exacto con el renglón 1 («de las mañanas») y queda 4 px por debajo.
+    expect(underline.bounds.x).toBeCloseTo(line1Left, 1);
+    expect(underline.bounds.width).toBeCloseTo(line1Right - line1Left, 1);
+    expect(underline.bounds.y).toBeCloseTo(line1Bottom + 4, 1);
+    expect(underline.bounds.height).toBeCloseTo(22, 1);
+
+    // Rechaza frase inexistente con un error claro.
+    const missingMatch = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          ...receta,
+          changes: [
+            ...receta.changes.slice(0, 3),
+            { op: "anchor", layer: "Subrayado renglon", to: "Titular", match: "no existe", side: "bottom", gap: 4, fitWidth: true },
+          ],
+        },
+      },
+    });
+    expect(missingMatch.isError).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

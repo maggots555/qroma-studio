@@ -270,10 +270,26 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     caption: "caption", pie: "caption", leyenda: "caption", nota: "caption",
   };
   if (hinted === "anchor") {
-    for (const key of ["to", "word", "zone", "side", "gap", "place", "fit", "offsetX", "offsetY"] as const) {
+    for (const key of ["to", "word", "match", "occurrence", "line", "zone", "side", "gap", "place", "fit", "fitWidth", "offsetX", "offsetY"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {
         next[key] = set[key];
         delete set[key];
+      }
+    }
+    // Acepta alias frecuentes en español o inglés para frase, renglón y ajuste de ancho en anchor.
+    const anchorFieldAliases: Array<[string, "match" | "line" | "fitWidth"]> = [
+      ["frase", "match"], ["phrase", "match"], ["texto", "match"],
+      ["renglon", "line"], ["renglón", "line"], ["linea", "line"], ["línea", "line"],
+      ["matchWidth", "fitWidth"], ["ajustarAncho", "fitWidth"], ["igualarAncho", "fitWidth"],
+    ];
+    for (const [alias, canonical] of anchorFieldAliases) {
+      if (next[canonical] === undefined && next[alias] !== undefined) {
+        next[canonical] = next[alias];
+        delete next[alias];
+      }
+      if (next[canonical] === undefined && set[alias] !== undefined) {
+        next[canonical] = set[alias];
+        delete set[alias];
       }
     }
     if (typeof next.side === "string") {
