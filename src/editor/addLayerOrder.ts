@@ -17,7 +17,7 @@ export function editLayerChangeSchema<TRef extends z.ZodType, TProps extends z.Z
     pivot: rotationPivotSchema.optional()
       .describe("Pivote de giro opcional cuando set.rotation cambia (defecto top-left)."),
     set: layerProperties,
-  }).describe("Edita una capa (set.design y set.connector se combinan de forma parcial). Solo envía los campos que cambian.");
+  }).describe("Edita capa (design/connector parcial). Solo envía los campos que cambian.");
 }
 
 /**

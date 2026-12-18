@@ -9,8 +9,8 @@ const shoutRatios = bubbleContentRatios("shoutBubble");
 export const shapeNotes: Record<string, string> = {
   arrow: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   connector: "Conector vía connect. En set.connector, start y end son proporciones de 0 a 1 dentro de su caja; acepta route (straight, elbow a 90° en bend, chamfer a 45° o curve Bézier suave), bend (0.1 a 0.9), curve (-1 a 1), dash y outlineWidth.",
-  curvedArrow: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
-  chevrons: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
+  curvedArrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
+  chevrons: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   ribbon: "Solo dibujo. El texto va en otra capa.",
   seal: "Solo dibujo. El texto va en otra capa.",
   priceTag: "Solo dibujo. El texto va en otra capa.",
@@ -24,10 +24,10 @@ export const shapeNotes: Record<string, string> = {
   ovalFrame: "Marco ovalado. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   photoCorners: "Escuadras de encuadre. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   polaroidFrame: "Marco polaroid con pie. Ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
-  arrowThin: "Flecha derecha. Ideal para señalizar detalles en carteles e invitaciones.",
+  arrowThin: "Derecha. Flecha fina ideal para señalizar detalles en carteles e invitaciones.",
   divider: "Separador con rombo (simple: ruleLine). Separador ornamental con rombo central y nodos en los extremos.",
   ruleLine: "Horizontal o vertical; stroke en porcentaje (no píxeles). 100 % = 25 % del lado corto (mín. 2 px, tope el lado corto) y design.lineDash acepta solid, dashed o dotted.",
-  megaphoneIcon: "Apunta derecha; texto aparte. Es solo el icono.",
+  megaphoneIcon: "Derecha; texto aparte. Es solo el icono.",
   cometIcon: "Cae abajo a la izquierda. Usa design.flip o rotation con pivot center para cambiar su dirección.",
   progressBar: "Barra de progreso. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
 };

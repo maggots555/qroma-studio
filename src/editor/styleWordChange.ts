@@ -27,7 +27,7 @@ export function styleWordChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       shadowColor: wordStyleSchema.shape.shadowColor.nullable().describe("Color hex de sombra para esta palabra, \"none\" para apagarla sobre una pastilla, o null para heredar la de la capa."),
     }).nullable().describe("Ajustes aplicados a las palabras elegidas. Usa null para restaurar todo el tramo o una propiedad."),
   })
-    .describe("Estiliza palabras o renglón en text/badge. Elige por index (desde 0), match (+ occurrence opcional) o line (desde 0).")
+    .describe("Estiliza por index, match o line. Aplica en text o badge sin imagen.")
     .superRefine((change, ctx) => {
       const hasIndex = change.index !== undefined;
       const hasMatch = change.match !== undefined;

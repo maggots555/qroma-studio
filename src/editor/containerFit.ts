@@ -375,5 +375,5 @@ export function fitContainerChangeSchema<TLayerRef extends z.ZodType>(layerRef: 
       .describe("Solo con containers: cómo alinear las tarjetas más bajas dentro de la altura común (top por defecto, center o bottom)."),
     layers: z.array(layerRef).min(1).max(200).optional()
       .describe("Capas concretas a envolver en modo individual (layer). Si se omite, detecta las capas visibles dentro del contenedor."),
-  }).describe("Ajusta contenedor (layer) o iguala tarjetas gemelas (containers) al contenido.");
+  }).describe("Ajusta layer o iguala containers al contenido.");
 }

@@ -229,7 +229,7 @@ export function rotateChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       .describe("Punto de la caja que permanece inmóvil al girar (defecto center)."),
     relative: z.boolean().optional()
       .describe("Si es true, suma angle al giro actual de la capa; si se omite o es false, fija rotation en angle."),
-  }).describe("Gira una capa en grados sobre pivot (defecto center). Con relative: true suma angle al giro actual.");
+  }).describe("Gira en grados sobre pivot (defecto center). Con relative: true suma angle al giro actual.");
 }
 
 /**

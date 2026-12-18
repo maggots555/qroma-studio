@@ -17,7 +17,11 @@ const omittedEnumFields = new Set(["style", "font"]);
 // Umbral en caracteres para conservar notas breves completas (como "Es solo el dibujo. El texto va en otra capa.")
 // y reducir párrafos largos a su primera oración en modo compacto.
 const maxFullCompactNoteLength = 70;
-const paletteSummaryNote = `Opcional: ${paletteColorLimits.min}–${paletteColorLimits.max} colores hex y ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes (o null).`;
+const paletteSummaryNote = `${paletteColorLimits.min}–${paletteColorLimits.max} hex y ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes (o null).`;
+// Formas cuyo nombre ya describe su función; sus notas detalladas siguen disponibles en `recurso` y modo completo.
+const selfExplanatoryCompactNotes = new Set([
+  "frame", "ovalFrame", "photoCorners", "spotlight", "speedLines", "polaroidFrame", "progressBar",
+]);
 
 type CatalogStyleEntry = {
   id: string;
@@ -105,9 +109,10 @@ export function compactCatalogStyles(styles: CatalogStylesInput) {
   const paintsByGroup: Record<string, Array<{ id: string; paint: "color" | "ink" }>> = {};
   const notes: Record<string, { note?: string; designDefaults?: Record<string, unknown> }> = {};
 
-  // Registra notas resumidas o defaults de cualquier familia para que agregar `note` en background, badge, photo o logo no se pierda.
+  // Registra notas resumidas o defaults de cualquier familia, omitiendo en compacto solo notas autoexplicativas sin defaults.
   const recordNote = (family: string, entry: CatalogStyleEntry) => {
     if (!entry.note && !entry.designDefaults) return;
+    if (!entry.designDefaults && selfExplanatoryCompactNotes.has(entry.id)) return;
     const key = Object.hasOwn(notes, entry.id) ? `${family}:${entry.id}` : entry.id;
     notes[key] = {
       ...(entry.note ? { note: compactStyleNote(entry.note) } : {}),
@@ -428,7 +433,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
   };
 
   return {
-    note: "Esquema compacto (edit fusiona design/connector; pivot en rotate.values.pivot).",
+    note: "Compacto (edit fusiona design/connector; pivot en rotate).",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
@@ -437,7 +442,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
       fields: Object.keys(setProps),
       design: designFields,
       connector: connectorFields,
-      connectorNote: "start/end en set.connector son proporciones de 0 a 1 (usa connect para píxeles).",
+      connectorNote: "set.connector usa proporciones de 0 a 1 (connect usa píxeles).",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       partialMergeInEdit: ["design", "connector"],
       stylesNote: "Ver 'formas' y 'fuentes'.",

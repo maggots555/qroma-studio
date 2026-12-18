@@ -80,7 +80,7 @@ const compositionSchema = z.strictObject({
       color: layerSchema.shape.color.optional().describe("Color hex inicial de la capa Fondo (#rrggbb, defecto #ffffff)."),
     }),
     z.strictObject({ type: z.literal("qroma"), path: z.string().min(1).describe("Ruta local del archivo .qroma de origen.") }),
-    z.strictObject({ type: z.literal("current") }).describe("Continúa a partir del diseño actualmente abierto en el lienzo."),
+    z.strictObject({ type: z.literal("current") }).describe("Lienzo actual."),
   ]),
   size: z.strictObject({ width: documentSchema.shape.width, height: documentSchema.shape.height }).optional(),
   changes: z.array(z.discriminatedUnion("op", [
