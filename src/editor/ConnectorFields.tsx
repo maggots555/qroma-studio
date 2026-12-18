@@ -5,6 +5,7 @@ import {
   defaultConnectorOutlineColor, isConnectorTarget,
   type ConnectorDash, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
+import { ConnectorClearanceNotice } from "./ConnectorClearanceNotice";
 import { connectorPortPatch, connectorSideOfEndpoint, connectorSides, type ConnectorSide } from "./connectorPorts";
 import { DesignRange } from "./DesignFields";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -178,6 +179,7 @@ export function ConnectorFields({ item, layers, change, palette }: {
         </label>
       </div>;
     })}
+    <ConnectorClearanceNotice item={item} layers={layers} change={change} />
     <p className="anchor-note">Arrastra un extremo sobre una capa para fijarlo a sus bordes o al centro automático.
       Usa Alt para dejarlo libre. En una capa, 0 es el borde izquierdo o superior y 1 el derecho o inferior.</p>
   </>;

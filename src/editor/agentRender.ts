@@ -9,6 +9,10 @@ import {
   compactMeasurementReport, countWarningsBySeverity, orderMeasurementReport, warningsOnlyMeasurementReport,
 } from "./compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
+import {
+  applyCatalogPhotoLimit, compactPhotoTagsThreshold, filterCompactSchemaOperations, filterFullSchemaOperations,
+  validateCatalogQueryFilters,
+} from "./catalogFilters";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
 import { renderContactSheet, renderSeriesContactSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
@@ -20,8 +24,6 @@ import { photoMetadataOf } from "./garabatoMetadata";
 import {
   filterCatalogImagesByCategory,
   filterCatalogImagesByQuery,
-  isPhotoCatalogCategory,
-  photoCatalogCategories,
   photoCategoryCounts,
   type PhotoCatalogCategory,
 } from "./photoCatalogFilter";
@@ -90,7 +92,7 @@ const maxResourceBatch = 8;
  * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
-  id, resource, resources, part, parts, category, query, compact = false, includePreview = false, cards,
+  id, resource, resources, part, parts, category, query, limit, operations, compact = false, includePreview = false, cards,
 }: {
   id?: string;
   resource?: string;
@@ -99,36 +101,14 @@ export async function agentCatalog({
   parts?: CatalogPart[];
   category?: PhotoCatalogCategory;
   query?: string;
+  limit?: number;
+  operations?: string[];
   compact?: boolean;
   includePreview?: boolean;
   cards?: Record<string, PhotoCard> | null;
 }) {
-  if (compact && (id !== undefined || resource !== undefined || resources !== undefined)) {
-    throw Error("Usa compacto solo al consultar secciones del catálogo, no con id, recurso ni recursos.");
-  }
-  if (category !== undefined) {
-    if (!isPhotoCatalogCategory(category)) {
-      throw Error(`La categoría de fotos no existe. Usa: ${photoCatalogCategories.join(", ")}.`);
-    }
-    if (id !== undefined || resource !== undefined || resources !== undefined) {
-      throw Error("Usa categoria junto con la sección fotos, no con id, recurso ni recursos.");
-    }
-    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
-      throw Error("Usa categoria solo cuando consultes la sección fotos.");
-    }
-  }
-  const normalizedQuery = typeof query === "string" ? query.trim() : undefined;
-  if (query !== undefined) {
-    if (!normalizedQuery) {
-      throw Error("Indica al menos una palabra en buscar para filtrar fotos.");
-    }
-    if (id !== undefined || resource !== undefined || resources !== undefined) {
-      throw Error("Usa buscar junto con la sección fotos, no con id, recurso ni recursos.");
-    }
-    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
-      throw Error("Usa buscar solo cuando consultes la sección fotos.");
-    }
-  }
+  const { query: normalizedQuery, limit: normalizedLimit, operations: normalizedOperations } =
+    validateCatalogQueryFilters({ id, resource, resources, part, parts, category, query, limit, operations, compact });
   if (resources !== undefined && (resource !== undefined || part !== undefined || parts !== undefined || id !== undefined)) {
     throw Error("Usa recursos por separado de recurso, parte, partes e id.");
   }
@@ -201,22 +181,31 @@ export async function agentCatalog({
   const requested = parts ?? (part ? [part] : []);
   // Si se pidió categoría o búsqueda, filtra antes de abrir las fotos para ahorrar tiempo de lectura y tamaño de JSON.
   const byCategory = category ? filterCatalogImagesByCategory(catalog.images, category) : catalog.images;
-  const selectedImages = normalizedQuery ? filterCatalogImagesByQuery(byCategory, normalizedQuery) : byCategory;
-  // Abrir las fotos del catálogo instalado es el paso caro. En modo compacto se omite esa lectura y se devuelven solo id y label.
+  const matchedImages = normalizedQuery ? filterCatalogImagesByQuery(byCategory, normalizedQuery) : byCategory;
+  const { images: selectedImages, total: totalMatchedImages, truncated: photosTruncated } =
+    applyCatalogPhotoLimit(matchedImages, normalizedLimit);
+  // Abrir las fotos del catálogo instalado es el paso caro. En modo compacto se omite esa lectura y se devuelven solo datos ligeros.
   const nextCards = !compact && (!requested.length || requested.includes("fotos"))
     ? await photoCardMap(
       selectedImages.flatMap((image) => image.kind === "photo" && libraryPhoto(image.id) ? [image.id] : []),
       cards ?? {},
     )
     : undefined;
+  // En listados generales grandes sin `buscar` (> 20 fotos) omite `tags` para mantener el catálogo compacto bajo 10 KB.
+  const omitCompactTags = !normalizedQuery && selectedImages.length > compactPhotoTagsThreshold;
   const images = compact
-    ? compactCatalogImages(selectedImages)
+    ? compactCatalogImages(selectedImages, { omitTags: omitCompactTags })
     : nextCards
       ? selectedImages.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
       : selectedImages;
   const categories = photoCategoryCounts();
   const styles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
-  const schema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
+  const baseSchema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
+  const schema = normalizedOperations
+    ? (compact
+      ? filterCompactSchemaOperations(baseSchema as ReturnType<typeof compactCatalogSchema>, normalizedOperations)
+      : filterFullSchemaOperations(baseSchema, normalizedOperations))
+    : baseSchema;
   const symbols = supportedSymbolsCatalog(compact);
   // Cada sección conserva la estructura que tenía al pedirse por separado; compacto añade solo la marca y la nota guía.
   const sections = {
@@ -226,9 +215,13 @@ export async function agentCatalog({
     esquema: { parte: "esquema", ...(compact && { compact: true }), schema },
     fotos: {
       parte: "fotos",
-      ...(compact && { compact: true, note: "Usa recurso/recursos con vistaPrevia para fichas y encuadre." }),
+      ...(compact && {
+        compact: true,
+        note: "facing omitido = front; usa buscar por emoción/dirección y recurso/recursos con vistaPrevia.",
+      }),
       ...(category && { category }),
       ...(normalizedQuery && { query: normalizedQuery }),
+      ...(photosTruncated && { total: totalMatchedImages, truncated: true }),
       categories,
       images,
     },
@@ -236,7 +229,9 @@ export async function agentCatalog({
   const payload = parts ? { partes: Object.fromEntries(parts.map((section) => [section, sections[section]])) }
     : part ? sections[part] : {
       ...catalog, symbols, ...(compact && { compact: true }), ...(category && { category }),
-      ...(normalizedQuery && { query: normalizedQuery }), categories, images, styles, schema,
+      ...(normalizedQuery && { query: normalizedQuery }),
+      ...(photosTruncated && { total: totalMatchedImages, truncated: true }),
+      categories, images, styles, schema,
     };
   return nextCards ? { ...payload, cards: nextCards } : payload;
 }

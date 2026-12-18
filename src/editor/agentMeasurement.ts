@@ -2,7 +2,8 @@ import Konva from "konva";
 import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
 import { innerTextLayer } from "./badgeLayout";
 import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
-import { connectorCoversWord } from "./connectorCoverage";
+import { bubbleOverlapWarnings, type BubbleOverlapWarning } from "./bubbleOverlapWarning";
+import { connectorCrossingWarnings, type ConnectorCrossingWarning } from "./connectorClearance";
 import { connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector, type ConnectorPoint, type ConnectorRoute } from "./connectors";
 import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
 import { groupLayers } from "./layerGroups";
@@ -27,19 +28,22 @@ import { layoutCurvedText } from "./curvedTextLayout";
 import { defaultTextOutlineColor } from "./textEffects";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
+import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
 import type { WrongPaintFieldWarning } from "./paintFieldWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
 
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
-type MeasurementWarning = LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | (LayerReference & (
-  | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
-  | { code: "TEXT_CLIPPED" }
-  | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
-  | { code: "CLEAR_LIGHT_ON_DARK" }
-  | { code: "TEXT_COVERED"; word: number; cover: string; coverIndex: number }
-));
+type MeasurementWarning =
+  | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
+  | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
+  | (LayerReference & (
+    | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
+    | { code: "TEXT_CLIPPED" }
+    | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
+    | { code: "CLEAR_LIGHT_ON_DARK" }
+  ));
 type MeasuredLayer = {
   id?: string;
   index: number;
@@ -275,45 +279,6 @@ function contrastProbes(
   return probe ? [probe] : [];
 }
 
-// Un filete o un subrayado que apenas roza la caja no es una tapa. Ocho píxeles en cada eje sí lo son.
-const coverMinimumPx = 8;
-
-/** Cruce de dos cajas. Un valor negativo significa que no se tocan. */
-function overlapSize(a: Bounds, b: Bounds) {
-  return {
-    width: Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x),
-    height: Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y),
-  };
-}
-
-/**
- * Avisa cuando una capa dibujada encima tapa una palabra.
- * Una placa o una retícula que quedó detrás no avisa: el texto se pinta después y se lee.
- */
-function coveredTextWarnings(layers: readonly MeasuredLayer[], connectors: ReadonlyMap<number, Konva.Node>): MeasurementWarning[] {
-  const warnings: MeasurementWarning[] = [];
-  for (const textLayer of layers) {
-    const words = textLayer.text?.words;
-    if (!words?.length) continue;
-    for (const word of words) {
-      const box = { x: word.x, y: word.y, width: word.width, height: word.height };
-      for (const cover of layers) {
-        if (cover.index <= textLayer.index) continue;
-        // En recortes transparentes compara contra su silueta visible real para que el aire vacío no dispare falsos positivos.
-        const overlap = overlapSize(box, cover.opaqueBounds ?? cover.bounds);
-        if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
-        const connector = connectors.get(cover.index);
-        if (connector && !connectorCoversWord(connector, box, coverMinimumPx)) continue;
-        warnings.push({
-          layer: textLayer.name, index: textLayer.index, code: "TEXT_COVERED",
-          word: word.index, cover: cover.name, coverIndex: cover.index,
-        });
-      }
-    }
-  }
-  return warnings;
-}
-
 /**
  * Reúne las medidas en píxeles e identifica las capas cuya clave ya existía antes de la receta.
  * También revisa el contraste, los logos cubiertos y qué caja conservaría el tamaño del texto.
@@ -437,6 +402,8 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       warnings.push(...contrastWarnings(pixels, probes));
     }
     warnings.push(...coveredTextWarnings(layers, connectorNodes));
+    warnings.push(...bubbleOverlapWarnings(doc, layers));
+    warnings.push(...connectorCrossingWarnings(doc, layers));
     warnings.push(...paletteWarnings(doc));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));

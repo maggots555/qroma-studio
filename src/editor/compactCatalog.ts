@@ -17,7 +17,7 @@ const omittedEnumFields = new Set(["style", "font"]);
 // Umbral en caracteres para conservar notas breves completas (como "Es solo el dibujo. El texto va en otra capa.")
 // y reducir párrafos largos a su primera oración en modo compacto.
 const maxFullCompactNoteLength = 70;
-const paletteSummaryNote = `Acuerdo opcional de ${paletteColorLimits.min} a ${paletteColorLimits.max} colores hex (#rrggbb) y ${paletteFontLimits.min} o ${paletteFontLimits.max} fuentes del catálogo, o null para quitarlo.`;
+const paletteSummaryNote = `Opcional: ${paletteColorLimits.min}–${paletteColorLimits.max} colores hex y ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes (o null).`;
 
 type CatalogStyleEntry = {
   id: string;
@@ -48,19 +48,23 @@ type CatalogImageEntry = {
 
 /**
  * Compacta la lista de imágenes del catálogo conservando `id`, `label`, `source` (si es del Kit),
- * `kind` cuando no es `"photo"` (por ejemplo `"logo"` del Kit de diseño) y las pistas ligeras
- * de orientación (`facing`) y emoción/tema (`tags`) cuando existen (en garabatos y memes).
- * Omite fichas de píxeles (`crop`, `opaqueBounds`, `note`) para que el agente elija rápido y luego consulte
- * `recurso` o `recursos` con `vistaPrevia: true` solo sobre las imágenes candidatas.
+ * `kind` cuando no es `"photo"` (por ejemplo `"logo"` del Kit de diseño) y `facing` cuando difiere
+ * de `"front"` (orientación por defecto en > 70 % de los garabatos).
+ * Con `omitTags: true` (listados generales largos sin `buscar`) omite `tags` para mantener el JSON ligero;
+ * en búsquedas filtradas, lotes cortos y fichas `recurso`/`recursos` conserva `tags` completos.
  */
-export function compactCatalogImages(images: readonly CatalogImageEntry[]) {
+export function compactCatalogImages(
+  images: readonly CatalogImageEntry[],
+  options: { omitTags?: boolean } = {},
+) {
   return images.map(({ id, label, kind, source, facing, tags }) => ({
     id,
     label,
     ...(kind && kind !== "photo" ? { kind } : {}),
     ...(source ? { source } : {}),
-    ...(facing ? { facing } : {}),
-    ...(tags?.length ? { tags: [...tags] } : {}),
+    // Omite facing="front" (valor por defecto) para ahorrar bytes; conserva siempre "left" y "right".
+    ...(facing && facing !== "front" ? { facing } : {}),
+    ...(!options.omitTags && tags?.length ? { tags: [...tags] } : {}),
   }));
 }
 
@@ -387,19 +391,22 @@ export function compactCatalogSchema(fullSchema: unknown) {
     if (!opName) continue;
     const { required, optional } = objectFields(variant);
     const values = extractFieldValues(props, defs, { skip: skipOpKey });
+    // Evita triplicar el arreglo de 9 pivotes en add y edit cuando rotate ya publica `pivot` en sus valores.
+    if (opName === "add" || opName === "edit") delete values.pivot;
     // Para operaciones con `set` distinto de `layerSet` (como `style-word`), publica sus propios campos permitidos.
     const customSet = opName !== "edit" && opName !== "add" && props.set
       ? extractCustomSetFields(props.set, defs)
       : undefined;
     // Para operaciones con sub-acciones discriminadas (como `retouch.actions`), publica la forma de cada acción.
     const actionShapes = props.actions ? extractActionShapes(props.actions, defs) : undefined;
+    const compactNote = typeof variant.description === "string" ? compactStyleNote(variant.description) : undefined;
     operations[opName] = {
       required: required.filter((key) => key !== "op"),
       optional,
       ...(Object.keys(values).length ? { values } : {}),
       ...(customSet ? { setFields: customSet.fields, ...(customSet.nullable ? { setNullable: true } : {}) } : {}),
       ...(actionShapes ? { actionShapes } : {}),
-      ...(typeof variant.description === "string" ? { note: variant.description } : {}),
+      ...(compactNote ? { note: compactNote } : {}),
     };
     if ((opName === "edit" || (opName === "add" && !Object.keys(setNode).length)) && props.set) {
       setNode = resolveRef(props.set, defs);
@@ -421,7 +428,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
   };
 
   return {
-    note: "Resumen compacto derivado del esquema oficial. En edit, set.design y set.connector se combinan de forma parcial con la capa actual (solo envía los campos que cambian). Pide parte: 'esquema' sin compacto si necesitas rangos y patrones completos.",
+    note: "Esquema compacto (edit combina set.design y set.connector parcialmente; pivot en rotate.values.pivot).",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
@@ -430,10 +437,10 @@ export function compactCatalogSchema(fullSchema: unknown) {
       fields: Object.keys(setProps),
       design: designFields,
       connector: connectorFields,
-      connectorNote: "En set.connector, start y end usan proporciones de 0 a 1 dentro de su caja (no píxeles). Para extremos en píxeles del anuncio o fijados a una capa usa connect. En route: elbow quiebra a 90° en bend; chamfer recorre bend*(|dx|-|dy|) antes de una diagonal fija a 45°; curve traza Bézier suave (curve 0 = S tangente; -1..1 arquea).",
+      connectorNote: "En set.connector, start y end son proporciones de 0 a 1 (no píxeles); usa connect para píxeles o fijar capas.",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       partialMergeInEdit: ["design", "connector"],
-      stylesNote: "Consulta los estilos válidos en parte: 'formas' y las fuentes en parte: 'fuentes'.",
+      stylesNote: "Estilos en parte 'formas'; fuentes en 'fuentes'.",
     },
   };
 }

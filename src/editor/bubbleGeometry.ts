@@ -49,7 +49,7 @@ function round(value: number) {
 }
 
 /** Limita la posición porcentual de la cola dentro del intervalo seguro de 15 % a 85 %. */
-function clampOffset(offset?: number) {
+export function clampBubbleOffset(offset?: number) {
   const raw = offset ?? defaultBubbleTailOffset;
   return Math.min(bubbleTailOffsetLimits.max, Math.max(bubbleTailOffsetLimits.min, raw)) / 100;
 }
@@ -69,7 +69,7 @@ function circleSubpath(cx: number, cy: number, r: number) {
  * Calcula las medidas del cuerpo y la cola de un globo de diálogo en píxeles reales.
  * Lo comparten `speechBubblePath` y `bubbleContentBox` para que el dibujo y la zona útil nunca se desfasen.
  */
-function speechBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
+export function speechBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(4, Math.min(width - inset * 2, height - inset * 2));
   const tail = side === "none" ? 0 : Math.min(minSide * 0.24, Math.max(10, minSide * 0.22));
   const x0 = inset + (side === "left" ? tail : 0);
@@ -155,7 +155,7 @@ function speechBubblePath(
  * Calcula la elipse base y la franja de cola de un globo de pensamiento en píxeles reales.
  * Lo comparten `thoughtBubblePath` y `bubbleContentBox` como fuente única de geometría.
  */
-function thoughtBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
+export function thoughtBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
   const tail = side === "none" ? 0 : minSide * 0.23;
   const x0 = inset + (side === "left" ? tail : 0);
@@ -246,7 +246,7 @@ const shoutValleyFactor = 0.77;
  * Calcula el cuerpo principal y la franja reservada para la cola direccional de un globo de grito.
  * Lo comparten `shoutBubblePath` y `bubbleContentBox` para que la cola sobresalga sin invadir el texto.
  */
-function shoutBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
+export function shoutBubbleMetrics(width: number, height: number, side: BubbleTailSide, inset: number) {
   const minSide = Math.max(6, Math.min(width - inset * 2, height - inset * 2));
   // Reserva un margen en el borde elegido para que la punta de la cola sobresalga con claridad sobre el resto de picos.
   const tail = side === "none" ? 0 : minSide * 0.2;
@@ -428,7 +428,7 @@ export function bubblePath(
   inset = 0,
 ): string {
   const side = design?.bubbleTailSide ?? defaultBubbleTailSide;
-  const offset = clampOffset(design?.bubbleTailOffset);
+  const offset = clampBubbleOffset(design?.bubbleTailOffset);
   if (style === "thoughtBubble") return thoughtBubblePath(width, height, side, offset, inset);
   if (style === "shoutBubble") return shoutBubblePath(width, height, side, offset, inset);
   return speechBubblePath(width, height, side, offset, inset);

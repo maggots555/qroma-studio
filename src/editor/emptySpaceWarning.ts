@@ -25,6 +25,8 @@ const defaultCardPaddingY = 24;
 const minRecommendedPaddingY = 16;
 const maxRecommendedPaddingY = 36;
 const defaultBubblePaddingY = 14;
+// Tolerancia en píxeles para reconocer dos tarjetas rectangulares gemelas alineadas en la misma fila y con igual altura.
+const twinCardTolerancePx = 2;
 
 /** Vista mínima de una capa ya medida necesaria para detectar espacio vertical sobrante. */
 export type MeasuredContainerLayer = {
@@ -145,6 +147,16 @@ export function containerEmptySpaceWarnings(
 ): EmptySpaceWarning[] {
   const canvasArea = Math.max(1, doc.width * doc.height);
   const warnings: EmptySpaceWarning[] = [];
+  // Registra todas las tarjetas rectangulares evaluadas con texto para detectar columnas gemelas en la misma fila.
+  const evaluatedCards: Array<{
+    index: number;
+    y: number;
+    height: number;
+    borderWidth: number;
+    frameCut: number;
+    needsHeight: boolean;
+    warning?: EmptySpaceWarning;
+  }> = [];
 
   for (const measured of measuredLayers) {
     const item = doc.layers[measured.index];
@@ -207,12 +219,21 @@ export function containerEmptySpaceWarnings(
     const containerHeight = innerBox.height;
     const occupancy = contentHeight / containerHeight;
     const emptyHeightPx = containerHeight - contentHeight;
-    if (occupancy >= maxOccupancyRatio || emptyHeightPx < minEmptyHeightPx) continue;
-
+    const hasEmptySpace = occupancy < maxOccupancyRatio && emptyHeightPx >= minEmptyHeightPx;
     const recommendedHeight = recommendedContainerHeight(item, innerBox, clampedMinY, contentHeight);
-    if (recommendedHeight >= Math.round(item.height)) continue;
+    // Una tarjeta hermana «requiere su altura» cuando su contenido ajustado con márgenes simétricos casi llena su alto real.
+    const needsHeight = !hasEmptySpace && recommendedHeight >= Math.round(item.height) - 16;
+    const borderWidth = item.design?.badgeBorderWidth ?? 0;
+    const frameCut = item.design?.frameCut ?? 0;
 
-    warnings.push({
+    if (!hasEmptySpace || recommendedHeight >= Math.round(item.height)) {
+      if (isCard) {
+        evaluatedCards.push({ index: measured.index, y: item.y, height: item.height, borderWidth, frameCut, needsHeight });
+      }
+      continue;
+    }
+
+    const warning: EmptySpaceWarning = {
       layer: item.name,
       index: measured.index,
       code: "CONTAINER_EMPTY_SPACE",
@@ -224,8 +245,33 @@ export function containerEmptySpaceWarnings(
       topMarginPx: Math.round(clampedMinY - innerBox.y),
       bottomMarginPx: Math.round((innerBox.y + innerBox.height) - clampedMaxY),
       recommendedHeight,
-    });
+    };
+
+    if (isCard) {
+      evaluatedCards.push({
+        index: measured.index, y: item.y, height: item.height, borderWidth, frameCut, needsHeight: false, warning,
+      });
+    } else {
+      warnings.push(warning);
+    }
   }
 
+  // Omite el aviso en una tarjeta rectangular si comparte fila, altura y estilo de marco con una tarjeta hermana
+  // cuyo contenido sí necesita realmente esa altura (típico tras igualar columnas comparativas con `fit-container`).
+  for (const entry of evaluatedCards) {
+    if (!entry.warning) continue;
+    const hasFittedTwin = evaluatedCards.some(
+      (other) =>
+        other.index !== entry.index &&
+        other.needsHeight &&
+        other.borderWidth === entry.borderWidth &&
+        other.frameCut === entry.frameCut &&
+        Math.abs(other.y - entry.y) <= twinCardTolerancePx &&
+        Math.abs(other.height - entry.height) <= twinCardTolerancePx,
+    );
+    if (!hasFittedTwin) warnings.push(entry.warning);
+  }
+
+  warnings.sort((a, b) => a.index - b.index);
   return warnings;
 }

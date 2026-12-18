@@ -5,6 +5,8 @@ import {
 } from "lucide-react";
 import { IconBtn } from "./LayerPanels";
 import type { LayerLayoutAction } from "./layerLayout";
+import type { LayerData } from "./model";
+import { SelectionCardFit } from "./SelectionCardFit";
 
 // Estos botones alinean los bordes y centros de las capas en el eje indicado por el icono.
 const alignments = [
@@ -17,9 +19,20 @@ const alignments = [
 ] as const;
 
 /** Ofrece las acciones que se pueden aplicar a las capas seleccionadas en el inspector. */
-export function SelectionLayout({ count, onArrange }: {
+export function SelectionLayout({
+  count,
+  onArrange,
+  selectedLayers,
+  layers,
+  fontsReady,
+  patchLayers,
+}: {
   count: number;
   onArrange: (action: LayerLayoutAction) => void;
+  selectedLayers?: readonly LayerData[];
+  layers?: readonly LayerData[];
+  fontsReady?: boolean;
+  patchLayers?: (updates: ReadonlyArray<{ id: string; patch: Partial<LayerData> }>) => void;
 }) {
   // Con tres capas ya hay al menos dos huecos que se pueden igualar.
   const canDistribute = count >= 3;
@@ -50,6 +63,14 @@ export function SelectionLayout({ count, onArrange }: {
         </div>
         {!canDistribute && <p className="layer-layout-hint">Selecciona al menos tres capas.</p>}
       </section>
+      {selectedLayers && layers && patchLayers && (
+        <SelectionCardFit
+          selectedLayers={selectedLayers}
+          layers={layers}
+          fontsReady={fontsReady}
+          patchLayers={patchLayers}
+        />
+      )}
     </>
   );
 }

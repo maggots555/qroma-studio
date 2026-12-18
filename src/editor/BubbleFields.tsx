@@ -8,6 +8,7 @@ import {
   defaultBubbleTailSide,
   type BubbleTailSide,
 } from "./bubbleGeometry";
+import { BubbleOverlapNotice } from "./BubbleOverlapNotice";
 import { DesignRange } from "./DesignFields";
 import type { LayerData } from "./model";
 import { recommendTextBox } from "./textFit";
@@ -92,6 +93,7 @@ export function BubbleFields({
           )}
         </>
       )}
+      <BubbleOverlapNotice item={item} layers={layers} change={change} patchLayers={patchLayers} />
     </>
   );
 }

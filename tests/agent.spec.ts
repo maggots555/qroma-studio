@@ -5178,9 +5178,13 @@ test("el MCP reporta innerMargins en tarjetas plain y ajusta su altura con fit-c
       };
     };
     expect(schemaData.schema.operations["fit-container"]).toMatchObject({
-      required: ["layer"],
-      optional: expect.arrayContaining(["padding", "axis", "layers"]),
-      values: { axis: ["height", "both"] },
+      required: [],
+      optional: expect.arrayContaining(["layer", "containers", "padding", "axis", "match", "align", "layers"]),
+      values: {
+        axis: ["height", "both"],
+        match: ["height", "width", "both"],
+        align: ["top", "center", "bottom"],
+      },
     });
 
     // 2. Sin fit-container, una tarjeta alta reporta innerMargins desbalanceados (abajo >> arriba).
@@ -5547,6 +5551,202 @@ test("el MCP soporta offsetX/offsetY en anchor, íconos astronómicos y avisa WR
     });
     // Cometa con borde cómic sin badgeBorderColor usa ink como respaldo de borde: no dispara falso positivo.
     expect(paintWarnings.some((w) => w.layer === "Cometa")).toBe(false);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP BUBBLE_OVERLAP, fit-container grupal (containers) y CONNECTOR_CROSSING + avoidObstacles. */
+test("el MCP detecta BUBBLE_OVERLAP y CONNECTOR_CROSSING, iguala tarjetas con fit-container y despeja conectores", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. El esquema compacto expone las nuevas opciones en fit-container y connect.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: {
+        operations: Record<string, { optional?: string[]; values?: Record<string, string[]> }>;
+      };
+    };
+    expect(schemaData.schema.operations["fit-container"]?.optional).toEqual(
+      expect.arrayContaining(["layer", "containers", "match", "align"]),
+    );
+    expect(schemaData.schema.operations.connect?.optional).toEqual(
+      expect.arrayContaining(["avoidObstacles"]),
+    );
+
+    // 2. Mide un diseño con los tres casos: globo rozando garabato, dos tarjetas gemelas desiguales y conector cruzando caja.
+    const baseChanges = [
+      {
+        op: "add", kind: "graphic", name: "Globo MCP",
+        set: {
+          style: "speechBubble", x: 100, y: 100, width: 260, height: 92, color: "#1f5c63",
+          design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+        },
+      },
+      {
+        op: "add", kind: "photo", name: "Garabato MCP",
+        set: { x: 110, y: 162, width: 240, height: 200, assetId: "studio-garabato-monito-meditando", fit: "contain", photoZoom: 1.2 },
+      },
+      {
+        op: "add", kind: "graphic", name: "Columna A",
+        set: {
+          style: "plain", x: 80, y: 440, width: 420, height: 340, color: "#ffffff",
+          design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+        },
+      },
+      {
+        op: "add", kind: "text", name: "Texto A",
+        set: {
+          x: 110, y: 470, width: 360, height: 220, fontSize: 26, ink: "#1c1b18",
+          text: "Primera línea de prueba\nSegunda línea de prueba\nTercera línea de prueba\nCuarta línea de prueba",
+        },
+      },
+      {
+        op: "add", kind: "graphic", name: "Columna B",
+        set: {
+          style: "plain", x: 560, y: 440, width: 420, height: 340, color: "#ffffff",
+          design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+        },
+      },
+      {
+        op: "add", kind: "text", name: "Texto B",
+        set: { x: 590, y: 470, width: 360, height: 80, fontSize: 26, ink: "#1c1b18", text: "Breve." },
+      },
+      { op: "add", kind: "graphic", name: "Caja 1", set: { style: "plain", x: 80, y: 900, width: 220, height: 120, color: "#ffffff" } },
+      { op: "add", kind: "graphic", name: "Obstáculo", set: { style: "plain", x: 420, y: 910, width: 200, height: 110, color: "#e8b439" } },
+      { op: "add", kind: "graphic", name: "Caja 2", set: { style: "plain", x: 760, y: 900, width: 220, height: 120, color: "#ffffff" } },
+      {
+        op: "add", kind: "graphic", name: "Conector MCP",
+        set: { style: "connector", x: 300, y: 960, width: 460, height: 20, color: "#c44536", connector: { thickness: 6, route: "curve", bend: 0.5, curve: 0.45 } },
+      },
+      { op: "connect", layer: "Conector MCP", end: "start", to: "Caja 1", side: "bottom" },
+      { op: "connect", layer: "Conector MCP", end: "end", to: "Caja 2", side: "bottom" },
+    ];
+
+    const beforeRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: { name: "Antes de mejoras", base: { type: "blank", width: 1080, height: 1350, color: "#f4ede0" }, changes: baseChanges },
+      },
+    });
+    expect(beforeRes.isError, JSON.stringify(beforeRes.content)).not.toBe(true);
+    const before = toolData(beforeRes) as {
+      warnings: Array<{
+        code: string; layer: string; part?: string; target?: string;
+        suggestedShift?: { dx: number; dy: number };
+        crossed?: string; relation?: string;
+      }>;
+    };
+
+    const bubbleWarn = before.warnings.find((w) => w.code === "BUBBLE_OVERLAP" && w.layer === "Globo MCP");
+    expect(bubbleWarn).toBeDefined();
+    expect(bubbleWarn?.target).toBe("Garabato MCP");
+    expect(bubbleWarn?.suggestedShift).toBeDefined();
+
+    const crossingWarn = before.warnings.find((w) => w.code === "CONNECTOR_CROSSING" && w.layer === "Conector MCP");
+    expect(crossingWarn).toMatchObject({ crossed: "Obstáculo", relation: "obstacle" });
+
+    // 3. Aplica las tres correcciones nativas: desplazamiento sugerido del globo, fit-container grupal y avoidObstacles.
+    const shift = bubbleWarn!.suggestedShift!;
+    const afterRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Después de mejoras",
+          base: { type: "blank", width: 1080, height: 1350, color: "#f4ede0" },
+          changes: [
+            ...baseChanges,
+            { op: "edit", layer: "Globo MCP", set: { x: 100 + shift.dx, y: 100 + shift.dy } },
+            { op: "fit-container", containers: ["Columna A", "Columna B"], padding: 24, match: "height", align: "top" },
+            { op: "connect", layer: "Conector MCP", end: "end", to: "Caja 2", side: "bottom", avoidObstacles: true },
+          ],
+        },
+      },
+    });
+    expect(afterRes.isError, JSON.stringify(afterRes.content)).not.toBe(true);
+    const after = toolData(afterRes) as {
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number } }>;
+      warnings: Array<{ code: string; layer: string }>;
+    };
+
+    expect(after.warnings.some((w) => w.code === "BUBBLE_OVERLAP")).toBe(false);
+    expect(after.warnings.some((w) => w.code === "CONNECTOR_CROSSING")).toBe(false);
+    expect(after.warnings.some((w) => w.code === "CONTAINER_EMPTY_SPACE")).toBe(false);
+
+    const colA = after.layers.find((entry) => entry.name === "Columna A")!;
+    const colB = after.layers.find((entry) => entry.name === "Columna B")!;
+    expect(colA.bounds.height).toBe(colB.bounds.height);
+    expect(colA.bounds.height).toBeLessThan(340);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP el presupuesto ligero del catálogo compacto y los filtros `limite` y `operaciones`. */
+test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos y operaciones en esquema", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Consulta combinada de 4 secciones (70 garabatos + formas + fuentes + esquema) queda holgadamente bajo 15 KB.
+    const fourParts = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { partes: ["fotos", "formas", "fuentes", "esquema"], categoria: "garabatos", compacto: true },
+    });
+    expect(fourParts.isError, JSON.stringify(fourParts.content)).not.toBe(true);
+    const fourBytes = Buffer.byteLength((fourParts.content[0] as { text?: string })?.text ?? "", "utf8");
+    expect(fourBytes).toBeLessThan(15000);
+
+    // 2. limite en fotos recorta el arreglo e informa total y truncated; omite facing="front" y conserva left/right.
+    const limited = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "fotos", categoria: "garabatos", limite: 12, compacto: true },
+    });
+    expect(limited.isError, JSON.stringify(limited.content)).not.toBe(true);
+    const limitedData = toolData(limited) as {
+      total?: number; truncated?: boolean;
+      images: Array<{ id: string; facing?: string; tags?: string[] }>;
+    };
+    expect(limitedData.images).toHaveLength(12);
+    expect(limitedData.total).toBe(70);
+    expect(limitedData.truncated).toBe(true);
+    expect(limitedData.images.every((img) => img.facing !== "front")).toBe(true);
+    // Con <= 20 fotos sí conserva tags para ayudar a elegir sin buscar.
+    expect(limitedData.images[0]?.tags?.length).toBeGreaterThanOrEqual(3);
+
+    // 3. operaciones en esquema reduce drásticamente el JSON y omite layerSet si no incluye add ni edit.
+    const [fullCompactSchema, filteredSchema] = await Promise.all([
+      client.callTool({ name: "qroma_catalogo", arguments: { parte: "esquema", compacto: true } }),
+      client.callTool({
+        name: "qroma_catalogo",
+        arguments: { parte: "esquema", compacto: true, operaciones: ["fit-container", "connect"] },
+      }),
+    ]);
+    expect(fullCompactSchema.isError, JSON.stringify(fullCompactSchema.content)).not.toBe(true);
+    expect(filteredSchema.isError, JSON.stringify(filteredSchema.content)).not.toBe(true);
+    const fullSchemaBytes = Buffer.byteLength((fullCompactSchema.content[0] as { text?: string })?.text ?? "", "utf8");
+    const filteredSchemaBytes = Buffer.byteLength((filteredSchema.content[0] as { text?: string })?.text ?? "", "utf8");
+    expect(filteredSchemaBytes).toBeLessThan(fullSchemaBytes * 0.35);
+
+    const filteredData = toolData(filteredSchema) as {
+      schema: { operations: Record<string, unknown>; layerSet?: unknown };
+    };
+    expect(Object.keys(filteredData.schema.operations)).toEqual(["fit-container", "connect"]);
+    expect(filteredData.schema.layerSet).toBeUndefined();
+
+    // 4. Rechaza operaciones desconocidas y filtros mal combinados con mensaje claro.
+    const badOp = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true, operaciones: ["no-existe"] },
+    });
+    expect(badOp.isError).toBe(true);
+    const badLimit = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "formas", limite: 5 },
+    });
+    expect(badLimit.isError).toBe(true);
   } finally {
     await client.close();
   }

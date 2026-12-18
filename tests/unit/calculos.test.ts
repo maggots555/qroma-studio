@@ -30,6 +30,9 @@ import {
 import { formatChangeError, formatSeriesSlideError } from "../../src/editor/recipeErrorContext";
 import { acceptsBadgeBorder, badgeBorderProps, borderedGraphicStyles, isBorderedGraphicStyle, shapeBorderGeometry } from "../../src/editor/badgeBorder";
 import { bubbleSizeForContent, findBubbleForText, findTextInsideBubble, fitBubbleAndTextPatches, fitBubblePatchToText, recommendBubbleForText } from "../../src/editor/bubbleFit";
+import { bubbleOverlapWarnings, bubblePartBounds } from "../../src/editor/bubbleOverlapWarning";
+import { connectorCrossingWarnings, optimizeConnectorPorts } from "../../src/editor/connectorClearance";
+import { fitContainerGroupPatches, resolveFitContainerOperation } from "../../src/editor/containerGroupFit";
 import { contactSheetLayout, seriesContactBadge, seriesContactSheetLayout } from "../../src/editor/contactSheet";
 import {
   acceptsClipFrame, canClipLayer, clipFrameCandidates, clipFrameInset,
@@ -69,6 +72,9 @@ import {
   sortWarningsBySeverity, warningsOnlyMeasurementReport,
 } from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles, compactStyleNote } from "../../src/editor/compactCatalog";
+import {
+  applyCatalogPhotoLimit, filterCompactSchemaOperations, validateCatalogQueryFilters,
+} from "../../src/editor/catalogFilters";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import {
   analyzeCardContainer, fitContainerPatch, measuredCardInnerMargins,
@@ -3442,4 +3448,283 @@ test("anchor con offsetX/offsetY, íconos astronómicos (planetIcon, cometIcon) 
   // Es un aviso accionable (no info), porque el color solicitado se perdió silenciosamente.
   assert.equal(isInfoWarning(warnings[0]), false);
   assert.match(warnings[0].hint, /ink: "#2c8c8e"/);
+});
+
+test("bubblePartBounds y bubbleOverlapWarnings detectan roces de cola y cuerpo contra opaqueBounds sin falsos positivos", () => {
+  const doc = blank("Prueba colisión globo", 1080, 1350, "#f4ede0");
+  // Globo con cola inferior al 50 % cuya punta llega a y = 482.
+  const bubble = layer("graphic", "Globo Creencia", {
+    style: "speechBubble", x: 700, y: 398, width: 256, height: 84, color: "#1f5c63",
+    design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+  });
+  // Garabato cuya silueta visible empieza en y = 474 (la cola invade 8 px en vertical).
+  const garabato = layer("photo", "Garabato Meditando", {
+    x: 690, y: 458, width: 256, height: 220, assetId: "studio-garabato-monito-meditando", fit: "contain",
+  });
+  // Recorte colocado en el aire vacío a la izquierda de la cola (dentro de bounds externos del globo pero fuera de body y tail).
+  const sideCutout = layer("photo", "Recorte lateral", {
+    x: 702, y: 468, width: 44, height: 40, assetId: "studio-garabato-idea", fit: "contain",
+  });
+  // Sticker pequeño colocado intencionalmente dentro del contentBox del globo: no debe disparar aviso.
+  const innerSticker = layer("photo", "Sticker interno", {
+    x: 780, y: 416, width: 32, height: 32, assetId: "studio-garabato-ok", fit: "contain",
+  });
+  doc.layers.push(bubble, garabato, sideCutout, innerSticker);
+
+  const parts = bubblePartBounds(bubble);
+  assert.ok(parts.tail !== null);
+  assert.ok(parts.body.y + parts.body.height < bubble.y + bubble.height);
+  assert.ok(parts.tail!.y + parts.tail!.height >= bubble.y + bubble.height - 1);
+
+  const buildMeasured = (currentBubble: LayerData) => [
+    { index: 0, name: doc.layers[0].name, kind: doc.layers[0].kind, bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+    {
+      index: 1, name: currentBubble.name, kind: currentBubble.kind,
+      bounds: { x: currentBubble.x, y: currentBubble.y, width: currentBubble.width, height: currentBubble.height },
+      contentBox: { x: currentBubble.x + 18, y: currentBubble.y + 12, width: currentBubble.width - 36, height: 44 },
+    },
+    {
+      index: 2, name: garabato.name, kind: garabato.kind,
+      bounds: { x: garabato.x, y: garabato.y, width: garabato.width, height: garabato.height },
+      opaqueBounds: { x: 730, y: 474, width: 180, height: 180 },
+    },
+    {
+      index: 3, name: sideCutout.name, kind: sideCutout.kind,
+      bounds: { x: sideCutout.x, y: sideCutout.y, width: sideCutout.width, height: sideCutout.height },
+      opaqueBounds: { x: 704, y: 470, width: 36, height: 36 },
+    },
+    {
+      index: 4, name: innerSticker.name, kind: innerSticker.kind,
+      bounds: { x: innerSticker.x, y: innerSticker.y, width: innerSticker.width, height: innerSticker.height },
+      opaqueBounds: { x: 782, y: 418, width: 28, height: 28 },
+    },
+  ];
+
+  const warnings = bubbleOverlapWarnings(doc, buildMeasured(bubble));
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].code, "BUBBLE_OVERLAP");
+  assert.equal(warnings[0].severity, "info");
+  assert.equal(isInfoWarning(warnings[0]), true);
+  assert.equal(warnings[0].part, "tail");
+  assert.equal(warnings[0].target, "Garabato Meditando");
+  assert.ok(warnings[0].suggestedShift.dy < 0);
+
+  // Aplicar suggestedShift despeja el globo por completo y deja cero avisos BUBBLE_OVERLAP.
+  const shiftedBubble = {
+    ...bubble,
+    x: bubble.x + warnings[0].suggestedShift.dx,
+    y: bubble.y + warnings[0].suggestedShift.dy,
+  };
+  doc.layers[1] = shiftedBubble;
+  assert.deepEqual(bubbleOverlapWarnings(doc, buildMeasured(shiftedBubble)), []);
+});
+
+test("fitContainerGroupPatches iguala tarjetas gemelas y containerEmptySpaceWarnings evita falsos positivos en fila igualada", () => {
+  const doc = blank("Columnas gemelas", 1080, 1350, "#f4ede0");
+  const cardA = layer("graphic", "Columna Ciencia", {
+    style: "plain", x: 86, y: 380, width: 438, height: 500, color: "#ffffff",
+    design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#1f5c63" },
+  });
+  const textA = layer("text", "Texto Ciencia", {
+    x: 116, y: 410, width: 378, height: 300, text: "Seis renglones largos de evidencia verificable.",
+  });
+  const cardB = layer("graphic", "Columna Cultura", {
+    style: "plain", x: 556, y: 380, width: 438, height: 500, color: "#ffffff",
+    design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#c44536" },
+  });
+  const textB = layer("text", "Texto Cultura", {
+    x: 586, y: 410, width: 378, height: 90, text: "Texto breve.",
+  });
+  doc.layers.push(cardA, textA, cardB, textB);
+
+  const updates = fitContainerGroupPatches([cardA, cardB], doc.layers, {
+    padding: 24,
+    axis: "height",
+    match: "height",
+    align: "top",
+  });
+  assert.equal(updates.length, 2);
+  // Ambas tarjetas deben terminar con la misma altura (la que necesita Columna Ciencia: 300 + 24*2 + 3*2 = 354 px).
+  assert.equal(updates[0].patch.height, 354);
+  assert.equal(updates[1].patch.height, 354);
+  assert.equal(updates[0].patch.y, updates[1].patch.y);
+
+  // Con align: "center", la tarjeta más corta reparte el aire extra mitad arriba y mitad abajo.
+  const centered = fitContainerGroupPatches([cardA, cardB], doc.layers, {
+    padding: 24,
+    axis: "height",
+    match: "height",
+    align: "center",
+  });
+  assert.equal(centered[1].patch.height, 354);
+  assert.ok(centered[1].patch.y < updates[1].patch.y);
+
+  // Valida errores semánticos en resolveFitContainerOperation (ambos layer y containers, o layers en modo grupal).
+  const byName = (name: string) => {
+    const found = doc.layers.find((entry) => entry.name === name);
+    if (!found) throw Error(`No existe ${name}`);
+    return found;
+  };
+  assert.throws(
+    () => resolveFitContainerOperation(doc.layers, { layer: "Columna Ciencia", containers: ["Columna Ciencia", "Columna Cultura"] }, byName, () => null),
+    /no ambos/i,
+  );
+  assert.throws(
+    () => resolveFitContainerOperation(doc.layers, { containers: ["Columna Ciencia", "Columna Cultura"], layers: ["Texto Ciencia"] }, byName, () => null),
+    /omite layers/i,
+  );
+
+  // Al aplicar los parches igualados, Columna Cultura (poco texto) NO debe disparar CONTAINER_EMPTY_SPACE
+  // porque comparte fila, altura y estilo de marco con Columna Ciencia, que sí necesita esa altura.
+  Object.assign(cardA, updates[0].patch);
+  Object.assign(cardB, updates[1].patch);
+  const measured = [
+    { index: 0, name: doc.layers[0].name, kind: doc.layers[0].kind, bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+    {
+      index: 1, name: cardA.name, kind: cardA.kind,
+      bounds: { x: cardA.x, y: cardA.y, width: cardA.width, height: cardA.height },
+      contentBox: { x: cardA.x + 3, y: cardA.y + 3, width: cardA.width - 6, height: cardA.height - 6 },
+    },
+    {
+      index: 2, name: textA.name, kind: textA.kind,
+      bounds: { x: textA.x, y: textA.y, width: textA.width, height: textA.height },
+      text: { bounds: { x: textA.x, y: textA.y, width: 340, height: 300 } },
+    },
+    {
+      index: 3, name: cardB.name, kind: cardB.kind,
+      bounds: { x: cardB.x, y: cardB.y, width: cardB.width, height: cardB.height },
+      contentBox: { x: cardB.x + 3, y: cardB.y + 3, width: cardB.width - 6, height: cardB.height - 6 },
+    },
+    {
+      index: 4, name: textB.name, kind: textB.kind,
+      bounds: { x: textB.x, y: textB.y, width: textB.width, height: textB.height },
+      text: { bounds: { x: textB.x, y: textB.y, width: 140, height: 90 } },
+    },
+  ];
+  assert.deepEqual(containerEmptySpaceWarnings(doc, measured), []);
+});
+
+test("connectorCrossingWarnings y optimizeConnectorPorts detectan cruces y eligen puertos limpios", () => {
+  const doc = blank("Conectores con obstáculo", 1080, 900, "#f4ede0");
+  const cardStart = layer("graphic", "Origen", { style: "plain", x: 80, y: 120, width: 240, height: 140, color: "#ffffff" });
+  const obstacle = layer("graphic", "Obstáculo", { style: "plain", x: 420, y: 140, width: 220, height: 120, color: "#e8b439" });
+  const cardEnd = layer("graphic", "Destino", { style: "plain", x: 760, y: 120, width: 240, height: 140, color: "#ffffff" });
+  // Conector recto de derecha de Origen a izquierda de Destino: atraviesa de lleno a Obstáculo.
+  const conn = layer("graphic", "Flecha flujo", {
+    style: "connector", x: 320, y: 180, width: 440, height: 20, color: "#c44536",
+    connector: {
+      start: { x: 1, y: 0.5, layerId: cardStart.id },
+      end: { x: 0, y: 0.5, layerId: cardEnd.id },
+      thickness: 6, startCap: "dot", endCap: "arrow", route: "curve", bend: 0.5, curve: 0.45,
+    },
+  });
+  doc.layers.push(cardStart, obstacle, cardEnd, conn);
+
+  const buildMeasured = () => doc.layers.map((entry, index) => ({
+    index, name: entry.name, kind: entry.kind,
+    bounds: { x: entry.x, y: entry.y, width: entry.width, height: entry.height },
+  }));
+
+  // Con arco hacia abajo o recto cruza el obstáculo; primero probamos ruta recta directa.
+  conn.connector!.route = "straight";
+  const warnings = connectorCrossingWarnings(doc, buildMeasured());
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].code, "CONNECTOR_CROSSING");
+  assert.equal(warnings[0].severity, "info");
+  assert.equal(isInfoWarning(warnings[0]), true);
+  assert.equal(warnings[0].crossed, "Obstáculo");
+  assert.equal(warnings[0].relation, "obstacle");
+  assert.ok(warnings[0].penetrationPx >= 20);
+
+  // Con route: "curve" (arco positivo arquea hacia arriba), optimizeConnectorPorts encuentra puertos con 0 cruces.
+  conn.connector!.route = "curve";
+  conn.connector!.curve = 0.7;
+  // Fuerza primero un anclaje inferior que cruza el obstáculo y luego optimiza con resolveConnectChange(avoidObstacles).
+  conn.connector!.start = { x: 0.5, y: 1, layerId: cardStart.id };
+  conn.connector!.end = { x: 0.5, y: 1, layerId: cardEnd.id };
+  const optimized = optimizeConnectorPorts(conn, doc.layers);
+  assert.ok(optimized !== null);
+  assert.equal(optimized!.crossings, 0);
+
+  const resolvedPatch = resolveConnectChange(
+    conn,
+    cardEnd,
+    { end: "end", side: "bottom", avoidObstacles: true },
+    doc.layers,
+  );
+  Object.assign(conn, resolvedPatch);
+  assert.deepEqual(connectorCrossingWarnings(doc, buildMeasured()), []);
+
+  // Un conector tipo llamada anclado a un punto interior (0.25, 0.4) atraviesa su propia placa al salir: no es falso positivo.
+  const calloutDoc = blank("Llamada interior", 680, 330);
+  const plate = layer("graphic", "Placa", { style: "plain", x: 110, y: 80, width: 100, height: 80, color: "#1f5c63" });
+  const callout = layer("graphic", "Llamada", {
+    style: "connector", x: 135, y: 112, width: 175, height: 148, color: "#c44536",
+    connector: { start: { x: 0.25, y: 0.4, layerId: plate.id }, end: { x: 1, y: 1 }, thickness: 8, startCap: "dot" },
+  });
+  calloutDoc.layers.push(plate, callout);
+  const calloutMeasured = calloutDoc.layers.map((entry, index) => ({
+    index, name: entry.name, kind: entry.kind,
+    bounds: { x: entry.x, y: entry.y, width: entry.width, height: entry.height },
+  }));
+  assert.deepEqual(connectorCrossingWarnings(calloutDoc, calloutMeasured), []);
+});
+
+test("catalogFilters y compactCatalog optimizan fotos (facing/tags/limite), notas de formas y operaciones de esquema", () => {
+  // 1. compactCatalogImages omite facing="front" (valor por defecto), conserva left/right y respeta omitTags.
+  const sample = [
+    { id: "studio-garabato-ok", label: "Garabato de acuerdo", kind: "photo", facing: "front", tags: ["acuerdo", "alegria"] },
+    { id: "studio-garabato-lluvia", label: "Garabato bajo la lluvia", kind: "photo", facing: "left", tags: ["decepcion", "realidad"] },
+  ];
+  assert.deepEqual(compactCatalogImages(sample), [
+    { id: "studio-garabato-ok", label: "Garabato de acuerdo", tags: ["acuerdo", "alegria"] },
+    { id: "studio-garabato-lluvia", label: "Garabato bajo la lluvia", facing: "left", tags: ["decepcion", "realidad"] },
+  ]);
+  assert.deepEqual(compactCatalogImages(sample, { omitTags: true }), [
+    { id: "studio-garabato-ok", label: "Garabato de acuerdo" },
+    { id: "studio-garabato-lluvia", label: "Garabato bajo la lluvia", facing: "left" },
+  ]);
+
+  // 2. applyCatalogPhotoLimit recorta e informa total/truncated únicamente cuando hay excedente.
+  const limited = applyCatalogPhotoLimit([1, 2, 3, 4, 5], 2);
+  assert.deepEqual(limited, { images: [1, 2], total: 5, truncated: true });
+  assert.deepEqual(applyCatalogPhotoLimit([1, 2], 5), { images: [1, 2], total: 2, truncated: false });
+
+  // 3. filterCompactSchemaOperations filtra operaciones y omite layerSet si no pide add ni edit.
+  const compactSchema = {
+    note: "Esquema compacto",
+    operations: {
+      add: { required: ["kind", "name"], optional: ["set"] },
+      edit: { required: ["layer", "set"], optional: [] },
+      connect: { required: ["layer", "end"], optional: ["to", "avoidObstacles"] },
+      "fit-container": { required: [], optional: ["layer", "containers"] },
+    },
+    layerSet: { fields: ["x", "y"] },
+  };
+  const withoutLayerSet = filterCompactSchemaOperations(compactSchema, ["connect", "fit-container"]);
+  assert.deepEqual(Object.keys(withoutLayerSet.operations), ["connect", "fit-container"]);
+  assert.equal("layerSet" in withoutLayerSet, false);
+
+  const withLayerSet = filterCompactSchemaOperations(compactSchema, ["edit"]);
+  assert.deepEqual(Object.keys(withLayerSet.operations), ["edit"]);
+  assert.deepEqual(withLayerSet.layerSet, { fields: ["x", "y"] });
+
+  assert.throws(
+    () => filterCompactSchemaOperations(compactSchema, ["inexistente"]),
+    /Operación desconocida en esquema/,
+  );
+
+  // 4. validateCatalogQueryFilters rechaza limite/operaciones fuera de su sección o fuera de rango.
+  assert.throws(() => validateCatalogQueryFilters({ part: "formas", limit: 10 }), /sección fotos/);
+  assert.throws(() => validateCatalogQueryFilters({ part: "fotos", limit: 0 }), /entre 1 y 100/);
+  assert.throws(() => validateCatalogQueryFilters({ part: "fotos", operations: ["connect"] }), /sección esquema/);
+  assert.throws(() => validateCatalogQueryFilters({ resource: "arrow", operations: ["connect"] }), /sección esquema/);
+
+  // 5. Todas las notas de shapeNotes compactadas caben cómodamente bajo 1800 bytes conservando las pistas clave.
+  const compactNotes: Record<string, { note: string }> = {};
+  for (const [key, note] of Object.entries(shapeNotes)) {
+    compactNotes[key] = { note: compactStyleNote(note) };
+  }
+  const notesBytes = Buffer.byteLength(JSON.stringify(compactNotes), "utf8");
+  assert.ok(notesBytes < 1800, `shapeNotes compacto pesó ${notesBytes} B (límite 1800 B)`);
 });

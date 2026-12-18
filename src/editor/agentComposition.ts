@@ -13,7 +13,8 @@ import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
 import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
 import { applyAddRotationPivot, applyEditRotationPivot, resolveRotateChange, rotateChangeSchema } from "./layerRotation";
-import { fitContainerChangeSchema, resolveFitContainerChange } from "./containerFit";
+import { fitContainerChangeSchema } from "./containerFit";
+import { resolveFitContainerOperation } from "./containerGroupFit";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
 import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
@@ -317,6 +318,16 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     }
     return;
   }
+  if (change.op === "fit-container") {
+    await ensureDocumentFonts(doc);
+    const updates = resolveFitContainerOperation(layers, change, (ref) => findLayer(layers, ref), localMeasuredTextBounds);
+    const byId = new Map(layers.map((entry) => [entry.id, entry]));
+    for (const { id, patch } of updates) {
+      const target = byId.get(id);
+      if (target) Object.assign(target, patch);
+    }
+    return;
+  }
   const item = findLayer(layers, change.layer);
   // Una capa que venía bloqueada requiere desbloqueo explícito antes de cambiar su diseño.
   if (item.locked && !(change.op === "edit" && change.set.locked === false)) {
@@ -372,13 +383,9 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     case "connect": {
       if (!isConnector(item)) throw Error("Coloca los extremos en un gráfico con style connector.");
       const target = change.to === undefined ? undefined : findLayer(layers, change.to);
-      Object.assign(item, resolveConnectChange(item, target, change));
+      Object.assign(item, resolveConnectChange(item, target, change, layers));
       break;
     }
-    case "fit-container":
-      await ensureDocumentFonts(doc);
-      Object.assign(item, resolveFitContainerChange(item, layers, change, (ref) => findLayer(layers, ref), localMeasuredTextBounds));
-      break;
   }
 }
 

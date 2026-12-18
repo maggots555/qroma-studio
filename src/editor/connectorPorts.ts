@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optimizeConnectorPorts } from "./connectorClearance";
 import {
   autoEdgeFraction, connectorEndpointPatch, connectorFraction, connectorGapLimits, connectorLocalPoint,
   connectorTargetAt, isConnectorTarget, type ConnectorEnd, type ConnectorPoint,
@@ -142,36 +143,47 @@ export function connectorMagneticSnap(
 
 /**
  * Resuelve la operación `connect` de una receta, admitiendo `side` (`auto`, `top`, `right`, `bottom`, `left`, `center`),
- * separación exterior `gap` en píxeles (0 a 200) cuando se fija a una capa, o coordenadas `x`/`y` explícitas.
+ * separación exterior `gap` en píxeles (0 a 200) cuando se fija a una capa, `avoidObstacles: true` para elegir
+ * automáticamente los puertos con mayor despeje libre, o coordenadas `x`/`y` explícitas.
  * Si se indica `to` sin `side` ni `x`/`y`, conecta en modo `auto`.
  */
 export function resolveConnectChange(
   item: LayerData,
   target: LayerData | undefined,
-  change: { end: ConnectorEnd; side?: ConnectorSide; x?: number; y?: number; gap?: number },
+  change: { end: ConnectorEnd; side?: ConnectorSide; x?: number; y?: number; gap?: number; avoidObstacles?: boolean },
+  layers?: readonly LayerData[],
 ): Partial<LayerData> {
-  const { end, side, x, y, gap } = change;
+  const { end, side, x, y, gap, avoidObstacles } = change;
   if (target) {
     if (!isConnectorTarget(target)) {
       throw Error("Fija el extremo a una capa que no sea fondo ni conector.");
     }
+    let patch: Partial<LayerData>;
     if (side !== undefined) {
       const port = connectorPortPatch(side);
-      return connectorEndpointPatch(item, end, port.point, target, port.auto, gap);
-    }
-    if (x === undefined && y === undefined) {
-      return connectorEndpointPatch(item, end, connectorPortFractions.center, target, true, gap);
-    }
-    if (x === undefined || y === undefined || x < 0 || x > 1 || y < 0 || y > 1) {
+      patch = connectorEndpointPatch(item, end, port.point, target, port.auto, gap);
+    } else if (x === undefined && y === undefined) {
+      patch = connectorEndpointPatch(item, end, connectorPortFractions.center, target, true, gap);
+    } else if (x === undefined || y === undefined || x < 0 || x > 1 || y < 0 || y > 1) {
       throw Error("Fija el extremo a una capa que no sea fondo ni conector y usa x e y de 0 a 1 (o elige side).");
+    } else {
+      patch = connectorEndpointPatch(item, end, { x, y }, target, false, gap);
     }
-    return connectorEndpointPatch(item, end, { x, y }, target, false, gap);
+    if (avoidObstacles && layers?.length) {
+      const updated: LayerData = { ...item, ...patch };
+      const optimized = optimizeConnectorPorts(updated, layers, { preferredEnd: end });
+      if (optimized) return optimized.patch;
+    }
+    return patch;
   }
   if (side !== undefined) {
     throw Error("Usa side solo cuando fijas el extremo a una capa con to.");
   }
   if (gap !== undefined) {
     throw Error("Usa gap solo cuando fijas el extremo a una capa con to.");
+  }
+  if (avoidObstacles) {
+    throw Error("Usa avoidObstacles solo cuando fijas el extremo a una capa con to.");
   }
   if (x === undefined || y === undefined) {
     throw Error("Indica x e y en píxeles del anuncio para un extremo libre.");
@@ -181,7 +193,7 @@ export function resolveConnectChange(
 
 /**
  * Construye el esquema Zod de la operación `connect` para recetas, MCP y chat BYOK.
- * Con `to`, fija un extremo del conector usando `side` o proporciones `0..1` y `gap` opcional;
+ * Con `to`, fija un extremo del conector usando `side` o proporciones `0..1`, `gap` y `avoidObstacles` opcionales;
  * sin `to`, lo deja libre en coordenadas `x`, `y` en píxeles del anuncio.
  */
 export function connectChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
@@ -198,5 +210,7 @@ export function connectChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
     gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
       .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
-  }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1 y opcionalmente gap en píxeles; sin to usa x e y en píxeles del anuncio.");
+    avoidObstacles: z.boolean().optional()
+      .describe("Si es true junto a to, elige automáticamente los puertos de borde con mayor despeje libre sin cruzar cajas vecinas."),
+  }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1, gap y avoidObstacles opcionales; sin to usa x e y en píxeles del anuncio.");
 }

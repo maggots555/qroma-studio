@@ -4717,6 +4717,113 @@ test("inserta planeta con anillo y cometa desde la galería y ancla con desfase 
   expect(comet).toMatchObject({ x: 232, y: 249, width: 100, height: 80 });
 });
 
+/** Recorre en pantalla los tres controles nuevos del inspector: separar globo, igualar tarjetas gemelas y despejar conector. */
+test("el inspector separa globos sobre siluetas, iguala tarjetas gemelas y busca rutas limpias en conectores", async ({ page }) => {
+  const doc = blank("Mejoras de motor en UI", 1080, 1350, "#f4ede0");
+  // 1. Escena globo + garabato: la cola inferior del globo invade el borde superior del garabato.
+  const bubble = layer("graphic", "Globo Prueba", {
+    style: "speechBubble", x: 100, y: 100, width: 260, height: 92, color: "#1f5c63",
+    design: { bubbleTailSide: "bottom", bubbleTailOffset: 50, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+  });
+  const bubbleText = layer("text", "Texto Globo Prueba", {
+    x: 120, y: 112, width: 220, height: 52, text: "Esto me da paz.", fontSize: 20, bold: true, ink: "#ffffff", align: "center",
+  });
+  const doodle = layer("photo", "Garabato Prueba", {
+    x: 110, y: 162, width: 240, height: 200, assetId: "studio-garabato-monito-meditando", fit: "contain", photoZoom: 1.2,
+  });
+
+  // 2. Escena tarjetas gemelas con distinto contenido.
+  const cardA = layer("graphic", "Tarjeta Izq", {
+    style: "plain", x: 80, y: 460, width: 420, height: 340, color: "#ffffff",
+    design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+  });
+  const textA = layer("text", "Texto Izq", {
+    x: 110, y: 490, width: 360, height: 220, fontSize: 28, ink: "#1c1b18",
+    text: "Primera línea larga\nSegunda línea larga\nTercera línea larga\nCuarta línea larga",
+  });
+  const cardB = layer("graphic", "Tarjeta Der", {
+    style: "plain", x: 560, y: 460, width: 420, height: 340, color: "#ffffff",
+    design: { frameCut: 14, badgeBorderWidth: 3, badgeBorderColor: "#1c1b18" },
+  });
+  const textB = layer("text", "Texto Der", {
+    x: 590, y: 490, width: 360, height: 80, fontSize: 28, ink: "#1c1b18",
+    text: "Texto breve.",
+  });
+
+  // 3. Escena conector curvo cruzando un obstáculo entre dos cajas.
+  const box1 = layer("graphic", "Caja Inicio", { style: "plain", x: 80, y: 920, width: 220, height: 120, color: "#ffffff" });
+  const obstacle = layer("graphic", "Caja Medio", { style: "plain", x: 420, y: 930, width: 200, height: 110, color: "#e8b439" });
+  const box2 = layer("graphic", "Caja Fin", { style: "plain", x: 760, y: 920, width: 220, height: 120, color: "#ffffff" });
+  const conn = layer("graphic", "Flecha Cruzada", {
+    style: "connector", x: 300, y: 980, width: 460, height: 20, color: "#c44536",
+    connector: {
+      start: { x: 0.5, y: 1, layerId: box1.id },
+      end: { x: 0.5, y: 1, layerId: box2.id },
+      thickness: 6, startCap: "dot", endCap: "arrow", route: "curve", bend: 0.5, curve: 0.45,
+    },
+  });
+
+  const doodleBytes = new Uint8Array(
+    await readFile("public/assets/coleccion/garabato-monito-meditando.webp"),
+  );
+  doc.layers.push(bubble, bubbleText, doodle, cardA, textA, cardB, textB, box1, obstacle, box2, conn);
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "mejoras-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-garabato-monito-meditando": "image/webp" })),
+      "assets/studio-garabato-monito-meditando": doodleBytes,
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // Paso 1: seleccionar el globo, ver el aviso de roce y pulsar «Separar globo».
+  await page.getByRole("button", { name: "Globo Prueba", exact: true }).click();
+  const separateBtn = inspector.getByRole("button", { name: "Separar globo", exact: true });
+  await expect(separateBtn).toBeVisible();
+  await separateBtn.click();
+  await expect(separateBtn).toHaveCount(0);
+
+  // Paso 2: seleccionar ambas tarjetas gemelas con Mayús+clic e igualar su altura al contenido.
+  await page.getByRole("button", { name: "Tarjeta Izq", exact: true }).click();
+  await page.getByRole("button", { name: "Tarjeta Der", exact: true }).click({ modifiers: ["Shift"] });
+  const matchBtn = inspector.getByRole("button", { name: "Igualar alto al contenido", exact: true });
+  await expect(matchBtn).toBeVisible();
+  await expect(matchBtn).toBeEnabled();
+  await matchBtn.click();
+
+  // Paso 3: seleccionar el conector que cruza «Caja Medio» y pulsar «Buscar ruta con más aire».
+  await page.getByRole("button", { name: "Flecha Cruzada", exact: true }).click();
+  const clearBtn = inspector.getByRole("button", { name: "Buscar ruta con más aire", exact: true });
+  await expect(clearBtn).toBeVisible();
+  await expect(inspector).toContainText(/Caja Medio/);
+  await clearBtn.click();
+  await expect(inspector).not.toContainText(/El conector cruza «Caja Medio»/);
+
+  // Exporta el .qroma final y comprueba que los tres cambios se guardaron en el documento v1.
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedBubble = exported.layers.find((entry) => entry.name === "Globo Prueba")!;
+  const savedBubbleText = exported.layers.find((entry) => entry.name === "Texto Globo Prueba")!;
+  expect(savedBubble.y).toBeLessThan(100);
+  // El texto interior se movió exactamente el mismo delta vertical que su globo.
+  expect(savedBubbleText.y - 112).toBeCloseTo(savedBubble.y - 100, 1);
+
+  const savedCardA = exported.layers.find((entry) => entry.name === "Tarjeta Izq")!;
+  const savedCardB = exported.layers.find((entry) => entry.name === "Tarjeta Der")!;
+  expect(savedCardA.height).toBe(savedCardB.height);
+  expect(savedCardA.height).toBeLessThan(340);
+
+  const savedConn = exported.layers.find((entry) => entry.name === "Flecha Cruzada")!;
+  expect(savedConn.connector?.start?.y).not.toBe(1);
+});
+
 
 
 

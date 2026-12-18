@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blank } from "../../src/editor/model";
+import { blank, layer } from "../../src/editor/model";
+import { planBubbleSeparate } from "../../src/editor/bubbleOverlapWarning";
+import { planGroupCardFit } from "../../src/editor/containerGroupFit";
+import { planConnectorClearance } from "../../src/editor/connectorClearance";
 import { canvasLeaveKind } from "../../src/editor/unsavedLeave";
 import { planStartup } from "../../src/editor/startupPlan";
 import {
@@ -86,4 +89,79 @@ test("duplicar como nueva lámina incrementa la numeración y crea una copia ind
   assert.equal(next.type, "template");
   assert.equal(next.revision, 0);
   assert.equal(next.layers[0]?.color, "#f7f3eb");
+});
+
+test("planBubbleSeparate mueve el globo junto con su texto interior y bloquea cuando corresponde", () => {
+  const bubble = layer("graphic", "Globo", {
+    style: "speechBubble", x: 500, y: 300, width: 260, height: 110, color: "#ffffff",
+  });
+  const text = layer("text", "Texto globo", {
+    x: 530, y: 320, width: 200, height: 50, text: "Hola mundo",
+  });
+  const layers = [bubble, text];
+
+  const plan = planBubbleSeparate(bubble, layers, { suggestedShift: { dx: 0, dy: -16 } });
+  assert.equal(plan.disabled, false);
+  assert.equal(plan.includesInnerText, true);
+  assert.equal(plan.updates.length, 2);
+  assert.deepEqual(plan.updates[0], { id: bubble.id, patch: { x: 500, y: 284 } });
+  assert.deepEqual(plan.updates[1], { id: text.id, patch: { x: 530, y: 304 } });
+
+  const locked = planBubbleSeparate({ ...bubble, locked: true }, layers, { suggestedShift: { dx: 0, dy: -16 } });
+  assert.equal(locked.disabled, true);
+  assert.equal(planBubbleSeparate(bubble, layers, null).disabled, true);
+});
+
+test("planGroupCardFit habilita la igualación solo en dos o más contenedores desbloqueados con contenido", () => {
+  const cardA = layer("graphic", "Tarjeta A", { style: "plain", x: 80, y: 120, width: 300, height: 220 });
+  const textA = layer("text", "Texto A", { x: 100, y: 140, width: 260, height: 80, text: "Uno" });
+  const cardB = layer("graphic", "Tarjeta B", { style: "plain", x: 420, y: 120, width: 300, height: 220 });
+  const textB = layer("text", "Texto B", { x: 440, y: 140, width: 260, height: 140, text: "Dos" });
+  const all = [cardA, textA, cardB, textB];
+
+  const ok = planGroupCardFit([cardA, cardB], all);
+  assert.equal(ok.visible, true);
+  assert.equal(ok.disabled, false);
+
+  // Mezclar una capa que no es contenedor oculta el panel de contenedores.
+  assert.equal(planGroupCardFit([cardA, textA], all).visible, false);
+  // Si alguna tarjeta está bloqueada, girada o vacía, sigue visible pero deshabilitada con motivo claro.
+  assert.equal(planGroupCardFit([{ ...cardA, locked: true }, cardB], all).disabled, true);
+  assert.equal(planGroupCardFit([{ ...cardA, rotation: 10 }, cardB], all).disabled, true);
+  assert.equal(planGroupCardFit([cardA, cardB], [cardA, textA, cardB]).disabled, true);
+});
+
+test("planConnectorClearance muestra aviso y ruta alternativa al detectar cruces en conectores conectados", () => {
+  const doc = blank("Plan conector", 1080, 900);
+  const startCard = layer("graphic", "A", { style: "plain", x: 80, y: 120, width: 220, height: 120 });
+  const middleCard = layer("graphic", "Obstáculo", { style: "plain", x: 400, y: 130, width: 200, height: 110 });
+  const endCard = layer("graphic", "B", { style: "plain", x: 740, y: 120, width: 220, height: 120 });
+  const freeConn = layer("graphic", "Libre", {
+    style: "connector", x: 100, y: 500, width: 200, height: 20,
+    connector: { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 }, thickness: 6, route: "straight" },
+  });
+  const crossingConn = layer("graphic", "Conector", {
+    style: "connector", x: 300, y: 180, width: 440, height: 20,
+    connector: {
+      start: { x: 0.5, y: 1, layerId: startCard.id },
+      end: { x: 0.5, y: 1, layerId: endCard.id },
+      thickness: 6, route: "curve", bend: 0.5, curve: 0.75,
+    },
+  });
+  doc.layers.push(startCard, middleCard, endCard, freeConn, crossingConn);
+
+  // Un conector libre sin extremos conectados no muestra el control.
+  assert.equal(planConnectorClearance(freeConn, doc.layers).visible, false);
+
+  const plan = planConnectorClearance(crossingConn, doc.layers);
+  assert.equal(plan.visible, true);
+  assert.equal(plan.crossing?.crossed, "Obstáculo");
+  assert.equal(plan.canOptimize, true);
+  assert.ok(plan.suggestedPatch !== null);
+  assert.match(plan.summary ?? "", /Obstáculo/);
+
+  // Un conector bloqueado sigue informando el cruce pero deshabilita la modificación automática.
+  const lockedPlan = planConnectorClearance({ ...crossingConn, locked: true }, doc.layers);
+  assert.equal(lockedPlan.visible, true);
+  assert.equal(lockedPlan.canOptimize, false);
 });

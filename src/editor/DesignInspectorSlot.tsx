@@ -40,7 +40,7 @@ export function DesignInspectorSlot({
       layers={doc.layers}
       document={doc}
       onPalette={(palette: PaletteAgreement | null) => edit(documentWithPalette(doc, palette))}
-      group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection } : undefined}
+      group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection, selectedLayers } : undefined}
       savedGroup={savedGroup && groupBounds ? {
         id: savedGroup.id,
         content: <GroupInspector key={savedGroup.id} group={savedGroup} bounds={groupBounds}

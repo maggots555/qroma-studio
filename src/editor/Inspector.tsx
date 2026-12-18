@@ -191,7 +191,7 @@ export function Inspector({
   onPalette?: (palette: PaletteAgreement | null) => void;
   fontsReady: boolean;
   layers?: readonly LayerData[];
-  group?: { count: number; arrange: (action: LayerLayoutAction) => void };
+  group?: { count: number; arrange: (action: LayerLayoutAction) => void; selectedLayers?: readonly LayerData[] };
   savedGroup?: { id: string; content: React.ReactNode };
   change: (p: Partial<LayerData>) => void;
   patchLayers?: (updates: ReadonlyArray<{ id: string; patch: Partial<LayerData> }>) => void;
@@ -223,7 +223,14 @@ export function Inspector({
       </div>
       {document && onPalette && <PaletteFields doc={document} onChange={onPalette} />}
       {savedGroup ? savedGroup.content : group ? (
-        <SelectionLayout count={group.count} onArrange={group.arrange} />
+        <SelectionLayout
+          count={group.count}
+          onArrange={group.arrange}
+          selectedLayers={group.selectedLayers}
+          layers={layers}
+          fontsReady={fontsReady}
+          patchLayers={patchLayers}
+        />
       ) : !l ? (
         <div className="empty">
           <Scan />

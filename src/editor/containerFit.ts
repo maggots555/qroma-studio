@@ -357,17 +357,23 @@ export function resolveFitContainerChange<TLayerRef>(
 
 /**
  * Construye el esquema Zod de la operación `fit-container` para recetas y catálogo MCP/BYOK,
- * reutilizando el mismo selector `layerRef` que el resto de operaciones de `agentComposition.ts`.
+ * admitiendo tanto un contenedor individual (`layer`) como dos o más contenedores gemelos (`containers`).
  */
 export function fitContainerChangeSchema<TLayerRef extends z.ZodType>(layerRef: TLayerRef) {
   return z.strictObject({
     op: z.literal("fit-container"),
-    layer: layerRef.describe("Tarjeta rectangular plain o globo cuya caja se ajustará al contenido."),
+    layer: layerRef.optional().describe("Tarjeta rectangular plain o globo cuya caja se ajustará al contenido."),
+    containers: z.array(layerRef).min(2).max(50).optional()
+      .describe("Dos o más tarjetas o globos a ajustar a su contenido e igualar entre sí."),
     padding: z.number().min(containerPaddingLimits.min).max(containerPaddingLimits.max).optional()
       .describe("Margen interior en píxeles (0 a 400). Si se omite, respeta design.padding o iguala el margen superior actual."),
     axis: z.enum(fitContainerAxes).optional()
       .describe("height (defecto) conserva X y ancho e iguala los márgenes superior e inferior; both ajusta también X y ancho."),
+    match: z.enum(["height", "width", "both"]).optional()
+      .describe("Solo con containers: dimensión a igualar entre los contenedores (height por defecto, width o both)."),
+    align: z.enum(["top", "center", "bottom"]).optional()
+      .describe("Solo con containers: cómo alinear las tarjetas más bajas dentro de la altura común (top por defecto, center o bottom)."),
     layers: z.array(layerRef).min(1).max(200).optional()
-      .describe("Capas concretas a envolver. Si se omite, detecta automáticamente las capas visibles dentro del contenedor."),
-  }).describe("Ajusta la altura (o ancho y alto con axis: both) de una tarjeta rectangular plain o globo para envolver su contenido real con márgenes simétricos.");
+      .describe("Capas concretas a envolver en modo individual (layer). Si se omite, detecta las capas visibles dentro del contenedor."),
+  }).describe("Ajusta la altura (o ancho y alto con axis: both) de una tarjeta/globo (layer) o iguala varias tarjetas gemelas (containers) alrededor de su contenido real.");
 }
