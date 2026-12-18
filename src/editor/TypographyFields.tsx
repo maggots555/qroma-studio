@@ -10,6 +10,7 @@ import { TextDesignFields } from "./DesignFields";
 import { NumberField } from "./NumberField";
 import { TextBoxSuggestion } from "./TextBoxSuggestion";
 import { fontNames, type LayerData } from "./model";
+import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "./textDecorative";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign } from "./textVerticalAlign";
 import { acceptsItalic, changeLayerFont } from "./typography";
 import { acceptsWordStyles } from "./wordStyles";
@@ -74,6 +75,19 @@ export function TypographyFields({ item, fontsReady, change }: {
       </div>
     )}
     <TextDesignFields item={item} change={change} />
+    {acceptsDecorativeText(item) && (
+      <label
+        className="check"
+        title="Marca este texto como fondo decorativo o marca de agua: omite avisos de contraste, cobertura y margen de seguridad."
+      >
+        <input
+          type="checkbox"
+          checked={isDecorativeText(item)}
+          onChange={(event) => change(decorativeTextPatch(item, event.target.checked))}
+        />
+        Texto decorativo de fondo
+      </label>
+    )}
     <details className="font-note">
       <summary>Fuentes del anuncio</summary>
       Qroma dibuja con sus propios archivos de fuentes para conservar los renglones al abrir o exportar en otro equipo.

@@ -6,7 +6,9 @@ import {
   type ConnectorDash, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
 import { ConnectorClearanceNotice } from "./ConnectorClearanceNotice";
-import { connectorPortPatch, connectorSideOfEndpoint, connectorSides, type ConnectorSide } from "./connectorPorts";
+import {
+  connectorPortPatch, connectorSideOfEndpoint, connectorSides, isInteriorEndpoint, type ConnectorSide,
+} from "./connectorPorts";
 import { DesignRange } from "./DesignFields";
 import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
@@ -24,6 +26,7 @@ const sideLabels: Record<ConnectorSide, string> = {
   left: "Borde izquierdo",
   center: "Centro",
 };
+const interiorSideLabel = "Punto interior (llamada)";
 const endLabels = { start: "Inicio", end: "Final" };
 
 /** Da acceso por teclado a los dos extremos, sus puertos de anclaje y la apariencia del conector. */
@@ -142,15 +145,29 @@ export function ConnectorFields({ item, layers, change, palette }: {
             <label>
               Anclaje de {end === "start" ? "inicio" : "final"}
               <select value={portMode} onChange={(event) => {
+                if (event.target.value === "inside") {
+                  // Activa un punto interior (llamada/callout) conservando las coordenadas interiores si ya las tenía.
+                  const nextInterior = isInteriorEndpoint(settings[end])
+                    ? { x: settings[end].x, y: settings[end].y }
+                    : { x: 0.4, y: 0.4 };
+                  setPoint(end, nextInterior, reference, false, 0);
+                  return;
+                }
                 const chosen = connectorSides.find((value) => value === event.target.value);
                 if (!chosen) return;
                 const port = connectorPortPatch(chosen);
                 setPoint(end, port.point, reference, port.auto);
               }}>
                 {connectorSides.map((value) => <option key={value} value={value}>{sideLabels[value]}</option>)}
+                <option value="inside">{interiorSideLabel}</option>
                 {portMode === "custom" && <option value="custom" disabled>Personalizado</option>}
               </select>
             </label>
+            {isInteriorEndpoint(settings[end]) && (
+              <p className="anchor-note">
+                Llamada interior: sigue este punto dentro de la capa al moverla y no genera aviso de cruce.
+              </p>
+            )}
             <DesignRange
               label={`Separación de ${end === "start" ? "inicio" : "final"}`}
               {...connectorGapLimits}

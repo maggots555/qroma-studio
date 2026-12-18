@@ -164,4 +164,25 @@ test("planConnectorClearance muestra aviso y ruta alternativa al detectar cruces
   const lockedPlan = planConnectorClearance({ ...crossingConn, locked: true }, doc.layers);
   assert.equal(lockedPlan.visible, true);
   assert.equal(lockedPlan.canOptimize, false);
+
+  // Un callout fijado a un punto interior de una foto mantiene el pin fijo al sugerir ruta sin cruces.
+  const pinDoc = blank("Callout plan", 1080, 900, "#0b1628");
+  const card = layer("graphic", "Tarjeta", { style: "plain", x: 560, y: 120, width: 320, height: 100, color: "#132440" });
+  const blocker = layer("graphic", "Bloqueo", { style: "plain", x: 610, y: 245, width: 200, height: 55, color: "#1e293b" });
+  const photo = layer("photo", "Placa", { x: 240, y: 340, width: 600, height: 300, assetId: "studio-tarjeta-madre-laptop" });
+  const pinConn = layer("graphic", "Pin", {
+    style: "connector", x: 500, y: 220, width: 200, height: 260, color: "#38d9a9",
+    connector: {
+      start: { x: 0.5, y: 1, layerId: card.id },
+      end: { x: 0.52, y: 0.46, layerId: photo.id },
+      thickness: 3, route: "straight",
+    },
+  });
+  pinDoc.layers.push(card, blocker, photo, pinConn);
+  const pinPlan = planConnectorClearance(pinConn, pinDoc.layers);
+  assert.equal(pinPlan.visible, true);
+  assert.equal(pinPlan.crossing?.crossed, "Bloqueo");
+  assert.equal(pinPlan.canOptimize, true);
+  assert.equal(pinPlan.suggestedPatch?.connector?.end?.x, 0.52);
+  assert.equal(pinPlan.suggestedPatch?.connector?.end?.y, 0.46);
 });

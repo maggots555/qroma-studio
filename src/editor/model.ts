@@ -15,8 +15,7 @@ import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
 import { acceptsPhotoStyle } from "./photoStyle";
 import { acceptsBubbleTail } from "./bubbleGeometry";
-import { acceptsTextHighlight } from "./textHighlight";
-import { acceptsTextVerticalAlign } from "./textVerticalAlign";
+import { validateTextDesign } from "./textDecorative";
 import { remapClipTarget, validateLayerClip } from "./layerClip";
 import { validateLayerFlip } from "./layerFlip";
 import { validateRuleLine } from "./ruleLineGeometry";
@@ -249,13 +248,6 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", photoField],
           message: "Usa el velo de color, el borde sticker y el acabado fotográfico solo en capas de foto" });
       }
-      // El resaltado por renglón solo aplica a capas de texto libre.
-      const highlightField = item.design?.textHighlightOpacity !== undefined ? "textHighlightOpacity"
-        : item.design?.textHighlightColor !== undefined ? "textHighlightColor" : null;
-      if (highlightField && !acceptsTextHighlight(item)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "design", highlightField],
-          message: "Usa el resaltado por renglón en una capa de texto sin imagen" });
-      }
       // La dirección y posición de la cola solo aplican a globos de diálogo, pensamiento o grito.
       const bubbleField = item.design?.bubbleTailSide !== undefined ? "bubbleTailSide"
         : item.design?.bubbleTailOffset !== undefined ? "bubbleTailOffset" : null;
@@ -263,11 +255,7 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", bubbleField],
           message: "Usa la cola de globo solo en speechBubble, thoughtBubble o shoutBubble" });
       }
-      // La alineación vertical explícita aplica a capas de texto libre y distintivos sin imagen.
-      if (item.design?.verticalAlign !== undefined && !acceptsTextVerticalAlign(item)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "design", "verticalAlign"],
-          message: "Usa la alineación vertical en una capa de texto o un distintivo sin imagen" });
-      }
+      validateTextDesign(item, index, ctx);
       // Los logos y adornos con imagen conservan los controles de encuadre propios de su tipo.
       if (item.photoZoom !== undefined && item.kind !== "photo") {
         ctx.addIssue({ code: "custom", path: ["layers", index, "photoZoom"], message: "Usa el zoom en una capa de foto" });

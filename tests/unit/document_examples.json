@@ -3836,6 +3836,102 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta texto decorativo de fondo con design.decorative true",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "texto-decorativo-valido",
+        "revision": 0,
+        "name": "Texto decorativo válido",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Marca de agua",
+            "kind": "text",
+            "x": 40,
+            "y": 300,
+            "width": 1000,
+            "height": 300,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 0.45,
+            "color": "#292733",
+            "ink": "#1e3a8a",
+            "text": "AURA X",
+            "fontSize": 220,
+            "font": "Barlow Condensed",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "decorative": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza design.decorative en una capa de distintivo",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "texto-decorativo-invalido",
+        "revision": 0,
+        "name": "Texto decorativo inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "b1",
+            "name": "Etiqueta inválida",
+            "kind": "badge",
+            "x": 100,
+            "y": 100,
+            "width": 260,
+            "height": 64,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#1e3a8a",
+            "ink": "#ffffff",
+            "text": "OFERTA",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "decorative": true
+            }
+          }
+        ]
+      }
     }
   ]
 }

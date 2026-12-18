@@ -8,7 +8,7 @@ import {
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
-import { layerContentBounds } from "./shapeContentBox";
+import { layerContentBounds, type ContentZoneName } from "./shapeContentBox";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
@@ -172,14 +172,22 @@ export function localWordBoxes(item: LayerData): LocalWord[] {
 
 /**
  * Caja de la capa completa, de su zona útil interior (en globos, rectángulos con borde y formas contenedor
- * como sellos, círculos o etiquetas cuando `place` es `"inside"`) o de una de sus palabras, en píxeles del diseño.
+ * como sellos, círculos, boletos o marcos polaroid cuando `place` es `"inside"`, admitiendo además una `zone`
+ * nombrada como `"stub"` o `"caption"`) o de una de sus palabras, en píxeles del diseño.
  * Sirve para anclar otra capa sin volver a dibujar el lienzo.
  */
-export function referenceBox(item: LayerData, word?: number, place: AnchorPlace = "outside"): Bounds {
+export function referenceBox(
+  item: LayerData,
+  word?: number,
+  place: AnchorPlace = "outside",
+  zone?: ContentZoneName,
+): Bounds {
+  if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
+  if (zone !== undefined && word !== undefined) throw Error("No combines zone con word en el mismo anclaje.");
   if (word === undefined) {
-    // Al anclar por dentro de un globo, viñeta con borde o forma contenedor, usa su caja segura interior.
+    // Al anclar por dentro de un globo, viñeta con borde o forma contenedor, usa su caja segura interior (o zona elegida).
     if (place === "inside") {
-      const contentBox = layerContentBounds(item);
+      const contentBox = layerContentBounds(item, zone);
       if (contentBox) return contentBox;
     }
     return layerBounds(item);
@@ -193,18 +201,19 @@ export function referenceBox(item: LayerData, word?: number, place: AnchorPlace 
 /**
  * Calcula el parche de posición (y de tamaño cuando `fit` es true) para anclar `item` respecto a `target`,
  * sumando al final un desplazamiento fino opcional (`offsetX`, `offsetY`) en píxeles del anuncio.
- * Si `place` es `"inside"` sobre un globo o forma contenedor, usa su `contentBox` sin la cola ni los picos.
+ * Si `place` es `"inside"` sobre un globo o forma contenedor, usa su `contentBox` (o la subzona `zone` pedida).
  * Lo comparten `AnchorFields` en la pantalla del editor y `agentComposition` en recetas, BYOK y MCP.
  */
 export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap, word, fit = false, offsetX = 0, offsetY = 0 }: {
+  { side, place = "outside", gap, word, zone, fit = false, offsetX = 0, offsetY = 0 }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap: number;
     word?: number;
+    zone?: ContentZoneName;
     fit?: boolean;
     offsetX?: number;
     offsetY?: number;
@@ -214,8 +223,10 @@ export function anchorLayerPatch(
   if (fit && (place !== "inside" || side !== "center")) {
     throw Error("fit solo se usa con place inside y side center.");
   }
-  const box = isConnector(target) && word === undefined
-    ? layerSelectionBounds([target], layers)! : referenceBox(target, word, place);
+  if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
+  if (zone !== undefined && word !== undefined) throw Error("No combines zone con word en el mismo anclaje.");
+  const box = isConnector(target) && word === undefined && zone === undefined
+    ? layerSelectionBounds([target], layers)! : referenceBox(target, word, place, zone);
   const base = fit
     ? insetBox(item, box, gap)
     : place === "inside"

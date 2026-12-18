@@ -14,6 +14,7 @@ export const shapeNotes: Record<string, string> = {
   ribbon: "Solo dibujo. El texto va en otra capa.",
   seal: "Solo dibujo. El texto va en otra capa.",
   priceTag: "Solo dibujo. El texto va en otra capa.",
+  ticket: "Boleto con zonas main y stub (anchor zone). Incluye muescas laterales y perforaciones verticales (~74 %); el texto va en otra capa.",
   speechBubble: "Globo de diálogo editable (el texto va en otra capa). Ajusta la cola con design.bubbleTailSide (bottom, top, left, right, none) y design.bubbleTailOffset (15 a 85 %), y agrega borde cómic con design.badgeBorderWidth y design.badgeBorderColor. Usa anchor con place inside o consulta contentBox al medir para centrar el texto en el cuerpo sin la cola.",
   thoughtBubble: `Nube (área interior útil ~${thoughtRatios.widthPercent} % × ${thoughtRatios.heightWithTailPercent}–${thoughtRatios.heightWithoutTailPercent} %; texto aparte). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se ignora la cola.`,
   shoutBubble: `Grito (área interior útil ~${shoutRatios.widthPercent} % × ${shoutRatios.heightWithTailPercent}–${shoutRatios.heightWithoutTailPercent} %; texto aparte). Acepta design.bubbleTailSide, design.bubbleTailOffset y borde opcional con design.badgeBorderWidth. Al anclar con place inside o leer contentBox se respetan los picos interiores.`,
@@ -23,13 +24,14 @@ export const shapeNotes: Record<string, string> = {
   frame: "Marco hueco. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   ovalFrame: "Marco ovalado. Ajusta el trazo con design.stroke (1 a 300, base 100).",
   photoCorners: "Escuadras de encuadre. Ajusta el trazo con design.stroke (1 a 300, base 100).",
-  polaroidFrame: "Marco polaroid con pie. Ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
+  polaroidFrame: "Marco polaroid con zonas window y caption (anchor zone). Ventana transparente arriba y franja ancha abajo para pie o fecha.",
   arrowThin: "Derecha. Flecha fina ideal para señalizar detalles en carteles e invitaciones.",
   divider: "Separador con rombo (simple: ruleLine). Separador ornamental con rombo central y nodos en los extremos.",
   ruleLine: "Horizontal o vertical; stroke en porcentaje (no píxeles). 100 % = 25 % del lado corto (mín. 2 px, tope el lado corto) y design.lineDash acepta solid, dashed o dotted.",
   megaphoneIcon: "Derecha; texto aparte. Es solo el icono.",
   cometIcon: "Cae abajo a la izquierda. Usa design.flip o rotation con pivot center para cambiar su dirección.",
   progressBar: "Barra de progreso. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
+  blobWave: "Nube lobulada (contentBox al centro). Para franja inferior de borde a borde, extiéndela o combínala con backgroundSplit.",
 };
 
 export const arcNote = "Arco horario. Una apertura de 360° dibuja un anillo cerrado.";

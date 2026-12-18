@@ -11,6 +11,8 @@ export type MeasuredTextCoverageLayer = {
   name: string;
   bounds: Bounds;
   opaqueBounds?: Bounds;
+  /** Si es true, la capa es texto decorativo de fondo y quedar detrás de otros objetos es intencional. */
+  decorative?: boolean;
   text?: {
     words: readonly { index: number; x: number; y: number; width: number; height: number }[];
   };
@@ -45,6 +47,8 @@ export function coveredTextWarnings(
 ): TextCoveredWarning[] {
   const warnings: TextCoveredWarning[] = [];
   for (const textLayer of layers) {
+    // Una tipografía decorativa de fondo (marca de agua o texto monumental detrás de un producto) no avisa cobertura.
+    if (textLayer.decorative) continue;
     const words = textLayer.text?.words;
     if (!words?.length) continue;
     for (const word of words) {

@@ -12,7 +12,7 @@ import {
   connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
 } from "../../src/editor/connectors";
 import { pointAlongPathFromEnd, trimPolylineFromEnd } from "../../src/editor/connectorRouting";
-import { connectorMagneticSnap, connectorSideOfEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
+import { connectorMagneticSnap, connectorSideOfEndpoint, isInteriorEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";
 import {
   contrastFixAdvice, contrastRatio, glyphSamplePoints, minimumReadableContrast, outlineHelps,
@@ -39,7 +39,11 @@ import {
   detachClipTargets, effectiveLayerBounds, remapClipTarget, updateClipReferences,
 } from "../../src/editor/layerClip";
 import { acceptsLayerFlip, layerFlipState } from "../../src/editor/layerFlip";
-import { contentBoxGraphicStyles, hasShapeContentBox, layerContentBounds, shapeContentBounds } from "../../src/editor/shapeContentBox";
+import {
+  contentBoxGraphicStyles, contentZoneOptionsFor, hasShapeContentBox, layerContentBounds, layerContentZones, shapeContentBounds,
+} from "../../src/editor/shapeContentBox";
+import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "../../src/editor/textDecorative";
+import { coveredTextWarnings } from "../../src/editor/textCoverageWarning";
 import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument } from "../../src/editor/layerGroups";
 import { insetBox } from "../../src/editor/layerLayout";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
@@ -1038,7 +1042,7 @@ test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en form
   assert.equal(flippedHard.shadowBlur, normalHard.shadowBlur);
 
   // 4. Todas las formas contenedor devuelven una caja segura estrictamente interior que descuenta el borde cómic.
-  assert.equal(contentBoxGraphicStyles.length, 11);
+  assert.equal(contentBoxGraphicStyles.length, 15);
   for (const style of contentBoxGraphicStyles) {
     const shape = layer("graphic", style, {
       style, x: 100, y: 200, width: 200, height: 160,
@@ -3755,4 +3759,170 @@ test("catalogFilters y compactCatalog optimizan fotos (facing/tags/limite), nota
     () => filterFullSchemaOperations(fullZodSchema, ["desconocida"]),
     /Operación desconocida en esquema/,
   );
+});
+
+test("zonas seguras en formas compuestas (ticket, polaroidFrame, blobs), anchor con zone y bandas de fondo", () => {
+  // 1. ticket expone dos zonas seguras (main y stub) sin invadir muescas laterales ni perforaciones (~74 %).
+  const ticket = layer("graphic", "Boleto", {
+    style: "ticket", x: 100, y: 900, width: 900, height: 240,
+    design: { badgeBorderWidth: 6, badgeBorderColor: "#111111" },
+  });
+  const ticketZones = layerContentZones(ticket);
+  assert.ok(ticketZones?.main && ticketZones?.stub);
+  assert.deepEqual(layerContentBounds(ticket, "main"), ticketZones!.main);
+  assert.deepEqual(layerContentBounds(ticket, "stub"), ticketZones!.stub);
+  // main queda a la izquierda de la línea perforada (x ≈ 100 + 6 + 0.733*888 ≈ 757) y stub a la derecha, antes de la muesca.
+  assert.ok(ticketZones!.main.x >= 190);
+  assert.ok(ticketZones!.main.x + ticketZones!.main.width < 755);
+  assert.ok(ticketZones!.stub.x > 770);
+  assert.ok(ticketZones!.stub.x + ticketZones!.stub.width < 915);
+
+  // Con flip horizontal, stub y main intercambian sus posiciones horizontales.
+  const flippedTicket = layerContentZones({ ...ticket, design: { ...ticket.design, flip: true } });
+  assert.ok(flippedTicket?.main && flippedTicket?.stub);
+  assert.ok(flippedTicket!.stub.x < flippedTicket!.main.x);
+
+  // 2. polaroidFrame expone window (arriba) y caption (abajo); flipY las invierte verticalmente.
+  const polaroid = layer("graphic", "Marco", { style: "polaroidFrame", x: 50, y: 100, width: 400, height: 464 });
+  const polaroidZones = layerContentZones(polaroid);
+  assert.ok(polaroidZones?.window && polaroidZones?.caption);
+  assert.ok(polaroidZones!.window.y + polaroidZones!.window.height < polaroidZones!.caption.y);
+  const flippedPolaroid = layerContentZones({ ...polaroid, design: { flipY: true } });
+  assert.ok(flippedPolaroid!.caption!.y < flippedPolaroid!.window!.y);
+  assert.deepEqual(contentZoneOptionsFor(polaroid).map((o) => o.id), ["window", "caption"]);
+
+  // 3. Formas sin zonas nombradas rechazan zone con un mensaje claro; formas orgánicas exponen contentBox.
+  assert.throws(() => layerContentBounds(layer("graphic", "Círculo", { style: "circle" }), "stub"), /no define zonas/);
+  assert.throws(() => layerContentBounds(ticket, "caption"), /Zonas disponibles: main, stub/);
+  for (const blobStyle of ["blobSoft", "blobPebble", "blobWave"] as const) {
+    const blob = layer("graphic", blobStyle, { style: blobStyle, x: 0, y: 0, width: 400, height: 300 });
+    const box = layerContentBounds(blob);
+    assert.ok(box && box.x > 40 && box.width < 320 && box.height < 240);
+  }
+
+  // 4. anchorChangeSchema y normalizeRecipe aceptan zone (con alias en español) y rechazan combinaciones inválidas.
+  const anchorSchema = anchorChangeSchema(layerSchema.shape.name.min(1));
+  const normalized = normalizeRecipe({
+    name: "Boleto",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [
+      { op: "anchor", layer: "Folio", set: { to: "Boleto", place: "dentro", zone: "talon", side: "centro", gap: 6, fit: true } },
+    ],
+  }) as { changes: unknown[] };
+  const parsed = anchorSchema.parse(normalized.changes[0]);
+  assert.equal(parsed.zone, "stub");
+  assert.equal(parsed.place, "inside");
+  assert.throws(() => anchorSchema.parse({ op: "anchor", layer: "A", to: "B", place: "outside", side: "right", gap: 8, zone: "stub" }));
+  assert.throws(() => anchorSchema.parse({ op: "anchor", layer: "A", to: "B", place: "inside", side: "center", gap: 8, word: 0, zone: "stub" }));
+
+  // 5. containerEmptySpaceWarnings omite bandas de fondo de borde a borde sin borde ni frameCut.
+  const bandDoc = blank("Cartel", 1080, 1350, "#faf1e2");
+  const bottomBand = layer("graphic", "Base inferior", { style: "plain", x: 0, y: 1110, width: 1080, height: 240, color: "#1e4d3b" });
+  const footer = layer("text", "Pie", { x: 80, y: 1230, width: 920, height: 34, text: "TEXTO PIE", fontSize: 18, ink: "#faf1e2" });
+  bandDoc.layers.push(bottomBand, footer);
+  const bandMeasured = [
+    { index: 0, name: "Fondo", kind: "background" as const, bounds: { x: 0, y: 0, width: 1080, height: 1350 } },
+    { index: 1, name: "Base inferior", kind: "graphic" as const, bounds: { x: 0, y: 1110, width: 1080, height: 240 } },
+    { index: 2, name: "Pie", kind: "text" as const, bounds: { x: 80, y: 1230, width: 920, height: 34 }, text: { bounds: { x: 240, y: 1232, width: 600, height: 20 } } },
+  ];
+  assert.deepEqual(containerEmptySpaceWarnings(bandDoc, bandMeasured), []);
+  // La misma banda de borde a borde tampoco reporta innerMargins de tarjeta flotante.
+  assert.equal(analyzeCardContainer(bottomBand, bandDoc.layers, { canvasWidth: 1080, canvasHeight: 1350 }), null);
+});
+
+test("texto decorativo de fondo (design.decorative): helpers, contrato, normalización y cobertura", () => {
+  const txt = layer("text", "Agua", { text: "AURA X", fontSize: 220, ink: "#1e3a8a", opacity: 0.45 });
+  const badge = layer("badge", "Chip", { text: "NUEVO", fontSize: 20 });
+  assert.equal(acceptsDecorativeText(txt), true);
+  assert.equal(acceptsDecorativeText(badge), false);
+  assert.equal(isDecorativeText(txt), false);
+
+  const onPatch = decorativeTextPatch(txt, true);
+  assert.deepEqual(onPatch, { design: { decorative: true } });
+  const decorativeTxt = { ...txt, ...onPatch };
+  assert.equal(isDecorativeText(decorativeTxt), true);
+  assert.deepEqual(decorativeTextPatch(decorativeTxt, false), { design: undefined });
+
+  // normalizeRecipe sube decorative desde set hacia set.design.decorative.
+  const norm = normalizeRecipe({
+    name: "Estudio",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [{ op: "add", kind: "text", name: "Fondo texto", set: { text: "AURA", decorative: true } }],
+  }) as { changes: Array<{ set: { design?: { decorative?: boolean }; decorative?: boolean } }> };
+  assert.equal(norm.changes[0].set.decorative, undefined);
+  assert.equal(norm.changes[0].set.design?.decorative, true);
+
+  // coveredTextWarnings ignora texto marcado como decorative: true pero sigue avisando en texto normal.
+  const warnings = coveredTextWarnings([
+    {
+      index: 1, name: "Fondo texto", bounds: { x: 100, y: 200, width: 800, height: 260 }, decorative: true,
+      text: { words: [{ index: 0, x: 200, y: 240, width: 400, height: 180 }] },
+    },
+    {
+      index: 2, name: "Titular normal", bounds: { x: 100, y: 500, width: 400, height: 80 },
+      text: { words: [{ index: 0, x: 200, y: 510, width: 200, height: 60 }] },
+    },
+    {
+      index: 3, name: "Producto", bounds: { x: 180, y: 220, width: 320, height: 360 },
+    },
+  ], new Map());
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].layer, "Titular normal");
+  assert.equal(warnings[0].code, "TEXT_COVERED");
+});
+
+test("callouts técnicos en conectores: pines interiores fijos al optimizar, llamadas libres y omisión de tramas", () => {
+  const doc = blank("Blueprint", 1080, 1350, "#0b1628");
+  const scope = layer("graphic", "Mira técnica", { style: "techScope", x: 240, y: 400, width: 600, height: 420, ink: "#38d9a9", opacity: 0.2 });
+  const placa = layer("photo", "Placa base", { x: 220, y: 460, width: 640, height: 320, assetId: "studio-tarjeta-madre-laptop" });
+  const nodo = layer("graphic", "Nodo CPU", { style: "plain", x: 590, y: 260, width: 360, height: 100, color: "#132440" });
+  const bloqueo = layer("graphic", "Chip bloqueo", { style: "plain", x: 640, y: 390, width: 220, height: 55, color: "#132440" });
+  // Conector fijado a un punto interior exacto de la placa (0.52, 0.44) y al borde inferior del nodo (cruzando bloqueo).
+  const calloutPin = layer("graphic", "Callout CPU", {
+    style: "connector", x: 500, y: 360, width: 250, height: 220, color: "#38d9a9",
+    connector: {
+      start: { x: 0.5, y: 1, layerId: nodo.id, gap: 4 },
+      end: { x: 0.52, y: 0.44, layerId: placa.id },
+      thickness: 3, startCap: "dot", endCap: "dot", route: "straight",
+    },
+  });
+  // Conector libre en píxeles apuntando al interior de la placa (sin atravesarla de lado a lado).
+  const calloutLibre = layer("graphic", "Callout libre", {
+    style: "connector", x: 200, y: 360, width: 180, height: 200, color: "#60a5fa",
+    connector: {
+      start: { x: 0, y: 0 },
+      end: { x: 1, y: 1 },
+      thickness: 3, startCap: "dot", endCap: "arrow", route: "chamfer", bend: 0.4,
+    },
+  });
+  doc.layers.push(scope, placa, nodo, bloqueo, calloutPin, calloutLibre);
+
+  assert.equal(isInteriorEndpoint(calloutPin.connector!.end!), true);
+  assert.equal(isInteriorEndpoint(calloutPin.connector!.start!), false);
+  assert.equal(connectorSideOfEndpoint(calloutPin.connector!.end!), "inside");
+  assert.equal(connectorSideOfEndpoint({ x: 0.25, y: 0, layerId: nodo.id }), "custom");
+
+  const measured = doc.layers.map((entry, index) => ({
+    index, name: entry.name, kind: entry.kind,
+    bounds: { x: entry.x, y: entry.y, width: entry.width, height: entry.height },
+  }));
+
+  // 1. Mira técnica (techScope) y la llamada libre dentro de Placa base NO producen falsos CONNECTOR_CROSSING.
+  const warnings = connectorCrossingWarnings(doc, measured);
+  assert.equal(warnings.some((w) => w.crossed === "Mira técnica"), false);
+  assert.equal(warnings.some((w) => w.layer === "Callout libre"), false);
+  // El callout sí avisa únicamente el obstáculo intermedio real ("Chip bloqueo"), nunca Placa base.
+  const pinWarnings = warnings.filter((w) => w.layer === "Callout CPU");
+  assert.equal(pinWarnings.length, 1);
+  assert.equal(pinWarnings[0].crossed, "Chip bloqueo");
+
+  // 2. optimizeConnectorPorts conserva EXACTAMENTE el pin interior (0.52, 0.44) y solo mueve el borde de Nodo CPU.
+  const optimized = optimizeConnectorPorts(calloutPin, doc.layers);
+  assert.ok(optimized !== null);
+  assert.equal(optimized!.end.side, "inside");
+  assert.equal(optimized!.end.x, 0.52);
+  assert.equal(optimized!.end.y, 0.44);
+  assert.equal(optimized!.patch.connector?.end?.x, 0.52);
+  assert.equal(optimized!.patch.connector?.end?.y, 0.44);
+  assert.equal(optimized!.crossings, 0);
 });

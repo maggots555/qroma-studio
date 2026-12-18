@@ -4824,6 +4824,96 @@ test("el inspector separa globos sobre siluetas, iguala tarjetas gemelas y busca
   expect(savedConn.connector?.start?.y).not.toBe(1);
 });
 
+test("inspector permite activar texto decorativo, anclar a subzonas de boleto y fijar llamada interior en conectores", async ({ page }) => {
+  const doc = blank("Mejoras composicion", 1080, 1350, "#0b1628");
+  const watermark = layer("text", "Marca Agua", {
+    x: 20, y: 260, width: 1040, height: 220, text: "AURA X", fontSize: 180, font: "Barlow Condensed",
+    bold: true, align: "center", ink: "#1e3a8a", opacity: 0.45,
+  });
+  const ticket = layer("graphic", "Boleto Evento", {
+    style: "ticket", x: 90, y: 920, width: 900, height: 240, color: "#faf1e2",
+    design: { badgeBorderWidth: 4, badgeBorderColor: "#e6a832" },
+  });
+  const folio = layer("text", "Folio Boleto", {
+    x: 100, y: 100, width: 220, height: 100, text: "PASE\n#042", fontSize: 32, font: "Fraunces",
+    bold: true, align: "center", ink: "#1e4d3b",
+  });
+  const plate = layer("graphic", "Placa Demo", {
+    style: "plain", x: 240, y: 460, width: 600, height: 300, color: "#132440",
+  });
+  const node = layer("graphic", "Nodo Demo", {
+    style: "plain", x: 580, y: 280, width: 320, height: 100, color: "#1e3a8a",
+  });
+  const callout = layer("graphic", "Llamada Demo", {
+    style: "connector", x: 400, y: 380, width: 220, height: 180, color: "#38d9a9",
+    connector: {
+      start: { x: 0.5, y: 1, layerId: node.id, gap: 4 },
+      end: { x: 0.5, y: 0, layerId: plate.id },
+      thickness: 3, route: "chamfer", bend: 0.4, startCap: "dot", endCap: "arrow",
+    },
+  });
+  doc.layers.push(watermark, ticket, folio, plate, node, callout);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "mejoras-motor.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Marcar «Marca Agua» como texto decorativo de fondo desde la sección de tipografía.
+  await page.getByRole("button", { name: "Marca Agua", exact: true }).click();
+  const decorativeCheck = inspector.getByRole("checkbox", { name: "Texto decorativo de fondo" });
+  await expect(decorativeCheck).toBeVisible();
+  await expect(decorativeCheck).not.toBeChecked();
+  await decorativeCheck.check();
+  await expect(decorativeCheck).toBeChecked();
+
+  // 2. Anclar «Folio Boleto» dentro del talón (`stub`) de «Boleto Evento» con ajuste interior.
+  await page.getByRole("button", { name: "Folio Boleto", exact: true }).click();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Capa de referencia" }).selectOption(ticket.id);
+  await inspector.getByRole("combobox", { name: "Lugar del anclaje" }).selectOption("inside");
+  const zoneSelect = inspector.getByRole("combobox", { name: "Zona interior de referencia" });
+  await expect(zoneSelect).toBeVisible();
+  await zoneSelect.selectOption("stub");
+  await inspector.getByRole("combobox", { name: "Lado del anclaje" }).selectOption("center");
+  await inspector.getByRole("checkbox", { name: "Ajustar al tamaño interior" }).check();
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  // 3. Cambiar el extremo final de «Llamada Demo» a «Punto interior (llamada)» en el Inspector.
+  await page.getByRole("button", { name: "Llamada Demo", exact: true }).click();
+  const endGroup = inspector.getByRole("group", { name: "Final del conector" });
+  await endGroup.getByRole("combobox", { name: "Anclaje de final" }).selectOption("inside");
+  await expect(endGroup).toContainText(/Llamada interior/);
+
+  // Exporta el .qroma y valida que los tres cambios persisten en el documento v1.
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedWatermark = exported.layers.find((entry) => entry.name === "Marca Agua")!;
+  expect(savedWatermark.design?.decorative).toBe(true);
+
+  const savedFolio = exported.layers.find((entry) => entry.name === "Folio Boleto")!;
+  // El talón del boleto (x=90, w=900) vive a la derecha de x ≈ 770 y antes de la muesca derecha (x ≈ 905).
+  expect(savedFolio.x).toBeGreaterThan(765);
+  expect(savedFolio.x + savedFolio.width).toBeLessThan(915);
+
+  const savedCallout = exported.layers.find((entry) => entry.name === "Llamada Demo")!;
+  expect(savedCallout.connector?.end?.auto).toBeFalsy();
+  expect(savedCallout.connector?.end?.x).toBeGreaterThan(0.01);
+  expect(savedCallout.connector?.end?.x).toBeLessThan(0.99);
+  expect(savedCallout.connector?.end?.y).toBeGreaterThan(0.01);
+  expect(savedCallout.connector?.end?.y).toBeLessThan(0.99);
+});
+
 
 
 

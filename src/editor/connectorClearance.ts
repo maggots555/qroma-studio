@@ -2,6 +2,7 @@ import {
   buildConnectorObstacles,
   connectorMaxRewardedClearancePx,
   evaluateConnectorPath,
+  isInteriorEndpoint,
   type ConnectorPathEvaluation,
   type MeasuredConnectorLayer,
 } from "./connectorGeometryCheck";
@@ -26,7 +27,7 @@ type EdgeSide = (typeof candidateSides)[number];
 export type SuggestedConnectorPort = {
   x: number;
   y: number;
-  side: EdgeSide | "free";
+  side: EdgeSide | "inside" | "free";
 };
 
 /** Aviso informativo cuando la trayectoria de un conector cruza otra capa o recorta su propia caja de anclaje. */
@@ -94,12 +95,12 @@ function sideOfFraction(point: ConnectorPoint): EdgeSide {
 function candidatePortsForEnd(
   endpoint: ReturnType<typeof connectorSettings>["start"],
   optimize: boolean,
-): Array<{ x: number; y: number; side: EdgeSide | "free"; edgeBias: number }> {
-  if (!endpoint.layerId || !optimize) {
+): Array<{ x: number; y: number; side: EdgeSide | "inside" | "free"; edgeBias: number }> {
+  if (!endpoint.layerId || !optimize || isInteriorEndpoint(endpoint)) {
     return [{
       x: endpoint.x,
       y: endpoint.y,
-      side: endpoint.layerId ? sideOfFraction(endpoint) : "free",
+      side: !endpoint.layerId ? "free" : isInteriorEndpoint(endpoint) ? "inside" : sideOfFraction(endpoint),
       edgeBias: 0,
     }];
   }
@@ -150,9 +151,10 @@ export function optimizeConnectorPorts(
 ): ConnectorOptimizationResult | null {
   if (!isConnector(connector)) return null;
   const settings = connectorSettings(connector);
-  const hasStart = Boolean(settings.start.layerId);
-  const hasEnd = Boolean(settings.end.layerId);
-  if (!hasStart && !hasEnd) return null;
+  // Solo se reubican extremos conectados a bordes; los pines interiores (llamadas/callouts) conservan su punto exacto.
+  const canOptStart = Boolean(settings.start.layerId && !isInteriorEndpoint(settings.start));
+  const canOptEnd = Boolean(settings.end.layerId && !isInteriorEndpoint(settings.end));
+  if (!canOptStart && !canOptEnd) return null;
 
   const bg = layers.find((entry) => entry.kind === "background");
   const canvasWidth = options.canvasWidth ?? bg?.width ?? 1080;
@@ -174,7 +176,7 @@ export function optimizeConnectorPorts(
 
     for (const s of startCandidates) {
       for (const e of endCandidates) {
-        const nextStart = settings.start.layerId
+        const nextStart = optStart && settings.start.layerId
           ? {
             x: s.x,
             y: s.y,
@@ -182,7 +184,7 @@ export function optimizeConnectorPorts(
             ...(settings.start.gap !== undefined && { gap: settings.start.gap }),
           }
           : settings.start;
-        const nextEnd = settings.end.layerId
+        const nextEnd = optEnd && settings.end.layerId
           ? {
             x: e.x,
             y: e.y,
@@ -209,14 +211,14 @@ export function optimizeConnectorPorts(
   };
 
   let chosen: ReturnType<typeof search> = null;
-  if (options.preferredEnd === "start" && hasStart && hasEnd && !settings.end.auto) {
+  if (options.preferredEnd === "start" && canOptStart && canOptEnd && !settings.end.auto) {
     const single = search(true, false);
     chosen = single && single.eval.crossings.length === 0 ? single : search(true, true);
-  } else if (options.preferredEnd === "end" && hasStart && hasEnd && !settings.start.auto) {
+  } else if (options.preferredEnd === "end" && canOptStart && canOptEnd && !settings.start.auto) {
     const single = search(false, true);
     chosen = single && single.eval.crossings.length === 0 ? single : search(true, true);
   } else {
-    chosen = search(hasStart, hasEnd);
+    chosen = search(canOptStart, canOptEnd);
   }
   if (!chosen) return null;
 

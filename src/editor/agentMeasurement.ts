@@ -9,7 +9,7 @@ import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
 import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
-import { layerContentBounds } from "./shapeContentBox";
+import { layerContentBounds, layerContentZones, type ContentZoneName } from "./shapeContentBox";
 import { photoVisibleBounds } from "./opaqueBounds";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
@@ -29,6 +29,7 @@ import { defaultTextOutlineColor } from "./textEffects";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
+import { isDecorativeText } from "./textDecorative";
 import type { WrongPaintFieldWarning } from "./paintFieldWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
@@ -52,6 +53,8 @@ type MeasuredLayer = {
   bounds: Bounds;
   /** Caja segura interior en píxeles para globos, rectángulos con borde cómic y formas contenedor (sellos, círculos, estrellas, etc.). */
   contentBox?: Bounds;
+  /** Zonas interiores nombradas en píxeles para formas compuestas (`ticket`: `main`/`stub`; `polaroidFrame`: `window`/`caption`). */
+  contentZones?: Partial<Record<ContentZoneName, Bounds>>;
   /** Márgenes internos reales (arriba, abajo, izquierda, derecha y altura recomendada) de una tarjeta `plain` con contenido. */
   innerMargins?: ContainerInnerMargins;
   /** Caja visible real sin píxeles transparentes en píxeles del anuncio, para capas photo con fondo recortado. */
@@ -60,6 +63,8 @@ type MeasuredLayer = {
   clipTo?: string;
   /** Orientación, grosor real en píxeles y patrón de una línea divisoria (`style: "ruleLine"`). */
   ruleLine?: MeasuredRuleLine;
+  /** true cuando la capa de texto está marcada como fondo decorativo (`design.decorative`). */
+  decorative?: true;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
   connector?: {
     start: ConnectorPoint;
@@ -309,18 +314,27 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
       const contentBox = layerContentBounds(item);
+      const rawZones = layerContentZones(item);
+      const contentZones = rawZones
+        ? Object.fromEntries(
+          Object.entries(rawZones).map(([zone, zoneBox]) => [zone, roundBox(zoneBox)]),
+        ) as Partial<Record<ContentZoneName, Bounds>>
+        : null;
       const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
       const photoInfo = item.kind === "photo" && item.assetId ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
       const opaqueBounds = photoInfo
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
       const ruleLine = measuredRuleLine(item);
+      const decorative = isDecorativeText(item);
       const layer: MeasuredLayer = {
         index, name: item.name, kind: item.kind, bounds,
         ...(contentBox && { contentBox: roundBox(contentBox) }),
+        ...(contentZones && { contentZones }),
         ...(opaqueBounds && { opaqueBounds: roundBox(opaqueBounds) }),
         ...(clipFrame && { clipTo: clipFrame.name }),
         ...(ruleLine && { ruleLine }),
+        ...(decorative && { decorative: true }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);
@@ -350,7 +364,8 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         layer.text = curved
           ? measureCurvedText(curved, item, art)
           : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
-        probes.push(...contrastProbes(item, index, curved, styled, textNode));
+        // El texto decorativo de fondo busca contraste sutil a propósito; no entra en el examen de contraste WCAG.
+        if (!decorative) probes.push(...contrastProbes(item, index, curved, styled, textNode));
       }
       if (layer.text) {
         const text = layer.text;
@@ -370,9 +385,9 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         warnings.push(...textLineWarnings(item.name, index, item.text, text));
       }
 
-      // El texto usa sus renglones. En logos y distintivos importa toda la caja, incluido su gráfico.
-      // Otros recursos pueden llegar al borde del anuncio como parte del diseño.
-      const marginBounds = item.kind === "text" ? layer.text?.bounds
+      // El texto usa sus renglones (salvo si es decorativo de fondo, que puede sangrar más allá del margen).
+      // En logos y distintivos importa toda la caja, incluido su gráfico.
+      const marginBounds = item.kind === "text" ? (decorative ? null : layer.text?.bounds)
         : item.kind === "logo" || item.kind === "badge" ? layer.bounds : null;
       if (safeArea && marginBounds) {
         const clearance = clearanceOf(marginBounds, safeArea);

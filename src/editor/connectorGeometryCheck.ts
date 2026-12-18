@@ -6,8 +6,10 @@ import {
   type ConnectorPoint,
 } from "./connectors";
 import { trimPolylineFromEnd } from "./connectorRouting";
+import { techDesignOf } from "./designs";
 import { layerBounds, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
+import { isDecorativeText } from "./textDecorative";
 
 /**
  * Geometría 2D pura para medir cruces, penetración y despeje libre de la trayectoria real de un conector
@@ -150,6 +152,67 @@ export function segmentBoxMetrics(
   return { penetrationPx: 0, clearancePx: Math.max(0, rawDistance - radius) };
 }
 
+/** Comprueba si el punto `p` cae dentro de `box` (con un margen opcional negativo o positivo en píxeles). */
+function pointInsideBox(p: ConnectorPoint, box: Bounds, inset = 0): boolean {
+  return (
+    p.x >= box.x + inset &&
+    p.x <= box.x + box.width - inset &&
+    p.y >= box.y + inset &&
+    p.y <= box.y + box.height - inset
+  );
+}
+
+/**
+ * Determina si una trayectoria de conector usa `box` como destino de llamada libre (callout)
+ * en lugar de atravesarla como obstáculo intermedio: el extremo libre cae dentro de `box`,
+ * el otro extremo queda fuera y, una vez que la polilínea entra en `box`, no vuelve a salir por otro lado.
+ */
+function isFreeCalloutTarget(
+  path: readonly ConnectorPoint[],
+  box: Bounds,
+  startAttached: boolean,
+  endAttached: boolean,
+): boolean {
+  if (path.length < 2) return false;
+  const start = path[0];
+  const end = path[path.length - 1];
+  const startIn = !startAttached && pointInsideBox(start, box);
+  const endIn = !endAttached && pointInsideBox(end, box);
+  // Solo aplica cuando exactamente un extremo libre termina dentro de la caja (callout apuntando al interior).
+  if (startIn === endIn) return false;
+  // Si el extremo opuesto (aunque esté conectado) también cae dentro de la misma caja, no es un callout desde afuera.
+  if (startIn && pointInsideBox(end, box)) return false;
+  if (endIn && pointInsideBox(start, box)) return false;
+
+  // Recorre los segmentos desde el extremo exterior hacia el extremo interior y comprueba que solo entra una vez.
+  const ordered = endIn ? path : [...path].reverse();
+  let entered = false;
+  for (let i = 1; i < ordered.length; i += 1) {
+    const a = ordered[i - 1];
+    const b = ordered[i];
+    const hit = clipSegmentToBox(a, b, box);
+    if (!hit) {
+      if (entered) return false;
+      continue;
+    }
+    if (!entered) {
+      entered = true;
+      // Si el tramo entra y vuelve a salir antes del final del segmento, cruzó de lado a lado.
+      if (hit.t1 < 1 - 1e-4) return false;
+    } else if (hit.t0 > 1e-4 || hit.t1 < 1 - 1e-4) {
+      return false;
+    }
+  }
+  return entered;
+}
+
+/** Indica si una capa gráfica es una trama, textura técnica o atmósfera de fondo que no bloquea conectores. */
+function isTransparentBackdropGraphic(entry: LayerData): boolean {
+  if (entry.kind !== "graphic" || entry.assetId) return false;
+  if (techDesignOf(entry.style)) return true;
+  return entry.style === "spotlight" || entry.style === "speedLines";
+}
+
 /** Indica si el centro de `inner` vive dentro de `host` y su tamaño no excede significativamente al de `host`. */
 function isChildOfBox(inner: Bounds, host: Bounds): boolean {
   if (inner.width > host.width * 1.1 || inner.height > host.height * 1.1) return false;
@@ -158,10 +221,19 @@ function isChildOfBox(inner: Bounds, host: Bounds): boolean {
   return cx >= host.x && cx <= host.x + host.width && cy >= host.y && cy <= host.y + host.height;
 }
 
+/**
+ * Indica si un extremo conectado está anclado a un punto interior de su capa (callout/llamada),
+ * en lugar de salir desde un borde exterior o en modo `auto`.
+ * Un punto interior se mantiene fijo al optimizar rutas para no despegar la flecha del detalle señalado.
+ */
+export function isInteriorEndpoint(endpoint: { x: number; y: number; layerId?: string; auto?: boolean }): boolean {
+  if (!endpoint.layerId || endpoint.auto) return false;
+  return endpoint.x > 0.01 && endpoint.x < 0.99 && endpoint.y > 0.01 && endpoint.y < 0.99;
+}
+
 /** Indica si un extremo conectado está fijado a un borde (no a un punto interior tipo llamada/pin). */
-function isBorderEndpoint(endpoint: { x: number; y: number; auto?: boolean }): boolean {
-  if (endpoint.auto) return true;
-  return endpoint.x <= 0.01 || endpoint.x >= 0.99 || endpoint.y <= 0.01 || endpoint.y >= 0.99;
+function isBorderEndpoint(endpoint: { x: number; y: number; layerId?: string; auto?: boolean }): boolean {
+  return !isInteriorEndpoint(endpoint);
 }
 
 /**
@@ -210,14 +282,16 @@ export function buildConnectorObstacles(
     const isStartHost = entry.id === startId;
     const isEndHost = entry.id === endId;
     const isEndpoint = isStartHost || isEndHost;
-    if (isEndpoint) {
-      // Si el conector sale desde un punto interior de su propia capa (llamada/pin), atravesarla al salir es intencional.
-      const shouldCheck = (isStartHost && checkStartSelf) || (isEndHost && checkEndSelf);
-      if (!shouldCheck) continue;
-    } else {
+    if (!isEndpoint) {
+      // Las tramas, miras técnicas (techScope, techGrid, rings), halos y textos decorativos son fondo, no obstáculos sólidos.
+      if (isTransparentBackdropGraphic(entry) || isDecorativeText(entry)) continue;
       // Omite capas que viven dentro de las tarjetas conectadas para no duplicar el aviso del contenedor.
       if (startHostBox && isChildOfBox(box, startHostBox)) continue;
       if (endHostBox && isChildOfBox(box, endHostBox)) continue;
+    } else {
+      // Si el conector sale desde un punto interior de su propia capa (llamada/pin), atravesarla al salir es intencional.
+      const shouldCheck = (isStartHost && checkStartSelf) || (isEndHost && checkEndSelf);
+      if (!shouldCheck) continue;
     }
     obstacles.push({
       id: entry.id,
@@ -261,6 +335,13 @@ export function evaluateConnectorPath(
   let minClearancePx = Infinity;
 
   for (const obstacle of obstacles) {
+    // Si un extremo libre apunta directamente al interior de esta capa sin atravesarla de lado a lado, es un callout válido.
+    if (
+      obstacle.relation === "obstacle" &&
+      isFreeCalloutTarget(path, obstacle.box, Boolean(settings.start.layerId), Boolean(settings.end.layerId))
+    ) {
+      continue;
+    }
     const activePath = obstacle.relation === "endpoint" ? innerPath : path;
     if (activePath.length < 2) continue;
     let maxPen = 0;

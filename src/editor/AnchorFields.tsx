@@ -3,7 +3,7 @@ import { loadCanvasFonts } from "./fonts";
 import type { AnchorPlace, AnchorSide, InsetSide } from "./layerLayout";
 import type { LayerData } from "./model";
 import { NumberField } from "./NumberField";
-import { layerContentBounds } from "./shapeContentBox";
+import { contentZoneOptionsFor, layerContentBounds, type ContentZoneName } from "./shapeContentBox";
 import { anchorLayerPatch, localWordBoxes } from "./textMeasure";
 import { acceptsWordStyles } from "./wordStyles";
 import "./AnchorFields.css";
@@ -39,10 +39,14 @@ export function AnchorFields({
   const [offsetY, setOffsetY] = useState(0);
   const [fit, setFit] = useState(false);
   const [word, setWord] = useState("");
+  const [zone, setZone] = useState<ContentZoneName | "">("");
   const [fontsReady, setFontsReady] = useState(false);
   const target = others.find((layer) => layer.id === targetId) ?? others[0];
   // Las palabras se ofrecen cuando la referencia es texto o distintivo sin imagen. El resto usa la caja completa.
   const words = fontsReady && target && acceptsWordStyles(target) ? localWordBoxes(target) : [];
+  // Zonas interiores nombradas para formas compuestas (ej. main/stub en ticket o window/caption en polaroidFrame).
+  const zones = target && place === "inside" && word === "" ? contentZoneOptionsFor(target) : [];
+  const activeZone = zones.some((option) => option.id === zone) ? zone as ContentZoneName : zones[0]?.id;
 
   useEffect(() => {
     let live = true;
@@ -66,7 +70,7 @@ export function AnchorFields({
   function apply() {
     const chosen = word === "" ? undefined : Number(word);
     onMove(anchorLayerPatch(item, target, layers, {
-      side, place, gap, word: chosen, fit: canFitInside && fit, offsetX, offsetY,
+      side, place, gap, word: chosen, zone: activeZone, fit: canFitInside && fit, offsetX, offsetY,
     }));
   }
 
@@ -77,6 +81,7 @@ export function AnchorFields({
         <select aria-label="Capa de referencia" value={target.id} onChange={(event) => {
           setTargetId(event.target.value);
           setWord("");
+          setZone("");
         }}>
           {others.map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
         </select>
@@ -88,7 +93,10 @@ export function AnchorFields({
           setPlace(next);
           // Centro no existe por fuera. Al salir, vuelve al lado derecho y apaga el ajuste interior.
           if (next === "outside" && side === "center") setSide("right");
-          if (next !== "inside") setFit(false);
+          if (next !== "inside") {
+            setFit(false);
+            setZone("");
+          }
         }}>
           <option value="outside">Por fuera</option>
           <option value="inside">Por dentro</option>
@@ -104,6 +112,16 @@ export function AnchorFields({
           {sides.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </label>
+      {zones.length > 0 && activeZone && (
+        <label>
+          Zona interior
+          <select aria-label="Zona interior de referencia" value={activeZone} onChange={(event) => setZone(event.target.value as ContentZoneName)}>
+            {zones.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {canFitInside && (
         <label className="check">
           <input type="checkbox" checked={fit} onChange={(event) => setFit(event.target.checked)} />

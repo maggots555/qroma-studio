@@ -5782,6 +5782,140 @@ test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos 
   }
 });
 
+/** Comprueba por MCP las subzonas de boleto, el texto decorativo de fondo y los callouts interiores en conectores. */
+test("MCP qroma_medir soporta contentZones en boleto, texto decorativo sin falsos avisos y callout interior con avoidObstacles", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Demo 3 mejoras motor",
+      base: { type: "blank", width: 1080, height: 1350, color: "#0b1628" },
+      changes: [
+        // 1. Texto monumental de fondo marcado como decorative: sangra fuera de safeArea, bajo contraste y queda detrás de la foto.
+        {
+          op: "add",
+          kind: "text",
+          name: "Marca de agua",
+          set: {
+            x: 10, y: 310, width: 1060, height: 260, text: "AURA X", font: "Barlow Condensed",
+            fontSize: 220, bold: true, align: "center", ink: "#1e3a8a", opacity: 0.45, decorative: true,
+          },
+        },
+        // Trama técnica decorativa detrás de la foto (no debe disparar CONNECTOR_CROSSING).
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Mira tecnica",
+          set: { x: 240, y: 380, width: 600, height: 420, style: "techScope", ink: "#38d9a9", opacity: 0.2 },
+        },
+        {
+          op: "add",
+          kind: "photo",
+          name: "Placa base",
+          set: { x: 220, y: 460, width: 640, height: 320, assetId: "studio-tarjeta-madre-laptop", fit: "contain" },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Nodo CPU",
+          set: { x: 580, y: 170, width: 380, height: 100, style: "plain", color: "#132440" },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Texto CPU",
+          set: { x: 604, y: 196, width: 332, height: 48, text: "NÚCLEO CPU · 15 W", font: "IBM Plex Mono", fontSize: 20, bold: true, ink: "#f1f5f9" },
+        },
+        // Obstáculo intermedio entre el borde inferior de Nodo CPU y el centro de la placa.
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Chip auxiliar",
+          set: { x: 640, y: 300, width: 220, height: 60, style: "plain", color: "#1e3a8a" },
+        },
+        // Callout fijado al borde inferior de Nodo CPU y al punto interior (0.52, 0.44) de la placa con avoidObstacles: true.
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Callout CPU",
+          set: {
+            x: 500, y: 270, width: 240, height: 240, style: "connector", color: "#38d9a9",
+            connector: { route: "straight", thickness: 3, startCap: "dot", endCap: "dot" },
+          },
+        },
+        { op: "connect", layer: "Callout CPU", end: "start", to: "Nodo CPU", side: "bottom", gap: 4 },
+        { op: "connect", layer: "Callout CPU", end: "end", to: "Placa base", x: 0.52, y: 0.44, avoidObstacles: true },
+        // 2. Banda de fondo inferior de borde a borde (no debe disparar CONTAINER_EMPTY_SPACE).
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Banda inferior",
+          set: { x: 0, y: 1120, width: 1080, height: 230, style: "plain", color: "#132440" },
+        },
+        // 3. Boleto con zonas seguras main y stub + anclaje directo al talón (zone: "stub").
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Boleto pase",
+          set: {
+            x: 90, y: 860, width: 900, height: 230, style: "ticket", color: "#f8fafc",
+            design: { badgeBorderWidth: 4, badgeBorderColor: "#38d9a9" },
+          },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Folio pase",
+          set: { x: 100, y: 100, width: 120, height: 90, text: "PASE\n#042", font: "Oxanium", fontSize: 30, bold: true, align: "center", ink: "#0b1628" },
+        },
+        { op: "anchor", layer: "Folio pase", to: "Boleto pase", place: "inside", zone: "stub", side: "center", gap: 6, fit: true },
+        {
+          op: "add",
+          kind: "text",
+          name: "Pie banda",
+          set: { x: 80, y: 1230, width: 920, height: 36, text: "ESPECIFICACIÓN TÉCNICA · 2026", font: "IBM Plex Mono", fontSize: 19, bold: true, align: "center", ink: "#f1f5f9" },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const data = toolData(measured) as {
+      warnings: Array<{ code: string; layer: string }>;
+      layers: Array<{
+        name: string;
+        decorative?: boolean;
+        bounds: { x: number; y: number; width: number; height: number };
+        contentZones?: { main?: { x: number; width: number }; stub?: { x: number; width: number } };
+        connector?: { end: { x: number; y: number } };
+      }>;
+    };
+
+    // Ninguno de los 3 falsos avisos debe aparecer: 0 avisos en toda la receta.
+    expect(data.warnings).toEqual([]);
+
+    // La capa decorativa se identifica en el informe.
+    const watermarkLayer = data.layers.find((entry) => entry.name === "Marca de agua");
+    expect(watermarkLayer?.decorative).toBe(true);
+
+    // El boleto reporta contentZones (main y stub) y el folio anclado vive exactamente dentro del talón.
+    const ticketLayer = data.layers.find((entry) => entry.name === "Boleto pase");
+    const folioLayer = data.layers.find((entry) => entry.name === "Folio pase");
+    expect(ticketLayer?.contentZones?.main).toBeTruthy();
+    expect(ticketLayer?.contentZones?.stub).toBeTruthy();
+    expect(folioLayer!.bounds.x).toBeGreaterThanOrEqual(ticketLayer!.contentZones!.stub!.x);
+    expect(folioLayer!.bounds.x + folioLayer!.bounds.width).toBeLessThanOrEqual(
+      ticketLayer!.contentZones!.stub!.x + ticketLayer!.contentZones!.stub!.width + 0.5,
+    );
+
+    // El callout conservó su punto interior exacto en Placa base (220 + 0.52*640 = 552.8, 460 + 0.44*320 = 600.8).
+    const calloutLayer = data.layers.find((entry) => entry.name === "Callout CPU");
+    expect(calloutLayer?.connector?.end.x).toBeCloseTo(220 + 0.52 * 640, 1);
+    expect(calloutLayer?.connector?.end.y).toBeCloseTo(460 + 0.44 * 320, 1);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

@@ -34,7 +34,7 @@ const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "padding",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "padding",
   "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
@@ -262,8 +262,15 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     if (mappedPivot) next.pivot = mappedPivot;
     return;
   }
+  // Zonas interiores de formas compuestas (ticket y polaroidFrame), con alias en español.
+  const anchorZoneAliases: Record<string, "main" | "stub" | "window" | "caption"> = {
+    main: "main", cuerpo: "main", principal: "main", centro: "main",
+    stub: "stub", talon: "stub", folio: "stub", derecha: "stub",
+    window: "window", ventana: "window", foto: "window", imagen: "window",
+    caption: "caption", pie: "caption", leyenda: "caption", nota: "caption",
+  };
   if (hinted === "anchor") {
-    for (const key of ["to", "word", "side", "gap", "place", "fit"] as const) {
+    for (const key of ["to", "word", "zone", "side", "gap", "place", "fit", "offsetX", "offsetY"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {
         next[key] = set[key];
         delete set[key];
@@ -275,6 +282,9 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     }
     if (typeof next.place === "string" && anchorPlaceAliases[fold(next.place)]) {
       next.place = anchorPlaceAliases[fold(next.place)];
+    }
+    if (typeof next.zone === "string" && anchorZoneAliases[fold(next.zone)]) {
+      next.zone = anchorZoneAliases[fold(next.zone)];
     }
   } else if (hinted === "connect") {
     for (const key of ["end", "to", "side", "x", "y", "gap"] as const) {

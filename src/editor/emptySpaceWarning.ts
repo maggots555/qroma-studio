@@ -8,6 +8,7 @@
 import { acceptsBubbleTail, bubbleContentBounds, isBubbleStyle } from "./bubbleGeometry";
 import { bubbleSizeForContent } from "./bubbleFit";
 import { isConnector } from "./connectors";
+import { isFullBleedBackdropBand } from "./containerFit";
 import type { Bounds } from "./layerLayout";
 import type { LayerData, TemplateDocument } from "./model";
 import { isPlainGraphicRect, rectBorderGeometry } from "./rectDesign";
@@ -170,8 +171,9 @@ export function containerEmptySpaceWarnings(
 
     if (isCard) {
       const area = measured.bounds.width * measured.bounds.height;
-      // Excluye fondos, velos de página completa o franjas demasiado pequeñas para ser tarjetas.
+      // Excluye fondos, velos de página completa, zócalos de borde a borde o franjas demasiado pequeñas para ser tarjetas.
       if (area > canvasArea * maxCardCanvasAreaRatio) continue;
+      if (isFullBleedBackdropBand(item, measured.bounds, doc.width, doc.height)) continue;
       if (measured.bounds.width < minCardWidthPx || measured.bounds.height < minCardHeightPx) continue;
     }
 

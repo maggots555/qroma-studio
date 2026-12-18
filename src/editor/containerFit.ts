@@ -158,6 +158,25 @@ function resolveCardPadding(card: LayerData, topMargin: number, explicitPadding?
 }
 
 /**
+ * Indica si un rectángulo `plain` sin borde ni esquinas redondeadas cubre de lado a lado un borde
+ * del lienzo como zócalo o banda estructural de fondo (en lugar de actuar como tarjeta flotante).
+ */
+export function isFullBleedBackdropBand(
+  item: LayerData,
+  box: Bounds,
+  canvasWidth: number,
+  canvasHeight: number,
+): boolean {
+  if ((item.design?.badgeBorderWidth ?? 0) > 0 || (item.design?.frameCut ?? 0) > 0) return false;
+  const spansFullWidth = box.width >= canvasWidth * 0.98 && box.x <= 2 && box.x + box.width >= canvasWidth - 2;
+  const touchesTopOrBottom = box.y <= 2 || box.y + box.height >= canvasHeight - 2;
+  if (spansFullWidth && touchesTopOrBottom) return true;
+  const spansFullHeight = box.height >= canvasHeight * 0.98 && box.y <= 2 && box.y + box.height >= canvasHeight - 2;
+  const touchesLeftOrRight = box.x <= 2 || box.x + box.width >= canvasWidth - 2;
+  return spansFullHeight && touchesLeftOrRight;
+}
+
+/**
  * Mide los márgenes internos reales (`top`, `bottom`, `left`, `right`) de una tarjeta rectangular `plain`
  * respecto al bloque unido de sus capas interiores visibles, junto con la altura recomendada (`recommendedHeight`)
  * que igualaría el margen inferior al superior (o a `design.padding`).
@@ -180,6 +199,7 @@ export function analyzeCardContainer(
   if (options.canvasWidth && options.canvasHeight) {
     const canvasArea = Math.max(1, options.canvasWidth * options.canvasHeight);
     if (card.width * card.height > canvasArea * maxCardCanvasAreaRatio) return null;
+    if (isFullBleedBackdropBand(card, layerBounds(card), options.canvasWidth, options.canvasHeight)) return null;
   }
 
   const entries = findContainerChildren(card, layers, options.measureChild);

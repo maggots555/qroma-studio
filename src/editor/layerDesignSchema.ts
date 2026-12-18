@@ -49,6 +49,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Curvatura del texto en arco, de -100 (sonrisa hacia abajo) a 100 (bóveda hacia arriba). 0 lo deja recto.").optional(),
   verticalAlign: z.enum(textVerticalAligns)
     .describe("Alineación vertical dentro de la caja de texto o distintivo: top, middle o bottom.").optional(),
+  decorative: z.boolean()
+    .describe("Marca una capa de texto libre como fondo decorativo o marca de agua: omite avisos de contraste, cobertura y margen de seguridad en qroma_medir.").optional(),
   padding: number.min(containerPaddingLimits.min).max(containerPaddingLimits.max)
     .describe("Relleno interior uniforme en píxeles del diseño (0 a 400) para distintivos y rectángulos gráficos plain sin imagen.").optional(),
   // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.

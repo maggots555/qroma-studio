@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { optimizeConnectorPorts } from "./connectorClearance";
+import { isInteriorEndpoint } from "./connectorGeometryCheck";
 import {
   autoEdgeFraction, connectorEndpointPatch, connectorFraction, connectorGapLimits, connectorLocalPoint,
   connectorTargetAt, isConnectorTarget, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
 import type { LayerData } from "./model";
 
-export { autoEdgeFraction };
+export { autoEdgeFraction, isInteriorEndpoint };
 
 type Frame = Pick<LayerData, "x" | "y" | "width" | "height" | "rotation">;
 type EndpointLike = { x: number; y: number; layerId?: string; auto?: boolean; gap?: number };
@@ -52,13 +53,18 @@ function toCanvas(frame: Frame, local: ConnectorPoint): ConnectorPoint {
   };
 }
 
-/** Identifica qué puerto predefinido representa un extremo conectado, o `"custom"` si usa coordenadas libres. */
-export function connectorSideOfEndpoint(endpoint: EndpointLike): ConnectorSide | "custom" {
+/**
+ * Identifica qué puerto predefinido representa un extremo conectado:
+ * `"auto"`, un borde medio (`top`/`right`/`bottom`/`left`), `"center"`, `"inside"` para un punto
+ * interior personalizado (llamada/callout), o `"custom"` si está desplazado a lo largo de un borde.
+ */
+export function connectorSideOfEndpoint(endpoint: EndpointLike): ConnectorSide | "inside" | "custom" {
   if (endpoint.auto) return "auto";
   for (const side of ["top", "right", "bottom", "left", "center"] as const) {
     const port = connectorPortFractions[side];
     if (Math.abs(endpoint.x - port.x) <= 1e-4 && Math.abs(endpoint.y - port.y) <= 1e-4) return side;
   }
+  if (endpoint.x > 0.01 && endpoint.x < 0.99 && endpoint.y > 0.01 && endpoint.y < 0.99) return "inside";
   return "custom";
 }
 
