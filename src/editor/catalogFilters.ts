@@ -134,44 +134,112 @@ export function filterCompactSchemaOperations<
   } as Omit<TSchema, "layerSet"> & { layerSet?: TSchema["layerSet"] };
 }
 
+/** Resuelve recursivamente referencias internas `#/$defs/<clave>` dentro de un JSON Schema de Zod. */
+function resolveSchemaRef(node: unknown, defs: Record<string, unknown>, depth = 0): Record<string, unknown> | null {
+  if (!node || typeof node !== "object" || depth > 8) return null;
+  const record = node as Record<string, unknown>;
+  if (typeof record.$ref === "string" && record.$ref.startsWith("#/$defs/")) {
+    const target = defs[record.$ref.slice("#/$defs/".length)];
+    return resolveSchemaRef(target, defs, depth + 1);
+  }
+  return record;
+}
+
+/** Recolecta de forma transitiva las claves de `$defs` alcanzables desde `root` para podar definiciones huérfanas. */
+function collectReachableDefs(root: unknown, defs: Record<string, unknown>): Record<string, unknown> {
+  const visited = new Set<string>();
+  const queue: unknown[] = [root];
+  while (queue.length) {
+    const current = queue.pop();
+    if (!current || typeof current !== "object") continue;
+    if (Array.isArray(current)) {
+      for (const item of current) queue.push(item);
+      continue;
+    }
+    for (const [key, value] of Object.entries(current as Record<string, unknown>)) {
+      if (key === "$ref" && typeof value === "string" && value.startsWith("#/$defs/")) {
+        const defName = value.slice("#/$defs/".length);
+        if (!visited.has(defName) && Object.hasOwn(defs, defName)) {
+          visited.add(defName);
+          queue.push(defs[defName]);
+        }
+      } else if (value && typeof value === "object") {
+        queue.push(value);
+      }
+    }
+  }
+  const pruned: Record<string, unknown> = {};
+  for (const name of Object.keys(defs)) {
+    if (visited.has(name)) pruned[name] = defs[name];
+  }
+  return pruned;
+}
+
 /**
  * Filtra un JSON Schema completo de `compositionSchema` para conservar únicamente las variantes de `changes`
- * cuyo `op.const` esté incluido en `operations`, arrojando un error claro si se pide una operación inexistente.
+ * cuyo `op.const` esté incluido en `operations`, resolviendo referencias `#/$defs/...` emitidas por Zod
+ * y podando las definiciones `$defs` que queden sin uso. Lanza un error claro si se pide una operación inexistente.
  */
 export function filterFullSchemaOperations(fullSchema: unknown, operations: readonly string[]): unknown {
   if (!fullSchema || typeof fullSchema !== "object") return fullSchema;
   const root = fullSchema as Record<string, unknown>;
+  const defs = root.$defs && typeof root.$defs === "object" ? root.$defs as Record<string, unknown> : {};
   const props = root.properties && typeof root.properties === "object"
     ? root.properties as Record<string, unknown> : null;
-  const changes = props?.changes && typeof props.changes === "object"
-    ? props.changes as Record<string, unknown> : null;
-  const items = changes?.items && typeof changes.items === "object"
+  const changes = props ? resolveSchemaRef(props.changes, defs) : null;
+  const rawItems = changes?.items && typeof changes.items === "object"
     ? changes.items as Record<string, unknown> : null;
-  const key = Array.isArray(items?.oneOf) ? "oneOf" : Array.isArray(items?.anyOf) ? "anyOf" : null;
-  if (!props || !changes || !items || !key) return fullSchema;
-  const variants = items[key] as Array<Record<string, unknown>>;
-  const byOp = new Map<string, Record<string, unknown>>();
-  for (const variant of variants) {
+  const itemsDefKey = typeof rawItems?.$ref === "string" && rawItems.$ref.startsWith("#/$defs/")
+    ? rawItems.$ref.slice("#/$defs/".length)
+    : null;
+  const resolvedItems = rawItems ? resolveSchemaRef(rawItems, defs) : null;
+  const key = Array.isArray(resolvedItems?.oneOf) ? "oneOf" : Array.isArray(resolvedItems?.anyOf) ? "anyOf" : null;
+  if (!props || !changes || !rawItems || !resolvedItems || !key) return fullSchema;
+
+  const variants = resolvedItems[key] as unknown[];
+  const byOp = new Map<string, unknown>();
+  for (const rawVariant of variants) {
+    const variant = resolveSchemaRef(rawVariant, defs);
     const vProps = variant?.properties && typeof variant.properties === "object"
       ? variant.properties as Record<string, unknown> : null;
-    const opConst = vProps?.op && typeof vProps.op === "object" ? (vProps.op as Record<string, unknown>).const : undefined;
-    if (typeof opConst === "string") byOp.set(opConst, variant);
+    const opNode = vProps ? resolveSchemaRef(vProps.op, defs) : null;
+    if (typeof opNode?.const === "string") byOp.set(opNode.const, rawVariant);
   }
   const unknown = operations.filter((name) => !byOp.has(name));
   if (unknown.length) {
     throw Error(`Operación desconocida en esquema: ${unknown.join(", ")}. Usa: ${[...byOp.keys()].join(", ")}.`);
   }
-  return {
+  const selectedVariants = operations.map((name) => byOp.get(name)!);
+
+  if (itemsDefKey) {
+    // Actualiza la definición referenciada en `$defs` y elimina las definiciones que ya no usa ninguna operación elegida.
+    const updatedDefs: Record<string, unknown> = {
+      ...defs,
+      [itemsDefKey]: { ...resolvedItems, [key]: selectedVariants },
+    };
+    const { $defs: _oldDefs, ...rootWithoutDefs } = root;
+    return {
+      ...rootWithoutDefs,
+      $defs: collectReachableDefs(rootWithoutDefs, updatedDefs),
+    };
+  }
+
+  const nextRoot: Record<string, unknown> = {
     ...root,
     properties: {
       ...props,
       changes: {
         ...changes,
         items: {
-          ...items,
-          [key]: operations.map((name) => byOp.get(name)!),
+          ...resolvedItems,
+          [key]: selectedVariants,
         },
       },
     },
   };
+  if (Object.keys(defs).length) {
+    const { $defs: _oldDefs, ...rootWithoutDefs } = nextRoot;
+    return { ...rootWithoutDefs, $defs: collectReachableDefs(rootWithoutDefs, defs) };
+  }
+  return nextRoot;
 }

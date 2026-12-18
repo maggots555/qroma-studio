@@ -5736,12 +5736,42 @@ test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos 
     expect(Object.keys(filteredData.schema.operations)).toEqual(["fit-container", "connect"]);
     expect(filteredData.schema.layerSet).toBeUndefined();
 
-    // 4. Rechaza operaciones desconocidas y filtros mal combinados con mensaje claro.
+    // 3b. operaciones también filtra el JSON Schema completo (compacto: false) resolviendo $defs/$ref y podando huérfanos.
+    const [fullRawSchema, filteredRawSchema] = await Promise.all([
+      client.callTool({ name: "qroma_catalogo", arguments: { parte: "esquema", compacto: false } }),
+      client.callTool({
+        name: "qroma_catalogo",
+        arguments: { parte: "esquema", compacto: false, operaciones: ["fit-container", "connect"] },
+      }),
+    ]);
+    expect(fullRawSchema.isError, JSON.stringify(fullRawSchema.content)).not.toBe(true);
+    expect(filteredRawSchema.isError, JSON.stringify(filteredRawSchema.content)).not.toBe(true);
+    const fullRawBytes = Buffer.byteLength((fullRawSchema.content[0] as { text?: string })?.text ?? "", "utf8");
+    const filteredRawBytes = Buffer.byteLength((filteredRawSchema.content[0] as { text?: string })?.text ?? "", "utf8");
+    expect(filteredRawBytes).toBeLessThan(fullRawBytes * 0.45);
+    const filteredRawData = toolData(filteredRawSchema) as {
+      schema: {
+        properties: { changes: { items: { $ref?: string; oneOf?: unknown[]; anyOf?: unknown[] } } };
+        $defs?: Record<string, { oneOf?: unknown[]; anyOf?: unknown[] }>;
+      };
+    };
+    const rawItems = filteredRawData.schema.properties.changes.items;
+    const rawUnion = rawItems.$ref
+      ? filteredRawData.schema.$defs?.[rawItems.$ref.slice("#/$defs/".length)]
+      : rawItems;
+    expect(rawUnion?.oneOf ?? rawUnion?.anyOf).toHaveLength(2);
+
+    // 4. Rechaza operaciones desconocidas (en compacto y en completo) y filtros mal combinados con mensaje claro.
     const badOp = await client.callTool({
       name: "qroma_catalogo",
       arguments: { parte: "esquema", compacto: true, operaciones: ["no-existe"] },
     });
     expect(badOp.isError).toBe(true);
+    const badRawOp = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: false, operaciones: ["no-existe"] },
+    });
+    expect(badRawOp.isError).toBe(true);
     const badLimit = await client.callTool({
       name: "qroma_catalogo",
       arguments: { parte: "formas", limite: 5 },

@@ -73,7 +73,7 @@ import {
 } from "../../src/editor/compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles, compactStyleNote } from "../../src/editor/compactCatalog";
 import {
-  applyCatalogPhotoLimit, filterCompactSchemaOperations, validateCatalogQueryFilters,
+  applyCatalogPhotoLimit, filterCompactSchemaOperations, filterFullSchemaOperations, validateCatalogQueryFilters,
 } from "../../src/editor/catalogFilters";
 import { missingGlyphWarnings, supportedSymbolsCatalog, unsupportedGlyphs } from "../../src/editor/glyphSupport";
 import {
@@ -3727,4 +3727,32 @@ test("catalogFilters y compactCatalog optimizan fotos (facing/tags/limite), nota
   }
   const notesBytes = Buffer.byteLength(JSON.stringify(compactNotes), "utf8");
   assert.ok(notesBytes < 1800, `shapeNotes compacto pesó ${notesBytes} B (límite 1800 B)`);
+
+  // 6. filterFullSchemaOperations resuelve $defs/$ref de Zod 4, poda definiciones huérfanas y valida operaciones desconocidas.
+  const fullZodSchema = {
+    type: "object",
+    properties: {
+      changes: { type: "array", items: { $ref: "#/$defs/__changes" } },
+    },
+    $defs: {
+      __changes: {
+        oneOf: [
+          { type: "object", properties: { op: { $ref: "#/$defs/__opConnect" }, extra: { $ref: "#/$defs/__used" } } },
+          { type: "object", properties: { op: { const: "remove" }, extra: { $ref: "#/$defs/__unused" } } },
+        ],
+      },
+      __opConnect: { const: "connect" },
+      __used: { type: "string" },
+      __unused: { type: "number" },
+    },
+  };
+  const filteredFull = filterFullSchemaOperations(fullZodSchema, ["connect"]) as {
+    $defs: Record<string, { oneOf?: unknown[] }>;
+  };
+  assert.equal(filteredFull.$defs.__changes.oneOf?.length, 1);
+  assert.deepEqual(Object.keys(filteredFull.$defs).sort(), ["__changes", "__opConnect", "__used"]);
+  assert.throws(
+    () => filterFullSchemaOperations(fullZodSchema, ["desconocida"]),
+    /Operación desconocida en esquema/,
+  );
 });
