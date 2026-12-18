@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { LayerData } from "./model";
 import { acceptsTextHighlight } from "./textHighlight";
+import { validateTextHollow } from "./textHollow";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
 /**
@@ -71,4 +72,5 @@ export function validateTextDesign(
       message: "Usa la alineación vertical en una capa de texto o un distintivo sin imagen",
     });
   }
+  validateTextHollow(item, index, ctx);
 }

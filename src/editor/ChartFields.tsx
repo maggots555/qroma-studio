@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { arcLimits } from "./arcGeometry";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
 import {
@@ -8,10 +9,12 @@ import {
   formatChartValuesInput,
   isBarChartStyle,
   isChartStyle,
+  isDonutChartStyle,
   isSparklineStyle,
   parseChartValuesInput,
 } from "./chartGeometry";
 import { defaultGradientEnd, designLimits } from "./designs";
+import { defaultDonutThickness } from "./donutChartGeometry";
 import type { LayerData, PaletteAgreement } from "./model";
 
 /**
@@ -45,6 +48,8 @@ export function ChartFields({
   const highlightColor = design?.endColor ?? defaultGradientEnd;
   const isBar = isBarChartStyle(item.style);
   const isSpark = isSparklineStyle(item.style);
+  const isDonut = isDonutChartStyle(item.style);
+  const trackLabel = isBar ? "Color de pistas y base" : isDonut ? "Color de pista" : "Color de guías";
 
   return (
     <>
@@ -114,10 +119,10 @@ export function ChartFields({
         </>
       )}
       <label className="color-line">
-        {isBar ? "Color de pistas y base" : "Color de guías"}
+        {trackLabel}
         <input
           type="color"
-          aria-label={isBar ? "Color de pistas y base" : "Color de guías"}
+          aria-label={trackLabel}
           value={trackColor}
           onChange={(event) => change({ design: { ...design, trackColor: event.target.value } })}
         />
@@ -136,6 +141,27 @@ export function ChartFields({
           unit=" %"
           onChange={(frameCut) => change({ design: { ...design, frameCut } })}
         />
+      )}
+      {isDonut && (
+        <>
+          <DesignRange
+            label="Grosor del anillo"
+            min={8}
+            max={arcLimits.arcThickness.max}
+            step={1}
+            value={Math.round(design?.arcThickness ?? defaultDonutThickness)}
+            unit=" %"
+            onChange={(arcThickness) => change({ design: { ...design, arcThickness } })}
+          />
+          <DesignRange
+            label="Ángulo inicial"
+            {...designLimits.angle}
+            step={1}
+            value={Math.round(design?.angle ?? 0)}
+            unit="°"
+            onChange={(angle) => change({ design: { ...design, angle } })}
+          />
+        </>
       )}
       {isSpark && (
         <>

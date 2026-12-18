@@ -1,6 +1,7 @@
 import { Circle, Group, Line, Path, Rect } from "react-konva";
-import { barChartGeometry, isBarChartStyle, sparklineGeometry } from "./chartGeometry";
+import { barChartGeometry, isBarChartStyle, isDonutChartStyle, sparklineGeometry } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
+import { donutChartGeometry } from "./donutChartGeometry";
 import { shapeFillProps } from "./gradientFill";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
@@ -67,6 +68,35 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             height={bar.height}
             {...(bar.highlighted ? { fill: geo.highlightColor } : shapeFillProps(item, bar.width, bar.height))}
             cornerRadius={[bar.radius, bar.radius, 0, 0]}
+            {...(geo.strokeWidth > 0 && {
+              stroke: geo.stroke,
+              strokeWidth: geo.strokeWidth,
+              lineJoin: "round" as const,
+              ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
+            })}
+            {...shadow}
+          />
+        ))}
+      </Group>
+    );
+  }
+
+  if (isDonutChartStyle(style)) {
+    const geo = donutChartGeometry(item);
+    return (
+      <Group>
+        {/* Pista anular sutil visible en separaciones y cuando todos los valores son 0. */}
+        {geo.trackPath && (
+          <Path data={geo.trackPath} fill={geo.trackColor} opacity={0.14} />
+        )}
+        {/* Sectores proporcionales con desplazamiento radial opcional en el dato destacado. */}
+        {geo.slices.map((slice) => (
+          <Path
+            key={`slice-${slice.index}`}
+            data={slice.path}
+            x={slice.offsetX}
+            y={slice.offsetY}
+            fill={slice.color}
             {...(geo.strokeWidth > 0 && {
               stroke: geo.stroke,
               strokeWidth: geo.strokeWidth,

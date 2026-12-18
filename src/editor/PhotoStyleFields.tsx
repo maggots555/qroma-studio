@@ -2,6 +2,9 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
 import { FlipFields } from "./FlipFields";
 import type { LayerData, PaletteAgreement } from "./model";
+import { defaultDuotoneDark, defaultDuotoneLight } from "./photoDuotone";
+import { PhotoDuotoneFields } from "./PhotoDuotoneFields";
+import { PhotoFadeFields } from "./PhotoFadeFields";
 import { PhotoShadowFields } from "./PhotoShadowFields";
 import {
   defaultPhotoOverlayColor,
@@ -44,7 +47,14 @@ export function PhotoStyleFields({
           onChange={(event) => {
             const next = photoFilters.find((value) => value === event.target.value);
             if (!next) return;
-            patch({ design: { ...design, photoFilter: next } });
+            patch({
+              design: {
+                ...design,
+                photoFilter: next,
+                ...(next === "duotone" && !design?.photoOverlayColor && { photoOverlayColor: defaultDuotoneDark }),
+                ...(next === "duotone" && !design?.endColor && { endColor: defaultDuotoneLight }),
+              },
+            });
           }}
         >
           {photoFilters.map((value) => (
@@ -52,6 +62,8 @@ export function PhotoStyleFields({
           ))}
         </select>
       </label>
+      <PhotoDuotoneFields item={item} patch={patch} palette={palette} />
+      <PhotoFadeFields item={item} patch={patch} />
       <DesignRange
         label="Velo de color"
         value={Math.round(overlayOpacity * 100)}

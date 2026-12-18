@@ -16,6 +16,7 @@ import { scaledLayerDesign } from "./layerResize";
 import { acceptsPhotoStyle } from "./photoStyle";
 import { validateBackdropBlur } from "./backdropBlur";
 import { validateChartDesign } from "./chartGeometry";
+import { validatePhotoFade } from "./photoFade";
 import { validatePhotoShadow } from "./photoShadow";
 import { validateShapeBlur } from "./shapeBlur";
 import { acceptsBubbleTail } from "./bubbleGeometry";
@@ -292,6 +293,7 @@ export const documentSchema = z
       validateLayerFlip(item, index, ctx);
       validateContainerPadding(item, index, ctx);
       validateRuleLine(item, index, ctx);
+      validatePhotoFade(item, index, ctx);
       validatePhotoShadow(item, index, ctx);
       validateShapeBlur(item, index, ctx);
       validateBackdropBlur(item, index, ctx);

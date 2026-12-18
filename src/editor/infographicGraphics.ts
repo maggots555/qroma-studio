@@ -22,6 +22,7 @@ export const infographicGraphicStyles = [
   "progressBar",
   "barChart",
   "sparkline",
+  "donutChart",
   "blobSoft",
   "blobPebble",
   "blobWave",
@@ -150,6 +151,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 76,
     // Vista previa representativa para la galería: curva de tendencia con puntos marcados.
     path: "M6 62L32 42L56 50L84 22L112 10L116 18L88 30L58 58L34 50L10 68Z M112 6A6 6 0 1 1 112 18A6 6 0 1 1 112 6Z",
+  },
+  donutChart: {
+    name: "Gráfica de dona (datos)",
+    group: "Infografía",
+    width: 100,
+    height: 100,
+    // Vista previa representativa para la galería: anillo dividido en tres sectores proporcionales con separación limpia.
+    path: "M52 4A46 46 0 0 1 95.8 48H74A24 24 0 0 0 52 26Z M95.8 52A46 46 0 0 1 20 84.8L34.5 68.5A24 24 0 0 0 74 52Z M16.6 81.6A46 46 0 0 1 48 4V26A24 24 0 0 0 31.6 65.5Z",
   },
   blobSoft: {
     name: "Mancha suave",

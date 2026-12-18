@@ -4,6 +4,7 @@ import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
 import { textHighlightProps, wordHighlightPills } from "./textHighlight";
+import { isTextHollow } from "./textHollow";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { layoutWordText } from "./wordTextLayout";
 import { canvasFontSpec } from "./typography";
@@ -16,11 +17,12 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   // Espera las fuentes de Qroma para evitar que el navegador mida con otra familia.
   const layout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
   if (!layout) return null;
-  const effects = textEffects(item.design, layout.fontSize);
+  const hollow = isTextHollow(item);
+  const effects = textEffects(item.design, layout.fontSize, item.ink);
   const layerShadowOpacity = effects.shadowOpacity ?? 0;
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const highlight = textHighlightProps(item);
-  const gradientActive = hasTextGradient(item);
+  const gradientActive = !hollow && hasTextGradient(item);
   const gradientBox = gradientActive ? textGradientBox(layout.lines, item.width, item.height) : null;
   // Recolecta las pastillas por palabra/frase (fusionando palabras contiguas del mismo color) para que el medidor de contraste las lea.
   const wordPills = layout.lines.flatMap((line) => wordHighlightPills(line, item.width));
@@ -86,7 +88,14 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
               }
               const x = line.x + word.x;
-              if (effects.stroke) {
+              if (hollow) {
+                // En modo texto hueco dibuja únicamente el contorno (heredando el color de palabra si no hubo textOutlineColor).
+                const strokeColor = item.design?.textOutlineColor ?? word.ink;
+                context.setAttr("strokeStyle", strokeColor);
+                context.setAttr("lineWidth", effects.strokeWidth);
+                context.setAttr("lineJoin", "round");
+                context.strokeText(word.text, x, line.baseline);
+              } else if (effects.stroke) {
                 // Dibuja primero el contorno y aplica la sombra una sola vez antes del relleno.
                 context.setAttr("strokeStyle", effects.stroke);
                 context.setAttr("lineWidth", effects.strokeWidth);

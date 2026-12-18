@@ -144,6 +144,7 @@ function designContract(shape: Record<string, Readable>) {
   let arcArrowheads: string[] | null = null;
   let bubbleTailSide: string[] | null = null;
   let photoFilter: string[] | null = null;
+  let photoFadeSide: string[] | null = null;
   let verticalAlign: string[] | null = null;
   let shadowStyle: string[] | null = null;
   let badgeBorderDash: string[] | null = null;
@@ -157,6 +158,7 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "arcArrowheads") arcArrowheads = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "bubbleTailSide") bubbleTailSide = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "photoFilter") photoFilter = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "photoFadeSide") photoFadeSide = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "verticalAlign") verticalAlign = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "shadowStyle") shadowStyle = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "badgeBorderDash") badgeBorderDash = enumOptions(schema, key);
@@ -165,11 +167,11 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "array" && inner.element) arrays[key] = { value: bounds(inner.element, `design.${key}[]`) };
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro de foto, la alineación vertical, el estilo de sombra, el estilo del borde o el estilo de línea.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde o el estilo de línea.");
   }
   return {
-    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, verticalAlign, shadowStyle, badgeBorderDash, lineDash, booleans,
+    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, booleans,
     fields: Object.keys(shape),
   };
 }

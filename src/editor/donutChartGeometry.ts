@@ -1,0 +1,218 @@
+import { arcLimits } from "./arcGeometry";
+import { borderDashPattern } from "./badgeBorder";
+import { defaultChartTrackColor, effectiveChartValues } from "./chartGeometry";
+import { defaultGradientEnd } from "./designs";
+import type { LayerData } from "./model";
+import { parseHexRgb } from "./photoDuotone";
+
+/**
+ * Geometría pura para la gráfica de dona / anillo paramétrica con datos reales (`donutChart`).
+ *
+ * Calcula el centro, los radios exterior e interior (`design.arcThickness`), el ángulo inicial
+ * (`design.angle`), la separación angular entre sectores, el desplazamiento radial del segmento
+ * destacado (`design.chartHighlightIndex`) y una rampa cromática armónica derivada de `color`
+ * y `design.endColor` / `design.trackColor`.
+ */
+
+/** Serie inicial equilibrada para una gráfica de dona recién agregada. */
+export const defaultDonutChartValues: readonly number[] = [42, 28, 18, 12];
+
+/** Grosor inicial del anillo en porcentaje del radio exterior (34 %). */
+export const defaultDonutThickness = 34;
+
+/** Sector individual calculado en píxeles locales de la capa para `donutChart`. */
+export type DonutSlice = {
+  index: number;
+  value: number;
+  fraction: number;
+  startAngle: number;
+  endAngle: number;
+  midAngle: number;
+  /** Ruta SVG cerrada del sector anular lista para dibujar en Konva `<Path>`. */
+  path: string;
+  color: string;
+  highlighted: boolean;
+  offsetX: number;
+  offsetY: number;
+};
+
+/** Convierte una tripleta RGB `[0..255]` en color hexadecimal `#rrggbb`. */
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
+
+/** Mezcla linealmente dos colores hexadecimales según el factor `t` de 0 a 1. */
+function mixHex(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = parseHexRgb(a);
+  const [br, bg, bb] = parseHexRgb(b);
+  const k = Math.max(0, Math.min(1, t));
+  return rgbToHex(ar + (br - ar) * k, ag + (bg - ag) * k, ab + (bb - ab) * k);
+}
+
+/**
+ * Genera el color de cada segmento de la dona sin requerir arreglos extra de colores:
+ * - Si el segmento es el destacado (`chartHighlightIndex`), resalta con `highlightColor` (`endColor`).
+ * - Si `gradientFill` está activo, interpola suavemente de `baseColor` a `endColor` a lo largo de la serie.
+ * - En modo estándar, crea escalones tonales distinguibles mezclando progresivamente hacia `trackColor`.
+ */
+function sliceColor(
+  index: number,
+  totalSlices: number,
+  baseColor: string,
+  endColor: string,
+  trackColor: string,
+  gradientFill: boolean,
+  highlighted: boolean,
+): string {
+  if (highlighted) return endColor;
+  const ratio = totalSlices > 1 ? index / (totalSlices - 1) : 0;
+  if (gradientFill) return mixHex(baseColor, endColor, ratio);
+  // Mantiene el primer segmento en el color base puro y escalona los siguientes hacia `trackColor` (máx. 68 %).
+  return mixHex(baseColor, trackColor, ratio * 0.68);
+}
+
+/**
+ * Construye una ruta SVG cerrada de sector anular entre `startRad` y `endRad` (en radianes Canvas).
+ * Si el sector cubre prácticamente la vuelta completa (`>= 2π - 0.002`), lo parte en dos arcos de 180°
+ * porque el comando SVG `A` degenera cuando el punto inicial y el final coinciden.
+ */
+function annularSectorPath(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  startRad: number,
+  endRad: number,
+): string {
+  const sweep = endRad - startRad;
+  if (sweep <= 0.0005) return "";
+  const fullCircle = sweep >= Math.PI * 2 - 0.002;
+  if (fullCircle) {
+    const mid = startRad + Math.PI;
+    const ox1 = cx + Math.cos(startRad) * outerR;
+    const oy1 = cy + Math.sin(startRad) * outerR;
+    const ox2 = cx + Math.cos(mid) * outerR;
+    const oy2 = cy + Math.sin(mid) * outerR;
+    const outer = `M${ox1.toFixed(2)} ${oy1.toFixed(2)} A${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 1 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)} A${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 1 1 ${ox1.toFixed(2)} ${oy1.toFixed(2)} Z`;
+    if (innerR <= 0.5) return outer;
+    const ix1 = cx + Math.cos(startRad) * innerR;
+    const iy1 = cy + Math.sin(startRad) * innerR;
+    const ix2 = cx + Math.cos(mid) * innerR;
+    const iy2 = cy + Math.sin(mid) * innerR;
+    // Recorrido interior antihorario para perforar el centro limpiamente en Konva y SVG.
+    const inner = ` M${ix1.toFixed(2)} ${iy1.toFixed(2)} A${innerR.toFixed(2)} ${innerR.toFixed(2)} 0 1 0 ${ix2.toFixed(2)} ${iy2.toFixed(2)} A${innerR.toFixed(2)} ${innerR.toFixed(2)} 0 1 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)} Z`;
+    return outer + inner;
+  }
+
+  const largeArc = sweep > Math.PI ? 1 : 0;
+  const ox1 = cx + Math.cos(startRad) * outerR;
+  const oy1 = cy + Math.sin(startRad) * outerR;
+  const ox2 = cx + Math.cos(endRad) * outerR;
+  const oy2 = cy + Math.sin(endRad) * outerR;
+
+  if (innerR <= 0.5) {
+    return `M${cx.toFixed(2)} ${cy.toFixed(2)} L${ox1.toFixed(2)} ${oy1.toFixed(2)} A${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 ${largeArc} 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)} Z`;
+  }
+
+  const ix2 = cx + Math.cos(endRad) * innerR;
+  const iy2 = cy + Math.sin(endRad) * innerR;
+  const ix1 = cx + Math.cos(startRad) * innerR;
+  const iy1 = cy + Math.sin(startRad) * innerR;
+  return [
+    `M${ox1.toFixed(2)} ${oy1.toFixed(2)}`,
+    `A${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 ${largeArc} 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)}`,
+    `L${ix2.toFixed(2)} ${iy2.toFixed(2)}`,
+    `A${innerR.toFixed(2)} ${innerR.toFixed(2)} 0 ${largeArc} 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)}`,
+    "Z",
+  ].join(" ");
+}
+
+/**
+ * Calcula la geometría completa de `donutChart` dentro de la caja `width × height`:
+ * centro, radios, pista anular de fondo, sectores con separación limpia, segmento destacado
+ * ligeramente desplazado hacia afuera y propiedades opcionales de borde.
+ */
+export function donutChartGeometry(
+  item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design">,
+) {
+  const w = Math.max(1, item.width);
+  const h = Math.max(1, item.height);
+  const values = effectiveChartValues(item);
+  const total = values.reduce((sum, v) => sum + Math.max(0, v), 0);
+  const cx = w / 2;
+  const cy = h / 2;
+  const minSide = Math.min(w, h);
+  const highlightIndex = item.design?.chartHighlightIndex;
+  const hasHighlight = highlightIndex !== undefined && highlightIndex >= 0 && highlightIndex < values.length;
+
+  const rawBorder = item.design?.badgeBorderWidth ?? 0;
+  const strokeWidth = rawBorder > 0 ? Math.min(rawBorder, minSide * 0.08) : 0;
+  // Reserva margen radial cuando hay un sector destacado para que su empuje nunca toque el borde de la caja.
+  const explodePad = hasHighlight ? Math.max(4, minSide * 0.045) : 0;
+  const outerRadius = Math.max(4, minSide / 2 - strokeWidth / 2 - explodePad - 1);
+  const thicknessPct = Math.max(8, Math.min(arcLimits.arcThickness.max, item.design?.arcThickness ?? defaultDonutThickness));
+  const innerRadius = Math.max(0, outerRadius * (1 - thicknessPct / 100));
+
+  const trackColor = item.design?.trackColor ?? defaultChartTrackColor;
+  const endColor = item.design?.endColor ?? defaultGradientEnd;
+  const gradientFill = Boolean(item.design?.gradientFill);
+  const trackPath = annularSectorPath(cx, cy, outerRadius, innerRadius, -Math.PI / 2, Math.PI * 1.5);
+
+  const positiveCount = values.filter((v) => v > 0).length;
+  // Separación angular limpia solo cuando hay dos o más sectores visibles con valor positivo.
+  const gapRad = positiveCount > 1 ? Math.min(0.06, (2.2 * Math.PI) / 180) : 0;
+  // 0° arranca arriba (las 12 en punto = -π/2 en Canvas); `design.angle` gira en sentido horario.
+  const startOffsetRad = ((item.design?.angle ?? 0) - 90) * (Math.PI / 180);
+
+  const slices: DonutSlice[] = [];
+  if (total > 0) {
+    let cursor = startOffsetRad;
+    for (let index = 0; index < values.length; index += 1) {
+      const value = Math.max(0, values[index]);
+      if (value <= 0) continue;
+      const fraction = value / total;
+      const rawSweep = fraction * Math.PI * 2;
+      const halfGap = Math.min(gapRad / 2, rawSweep * 0.28);
+      const startAngle = cursor + halfGap;
+      const endAngle = cursor + rawSweep - halfGap;
+      const midAngle = (startAngle + endAngle) / 2;
+      cursor += rawSweep;
+
+      const highlighted = highlightIndex === index;
+      const shift = highlighted ? explodePad : 0;
+      const offsetX = shift ? Math.cos(midAngle) * shift : 0;
+      const offsetY = shift ? Math.sin(midAngle) * shift : 0;
+      const path = annularSectorPath(cx, cy, outerRadius, innerRadius, startAngle, endAngle);
+
+      slices.push({
+        index,
+        value,
+        fraction,
+        startAngle,
+        endAngle,
+        midAngle,
+        path,
+        color: sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted),
+        highlighted,
+        offsetX,
+        offsetY,
+      });
+    }
+  }
+
+  return {
+    cx,
+    cy,
+    outerRadius,
+    innerRadius,
+    total,
+    slices,
+    trackPath,
+    trackColor,
+    highlightColor: endColor,
+    strokeWidth,
+    stroke: strokeWidth > 0 ? (item.design?.badgeBorderColor ?? item.ink) : undefined,
+    dash: borderDashPattern(item.design?.badgeBorderDash, strokeWidth),
+  };
+}

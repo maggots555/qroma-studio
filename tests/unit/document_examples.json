@@ -4569,6 +4569,242 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta foto con duotono, desvanecimiento de bordes y desenfoque gaussiano",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-bloque-3-valida",
+        "revision": 0,
+        "name": "Foto editorial bloque 3",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "p1",
+            "name": "Retrato duotono",
+            "kind": "photo",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 720,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-taza-cafe",
+            "maskId": null,
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "photoFilter": "duotone",
+              "photoOverlayColor": "#0f172a",
+              "endColor": "#38bdf8",
+              "photoFadeSide": "bottom",
+              "photoFadeAmount": 55,
+              "blur": 14
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza photoFadeSide en una capa de texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fade-en-texto-invalido",
+        "revision": 0,
+        "name": "Fade inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Texto",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "photoFadeSide": "bottom"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Acepta texto hueco textHollow y gráfica de dona paramétrica donutChart",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "dona-y-texto-hueco-validos",
+        "revision": 0,
+        "name": "Dona y texto hueco",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Eco hueco",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 920,
+            "height": 180,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#292733",
+            "ink": "#38bdf8",
+            "text": "IMPACTO",
+            "fontSize": 130,
+            "font": "Anton",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "textHollow": true,
+              "textOutlineWidth": 4,
+              "textOutlineColor": "#38bdf8"
+            }
+          },
+          {
+            "id": "d1",
+            "name": "Participación",
+            "kind": "graphic",
+            "x": 300,
+            "y": 320,
+            "width": 480,
+            "height": 480,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#38bdf8",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "donutChart",
+            "design": {
+              "chartValues": [45, 25, 20, 10],
+              "chartHighlightIndex": 0,
+              "endColor": "#f43f5e",
+              "trackColor": "#334155",
+              "arcThickness": 36,
+              "angle": 15
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza textHollow en una forma gráfica",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "text-hollow-en-forma-invalido",
+        "revision": 0,
+        "name": "TextHollow inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Círculo",
+            "kind": "graphic",
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#38bdf8",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "circle",
+            "design": {
+              "textHollow": true
+            }
+          }
+        ]
+      }
     }
   ]
 }

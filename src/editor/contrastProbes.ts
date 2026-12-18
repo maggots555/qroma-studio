@@ -7,6 +7,7 @@ import type { LayerData } from "./model";
 import { glyphSamplePoints, type ContrastProbe } from "./readability";
 import { defaultTextOutlineColor } from "./textEffects";
 import { hasTextGradient, sampleTextGradientHex, textGradientBox } from "./textGradient";
+import { isTextHollow, textHollowStrokeColor } from "./textHollow";
 import { konvaLineBoxes } from "./textMeasure";
 import { layoutWordText } from "./wordTextLayout";
 
@@ -51,16 +52,17 @@ function buildContrastProbe(
 ): ContrastProbe | null {
   const { points, pointInks } = sampleProbePoints(node, boxes, gradientBox ? { item, box: gradientBox } : null);
   if (!points.length) return null;
+  const hollow = isTextHollow(item);
   return {
     layer: item.name,
     index,
-    ink,
-    ...(pointInks && { pointInks }),
+    ink: hollow ? (item.design?.textOutlineColor ?? ink) : ink,
+    ...(!hollow && pointInks && { pointInks }),
     fontSize,
     bold,
     opacity: effectiveTextOpacity(item),
     outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
-    outlineWidth: item.design?.textOutlineWidth ?? 0,
+    outlineWidth: hollow ? 0 : (item.design?.textOutlineWidth ?? 0),
     ...(word !== undefined && { word }),
     points,
   };
@@ -79,7 +81,8 @@ export function buildLayerContrastProbes(
   textNode: Konva.Text | undefined,
 ): ContrastProbe[] {
   if (!item.text.trim()) return [];
-  const gradientActive = hasTextGradient(item);
+  const hollow = isTextHollow(item);
+  const gradientActive = !hollow && hasTextGradient(item);
   if (curved) {
     const transform = curved.getAbsoluteTransform();
     const layout = layoutCurvedText(item);
@@ -96,13 +99,13 @@ export function buildLayerContrastProbes(
       return [{
         layer: item.name,
         index,
-        ink: word.ink,
+        ink: hollow ? (item.design?.textOutlineColor ?? word.ink) : word.ink,
         ...(pointInks && { pointInks }),
         fontSize: word.fontSize,
         bold: word.bold,
         opacity: effectiveTextOpacity(item),
         outlineColor: item.design?.textOutlineColor ?? defaultTextOutlineColor,
-        outlineWidth: item.design?.textOutlineWidth ?? 0,
+        outlineWidth: hollow ? 0 : (item.design?.textOutlineWidth ?? 0),
         word: word.index,
         points,
       }];
@@ -134,7 +137,7 @@ export function buildLayerContrastProbes(
     index,
     textNode,
     boxes,
-    item.ink,
+    hollow ? textHollowStrokeColor(item) : item.ink,
     textNode.fontSize(),
     item.bold,
     undefined,

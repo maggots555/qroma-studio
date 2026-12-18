@@ -41,9 +41,14 @@ export function isSparklineStyle(style: string): style is "sparkline" {
   return style === "sparkline";
 }
 
+/** Comprueba si el estilo corresponde a la gráfica paramétrica de dona / anillo. */
+export function isDonutChartStyle(style: string): style is "donutChart" {
+  return style === "donutChart";
+}
+
 /** Comprueba si el estilo es una de las gráficas paramétricas con datos reales. */
-export function isChartStyle(style: string): style is "barChart" | "sparkline" {
-  return isBarChartStyle(style) || isSparklineStyle(style);
+export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" {
+  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style);
 }
 
 /** Devuelve los valores efectivos de la gráfica, recurriendo al ejemplo por defecto si aún no se fijaron. */
@@ -52,6 +57,7 @@ export function effectiveChartValues(
 ): readonly number[] {
   const custom = item.design?.chartValues;
   if (custom && custom.length >= chartLimits.minItems) return custom;
+  if (isDonutChartStyle(item.style)) return [42, 28, 18, 12];
   return isSparklineStyle(item.style) ? defaultSparklineValues : defaultBarChartValues;
 }
 
@@ -294,7 +300,7 @@ export function validateChartDesign(
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", chartField],
-      message: "Usa los ajustes de datos de gráfica solo en estilos barChart o sparkline sin imagen",
+      message: "Usa los ajustes de datos de gráfica solo en estilos barChart, sparkline o donutChart sin imagen",
     });
     return;
   }

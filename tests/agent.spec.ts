@@ -6390,6 +6390,169 @@ test("el MCP renderiza vidrio esmerilado, texto como máscara y gráficas param�
   }
 });
 
+/** Comprueba por MCP duotono, fade alfa y blur en fotos, gráfica donutChart y texto hueco con píxeles reales. */
+test("el MCP renderiza duotono, desvanecimiento y blur en fotos, gráfica donutChart y texto hueco", async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Bloque 3 MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#0b1120" },
+      changes: [
+        // 1. Foto en modo cover con duotono cyan/noche, desvanecimiento inferior y blur suave.
+        {
+          op: "add", kind: "photo", name: "Foto duotono fade",
+          set: {
+            x: 60, y: 60, width: 400, height: 360, assetId: "studio-taza-cafe", fit: "cover",
+            design: {
+              photoFilter: "duotone",
+              photoOverlayColor: "#0f172a",
+              endColor: "#38bdf8",
+              photoFadeSide: "bottom",
+              photoFadeAmount: 65,
+              blur: 8,
+            },
+          },
+        },
+        // 2. Gráfica de dona paramétrica con 4 sectores y sector destacado separado.
+        {
+          op: "add", kind: "graphic", name: "Dona datos",
+          set: {
+            style: "donutChart", x: 540, y: 60, width: 380, height: 380, color: "#38bdf8",
+            design: {
+              chartValues: [45, 25, 20, 10],
+              chartHighlightIndex: 0,
+              endColor: "#f43f5e",
+              trackColor: "#334155",
+              arcThickness: 38,
+            },
+          },
+        },
+        // 3. Texto hueco recto (solo contorno) y texto hueco curvo.
+        {
+          op: "add", kind: "text", name: "Titular hueco",
+          set: {
+            x: 60, y: 520, width: 880, height: 180,
+            text: "IMPACTO", font: "Anton", fontSize: 150, bold: true, align: "center", ink: "#38bdf8",
+            design: { textHollow: true, textOutlineWidth: 4 },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Curvo hueco",
+          set: {
+            x: 100, y: 740, width: 800, height: 140,
+            text: "SOLO CONTORNO", font: "Barlow Condensed", fontSize: 78, bold: true, align: "center", ink: "#f43f5e",
+            design: { textHollow: true, textOutlineWidth: 3, textCurve: 20 },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const measuredWarnings = (toolData(measured) as { warnings: Array<{ code: string }> }).warnings;
+    expect(measuredWarnings).toEqual([]);
+
+    const composed = toolData(await client.callTool({ name: "qroma_componer", arguments: { receta } }));
+    const control = toolData(await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          ...receta,
+          name: "Control bloque 3",
+          changes: [
+            { op: "add", kind: "photo", name: "Foto duotono fade", set: { x: 60, y: 60, width: 400, height: 360, assetId: "studio-taza-cafe", fit: "cover" } },
+            {
+              op: "add", kind: "text", name: "Titular hueco",
+              set: { x: 60, y: 520, width: 880, height: 180, text: "IMPACTO", font: "Anton", fontSize: 150, bold: true, align: "center", ink: "#38bdf8" },
+            },
+          ],
+        },
+      },
+    }));
+
+    if (typeof composed.png !== "string" || typeof composed.qroma !== "string" || typeof control.png !== "string") {
+      throw Error("Faltaron los archivos exportados de Bloque 3 MCP.");
+    }
+    dirs.push(dirname(composed.qroma), dirname(control.png));
+
+    const opened = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } });
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((entry) => entry.name === "Foto duotono fade")?.design?.photoFilter).toBe("duotone");
+    expect(savedDoc.layers.find((entry) => entry.name === "Dona datos")?.design?.chartValues).toEqual([45, 25, 20, 10]);
+    expect(savedDoc.layers.find((entry) => entry.name === "Titular hueco")?.design?.textHollow).toBe(true);
+
+    const fxB64 = (await readFile(composed.png)).toString("base64");
+    const ctrlB64 = (await readFile(control.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const metrics = await page.evaluate(async ([fx, ctrl]) => {
+      async function loadCtx(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx;
+      }
+      const fxCtx = await loadCtx(fx);
+      const ctrlCtx = await loadCtx(ctrl);
+      // 1. Duotono cyan (#38bdf8): en la parte superior de la foto, el azul supera claramente al rojo (al contrario del café cálido).
+      const topPhoto = fxCtx.getImageData(120, 100, 260, 80).data;
+      let blueSum = 0;
+      let redSum = 0;
+      for (let i = 0; i < topPhoto.length; i += 4) {
+        redSum += topPhoto[i];
+        blueSum += topPhoto[i + 2];
+      }
+      // 2. Desvanecimiento inferior: la última fila visible de la foto (y=417) prácticamente iguala al fondo #0b1120.
+      const bottomRow = fxCtx.getImageData(100, 417, 300, 1).data;
+      let bottomDiffFromBg = 0;
+      for (let i = 0; i < bottomRow.length; i += 4) {
+        bottomDiffFromBg += Math.abs(bottomRow[i] - 11) + Math.abs(bottomRow[i + 1] - 17) + Math.abs(bottomRow[i + 2] - 32);
+      }
+      const avgBottomDiff = bottomDiffFromBg / 300;
+      // 3. Dona: el centro (730, 250) queda hueco con fondo oscuro, mientras el anillo alrededor tiene píxeles coral y cyan.
+      const center = Array.from(fxCtx.getImageData(730, 250, 1, 1).data);
+      const ringData = fxCtx.getImageData(560, 80, 340, 340).data;
+      let coralRing = 0;
+      let cyanRing = 0;
+      for (let i = 0; i < ringData.length; i += 4) {
+        if (ringData[i] > 200 && ringData[i + 1] < 100) coralRing += 1;
+        if (ringData[i + 2] > 180 && ringData[i] < 100) cyanRing += 1;
+      }
+      // 4. Texto hueco: tiene muchos menos píxeles cyan que el texto relleno del control (solo trazo, interior vacío).
+      const countCyan = (ctx: CanvasRenderingContext2D) => {
+        const d = ctx.getImageData(100, 520, 800, 180).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 2] > 180 && d[i] < 120) n += 1;
+        }
+        return n;
+      };
+      const hollowCyan = countCyan(fxCtx);
+      const solidCyan = countCyan(ctrlCtx);
+      return { blueSum, redSum, avgBottomDiff, center, coralRing, cyanRing, hollowCyan, solidCyan };
+    }, [fxB64, ctrlB64]);
+
+    expect(metrics.blueSum).toBeGreaterThan(metrics.redSum * 1.4);
+    expect(metrics.avgBottomDiff).toBeLessThan(12);
+    expect(metrics.center[0]).toBeLessThan(20);
+    expect(metrics.center[2]).toBeLessThan(45);
+    expect(metrics.coralRing).toBeGreaterThan(4000);
+    expect(metrics.cyanRing).toBeGreaterThan(2000);
+    expect(metrics.hollowCyan).toBeGreaterThan(2500);
+    expect(metrics.hollowCyan).toBeLessThan(metrics.solidCyan * 0.55);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

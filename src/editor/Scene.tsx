@@ -23,6 +23,7 @@ import { layerBlendProps } from "./layerBlend";
 import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { TextMaskedGroup } from "./TextMaskedGroup";
+import { photoDuotoneProps } from "./photoDuotone";
 import { photoOverlayProps } from "./photoStyle";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
@@ -105,8 +106,18 @@ function Artwork({
   const w = l.width,
     h = l.height;
   // Las fotos y logos con imagen usan el recurso guardado. Un logo de texto se dibuja en el lienzo.
-  if (l.assetId || l.kind === "photo" || (l.kind === "logo" && !hasBrandArtwork(l)))
-    return image ? <PhotoArtwork item={l} image={image} /> : <PhotoLayer item={l} load={renderPhoto} onReady={onPhotoReady} />;
+  if (l.assetId || l.kind === "photo" || (l.kind === "logo" && !hasBrandArtwork(l))) {
+    return (
+      <BlurredGroup
+        item={l}
+        renderChildren={(onBlurReady) =>
+          image
+            ? <PhotoArtwork item={l} image={image} />
+            : <PhotoLayer item={l} load={renderPhoto} onReady={() => { onBlurReady(); onPhotoReady?.(); }} />
+        }
+      />
+    );
+  }
   if (diagonalDesignOf(l)) {
     return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
   }
@@ -419,7 +430,7 @@ export async function withRenderedScene<T>(
       try {
         images.set(
           l.id,
-          await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter, photoOverlayProps(l)),
+          await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter, photoOverlayProps(l), photoDuotoneProps(l)),
         );
       } catch {
         throw Error("No se pudo cargar la imagen de «" + l.name + "».");

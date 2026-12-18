@@ -6,6 +6,7 @@ import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
+import { photoFadeLimits, photoFadeSides } from "./photoFade";
 import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
 import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
@@ -59,6 +60,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Relleno interior uniforme en píxeles del diseño (0 a 400) para distintivos y rectángulos gráficos plain sin imagen.").optional(),
   // El contorno se guarda en píxeles del anuncio (0 a 64) y la opacidad de sombra como proporción entre 0 y 1.
   textOutlineWidth: number.min(designLimits.textOutlineWidth.min).max(designLimits.textOutlineWidth.max).optional(),
+  textHollow: z.boolean()
+    .describe("Modo texto hueco (solo contorno): dibuja únicamente el trazo exterior de las letras sin relleno interior en capas text o badge sin imagen.").optional(),
   // El resaltado por renglón pinta pastillas detrás de cada línea de texto (0 apagado, 1 opaco).
   textHighlightColor: hex.describe("Color hexadecimal del resaltado de fondo por renglón en una capa de texto.").optional(),
   textHighlightOpacity: number.min(textHighlightLimits.min).max(textHighlightLimits.max)
@@ -80,7 +83,12 @@ export const layerDesignSchema = z.strictObject({
   photoOverlayOpacity: number.min(photoOverlayLimits.min).max(photoOverlayLimits.max)
     .describe("Opacidad del velo de color sobre una foto, de 0 (apagado) a 1.").optional(),
   photoFilter: z.enum(photoFilters)
-    .describe("Acabado de color en una foto: none, bw, warm, cool o contrast.").optional(),
+    .describe("Acabado de color en una foto: none, bw, warm, cool, contrast o duotone (sombras en photoOverlayColor y luces en endColor).").optional(),
+  // Desvanecimiento suave del canal alfa en un borde o viñeta radial para fundir una foto con cualquier fondo.
+  photoFadeSide: z.enum(photoFadeSides)
+    .describe("Dirección del desvanecimiento suave de bordes en una foto: none, bottom, top, left, right o radial.").optional(),
+  photoFadeAmount: number.min(photoFadeLimits.min).max(photoFadeLimits.max)
+    .describe("Profundidad del desvanecimiento alfa de una foto en porcentaje (0 a 100 %, defecto 45).").optional(),
   // El borde tipo sticker rodea la silueta real de una foto recortada o su marco geométrico en píxeles del anuncio.
   photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
     .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),
@@ -95,17 +103,17 @@ export const layerDesignSchema = z.strictObject({
     .describe("Desplazamiento horizontal de la sombra de silueta en píxeles del anuncio, de -80 a 80 (defecto 0).").optional(),
   photoShadowOffsetY: number.min(photoShadowLimits.offset.min).max(photoShadowLimits.offset.max)
     .describe("Desplazamiento vertical de la sombra de silueta en píxeles del anuncio, de -80 a 80 (defecto 12).").optional(),
-  // El desenfoque gaussiano suaviza formas gráficas para crear halos ambientales, fondos tipo aurora o profundidad.
+  // El desenfoque gaussiano suaviza formas gráficas o fotos para crear halos ambientales, fondos tipo aurora o profundidad de campo.
   blur: number.min(shapeBlurLimits.min).max(shapeBlurLimits.max)
-    .describe("Radio de desenfoque gaussiano en píxeles del anuncio para formas gráficas sin imagen, de 0 (apagado) a 120.").optional(),
+    .describe("Radio de desenfoque gaussiano en píxeles del anuncio para formas gráficas sin imagen o fotos, de 0 (apagado) a 120.").optional(),
   // El vidrio esmerilado desenfoca las capas dibujadas detrás de una tarjeta, globo, forma rellena o distintivo translúcido.
   backdropBlur: number.min(backdropBlurLimits.min).max(backdropBlurLimits.max)
     .describe("Radio de desenfoque del fondo (vidrio esmerilado / glassmorphism) en píxeles del anuncio, de 0 (apagado) a 60.").optional(),
-  // Datos numéricos y opciones visuales para las gráficas paramétricas barChart y sparkline.
+  // Datos numéricos y opciones visuales para las gráficas paramétricas barChart, sparkline y donutChart.
   chartValues: z.array(number.min(chartLimits.minValue).max(chartLimits.maxValue))
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems)
-    .describe("Serie de 2 a 12 valores numéricos (>= 0) para gráficas paramétricas barChart y sparkline.")
+    .describe("Serie de 2 a 12 valores numéricos (>= 0) para gráficas paramétricas barChart, sparkline y donutChart.")
     .optional(),
   chartShowArea: z.boolean()
     .describe("Muestra relleno de área suave bajo la curva en sparkline (defecto true).").optional(),
@@ -114,7 +122,7 @@ export const layerDesignSchema = z.strictObject({
   chartSmooth: z.boolean()
     .describe("Traza curva suave Bézier en sparkline (true, defecto) o segmentos rectos (false).").optional(),
   chartHighlightIndex: number.int().min(0).max(chartLimits.maxItems - 1)
-    .describe("Índice base cero (0 a 11) de la barra o punto destacado con design.endColor en barChart o sparkline.").optional(),
+    .describe("Índice base cero (0 a 11) de la barra, punto o sector destacado con design.endColor en barChart, sparkline o donutChart.").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
   bubbleTailSide: z.enum(bubbleTailSides)
     .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),

@@ -12,6 +12,7 @@ import {
   textGradientEndpoints,
 } from "./textGradient";
 import { balanceWordHighlightPads, groupHighlightRuns, textHighlightProps } from "./textHighlight";
+import { isTextHollow } from "./textHollow";
 import { canvasFontSpec } from "./typography";
 
 // La escena y el medidor localizan el texto curvo con este nombre para editar y ocultar letras al leer contraste.
@@ -31,11 +32,12 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
   const layout = useMemo(() => (fontsReady ? layoutCurvedText(item) : null), [item, fontsReady]);
   if (!layout) return null;
 
-  const effects = textEffects(item.design, layout.fontSize);
+  const hollow = isTextHollow(item);
+  const effects = textEffects(item.design, layout.fontSize, item.ink);
   const layerShadowOpacity = effects.shadowOpacity ?? 0;
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const lineHighlight = textHighlightProps(item);
-  const gradientActive = hasTextGradient(item);
+  const gradientActive = !hollow && hasTextGradient(item);
   const gradientEndpoints = gradientActive
     ? textGradientEndpoints(
       textGradientBox(layout.lines.map((line) => line.bounds), item.width, item.height),
@@ -177,7 +179,26 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
           context.setAttr("textBaseline", "alphabetic");
           context.setAttr("letterSpacing", "0px");
           const glyphs = layout.lines.flatMap((line) => line.glyphs);
-          if (effects.stroke) {
+          if (hollow) {
+            // En modo texto hueco traza solo el contorno de cada glifo en arco, sin rellenar su interior.
+            context.setAttr("lineWidth", effects.strokeWidth);
+            context.setAttr("lineJoin", "round");
+            for (const glyph of glyphs) {
+              context.save();
+              context.translate(glyph.x, glyph.y);
+              context.rotate(glyph.rotation);
+              context.setAttr("font", canvasFontSpec(layout.family, glyph.bold, glyph.fontSize, glyph.italic));
+              context.setAttr("strokeStyle", item.design?.textOutlineColor ?? glyph.ink);
+              if (layerShadowOpacity > 0) {
+                context.setAttr(
+                  "shadowColor",
+                  wordShadowCanvasColor(glyph.shadowColor, layerShadowColor, layerShadowOpacity),
+                );
+              }
+              context.strokeText(glyph.char, 0, 0);
+              context.restore();
+            }
+          } else if (effects.stroke) {
             // Dos pasadas: todos los contornos detrás y todos los rellenos encima para que ninguna letra muerda a la vecina.
             context.setAttr("strokeStyle", effects.stroke);
             context.setAttr("lineWidth", effects.strokeWidth);

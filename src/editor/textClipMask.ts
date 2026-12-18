@@ -3,6 +3,7 @@ import { layoutCurvedText } from "./curvedTextLayout";
 import type { LayerData } from "./model";
 import { hasCurvedText } from "./textCurve";
 import { fitTextSize, textFitSettings } from "./textFit";
+import { isTextHollow, textHollowStrokeWidth } from "./textHollow";
 import { effectiveVerticalAlign } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
@@ -21,6 +22,7 @@ import { hasWordText, layoutWordText } from "./wordTextLayout";
  */
 function paintTextSilhouette(ctx: CanvasRenderingContext2D, frame: LayerData) {
   if (!frame.text.trim()) return;
+  const hollow = isTextHollow(frame);
 
   // 1. Texto curvo: traza glifo por glifo con la misma posición y rotación que CurvedTextArtwork.
   if (hasCurvedText(frame)) {
@@ -34,6 +36,9 @@ function paintTextSilhouette(ctx: CanvasRenderingContext2D, frame: LayerData) {
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineJoin = "round";
+    if (hollow) ctx.lineWidth = textHollowStrokeWidth(frame.design, layout.fontSize);
     const ctxWithSpacing = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
     ctxWithSpacing.letterSpacing = "0px";
     for (const line of layout.lines) {
@@ -42,7 +47,8 @@ function paintTextSilhouette(ctx: CanvasRenderingContext2D, frame: LayerData) {
         ctx.translate(glyph.x, glyph.y);
         ctx.rotate(glyph.rotation);
         ctx.font = canvasFontSpec(layout.family, glyph.bold, glyph.fontSize, glyph.italic);
-        ctx.fillText(glyph.char, 0, 0);
+        if (hollow) ctx.strokeText(glyph.char, 0, 0);
+        else ctx.fillText(glyph.char, 0, 0);
         ctx.restore();
       }
     }
@@ -62,12 +68,16 @@ function paintTextSilhouette(ctx: CanvasRenderingContext2D, frame: LayerData) {
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineJoin = "round";
+    if (hollow) ctx.lineWidth = textHollowStrokeWidth(frame.design, layout.fontSize);
     const ctxWithSpacing = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
     for (const line of layout.lines) {
       for (const word of line.words) {
         ctx.font = canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic);
         ctxWithSpacing.letterSpacing = `${word.fontSize * layout.tracking}px`;
-        ctx.fillText(word.text, line.x + word.x, line.baseline);
+        if (hollow) ctx.strokeText(word.text, line.x + word.x, line.baseline);
+        else ctx.fillText(word.text, line.x + word.x, line.baseline);
       }
     }
     ctx.restore();
@@ -86,7 +96,9 @@ function paintTextSilhouette(ctx: CanvasRenderingContext2D, frame: LayerData) {
     fontSize: fitted,
     fontFamily,
     fontStyle,
-    fill: "#ffffff",
+    ...(hollow
+      ? { fillEnabled: false, stroke: "#ffffff", strokeWidth: textHollowStrokeWidth(frame.design, fitted), lineJoin: "round" as const }
+      : { fill: "#ffffff" }),
     align,
     verticalAlign,
     lineHeight,

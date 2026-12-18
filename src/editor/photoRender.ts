@@ -1,3 +1,5 @@
+import { applyDuotoneToImageData, type PhotoDuotone } from "./photoDuotone";
+import { applyPhotoFadeToContext, type PhotoFadeConfig } from "./photoFade";
 import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay } from "./photoStyle";
 import { assets, decode } from "./storage";
 
@@ -64,8 +66,8 @@ export function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 /**
  * Prepara la foto que se dibuja en pantalla y en el PNG. Devuelve la imagen original si no requiere retoque.
- * Aplica contraste, acabado fotográfico, máscara de retoque y velo de color respetando la transparencia real
- * de la imagen (mediante `source-atop`), para no pintar un rectángulo sobre PNG recortados.
+ * Aplica contraste, acabado fotográfico (incluido duotono por luminancia), máscara de retoque y velo de color
+ * respetando la transparencia real de la imagen (`source-atop`), para no pintar rectángulos sobre recortes PNG.
  */
 export async function renderPhoto(
   id: string,
@@ -73,11 +75,13 @@ export async function renderPhoto(
   enhance: boolean,
   filter?: PhotoFilter,
   overlay?: PhotoOverlay | null,
+  duotone?: PhotoDuotone | null,
 ): Promise<Bitmap> {
   const image = await loadImage(id);
   const cssFilter = photoCanvasFilter(enhance, filter);
   const hasOverlay = Boolean(overlay && overlay.opacity > 0);
-  if (!mask && !cssFilter && !hasOverlay) return image;
+  const hasDuotone = Boolean(duotone);
+  if (!mask && !cssFilter && !hasOverlay && !hasDuotone) return image;
   // Limita el lienzo auxiliar a 3200 px por lado para mantener consumo estable de memoria.
   const scale = Math.min(
     1,
@@ -87,7 +91,7 @@ export async function renderPhoto(
     Math.max(1, Math.round(image.naturalWidth * scale)),
     Math.max(1, Math.round(image.naturalHeight * scale)),
   );
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: hasDuotone })!;
   if (cssFilter) ctx.filter = cssFilter;
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   ctx.filter = "none";
@@ -95,6 +99,13 @@ export async function renderPhoto(
     // La transparencia de la máscara decide qué píxeles de la foto permanecen visibles.
     ctx.globalCompositeOperation = "destination-in";
     ctx.drawImage(await loadImage(mask), 0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = "source-over";
+  }
+  if (duotone) {
+    // Mapea cada píxel opaco de luminancia Rec. 709 a la rampa editorial [dark -> light] sin tocar el canal alfa.
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    applyDuotoneToImageData(imageData.data, duotone);
+    ctx.putImageData(imageData, 0, 0);
   }
   if (overlay && overlay.opacity > 0) {
     // source-atop tiñe únicamente los píxeles visibles de la silueta y deja intacto el fondo transparente.
@@ -159,12 +170,41 @@ export function renderStickerSurface(
 }
 
 /**
+ * Aplica un desenfoque gaussiano con replicación de bordes (*edge clamping*) sobre un lienzo auxiliar,
+ * evitando que los píxeles transparentes fuera del marco se mezclen hacia adentro en fotos `cover` o enmarcadas.
+ */
+function blurSurfaceWithEdgeClamp(source: HTMLCanvasElement, blurPx: number): HTMLCanvasElement {
+  const sw = source.width;
+  const sh = source.height;
+  const pad = Math.max(2, Math.ceil(blurPx * 2.5));
+  const padded = surface(sw + pad * 2, sh + pad * 2);
+  const pCtx = padded.getContext("2d")!;
+  pCtx.drawImage(source, pad, pad);
+  // Extiende las cuatro aristas y esquinas 1 px hacia el margen auxiliar para sellar el núcleo gaussiano.
+  pCtx.drawImage(source, 0, 0, sw, 1, pad, 0, sw, pad);
+  pCtx.drawImage(source, 0, sh - 1, sw, 1, pad, pad + sh, sw, pad);
+  pCtx.drawImage(source, 0, 0, 1, sh, 0, pad, pad, sh);
+  pCtx.drawImage(source, sw - 1, 0, 1, sh, pad + sw, pad, pad, sh);
+  pCtx.drawImage(source, 0, 0, 1, 1, 0, 0, pad, pad);
+  pCtx.drawImage(source, sw - 1, 0, 1, 1, pad + sw, 0, pad, pad);
+  pCtx.drawImage(source, 0, sh - 1, 1, 1, 0, pad + sh, pad, pad);
+  pCtx.drawImage(source, sw - 1, sh - 1, 1, 1, pad + sw, pad + sh, pad, pad);
+
+  const output = surface(sw, sh);
+  const oCtx = output.getContext("2d")!;
+  oCtx.filter = `blur(${blurPx}px)`;
+  oCtx.drawImage(padded, -pad, -pad);
+  oCtx.filter = "none";
+  return output;
+}
+
+/**
  * Recorta una foto a su marco geométrico o caja visible (`frameWidth × frameHeight`) sobre un
- * lienzo auxiliar, aplicando espejo horizontal/vertical y borde sticker de marco cuando corresponda.
+ * lienzo auxiliar, aplicando espejo horizontal/vertical, desenfoque con bordes sellados (`blur`),
+ * borde sticker de marco y desvanecimiento suave de bordes (`fade`) cuando corresponda.
  *
- * Se usa únicamente cuando una foto enmarcada, en modo `cover`, con `photoZoom > 1` o con reflejo
- * activa la sombra proyectada de silueta (`photoShadowOpacity > 0`): al pintar el resultado fuera
- * del recorte Konva, la sombra sigue el contorno real del recorte y se proyecta libremente hacia afuera.
+ * Se usa cuando la foto necesita sombra proyectada fuera del recorte Konva, desvanecimiento alfa
+ * en coordenadas del marco visible o desenfoque de profundidad en fotos a sangre/enmarcadas.
  */
 export function renderFramedPhotoSurface(
   image: Bitmap,
@@ -179,13 +219,22 @@ export function renderFramedPhotoSurface(
     flipY: boolean;
     clipFunc?: (ctx: CanvasRenderingContext2D) => void;
     borderSticker?: { width: number; color: string; isCoverPlain: boolean } | null;
+    /** Radio de desenfoque gaussiano en píxeles del anuncio (0 lo omite). */
+    blur?: number;
+    /** Configuración de desvanecimiento suave de bordes hacia transparente. */
+    fade?: PhotoFadeConfig | null;
   },
 ): HTMLCanvasElement {
-  const { frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight, flipX, flipY, clipFunc, borderSticker } = options;
+  const {
+    frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
+    flipX, flipY, clipFunc, borderSticker, blur = 0, fade = null,
+  } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
   const scale = Math.min(1, maxStickerSide / Math.max(safeW, safeH));
-  const canvas = surface(Math.max(1, Math.round(safeW * scale)), Math.max(1, Math.round(safeH * scale)));
+  const outW = Math.max(1, Math.round(safeW * scale));
+  const outH = Math.max(1, Math.round(safeH * scale));
+  const canvas = surface(outW, outH);
   const ctx = canvas.getContext("2d")!;
   ctx.save();
   ctx.scale(scale, scale);
@@ -199,18 +248,36 @@ export function renderFramedPhotoSurface(
   }
   ctx.clip();
 
-  // Dibuja la imagen aplicando espejo horizontal y vertical exactamente igual que PhotoArtwork.
-  ctx.save();
-  if (flipX) {
-    ctx.translate(safeW, 0);
-    ctx.scale(-1, 1);
+  if (blur > 0) {
+    // Dibuja primero la foto transformada a tamaño del marco, aplica blur con bordes replicados y estampa dentro del clip.
+    const raw = surface(outW, outH);
+    const rCtx = raw.getContext("2d")!;
+    rCtx.scale(scale, scale);
+    if (flipX) {
+      rCtx.translate(safeW, 0);
+      rCtx.scale(-1, 1);
+    }
+    if (flipY) {
+      rCtx.translate(0, safeH);
+      rCtx.scale(1, -1);
+    }
+    rCtx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+    const blurred = blurSurfaceWithEdgeClamp(raw, blur * scale);
+    ctx.drawImage(blurred, 0, 0, safeW, safeH);
+  } else {
+    // Dibuja la imagen aplicando espejo horizontal y vertical exactamente igual que PhotoArtwork.
+    ctx.save();
+    if (flipX) {
+      ctx.translate(safeW, 0);
+      ctx.scale(-1, 1);
+    }
+    if (flipY) {
+      ctx.translate(0, safeH);
+      ctx.scale(1, -1);
+    }
+    ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+    ctx.restore();
   }
-  if (flipY) {
-    ctx.translate(0, safeH);
-    ctx.scale(1, -1);
-  }
-  ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
-  ctx.restore();
 
   // Traza el borde sticker interior cuando la foto usa marco geométrico o modo cover sin marco.
   if (borderSticker && borderSticker.width > 0) {
@@ -228,6 +295,11 @@ export function renderFramedPhotoSurface(
       ctx.strokeRect(half, half, Math.max(1, safeW - borderSticker.width), Math.max(1, safeH - borderSticker.width));
     }
     ctx.restore();
+  }
+
+  // Aplica el desvanecimiento suave hacia transparente al final en coordenadas exactas del marco visible.
+  if (fade) {
+    applyPhotoFadeToContext(ctx, safeW, safeH, fade);
   }
 
   ctx.restore();

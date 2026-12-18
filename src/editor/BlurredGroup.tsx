@@ -1,26 +1,36 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type Konva from "konva";
 import { Group } from "react-konva";
 import type { LayerData } from "./model";
-import { shapeBlurCacheConfig, shapeBlurRadius } from "./shapeBlur";
+import { photoUsesFramedBlur, shapeBlurCacheConfig, shapeBlurRadius } from "./shapeBlur";
 
 /**
- * Envuelve una forma gráfica con desenfoque gaussiano nativo de Konva 10 (`filters(['blur(Xpx)'])`).
+ * Envuelve una forma gráfica o recorte fotográfico con desenfoque gaussiano nativo de Konva 10
+ * (`filters(['blur(Xpx)'])`).
  *
  * Usa `useLayoutEffect` para que el caché y el filtro queden aplicados de forma síncrona dentro
  * de `flushSync`, garantizando resultados idénticos en el editor interactivo, la medición y `renderPNG`.
- * Cuando `design.blur` es 0 o ausente, devuelve los hijos directamente sin crear nodos ni caché extra.
+ * Cuando `design.blur` es 0, ausente o la foto ya se difuminó en su lienzo enmarcado (`photoUsesFramedBlur`),
+ * devuelve los hijos directamente sin crear nodos ni caché extra.
  */
 export function BlurredGroup({
   item,
   children,
+  renderChildren,
 }: {
   item: LayerData;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  /** Variante con callback `onReady` para re-cachear cuando una foto asíncrona termina de decodificarse. */
+  renderChildren?: (onReady: () => void) => React.ReactNode;
 }) {
-  const blur = shapeBlurRadius(item);
+  const blur = photoUsesFramedBlur(item) ? 0 : shapeBlurRadius(item);
   const groupRef = useRef<Konva.Group>(null);
-  // Clave estable de todas las propiedades visuales que alteran el contenido cacheado de la forma.
+  const [readyTick, setReadyTick] = useState(0);
+  // Solo dispara re-caché cuando realmente hay blur activo en este grupo; si blur === 0 evita re-renders innecesarios.
+  const handleReady = useCallback(() => {
+    if (blur > 0) setReadyTick((tick) => tick + 1);
+  }, [blur]);
+  // Clave estable de todas las propiedades visuales que alteran el contenido cacheado de la capa.
   const visualKey = blur > 0
     ? [
       item.style,
@@ -28,8 +38,17 @@ export function BlurredGroup({
       item.height,
       item.color,
       item.ink,
+      item.assetId ?? "",
+      item.maskId ?? "",
+      item.fit,
+      item.photoZoom ?? 1,
+      item.focusX,
+      item.focusY,
+      item.enhanced,
+      item.reflection,
       item.shapeShadow ?? 0,
       JSON.stringify(item.design ?? null),
+      readyTick,
     ].join("|")
     : "";
 
@@ -62,11 +81,12 @@ export function BlurredGroup({
     };
   }, [blur, visualKey, item.width, item.height, item.shapeShadow]);
 
-  if (!(blur > 0)) return <>{children}</>;
+  const content = renderChildren ? renderChildren(handleReady) : children;
+  if (!(blur > 0)) return <>{content}</>;
   // `listening={false}` evita construir un hitCanvas cacheado; la selección sigue usando el Rect de la capa.
   return (
     <Group ref={groupRef} listening={false}>
-      {children}
+      {content}
     </Group>
   );
 }

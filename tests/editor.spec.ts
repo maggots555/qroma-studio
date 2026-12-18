@@ -5132,6 +5132,79 @@ test("inspector permite vidrio esmerilado, texto como máscara y gráficas param
   expect(savedSpark.design?.chartShowDots).toBe(false);
 });
 
+test("inspector permite desvanecimiento, duotono y blur en fotos, gráfica de dona y texto hueco", async ({ page }) => {
+  const doc = blank("Bloque 3 interactivo", 1000, 1000, "#0b1120");
+  const photo = layer("photo", "Taza editorial", {
+    x: 60, y: 60, width: 420, height: 380, assetId: "studio-taza-cafe", fit: "cover",
+  });
+  const donut = layer("graphic", "Dona cuotas", {
+    style: "donutChart", x: 540, y: 80, width: 380, height: 380, color: "#38bdf8",
+  });
+  const title = layer("text", "Eco hueco", {
+    x: 60, y: 560, width: 880, height: 180,
+    text: "IMPACTO", font: "Anton", fontSize: 130, bold: true, align: "center", ink: "#38bdf8",
+  });
+  doc.layers.push(photo, donut, title);
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "bloque-3.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto: duotono, desvanecimiento de borde inferior y desenfoque gaussiano.
+  await page.getByRole("button", { name: "Taza editorial", exact: true }).click();
+  await inspector.getByLabel("Acabado de color").selectOption("duotone");
+  await inspector.getByLabel("Sombras del duotono").fill("#1e1b4b");
+  await inspector.getByLabel("Luces del duotono").fill("#f43f5e");
+  await inspector.getByRole("combobox", { name: "Desvanecer bordes" }).selectOption("bottom");
+  await inspector.getByRole("slider", { name: "Profundidad del desvanecimiento" }).fill("60");
+  await inspector.getByRole("slider", { name: "Desenfoque", exact: true }).fill("12");
+
+  // 2. Gráfica de dona paramétrica: valores, sector destacado, grosor y ángulo inicial.
+  await page.getByRole("button", { name: "Dona cuotas", exact: true }).click();
+  await inspector.getByRole("textbox", { name: "Valores de datos" }).fill("45, 25, 20, 10");
+  await inspector.getByRole("combobox", { name: "Dato destacado" }).selectOption("1");
+  await inspector.getByRole("slider", { name: "Grosor del anillo" }).fill("42");
+  await inspector.getByRole("slider", { name: "Ángulo inicial" }).fill("30");
+
+  // 3. Texto hueco (solo contorno) y grosor de contorno.
+  await page.getByRole("button", { name: "Eco hueco", exact: true }).click();
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  await inspector.getByRole("checkbox", { name: "Texto hueco (solo contorno)" }).check();
+  await inspector.getByRole("slider", { name: "Grosor del contorno" }).fill("4");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Taza editorial")!;
+  const savedDonut = exported.layers.find((entry) => entry.name === "Dona cuotas")!;
+  const savedTitle = exported.layers.find((entry) => entry.name === "Eco hueco")!;
+
+  expect(savedPhoto.design?.photoFilter).toBe("duotone");
+  expect(savedPhoto.design?.photoOverlayColor).toBe("#1e1b4b");
+  expect(savedPhoto.design?.endColor).toBe("#f43f5e");
+  expect(savedPhoto.design?.photoFadeSide).toBe("bottom");
+  expect(savedPhoto.design?.photoFadeAmount).toBe(60);
+  expect(savedPhoto.design?.blur).toBe(12);
+  expect(savedDonut.design?.chartValues).toEqual([45, 25, 20, 10]);
+  expect(savedDonut.design?.chartHighlightIndex).toBe(1);
+  expect(savedDonut.design?.arcThickness).toBe(42);
+  expect(savedDonut.design?.angle).toBe(30);
+  expect(savedTitle.design?.textHollow).toBe(true);
+  expect(savedTitle.design?.textOutlineWidth).toBe(4);
+});
+
 
 
 

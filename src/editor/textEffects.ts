@@ -1,21 +1,27 @@
 import type { LayerData } from "./model";
+import { textHollowStrokeWidth } from "./textHollow";
 
 // El inspector y el lienzo usan este color inicial cuando se activa un contorno por primera vez.
 export const defaultTextOutlineColor = "#0f172a";
 // Si la capa no guardó color, la sombra sigue negra para no cambiar los anuncios que ya existían.
 export const defaultTextShadowColor = "#000000";
 
-/** Convierte los efectos guardados en propiedades de Konva según el tamaño de letra en píxeles del anuncio. */
-export function textEffects(design: LayerData["design"], fontSize: number) {
-  const width = design?.textOutlineWidth ?? 0;
+/**
+ * Convierte los efectos guardados en propiedades de Konva según el tamaño de letra en píxeles del anuncio.
+ * Cuando `design.textHollow` está activo, garantiza un trazo visible (usando `textOutlineColor` o `fallbackInk`)
+ * para que las letras huecas nunca queden invisibles aunque el usuario no haya ajustado el grosor todavía.
+ */
+export function textEffects(design: LayerData["design"], fontSize: number, fallbackInk?: string) {
+  const hollow = Boolean(design?.textHollow);
+  const width = hollow ? textHollowStrokeWidth(design, fontSize) : (design?.textOutlineWidth ?? 0);
   const opacity = design?.textShadowOpacity ?? 0;
 
-  // Pinta el relleno sobre el contorno para que el borde no tape los trazos finos de las letras.
+  // En texto relleno pinta el relleno sobre el contorno para no comerse trazos finos; en modo hueco solo queda el trazo.
   const outline = width > 0 ? {
-    stroke: design?.textOutlineColor ?? defaultTextOutlineColor,
+    stroke: design?.textOutlineColor ?? (hollow && fallbackInk ? fallbackInk : defaultTextOutlineColor),
     strokeWidth: width,
     lineJoin: "round" as const,
-    fillAfterStrokeEnabled: true,
+    fillAfterStrokeEnabled: !hollow,
     hitStrokeWidth: 0,
   } : {};
 

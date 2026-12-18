@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as CanvasImage, Rect, Shape, Text } from "react-konva";
 import { ContactShadow } from "./ContactShadow";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
+import { photoDuotoneProps, type PhotoDuotone } from "./photoDuotone";
+import { photoFadeProps } from "./photoFade";
 import { photoFrameClip } from "./photoFrame";
 import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
 import { renderFramedPhotoSurface, renderStickerSurface, type Bitmap } from "./photoRender";
@@ -15,6 +17,7 @@ import {
   type PhotoFilter,
   type PhotoOverlay,
 } from "./photoStyle";
+import { photoUsesFramedBlur, shapeBlurRadius } from "./shapeBlur";
 import { photoBitmapNodeName } from "./usePhotoCropGesture";
 
 /**
@@ -42,7 +45,10 @@ export function PhotoArtwork({
   const stickerPad = photoStickerInset(l);
   const usesCutoutSticker = stickerPad > 0;
   const photoShadow = photoShadowProps(l);
+  const photoFade = photoFadeProps(l);
+  const framedBlur = photoUsesFramedBlur(l) ? shapeBlurRadius(l) : 0;
   const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
+  const usesFramedBuffer = usesFramedShadow || Boolean(photoFade) || framedBlur > 0;
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -72,10 +78,10 @@ export function PhotoArtwork({
     );
   }, [image, cutoutBox?.width, cutoutBox?.imageHeight, sticker?.width, sticker?.color, usesCutoutSticker]);
 
-  // Cuando una foto con marco, cover, zoom o reflejo lleva sombra de silueta, pre-recorta su silueta visible
-  // en un lienzo auxiliar para que la sombra se proyecte libremente por fuera del marco sin cortarse.
-  const framedShadowCanvas = useMemo(() => {
-    if (!image || !box || !usesFramedShadow) return null;
+  // Pre-recorta la foto en un lienzo auxiliar cuando lleva sombra enmarcada, desvanecimiento de borde
+  // o desenfoque con bordes sellados, asegurando coordenadas exactas del marco visible.
+  const framedCanvas = useMemo(() => {
+    if (!image || !box || !usesFramedBuffer) return null;
     const source = stickerSurface?.canvas ?? image;
     const drawX = cutoutBox ? cutoutBox.x : box.x;
     const drawY = cutoutBox ? cutoutBox.y : box.y;
@@ -94,11 +100,13 @@ export function PhotoArtwork({
       borderSticker: sticker && (clipFunc || l.fit === "cover")
         ? { width: sticker.width, color: sticker.color, isCoverPlain: !clipFunc && l.fit === "cover" }
         : null,
+      blur: framedBlur,
+      fade: photoFade,
     });
   }, [
     image,
     stickerSurface,
-    usesFramedShadow,
+    usesFramedBuffer,
     l.width,
     l.fit,
     box?.height,
@@ -115,6 +123,9 @@ export function PhotoArtwork({
     clipFunc,
     sticker?.width,
     sticker?.color,
+    framedBlur,
+    photoFade?.side,
+    photoFade?.amount,
   ]);
 
   const reflection = reflectionSettings(l);
@@ -191,7 +202,7 @@ export function PhotoArtwork({
   // En recortes plain + contain sin zoom ni reflejo, evita recortar la caja para que el blur de la sombra no se corte.
   const openShadowBounds = Boolean(photoShadow && !usesFramedShadow);
 
-  if (usesFramedShadow && framedShadowCanvas) {
+  if (usesFramedBuffer && framedCanvas) {
     return (
       <Group>
         <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
@@ -217,7 +228,7 @@ export function PhotoArtwork({
         </Group>
         <CanvasImage
           name={photoBitmapNodeName}
-          image={framedShadowCanvas}
+          image={framedCanvas}
           width={l.width}
           height={box.height}
           {...shadowProps}
@@ -325,30 +336,36 @@ export function PhotoLayer({
     enhance: boolean,
     filter?: PhotoFilter,
     overlay?: PhotoOverlay | null,
+    duotone?: PhotoDuotone | null,
   ) => Promise<Bitmap>;
-  /** Aviso opcional al terminar de decodificar la imagen (usado por máscaras tipográficas `TextMaskedGroup`). */
+  /** Aviso opcional al terminar de decodificar la imagen (usado por máscaras tipográficas `TextMaskedGroup` y `BlurredGroup`). */
   onReady?: () => void;
 }) {
   const filter = l.design?.photoFilter;
   const overlay = photoOverlayProps(l);
+  const duotone = photoDuotoneProps(l);
   const key = [
     l.assetId,
     l.maskId,
     l.enhanced,
     filter ?? "none",
     overlay ? `${overlay.fill}@${overlay.opacity}` : "no-overlay",
+    duotone ? `${duotone.dark}->${duotone.light}` : "no-duotone",
   ].join("|");
   const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
     null,
   );
+  // Conserva la última referencia de onReady sin re-disparar la carga de imagen cuando el padre se vuelve a pintar.
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   useEffect(() => {
     let alive = true;
     if (l.assetId)
-      load(l.assetId, l.maskId, l.enhanced, filter, overlay)
+      load(l.assetId, l.maskId, l.enhanced, filter, overlay, duotone)
         .then((image) => {
           if (alive) {
             set({ key, image });
-            onReady?.();
+            onReadyRef.current?.();
           }
         })
         .catch(() => {
@@ -357,7 +374,7 @@ export function PhotoLayer({
     return () => {
       alive = false;
     };
-  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, load, onReady]);
+  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, duotone?.dark, duotone?.light, load]);
   const image = loaded?.key === key ? loaded.image : null;
   return (
     <PhotoArtwork

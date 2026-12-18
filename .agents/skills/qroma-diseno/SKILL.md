@@ -69,18 +69,19 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
 - **Tipografía y texto**:
   - `tracking`, `leading`, `verticalAlign` (`top`, `middle`, `bottom`), `decorative: true` (texto monumental de fondo o marca de agua en capas `text` sin imagen: omite `LOW_CONTRAST`, `TEXT_COVERED` y `OUTSIDE_SAFE_AREA` conservando `TEXT_SHRUNK`, `TEXT_CLIPPED` y `MISSING_GLYPH`).
   - `textCurve` (`-100` a `100` %: positivos en bóveda hacia arriba, negativos en sonrisa hacia abajo, `0` recto; compatible con varias líneas, `style-word`, contorno y sombra).
-  - `textOutlineWidth` (`0..64` px) + `textOutlineColor`; `textHighlightColor` + `textHighlightOpacity` (`0..1`, pastilla por renglón); `textShadowOpacity` + `textShadowColor`; `shadowStyle` (`soft` difuminada por defecto o `hard` dura estilo cómic/neo-brutalista).
+  - `textOutlineWidth` (`0..64` px) + `textOutlineColor`; `textHollow: true` (modo texto hueco / solo contorno sin relleno interior en `text` o `badge` sin imagen; hereda `ink` si no se fija `textOutlineColor`); `textHighlightColor` + `textHighlightOpacity` (`0..1`, pastilla por renglón); `textShadowOpacity` + `textShadowColor`; `shadowStyle` (`soft` difuminada por defecto o `hard` dura estilo cómic/neo-brutalista).
   - Relleno degradado en texto libre (`kind: "text"` sin imagen): `gradientFill: true` + `endColor` + `angle` (grados); va de `ink` a `endColor` en texto recto, con `style-word` (las palabras con `ink` propio conservan su color sólido) o curvo (`textCurve`), y `qroma_medir` verifica contraste WCAG a lo largo del degradado.
   - Fuentes de impacto y cómic: `Anton` y `Bangers`.
 - **Tarjetas, distintivos y formas vectoriales**:
   - `padding` (`0..400` px en `badge` y rectángulos gráficos `plain` sin imagen, descontando `badgeBorderWidth`); `frameCut` (`1..50` % para esquinas redondeadas en fotos, `plain`, `progressBar` y distintivos `plain`).
   - Relleno degradado: `gradientFill: true` + `endColor` (+ `middleColor` en `gradientTrio`) + `angle` (grados).
-  - Desenfoque gaussiano en formas gráficas sin imagen (`kind: "graphic"`, excepto conectores): `blur` (`0..120` px del anuncio; `0` apagado) para halos ambientales, fondos tipo aurora/mesh o profundidad suave.
+  - Desenfoque gaussiano en formas gráficas sin imagen o fotos (`kind: "graphic"` excepto conectores, y `kind: "photo"`): `blur` (`0..120` px del anuncio; `0` apagado) para halos ambientales, fondos tipo aurora/mesh o profundidad de campo fotográfica.
   - Vidrio esmerilado real (*glassmorphism*): `backdropBlur` (`0..60` px) en rectángulos `plain`, globos, formas cerradas rellenas y distintivos `plain`/`badgeSquare` sin imagen. Desenfoca al 100 % lo dibujado detrás mientras `opacity` regula la densidad del tinte encima.
   - Borde cómic y sombra: `badgeBorderWidth` (`0..16` px) + `badgeBorderColor` + `badgeBorderDash` (`solid`, `dashed`, `dotted`), `shapeShadowColor` y `shadowStyle` (`soft`/`hard`).
   - Espejo: `flip: true` (horizontal) y `flipY: true` (vertical) en fotos, diagonales y formas vectoriales.
 - **Fotos y recortes transparentes**:
-  - `photoFilter` (`none`, `bw`, `warm`, `cool`, `contrast`), `reflectionOpacity` (`0.05..0.8`), `reflectionHeight` (`0.1..0.5`).
+  - `photoFilter` (`none`, `bw`, `warm`, `cool`, `contrast`, `duotone` —en `duotone` mapea sombras con `photoOverlayColor` y luces con `endColor` respetando transparencia—), `blur` (`0..120` px), `reflectionOpacity` (`0.05..0.8`), `reflectionHeight` (`0.1..0.5`).
+  - Desvanecimiento suave de bordes (*alpha fade*): `photoFadeSide` (`none`, `bottom`, `top`, `left`, `right`, `radial`) + `photoFadeAmount` (`0..100 %`, defecto `45`) para fundir cualquier foto con el fondo real sin rectángulos parche.
   - Velo sobre la silueta transparente: `photoOverlayColor` + `photoOverlayOpacity` (`0..1`); borde calcomanía: `photoStickerWidth` (`0..40` px) + `photoStickerColor`; sombra proyectada de silueta: `photoShadowOpacity` (`0..1`), `photoShadowColor` (defecto `#000000`), `photoShadowBlur` (`0..80` px, defecto `18`), `photoShadowOffsetX` (`-80..80` px, defecto `0`) y `photoShadowOffsetY` (`-80..80` px, defecto `12`).
   - Colecciones de recortes transparentes en el catálogo: `Memes y reacciones`, `Garabatos de reacción` y `Detalles para collage`.
 - **Globos (`speechBubble`, `thoughtBubble`, `shoutBubble`)**:
@@ -92,7 +93,7 @@ Pide `vistaPrevia: true` al medir para ver el diseño antes de exportar. No escr
 - **Arcos, barra de progreso y gráficas con datos reales**:
   - `arc` / `ring`: `arcThickness` (% del radio), `arcStart` (0° arriba), `arcSweep` (horario; `360°` cierra), `arcArrowheads` (`none`, `start`, `end`, `both`).
   - `progressBar`: `progress` (`0..100 %`), `segments` (`1..12` bloques estilo historias), `trackColor` y `frameCut`.
-  - `barChart` y `sparkline`: gráficas paramétricas del grupo `Infografía` con `chartValues` (2 a 12 números `>= 0`), `chartHighlightIndex` (`0..11`, destaca con `endColor`), `trackColor` (pistas/guías), `gradientFill`, `frameCut` en `barChart` y `chartShowArea`, `chartShowDots`, `chartSmooth` y `stroke` en `sparkline`.
+  - `barChart`, `sparkline` y `donutChart`: gráficas paramétricas del grupo `Infografía` con `chartValues` (2 a 12 números `>= 0`), `chartHighlightIndex` (`0..11`, destaca con `endColor`; en `donutChart` además separa ligeramente el sector), `trackColor` (pistas/guías), `gradientFill`, `frameCut` en `barChart`, `chartShowArea`/`chartShowDots`/`chartSmooth`/`stroke` en `sparkline`, y `arcThickness` (`8..80 %`) + `angle` (`0..360°`) en `donutChart`.
 - **Biblioteca de íconos y formas compatibles con degradado y borde cómic**:
   - *Reacciones*: `fireIcon`, `warningSign`, `questionMark`, `exclamationMark`, `crossMark`, `checkMark`, `boltComic`, `sweatDrop`.
   - *Infografía y naturaleza*: `leafIcon`, `globeIcon`, `planetIcon`, `cometIcon`, `waterDrop`, `sunIcon`, `recycleIcon`, `sproutIcon`, `barChartIcon`, `trendUpIcon`, `blobSoft`, `blobPebble`, `blobWave`.

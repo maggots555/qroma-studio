@@ -6,6 +6,7 @@ import { textEffects } from "./textEffects";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { hasTextGradient, textFillProps, textGradientBox } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
+import { isTextHollow } from "./textHollow";
 import { TextHighlightPills } from "./TextHighlightPills";
 import { konvaLineBoxes } from "./textMeasure";
 import { effectiveVerticalAlign, type TextVerticalAlign } from "./textVerticalAlign";
@@ -34,7 +35,8 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     [text, width, height, fontSize, fontFamily, fontStyle, lineHeight, tracking],
   );
   const highlight = textHighlightProps(item);
-  const gradientActive = hasTextGradient(item);
+  const hollow = isTextHollow(item);
+  const gradientActive = !hollow && hasTextGradient(item);
 
   // Calcula la caja real de cada renglón con el mismo motor de Konva cuando el resaltado o el degradado está activo.
   const lineBoxes = useMemo(() => {
@@ -58,9 +60,11 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     }
   }, [highlight, gradientActive, text, width, height, fitted, fontFamily, fontStyle, align, resolvedVerticalAlign, lineHeight, tracking]);
 
-  const fillProps = gradientActive
-    ? textFillProps(item, textGradientBox(lineBoxes, width, height))
-    : { fill: ink };
+  const fillProps = hollow
+    ? { fillEnabled: false }
+    : gradientActive
+      ? textFillProps(item, textGradientBox(lineBoxes, width, height))
+      : { fill: ink };
 
   // El contorno y la sombra se aplican después de calcular cómo cabe el contenido en la caja.
   return (
@@ -75,7 +79,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
         />
       )}
       <Text
-        {...textEffects(item.design, fitted)}
+        {...textEffects(item.design, fitted, ink)}
         {...fillProps}
         name={canvasTextNodeName}
         width={width}

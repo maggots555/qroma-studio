@@ -16,11 +16,13 @@ const maxBlurCacheSide = 1600;
 
 /**
  * Indica si la capa admite desenfoque (`design.blur`).
- * Aplica a cualquier capa gráfica dibujada (`kind: "graphic"` sin imagen) distinta de un conector.
+ * Aplica a cualquier forma gráfica dibujada (`kind: "graphic"` sin imagen) distinta de un conector,
+ * y también a fotografías (`kind: "photo"`) para crear fondos desenfocados o profundidad de campo.
  */
 export function acceptsShapeBlur(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "connector">,
 ): boolean {
+  if (item.kind === "photo") return true;
   return item.kind === "graphic" && !item.assetId && item.style !== "connector" && !item.connector;
 }
 
@@ -35,6 +37,27 @@ export function shapeBlurRadius(
   const raw = item.design?.blur ?? 0;
   if (!(raw > 0)) return 0;
   return Math.min(shapeBlurLimits.max, raw);
+}
+
+/**
+ * Indica si una foto con desenfoque (`design.blur > 0`) debe difuminarse dentro de su lienzo
+ * pre-recortado con bordes replicados (`renderFramedPhotoSurface`) en lugar de `BlurredGroup`.
+ *
+ * Aplica a fotos en modo `cover`, con marco geométrico (`style !== "plain"`), con zoom (`photoZoom > 1`),
+ * con reflejo o con desvanecimiento de borde (`photoFadeSide`), para evitar que el desenfoque mezcle
+ * transparencia del exterior hacia el interior de una foto a sangre o enmarcada.
+ */
+export function photoUsesFramedBlur(
+  item: Pick<LayerData, "kind" | "style" | "fit" | "photoZoom" | "reflection" | "assetId" | "connector" | "design">,
+): boolean {
+  if (item.kind !== "photo" || !(shapeBlurRadius(item) > 0)) return false;
+  return (
+    item.style !== "plain"
+    || item.fit === "cover"
+    || (item.photoZoom ?? 1) > 1
+    || item.reflection
+    || Boolean(item.design?.photoFadeSide && item.design.photoFadeSide !== "none")
+  );
 }
 
 /**
@@ -73,7 +96,7 @@ export function scaledShapeBlurDesign(
 
 /**
  * Valida dentro de `documentSchema` que `design.blur` solo se guarde en formas gráficas
- * sin imagen que no sean conectores.
+ * sin imagen (distintas de conectores) o en fotos.
  */
 export function validateShapeBlur(
   item: LayerData,
@@ -84,7 +107,7 @@ export function validateShapeBlur(
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", "blur"],
-      message: "Usa el desenfoque (blur) solo en formas gráficas sin imagen",
+      message: "Usa el desenfoque (blur) solo en formas gráficas sin imagen o fotos",
     });
   }
 }

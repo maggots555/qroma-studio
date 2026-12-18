@@ -14,6 +14,14 @@ const bubbleTailSideAliases: Record<string, "bottom" | "top" | "left" | "right" 
   right: "right", derecha: "right",
   none: "none", ninguna: "none", "sin cola": "none", sincola: "none",
 };
+const photoFadeSideAliases: Record<string, "none" | "bottom" | "top" | "left" | "right" | "radial"> = {
+  none: "none", ninguno: "none", ninguna: "none", apagado: "none",
+  bottom: "bottom", abajo: "bottom", inferior: "bottom",
+  top: "top", arriba: "top", superior: "top",
+  left: "left", izquierda: "left", izquierdo: "left",
+  right: "right", derecha: "right", derecho: "right",
+  radial: "radial", vineta: "radial", centro: "radial", circular: "radial",
+};
 const shadowStyleAliases: Record<string, "soft" | "hard"> = {
   soft: "soft", suave: "soft", difuminada: "soft", blur: "soft",
   hard: "hard", dura: "hard", solida: "hard", comic: "hard", brutal: "hard",
@@ -35,9 +43,9 @@ const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "padding",
-  "textOutlineWidth", "textHighlightColor", "textHighlightOpacity",
+  "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
-  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoStickerWidth", "photoStickerColor",
+  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFadeSide", "photoFadeAmount", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
   "chartValues", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
@@ -159,6 +167,15 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.verticalAlign === "string") {
     const mapped = verticalAlignAliases[fold(design.verticalAlign)];
     if (mapped) design.verticalAlign = mapped;
+  }
+  // Acepta direcciones de desvanecimiento en español o inglés y limpia "%" en photoFadeAmount.
+  if (typeof design.photoFadeSide === "string") {
+    const mapped = photoFadeSideAliases[fold(design.photoFadeSide)];
+    if (mapped) design.photoFadeSide = mapped;
+  }
+  if (typeof design.photoFadeAmount === "string") {
+    const parsed = Number(design.photoFadeAmount.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.photoFadeAmount = parsed;
   }
   // Acepta direcciones de cola en español o inglés para los globos de cómic.
   if (typeof design.bubbleTailSide === "string") {

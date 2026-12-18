@@ -9,10 +9,12 @@ import { acceptsBadgeGradient } from "./gradientFill";
 import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
 } from "./model";
+import { photoDuotoneProps } from "./photoDuotone";
 import { photoOverlayProps, photoStickerProps } from "./photoStyle";
 import { defaultTextOutlineColor } from "./textEffects";
 import { hasTextGradient } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
+import { isTextHollow, textHollowStrokeColor } from "./textHollow";
 
 export type PaletteWarning = {
   code: "PALETTE_COLOR" | "PALETTE_FONT";
@@ -63,7 +65,12 @@ export function paintedColors(item: LayerData): string[] {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
   if (item.kind === "photo") {
-    // Una foto por sí sola no entra al acuerdo; si activa velo, borde sticker o color explícito de sombra, sí se vigilan.
+    // Una foto por sí sola no entra al acuerdo; si activa duotono, velo, borde sticker o sombra con color, sí se vigilan.
+    const duotone = photoDuotoneProps(item);
+    if (duotone) {
+      add(duotone.dark);
+      add(duotone.light);
+    }
     const overlay = photoOverlayProps(item);
     if (overlay) add(overlay.fill);
     const sticker = photoStickerProps(item);
@@ -111,8 +118,12 @@ export function paintedColors(item: LayerData): string[] {
     }
   }
   const drawsLetters = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
-  if (drawsLetters && item.text.trim() && (item.design?.textOutlineWidth ?? 0) > 0) {
-    add(item.design?.textOutlineColor ?? defaultTextOutlineColor);
+  if (drawsLetters && item.text.trim()) {
+    if (isTextHollow(item)) {
+      add(textHollowStrokeColor(item));
+    } else if ((item.design?.textOutlineWidth ?? 0) > 0) {
+      add(item.design?.textOutlineColor ?? defaultTextOutlineColor);
+    }
   }
   const highlight = item.text.trim() ? textHighlightProps(item) : null;
   if (highlight) add(highlight.color);

@@ -21,6 +21,7 @@ import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
 import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { TextHighlightFields } from "./TextHighlightFields";
+import { TextHollowField } from "./TextHollowField";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
@@ -398,6 +399,7 @@ export function TextEffectFields({ item, change, palette }: FieldProps) {
   const outlineColor = design?.textOutlineColor ?? defaultTextOutlineColor;
   const shadowColor = design?.textShadowColor ?? defaultTextShadowColor;
   return <>
+    <TextHollowField item={item} change={change} />
     <DesignRange label="Grosor del contorno" {...designLimits.textOutlineWidth} step={0.5}
       value={design?.textOutlineWidth ?? 0} unit=" px"
       onChange={(textOutlineWidth) => change({ design: { ...design, textOutlineWidth } })} />

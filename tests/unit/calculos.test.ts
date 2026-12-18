@@ -111,13 +111,17 @@ import {
   acceptsTextGradient, hasTextGradient, localGlyphGradientEndpoints, sampleTextGradientHex,
   textFillProps, textGradientBox, textGradientEndpoints,
 } from "../../src/editor/textGradient";
-import { acceptsShapeBlur, shapeBlurCacheConfig, shapeBlurRadius } from "../../src/editor/shapeBlur";
+import { acceptsShapeBlur, photoUsesFramedBlur, shapeBlurCacheConfig, shapeBlurRadius } from "../../src/editor/shapeBlur";
 import { acceptsBackdropBlur, backdropBlurRadius } from "../../src/editor/backdropBlur";
 import { effectiveTextOpacity } from "../../src/editor/contrastProbes";
 import {
-  barChartGeometry, effectiveChartValues, formatChartValuesInput, isChartStyle,
+  barChartGeometry, effectiveChartValues, formatChartValuesInput, isChartStyle, isDonutChartStyle,
   parseChartValuesInput, sparklineGeometry,
 } from "../../src/editor/chartGeometry";
+import { donutChartGeometry } from "../../src/editor/donutChartGeometry";
+import { applyDuotoneToImageData, photoDuotoneProps } from "../../src/editor/photoDuotone";
+import { acceptsPhotoFade, photoFadeProps } from "../../src/editor/photoFade";
+import { acceptsTextHollow, isTextHollow, textHollowStrokeColor, textHollowStrokeWidth } from "../../src/editor/textHollow";
 import { acceptsTextClipFrame } from "../../src/editor/layerClip";
 import { documentTextLayersForFonts } from "../../src/editor/fonts";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } from "../../src/editor/textVerticalAlign";
@@ -552,7 +556,7 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   });
   assert.equal(invalidOverlay.success, false);
   assert.equal(invalidOverlay.error?.issues[0]?.path.at(-1), "photoOverlayColor");
-  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast"]);
+  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast", "duotone"]);
   assert.deepEqual(documentContract().design.verticalAlign, ["top", "middle", "bottom"]);
   assert.equal(exportFileName("Cartel", "png"), "Cartel.png");
   assert.equal(exportFileName("Cartel", "jpeg"), "Cartel.jpg");
@@ -1482,8 +1486,8 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 16 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 16);
+test("los 17 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
+  assert.equal(infographicGraphicStyles.length, 17);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
@@ -4224,4 +4228,84 @@ test("vidrio esmerilado backdropBlur, texto como máscara clipTo y gráficas par
   const clearedChart = patchBadgeDesign(bars, { style: "circle" });
   assert.equal(clearedChart?.chartValues, undefined);
   assert.equal(clearedChart?.chartHighlightIndex, undefined);
+});
+
+test("bloque 3: desvanecimiento, duotono y blur en fotos, gráfica de dona donutChart y texto hueco textHollow", () => {
+  const contract = documentContract();
+  assert.deepEqual(contract.design.intervals.photoFadeAmount, [0, 100]);
+  assert.ok(contract.design.photoFadeSide.includes("radial"));
+  assert.ok(contract.design.photoFilter.includes("duotone"));
+  assert.ok(contract.design.booleans.includes("textHollow"));
+
+  // 1. Desvanecimiento suave de bordes en fotos + normalización de alias en español.
+  const photo = layer("photo", "Retrato", {
+    assetId: "studio-taza-cafe", fit: "cover",
+    design: { photoFadeSide: "bottom", photoFadeAmount: 60, photoFilter: "duotone", photoOverlayColor: "#0f172a", endColor: "#38bdf8", blur: 16 },
+  });
+  assert.equal(acceptsPhotoFade(photo), true);
+  assert.equal(acceptsPhotoFade(layer("text", "T")), false);
+  assert.deepEqual(photoFadeProps(photo), { side: "bottom", amount: 60, fraction: 0.6 });
+  assert.equal(photoFadeProps(layer("photo", "Sin fade", { design: { photoFadeSide: "none" } })), null);
+
+  const normalizedFade = normalizeRecipe({
+    name: "Foto fade",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      { op: "add", kind: "photo", name: "Fondo foto", set: { assetId: "studio-taza-cafe", photoFadeSide: "abajo", photoFadeAmount: "55%" } },
+    ],
+  }) as { changes: Array<{ set: { design?: { photoFadeSide?: string; photoFadeAmount?: number } } }> };
+  assert.equal(normalizedFade.changes[0].set.design?.photoFadeSide, "bottom");
+  assert.equal(normalizedFade.changes[0].set.design?.photoFadeAmount, 55);
+
+  // 2. Duotono editorial por luminancia y blur en fotos (cover enmarcado vs recorte contain abierto).
+  const duotone = photoDuotoneProps(photo);
+  assert.deepEqual(duotone, { dark: "#0f172a", light: "#38bdf8" });
+  // Píxel negro -> dark, píxel blanco -> light, píxel transparente -> intacto.
+  const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 120, 80, 40, 0]);
+  applyDuotoneToImageData(pixels, duotone!);
+  assert.deepEqual(Array.from(pixels.slice(0, 4)), [15, 23, 42, 255]);
+  assert.deepEqual(Array.from(pixels.slice(4, 8)), [56, 189, 248, 255]);
+  assert.deepEqual(Array.from(pixels.slice(8, 12)), [120, 80, 40, 0]);
+  assert.deepEqual(paintedColors(photo), ["#0f172a", "#38bdf8"]);
+  assert.equal(acceptsShapeBlur(photo), true);
+  assert.equal(photoUsesFramedBlur(photo), true);
+  assert.equal(photoUsesFramedBlur(layer("photo", "Recorte", { fit: "contain", design: { blur: 12 } })), false);
+
+  // 3. Texto hueco (solo contorno): grosor automático, herencia de ink, propiedades Konva y paleta.
+  const hollowText = layer("text", "Eco", {
+    text: "IMPACTO", fontSize: 120, ink: "#38bdf8", design: { textHollow: true },
+  });
+  assert.equal(acceptsTextHollow(hollowText), true);
+  assert.equal(acceptsTextHollow(layer("graphic", "Círculo", { style: "circle" })), false);
+  assert.equal(isTextHollow(hollowText), true);
+  assert.equal(textHollowStrokeColor(hollowText), "#38bdf8");
+  assert.ok(textHollowStrokeWidth(hollowText.design, 120) >= 5);
+  const fx = textEffects(hollowText.design, 120, hollowText.ink);
+  assert.equal(fx.stroke, "#38bdf8");
+  assert.equal(fx.fillAfterStrokeEnabled, false);
+  assert.deepEqual(paintedColors(hollowText), ["#38bdf8"]);
+
+  // 4. Gráfica de dona paramétrica (donutChart): sectores, sector destacado desplazado, vuelta completa y ceros.
+  const donut = layer("graphic", "Dona", {
+    style: "donutChart", width: 400, height: 400, color: "#38bdf8",
+    design: { chartValues: [50, 30, 20], chartHighlightIndex: 0, endColor: "#f43f5e", trackColor: "#334155", arcThickness: 40, angle: 0 },
+  });
+  assert.equal(isDonutChartStyle(donut.style), true);
+  assert.equal(isChartStyle(donut.style), true);
+  assert.equal(acceptsClipFrame(donut), false);
+  assert.equal(acceptsBackdropBlur(donut), false);
+  const geo = donutChartGeometry(donut);
+  assert.equal(geo.slices.length, 3);
+  assert.equal(geo.slices[0].highlighted, true);
+  assert.equal(geo.slices[0].color, "#f43f5e");
+  assert.ok(Math.hypot(geo.slices[0].offsetX, geo.slices[0].offsetY) > 10);
+  assert.equal(geo.slices[1].offsetX, 0);
+  // Todos ceros no produce NaN y conserva la pista anular de fondo.
+  const zeroDonut = donutChartGeometry(layer("graphic", "Dona vacía", { style: "donutChart", width: 200, height: 200, design: { chartValues: [0, 0, 0] } }));
+  assert.equal(zeroDonut.slices.length, 0);
+  assert.ok(zeroDonut.trackPath.length > 20);
+  // Un solo valor positivo cierra la vuelta completa con dos arcos de 180° sin degenerar.
+  const fullDonut = donutChartGeometry(layer("graphic", "Dona 100%", { style: "donutChart", width: 200, height: 200, design: { chartValues: [100, 0] } }));
+  assert.equal(fullDonut.slices.length, 1);
+  assert.ok(fullDonut.slices[0].path.length > 40);
 });
