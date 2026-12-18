@@ -212,5 +212,5 @@ export function connectChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
     avoidObstacles: z.boolean().optional()
       .describe("Si es true junto a to, elige automáticamente los puertos de borde con mayor despeje libre sin cruzar cajas vecinas."),
-  }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1, gap y avoidObstacles opcionales; sin to usa x e y en píxeles del anuncio.");
+  }).describe("Coloca extremo del conector (con to: side/0..1, gap, avoidObstacles; sin to: píxeles).");
 }

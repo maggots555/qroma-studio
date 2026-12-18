@@ -217,7 +217,7 @@ export async function agentCatalog({
       parte: "fotos",
       ...(compact && {
         compact: true,
-        note: "facing omitido = front; usa buscar por emoción/dirección y recurso/recursos con vistaPrevia.",
+        note: "Sin facing=front; usa buscar o recurso/recursos con vistaPrevia.",
       }),
       ...(category && { category }),
       ...(normalizedQuery && { query: normalizedQuery }),

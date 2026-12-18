@@ -26,7 +26,7 @@ export function anchorChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
     offsetY: z.number().min(-8192).max(8192).optional()
       .describe("Desplazamiento vertical fino en píxeles del anuncio sumado tras anclar (positivo hacia abajo, negativo hacia arriba)."),
   })
-    .describe("Coloca layer respecto a to (por fuera o por dentro en su contentBox) con gap y desfase fino opcional offsetX/offsetY en píxeles.")
+    .describe("Ancla layer a to (outside o inside en contentBox) con gap y offsetX/offsetY. Los desfases van en píxeles.")
     .superRefine((change, ctx) => {
       // center por fuera no tiene un borde de referencia y fit solo existe al centrar por dentro.
       if (change.side === "center" && change.place !== "inside") {

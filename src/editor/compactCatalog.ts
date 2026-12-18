@@ -428,7 +428,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
   };
 
   return {
-    note: "Esquema compacto (edit combina set.design y set.connector parcialmente; pivot en rotate.values.pivot).",
+    note: "Esquema compacto (edit fusiona design/connector; pivot en rotate.values.pivot).",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
@@ -437,10 +437,10 @@ export function compactCatalogSchema(fullSchema: unknown) {
       fields: Object.keys(setProps),
       design: designFields,
       connector: connectorFields,
-      connectorNote: "En set.connector, start y end son proporciones de 0 a 1 (no píxeles); usa connect para píxeles o fijar capas.",
+      connectorNote: "start/end en set.connector son proporciones de 0 a 1 (usa connect para píxeles).",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       partialMergeInEdit: ["design", "connector"],
-      stylesNote: "Estilos en parte 'formas'; fuentes en 'fuentes'.",
+      stylesNote: "Ver 'formas' y 'fuentes'.",
     },
   };
 }

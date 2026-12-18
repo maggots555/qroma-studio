@@ -63,7 +63,7 @@ export function supportedSymbolsCatalog(compact = false) {
     families: [...symbolFallbackFamilies],
     groups,
     note: compact
-      ? "Cubre ASCII, latín extendido y estos símbolos; otros disparan MISSING_GLYPH."
+      ? "Cubiertos por Qroma Symbols; otros dan MISSING_GLYPH."
       : "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿), Qroma Symbols cubre estos símbolos. Cualquier otro (como ≈, ≠, ≤, ≥, ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
   };
 }
