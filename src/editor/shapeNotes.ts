@@ -1,10 +1,10 @@
 // Estas notas explican lo que el dibujo no deja ver: hacia dónde apunta y si el texto va aparte.
 // El catálogo y la ficha de un recurso leen el mismo texto, para no contradecirse.
 export const shapeNotes: Record<string, string> = {
-  arrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
+  arrow: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   connector: "Conector con extremos libres o fijos mediante connect (píxeles sin to; to + side o 0..1 con to). En set.connector, start y end son proporciones de 0 a 1 dentro de su caja; acepta route (straight, elbow a 90° en bend, chamfer con tramo inicial bend*(|dx|-|dy|) + diagonal fija a 45°, o curve Bézier suave), bend (0.1 a 0.9), curve (-1 a 1 en route curve: 0 traza S tangente, distinto de 0 arquea para arcos o curvas exponenciales), dash y outlineWidth.",
-  curvedArrow: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
-  chevrons: "Apunta a la derecha. El giro de cualquier capa sale de la esquina superior izquierda y la caja visible se corre.",
+  curvedArrow: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
+  chevrons: "Apunta a la derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   ribbon: "Es solo el dibujo. El texto va en otra capa.",
   seal: "Es solo el dibujo. El texto va en otra capa.",
   priceTag: "Es solo el dibujo. El texto va en otra capa.",
@@ -20,7 +20,7 @@ export const shapeNotes: Record<string, string> = {
   polaroidFrame: "Marco polaroid con ventana transparente arriba y franja ancha abajo para escribir un pie o fecha.",
   arrowThin: "Flecha fina que apunta a la derecha. Ideal para señalizar detalles en carteles e invitaciones.",
   divider: "Separador ornamental con rombo central y nodos en los extremos (para una línea simple usa ruleLine).",
-  ruleLine: "Línea divisoria horizontal o vertical según el lado más largo de su caja. Ajusta el grosor con design.stroke (1 a 300 %, base 100) y el trazo con design.lineDash (solid, dashed o dotted).",
+  ruleLine: "Línea divisoria horizontal o vertical según el lado más largo de su caja; design.stroke es porcentaje (1 a 300 %, no píxeles: 100 % = 25 % del lado corto, mín. 2 px, tope el lado corto) y design.lineDash acepta solid, dashed o dotted.",
   megaphoneIcon: "Apunta hacia la derecha. Es solo el icono; el texto va en otra capa.",
   progressBar: "Barra de progreso paramétrica. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",
 };

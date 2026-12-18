@@ -30,6 +30,19 @@ export type RuleLineGeometry = {
   orientation: "horizontal" | "vertical";
 };
 
+/**
+ * Resumen medible de una línea divisoria (`style: "ruleLine"`) en píxeles reales del anuncio.
+ * Se reporta en `qroma_medir` para que la persona y la IA conozcan el grosor efectivo dibujado.
+ */
+export type MeasuredRuleLine = {
+  /** Orientación automática elegida según el lado más largo de la caja. */
+  orientation: "horizontal" | "vertical";
+  /** Grosor real del trazo en píxeles del anuncio, redondeado a centésimas. */
+  strokeWidth: number;
+  /** Patrón del trazo solo cuando difiere del valor por defecto (`solid`). */
+  dash?: RuleLineDash;
+};
+
 /** Indica si el estilo corresponde a la línea divisoria editorial paramétrica. */
 export function isRuleLineStyle(style: string): style is typeof ruleLineStyle {
   return style === ruleLineStyle;
@@ -50,6 +63,32 @@ export function ruleLineThickness(width: number, height: number, strokePercent =
   const base = Math.min(short, Math.max(2, short * 0.25));
   const minThickness = Math.min(1, short);
   return Math.max(minThickness, Math.min(short, base * (strokePercent / 100)));
+}
+
+/**
+ * Formatea el grosor real de una línea divisoria en píxeles legibles para el inspector
+ * (sin ceros sobrantes: por ejemplo `"4"` o `"10.8"`).
+ */
+export function formatRuleLinePx(width: number, height: number, strokePercent = 100): string {
+  const rounded = Number(ruleLineThickness(width, height, strokePercent).toFixed(1));
+  return String(rounded);
+}
+
+/**
+ * Devuelve las medidas efectivas de una capa `ruleLine` (orientación, grosor en píxeles y patrón)
+ * para incluirlas en el informe de `qroma_medir`, o `null` si la capa no es una línea divisoria.
+ */
+export function measuredRuleLine(
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "design">,
+): MeasuredRuleLine | null {
+  if (!acceptsLineDash(item)) return null;
+  const geometry = ruleLineGeometry(item);
+  const dash = item.design?.lineDash ?? "solid";
+  return {
+    orientation: geometry.orientation,
+    strokeWidth: Number(geometry.strokeWidth.toFixed(2)),
+    ...(dash !== "solid" ? { dash } : {}),
+  };
 }
 
 /**

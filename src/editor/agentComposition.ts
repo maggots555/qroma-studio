@@ -1,10 +1,8 @@
 import { z, ZodError } from "zod";
 import type { AgentArchive } from "./agentArchive";
 import { arcSettings } from "./arcGeometry";
-import {
-  connectorGapLimits, connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences,
-} from "./connectors";
-import { connectorSides, resolveConnectChange } from "./connectorPorts";
+import { connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences } from "./connectors";
+import { connectChangeSchema, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames,
@@ -14,6 +12,7 @@ import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
 import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
+import { applyAddRotationPivot, applyEditRotationPivot, resolveRotateChange, rotateChangeSchema } from "./layerRotation";
 import { fitContainerChangeSchema, resolveFitContainerChange } from "./containerFit";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
 import {
@@ -35,7 +34,7 @@ import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
 import { safeAreaForDocument } from "./safeArea";
 import { assets } from "./storage";
-import { addLayerChangeSchema, distributeChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
+import { addLayerChangeSchema, distributeChangeSchema, editLayerChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
 import { styleWord } from "./wordStyles";
 import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
@@ -83,12 +82,12 @@ const compositionSchema = z.strictObject({
   ]),
   size: z.strictObject({ width: documentSchema.shape.width, height: documentSchema.shape.height }).optional(),
   changes: z.array(z.discriminatedUnion("op", [
-    z.strictObject({ op: z.literal("edit"), layer: layerRef, set: layerProperties })
-      .describe("Edita una capa existente. set.design y set.connector se combinan de forma parcial con la capa actual; solo envía los campos que cambian."),
+    editLayerChangeSchema(layerRef, layerProperties),
     styleWordChangeSchema(layerRef),
     addLayerChangeSchema(layerRef, layerName, layerProperties),
     z.strictObject({ op: z.literal("remove"), layer: layerRef }),
     z.strictObject({ op: z.literal("move"), layer: layerRef, index: z.number().int().min(0) }),
+    rotateChangeSchema(layerRef),
     z.strictObject({ op: z.literal("align"), layers: z.array(layerRef).min(2).max(200), axis, fraction: z.union([z.literal(0), z.literal(0.5), z.literal(1)]) }),
     distributeChangeSchema(layerRef, axis),
     z.strictObject({
@@ -114,20 +113,7 @@ const compositionSchema = z.strictObject({
         ctx.addIssue({ code: "custom", message: "fit solo se usa con place inside y side center.", path: ["fit"] });
       }
     }),
-    z.strictObject({
-      op: z.literal("connect"),
-      layer: layerRef,
-      end: z.enum(["start", "end"]).describe("Extremo del conector que se va a colocar."),
-      to: layerRef.optional().describe("Capa que seguirá el extremo. Omite to para dejarlo libre."),
-      side: z.enum(connectorSides).optional()
-        .describe("Puerto al fijar con to: auto (borde más cercano dinámico), top, right, bottom, left o center."),
-      x: z.number().min(-1e9).max(1e9).optional()
-        .describe("Posición horizontal. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
-      y: z.number().min(-1e9).max(1e9).optional()
-        .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
-      gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
-        .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
-    }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1 y opcionalmente gap en píxeles; sin to usa x e y en píxeles del anuncio."),
+    connectChangeSchema(layerRef),
     fitContainerChangeSchema(layerRef),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
@@ -276,18 +262,19 @@ function resolveRecipeClip(layers: readonly LayerData[], set: z.infer<typeof lay
   return { ...rest, clipTo: clipTo ? findLayer(layers, clipTo).id : undefined };
 }
 
-/** Toma la geometría del estilo y conserva el nombre que pidió la receta para referirse a la capa. */
-function addLayer(doc: TemplateDocument, { kind, name, set }: Extract<Change, { op: "add" }>) {
+/** Toma la geometría del estilo, conserva el nombre pedido y aplica el giro por pivote si viene indicado. */
+function addLayer(doc: TemplateDocument, { kind, name, set, pivot }: Extract<Change, { op: "add" }>) {
   const { width, height } = doc;
   const properties = resolveRecipeGradient({ kind, style: "plain" }, set ? resolveRecipeClip(doc.layers, set) : {});
   const style = properties.style;
   const pattern = style && techDesignOf(style);
-  return layer(kind, name, {
+  const created = layer(kind, name, {
     ...(kind === "background" && { width, height }),
     ...(kind === "graphic" && style && isGraphicStyle(style) && graphicPlacement(style, width, height)),
     ...(kind === "graphic" && pattern && techPlacement(pattern, width, height)),
     name, ...properties,
   });
+  return applyAddRotationPivot(created, pivot);
 }
 
 /** Crea una máscara de retoque con los pinceles de Qroma y la guarda junto a la foto original. */
@@ -359,8 +346,9 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   const index = layers.indexOf(item);
   switch (change.op) {
     case "edit": {
-      // Resuelve el relleno y el marco de recorte con el tipo real de capa antes de validar compatibilidad.
-      const set = resolveRecipeGradient(item, resolveRecipeClip(layers, change.set));
+      // Resuelve el relleno, el marco de recorte y el pivote de giro opcional antes de actualizar referencias dependientes.
+      const resolved = resolveRecipeGradient(item, resolveRecipeClip(layers, change.set));
+      const set = applyEditRotationPivot(item, resolved, change.pivot);
       const { font } = set;
       const fontPatch = font !== undefined && font !== item.font ? changeLayerFont(item, font) : {};
       const design = patchBadgeDesign(item, set);
@@ -370,6 +358,11 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
         ...("assetId" in set && set.assetId !== item.assetId && { maskId: null }),
         ...(design && { design }),
       });
+      doc.layers = updateClipReferences(updateConnectorReferences(layers, item, next), item, next);
+      break;
+    }
+    case "rotate": {
+      const next = { ...item, ...resolveRotateChange(item, change) };
       doc.layers = updateClipReferences(updateConnectorReferences(layers, item, next), item, next);
       break;
     }

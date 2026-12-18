@@ -1,10 +1,29 @@
 import { z } from "zod";
+import { rotationPivotSchema } from "./layerRotation";
 import { layerSchema, type LayerData } from "./model";
+
+/**
+ * Construye el esquema Zod de la operación `edit` para recetas de composición.
+ * Combina `set.design` y `set.connector` de forma parcial con la capa actual y acepta `pivot`
+ * opcional cuando se modifica `rotation` para girar alrededor del centro u otro punto fijo.
+ */
+export function editLayerChangeSchema<TRef extends z.ZodType, TProps extends z.ZodType>(
+  layerRef: TRef,
+  layerProperties: TProps,
+) {
+  return z.strictObject({
+    op: z.literal("edit"),
+    layer: layerRef,
+    pivot: rotationPivotSchema.optional()
+      .describe("Pivote de giro opcional cuando set.rotation cambia (defecto top-left)."),
+    set: layerProperties,
+  }).describe("Edita una capa existente. set.design y set.connector se combinan de forma parcial con la capa actual; solo envía los campos que cambian.");
+}
 
 /**
  * Construye el esquema Zod de la operación `add` para recetas de composición.
  * Permite insertar la nueva capa justo detrás (`before`) o delante (`after`) de otra capa existente,
- * útil por ejemplo para conectores que se enlazan después de sus tarjetas pero deben dibujarse detrás.
+ * y girar opcionalmente alrededor de `pivot` (por ejemplo `"center"`) si `set.rotation` viene indicado.
  */
 export function addLayerChangeSchema<
   TRef extends z.ZodType,
@@ -19,6 +38,8 @@ export function addLayerChangeSchema<
       .describe("Capa existente detrás de la cual se inserta la nueva capa. No combinar con after."),
     after: layerRef.optional()
       .describe("Capa existente delante de la cual se inserta la nueva capa. No combinar con before."),
+    pivot: rotationPivotSchema.optional()
+      .describe("Pivote de giro opcional cuando set.rotation es distinto de 0 (defecto top-left)."),
     set: layerProperties.optional(),
   }).superRefine((change, ctx) => {
     // Exige como máximo una referencia de orden para evitar ambigüedad en el apilamiento.

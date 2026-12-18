@@ -40,7 +40,8 @@ export const layerDesignSchema = z.strictObject({
   textOutlineColor: hex.optional(),
   angle: number.min(designLimits.angle.min).max(designLimits.angle.max).optional(),
   density: number.int().min(designLimits.density.min).max(designLimits.density.max).optional(),
-  stroke: number.min(designLimits.stroke.min).max(designLimits.stroke.max).optional(),
+  stroke: number.min(designLimits.stroke.min).max(designLimits.stroke.max)
+    .describe("Grosor relativo en porcentaje (1 a 300 %, base 100, no píxeles) para marcos (frame, ovalFrame, photoCorners), tramas y líneas divisorias ruleLine (donde 100 % equivale al 25 % del lado corto, mínimo 2 px, acotado al lado corto).").optional(),
   balance: number.min(designLimits.balance.min).max(designLimits.balance.max).optional(),
   tracking: number.min(designLimits.tracking.min).max(designLimits.tracking.max).optional(),
   leading: number.min(designLimits.leading.min).max(designLimits.leading.max).optional(),

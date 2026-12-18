@@ -25,7 +25,7 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { ConnectorFields } from "./ConnectorFields";
 import { isConnector } from "./connectors";
 import { SelectionLayout } from "./SelectionLayout";
-import { NumberField } from "./NumberField";
+import { TransformFields } from "./TransformFields";
 import { PhotoCropFields } from "./PhotoCropFields";
 import { PhotoSamplePicker } from "./PhotoSamplePicker";
 import { PhotoRetouchFields } from "./PhotoRetouchFields";
@@ -161,27 +161,6 @@ function OpacityField({ value, change }: { value: number; change: (opacity: numb
         onChange={(e) => change(+e.target.value / 100)}
       />
     </>
-  );
-}
-
-/** Muestra la posición y el tamaño en píxeles y el giro en grados de la capa. */
-function TransformFields({ item, patch }: { item: LayerData; patch: (change: Partial<LayerData>) => void }) {
-  // El mínimo evita una caja sin superficie. La posición y el giro pueden ser negativos.
-  const fields = [
-    ["x", "X"], ["y", "Y"], ["width", "Ancho"], ["height", "Alto"], ["rotation", "Giro"],
-  ] as const;
-  return (
-    <div className="fields" role="group" aria-label="Posición, tamaño y giro">
-      {fields.map(([key, label]) => (
-        <NumberField
-          key={key}
-          label={label}
-          value={item[key]}
-          min={key === "width" || key === "height" ? 1 : undefined}
-          onChange={(value) => patch({ [key]: value })}
-        />
-      ))}
-    </div>
   );
 }
 

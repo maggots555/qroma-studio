@@ -4338,7 +4338,9 @@ test("inserta y personaliza una línea divisoria ruleLine desde la galería y el
   await expect(inspector.getByRole("combobox", { name: "Diseño", exact: true })).toHaveValue("ruleLine");
   const strokeSlider = inspector.getByRole("slider", { name: "Grosor de la línea" });
   await expect(strokeSlider).toBeVisible();
+  await expect(strokeSlider).toHaveAttribute("aria-valuetext", /^100 % \(\d+(?:\.\d+)? px\)$/);
   await strokeSlider.fill("180");
+  await expect(strokeSlider).toHaveAttribute("aria-valuetext", /^180 % \(\d+(?:\.\d+)? px\)$/);
   const dashSelect = inspector.getByRole("combobox", { name: "Estilo de línea", exact: true });
   await dashSelect.selectOption("dashed");
   await expect(dashSelect).toHaveValue("dashed");
@@ -4534,6 +4536,60 @@ test("ajusta una tarjeta plain al contenido desde el inspector con márgenes sim
   expect(adjusted!.width).toBe(740);
   expect(adjusted!.height).toBeLessThan(210);
   expect(adjusted!.height).toBeGreaterThan(120);
+});
+
+/** Comprueba que el Inspector permite elegir el pivote de giro (centro o esquina) y recalcula X e Y con el mismo motor. */
+test("gira una capa alrededor de su centro desde el selector de pivote del inspector", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
+  await page.getByRole("button", { name: "Crear plantilla", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Crear plantilla" });
+  await creation.getByLabel("Nombre").fill("Prueba pivote de giro");
+  await creation.getByLabel("Ancho (px)").fill("800");
+  await creation.getByLabel("Alto (px)").fill("600");
+  await creation.getByRole("button", { name: "Crear plantilla" }).click();
+
+  await page.getByRole("complementary", { name: "Herramientas" }).getByRole("button", { name: "Forma", exact: true }).click();
+  await page.getByRole("dialog", { name: "Insertar forma" }).getByRole("button", { name: "Rectángulo", exact: true }).click();
+
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  const xField = inspector.getByLabel("X", { exact: true });
+  const yField = inspector.getByLabel("Y", { exact: true });
+  const wField = inspector.getByLabel("Ancho", { exact: true });
+  const hField = inspector.getByLabel("Alto", { exact: true });
+  const rotField = inspector.getByLabel("Giro", { exact: true });
+  const pivotSelect = inspector.getByLabel("Pivote de giro", { exact: true });
+
+  for (const [field, value] of [[xField, "200"], [yField, "100"], [wField, "120"], [hField, "60"]] as const) {
+    await field.fill(value);
+    await field.press("Enter");
+  }
+
+  // Por defecto gira desde top-left; al seleccionar Centro y girar 90°, conserva el centro visual (260, 130) -> X=290, Y=70.
+  await expect(pivotSelect).toHaveValue("top-left");
+  await pivotSelect.selectOption("center");
+  await rotField.fill("90");
+  await rotField.press("Enter");
+
+  await expect(xField).toHaveValue("290");
+  await expect(yField).toHaveValue("70");
+  await expect(rotField).toHaveValue("90");
+
+  // Al volver el pivote a esquina superior izquierda y poner Giro en 0°, el origen (290, 70) no se mueve.
+  await pivotSelect.selectOption("top-left");
+  await rotField.fill("0");
+  await rotField.press("Enter");
+
+  await expect(xField).toHaveValue("290");
+  await expect(yField).toHaveValue("70");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const rect = exported.layers.find((item) => item.kind === "graphic" && item.style === "plain");
+  expect(rect).toMatchObject({ x: 290, y: 70, width: 120, height: 60, rotation: 0 });
 });
 
 

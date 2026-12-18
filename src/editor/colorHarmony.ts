@@ -1,8 +1,9 @@
 /**
  * Compara colores en el espacio perceptual OKLab para el acuerdo visual de Qroma.
- * Permite que tintes y sombras cercanos de la misma familia (por ejemplo texto secundario
- * o la pista de una barra de progreso) acompañen a la paleta sin llenar el informe de avisos,
- * mientras sigue marcando colores ajenos, tonos con otro matiz o pasteles cromáticos sobre blanco puro.
+ * Permite que tintes pastel muy claros, tintes y sombras cercanos de la misma familia
+ * (por ejemplo tarjetas suaves, texto secundario o la pista de una barra de progreso)
+ * acompañen a la paleta sin llenar el informe de avisos, mientras sigue marcando colores
+ * ajenos, tonos con otro matiz o pasteles cromáticos frente a una paleta neutra.
  */
 
 type OkLab = { L: number; a: number; b: number };
@@ -17,8 +18,19 @@ const maxNeutralChromaDiff = 0.022;
 const maxChromaticDiff = 0.045;
 // Croma mínimo para exigir coincidencia de ángulo de matiz entre dos colores saturados.
 const hueCheckMinChroma = 0.04;
-// Ángulo máximo en grados entre dos colores saturados para seguir pertenenciendo a la misma familia.
+// Ángulo máximo en grados entre dos colores saturados para seguir perteneciendo a la misma familia.
 const maxHueAngleDeg = 22;
+// Luminosidad mínima (0..1) para considerar un candidato como tinte pastel claro (fondos de tarjetas y halos suaves).
+const minPastelLightness = 0.86;
+// Croma mínimo del color de paleta base para generar tintes pastel (impide que blanco o gris habiliten pasteles cromáticos).
+const minPastelReferenceChroma = 0.06;
+// Rango de croma permitido en el pastel: exige tinte visible (descarta grises neutros) y evita colores neón saturados.
+const minPastelCandidateChroma = 0.012;
+const maxPastelCandidateChroma = 0.08;
+// Fracción máxima de croma del pastel respecto a su color base (un tinte hacia blanco siempre pierde saturación).
+const maxPastelChromaRatio = 0.7;
+// Ángulo máximo de matiz para pasteles claros: absorbe el leve desplazamiento en ámbar/naranja sRGB sin mezclar familias vecinas.
+const maxPastelHueAngleDeg = 28;
 
 /** Convierte un canal sRGB (0 a 255) a luz lineal (0 a 1). */
 function linearChannel(channel: number): number {
@@ -46,8 +58,33 @@ export function hexToOkLab(hex: string): OkLab | null {
   };
 }
 
+/** Calcula la diferencia angular de matiz (en grados, de 0 a 180) entre dos colores OKLab con croma distinto de cero. */
+function hueAngleDegrees(candidate: OkLab, reference: OkLab, candidateChroma: number, referenceChroma: number): number {
+  const cosine = (candidate.a * reference.a + candidate.b * reference.b) / (candidateChroma * referenceChroma);
+  return Math.acos(Math.min(1, Math.max(-1, cosine))) * (180 / Math.PI);
+}
+
 /**
- * Indica si `color` coincide con `allowed` de forma exacta o como un tinte/sombra cercano de la misma familia.
+ * Indica si `candidate` es un tinte pastel claro derivado de un color cromático `reference`
+ * (alta luminosidad hacia blanco, croma suavizado y mismo sector de matiz en OKLab).
+ * Rechaza pasteles cruzados de otra familia, grises neutros y tonos oscuros o neón.
+ */
+function isLightPastelTint(
+  candidate: OkLab,
+  reference: OkLab,
+  candidateChroma: number,
+  referenceChroma: number,
+): boolean {
+  if (candidate.L < minPastelLightness || candidate.L <= reference.L) return false;
+  if (referenceChroma < minPastelReferenceChroma) return false;
+  if (candidateChroma < minPastelCandidateChroma || candidateChroma > maxPastelCandidateChroma) return false;
+  if (candidateChroma >= referenceChroma * maxPastelChromaRatio) return false;
+  return hueAngleDegrees(candidate, reference, candidateChroma, referenceChroma) <= maxPastelHueAngleDeg;
+}
+
+/**
+ * Indica si `color` coincide con `allowed` de forma exacta, como tinte/sombra cercano
+ * o como tinte pastel claro derivado de la misma familia perceptual.
  * Ambos parámetros son cadenas hexadecimales `#rrggbb`.
  */
 export function matchesPaletteColor(color: string, allowed: string): boolean {
@@ -56,12 +93,15 @@ export function matchesPaletteColor(color: string, allowed: string): boolean {
   const reference = hexToOkLab(allowed);
   if (!candidate || !reference) return false;
 
-  // Rechaza saltos grandes de claridad (por ejemplo un café oscuro frente a un crema claro, o marino frente a blanco).
-  if (Math.abs(candidate.L - reference.L) > maxTintLightnessDiff) return false;
-
   const chromaDiff = Math.hypot(candidate.a - reference.a, candidate.b - reference.b);
   const referenceChroma = Math.hypot(reference.a, reference.b);
   const candidateChroma = Math.hypot(candidate.a, candidate.b);
+
+  // Acepta tintes pastel muy claros (p. ej. fondos #dbeafe, #ffe4e6, #fef3c7) cuando su color base vive en la paleta.
+  if (isLightPastelTint(candidate, reference, candidateChroma, referenceChroma)) return true;
+
+  // Rechaza saltos grandes de claridad en tonos no pastel (p. ej. café oscuro frente a crema, o marino frente a blanco).
+  if (Math.abs(candidate.L - reference.L) > maxTintLightnessDiff) return false;
 
   // Frente a un neutro puro (blanco, negro o gris) solo acepta matices neutros muy cercanos, no pasteles de otro color.
   if (referenceChroma < neutralChromaThreshold) {
@@ -72,16 +112,14 @@ export function matchesPaletteColor(color: string, allowed: string): boolean {
 
   // Si ambos colores tienen saturación clara, evita que un azul pase por morado o un rojo por naranja.
   if (candidateChroma >= hueCheckMinChroma && referenceChroma >= hueCheckMinChroma) {
-    const cosine = (candidate.a * reference.a + candidate.b * reference.b) / (candidateChroma * referenceChroma);
-    const angleDeg = Math.acos(Math.min(1, Math.max(-1, cosine))) * (180 / Math.PI);
-    if (angleDeg > maxHueAngleDeg) return false;
+    if (hueAngleDegrees(candidate, reference, candidateChroma, referenceChroma) > maxHueAngleDeg) return false;
   }
 
   return true;
 }
 
 /**
- * Comprueba si `color` encaja en el acuerdo `allowedColors` (coincidencia exacta o tinte/sombra cercano).
+ * Comprueba si `color` encaja en el acuerdo `allowedColors` (coincidencia exacta, tinte/sombra cercano o pastel derivado).
  */
 export function matchesPalette(color: string, allowedColors: readonly string[]): boolean {
   return allowedColors.some((allowed) => matchesPaletteColor(color, allowed));

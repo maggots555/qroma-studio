@@ -93,7 +93,11 @@ import { acceptsTextVerticalAlign, effectiveVerticalAlign, verticalTextOffset } 
 import {
   acceptsTextHighlight, groupHighlightRuns, highlightPillRect, textHighlightProps, wordHighlightPills, wordHighlightSidePadding,
 } from "../../src/editor/textHighlight";
-import { acceptsLineDash, ruleLineGeometry, ruleLineThickness } from "../../src/editor/ruleLineGeometry";
+import { acceptsLineDash, formatRuleLinePx, measuredRuleLine, ruleLineGeometry, ruleLineThickness } from "../../src/editor/ruleLineGeometry";
+import {
+  applyAddRotationPivot, applyEditRotationPivot, normalizeRotationPivot, resolveRotateChange,
+  rotateLayerPatch, rotationPivotPoint, rotationPivots,
+} from "../../src/editor/layerRotation";
 import { shapeNotes } from "../../src/editor/shapeNotes";
 import { recipeValidationHint } from "../../src/editor/recipeErrorContext";
 import {
@@ -2609,9 +2613,26 @@ test("armonía perceptual de paleta (OKLab) y aviso informativo ORPHAN_WORD", ()
   assert.equal(matchesPalette("#4a4360", palette), true); // cuerpo índigo apagado cercano a #2b2340
   assert.equal(matchesPalette("#e9e4f5", palette), true); // tinta clara cercana al lila #dcd0ff
   assert.equal(matchesPalette("#e2e8f0", ["#ffffff", "#0f172a"]), true); // gris muy suave cercano a blanco puro
+  // Tintes pastel claros (fondos de tarjeta y halos) derivados de colores cromáticos presentes en la paleta sí pasan.
+  const editorialPalette = ["#f6f0e4", "#18181b", "#2563eb", "#be123c", "#f59e0b"];
+  assert.equal(matchesPalette("#dbeafe", editorialPalette), true); // azul pastel de #2563eb
+  assert.equal(matchesPalette("#eff6ff", editorialPalette), true); // azul muy claro de #2563eb
+  assert.equal(matchesPalette("#ffe4e6", editorialPalette), true); // rosa pastel de #be123c
+  assert.equal(matchesPalette("#fef3c7", editorialPalette), true); // ámbar pastel de #f59e0b
+  assert.equal(matchesPalette("#fffbeb", editorialPalette), true); // crema ámbar de #f59e0b
+  assert.equal(matchesPaletteColor("#ffedd5", "#f97316"), true); // naranja pastel de naranja
+  assert.equal(matchesPaletteColor("#ccfbf1", "#0d9488"), true); // verde agua pastel de teal
+  assert.equal(matchesPaletteColor("#ede9fe", "#6a4fc9"), true); // lavanda pastel de morado
 
   assert.equal(matchesPalette("#dcfce7", ["#ffffff", "#0f172a"]), false); // pastel verde no es neutro de blanco
   assert.equal(matchesPalette("#fee2e2", ["#ffffff", "#0f172a"]), false); // pastel rojo no es neutro de blanco
+  assert.equal(matchesPalette("#dcfce7", editorialPalette), false); // pastel verde no pertenece a azul/carmín/ámbar
+  assert.equal(matchesPaletteColor("#ffedd5", "#dc2626"), false); // naranja pastel no pasa por rojo
+  assert.equal(matchesPaletteColor("#ffe4e6", "#f97316"), false); // rosa pastel no pasa por naranja
+  assert.equal(matchesPaletteColor("#f3e8ff", "#2563eb"), false); // morado pastel no pasa por azul
+  assert.equal(matchesPaletteColor("#cffafe", "#2563eb"), false); // cian pastel no pasa por azul
+  assert.equal(matchesPaletteColor("#f3f4f6", "#2563eb"), false); // gris neutro no pasa como pastel de azul
+  assert.equal(matchesPaletteColor("#86efac", "#16a34a"), false); // verde neón saturado no es un pastel suave
   assert.equal(matchesPaletteColor("#1d4ed8", "#6a4fc9"), false); // azul distinto de morado
   assert.equal(matchesPaletteColor("#ef4444", "#f97316"), false); // rojo distinto de naranja
   assert.equal(matchesPalette("#8a6d3b", ["#fff4dc", "#1d1b2f"]), false); // salto grande de claridad
@@ -2709,6 +2730,9 @@ test("conectores claros, línea divisoria ruleLine y pastillas highlight que res
   assert.match(compactStyleNote(shapeNotes.connector), /connect/);
   assert.match(compactStyleNote(shapeNotes.divider), /rombo|nodos/i);
   assert.match(compactStyleNote(shapeNotes.ruleLine), /horizontal o vertical/i);
+  assert.match(compactStyleNote(shapeNotes.ruleLine), /porcentaje.*no píxeles/i);
+  assert.equal(formatRuleLinePx(912, 12, 100), "3");
+  assert.equal(formatRuleLinePx(912, 14, 140), "4.9");
 
   // 2. Geometría, contrato, normalización y limpieza de la línea divisoria ruleLine.
   assert.ok(documentContract().styles.includes("ruleLine"));
@@ -2739,6 +2763,8 @@ test("conectores claros, línea divisoria ruleLine y pastillas highlight que res
   validDoc.layers.push(ruleLayer);
   assert.doesNotThrow(() => documentSchema.parse(validDoc));
   assert.equal(acceptsLineDash(ruleLayer), true);
+  assert.deepEqual(measuredRuleLine(ruleLayer), { orientation: "horizontal", strokeWidth: 3.6, dash: "dashed" });
+  assert.equal(measuredRuleLine(layer("graphic", "Caja", { style: "plain", x: 0, y: 0, width: 100, height: 100 })), null);
 
   // lineDash en una forma distinta de ruleLine se rechaza en documentSchema.
   const invalidDoc = blank("Regla inválida", 1080, 1350);
@@ -3208,4 +3234,66 @@ test("analyzeCardContainer, fitContainerPatch y normalización de fit-container 
   assert.equal(normalized.changes[0].axis, "both");
   assert.deepEqual(normalized.changes[0].layers, ["Etiqueta", "Cuerpo"]);
   assert.equal(normalized.changes[1].axis, "height");
+});
+
+test("layerRotation gira capas alrededor de cualquier pivote sin desplazar ese punto y normaliza rotate", () => {
+  const base = { x: 200, y: 100, width: 120, height: 60, rotation: 0 };
+
+  // 1. Los 9 pivotes permanecen exactamente en el mismo punto tras girar a ángulos arbitrarios y encadenados.
+  for (const pivot of rotationPivots) {
+    const before = rotationPivotPoint(base, pivot);
+    const first = { ...base, ...rotateLayerPatch(base, -27, pivot) };
+    const afterFirst = rotationPivotPoint(first, pivot);
+    assert.ok(Math.abs(afterFirst.x - before.x) <= 0.02, `pivot ${pivot} x movió tras primer giro`);
+    assert.ok(Math.abs(afterFirst.y - before.y) <= 0.02, `pivot ${pivot} y movió tras primer giro`);
+
+    const second = { ...first, ...rotateLayerPatch(first, 63, pivot) };
+    const afterSecond = rotationPivotPoint(second, pivot);
+    assert.ok(Math.abs(afterSecond.x - before.x) <= 0.02, `pivot ${pivot} x movió tras segundo giro`);
+    assert.ok(Math.abs(afterSecond.y - before.y) <= 0.02, `pivot ${pivot} y movió tras segundo giro`);
+  }
+
+  // 2. Giro de 90° sobre el centro de (200, 100, 120×60) deja enteros exactos (290, 70) con centro inmóvil en (260, 130).
+  const centered90 = rotateLayerPatch(base, 90, "center");
+  assert.deepEqual(centered90, { x: 290, y: 70, rotation: 90 });
+  assert.deepEqual(rotationPivotPoint({ ...base, ...centered90 }, "center"), { x: 260, y: 130 });
+
+  // 3. top-left conserva el origen exacto (x, y) sin desplazarlo.
+  assert.deepEqual(rotateLayerPatch(base, 45, "top-left"), { x: 200, y: 100, rotation: 45 });
+
+  // 4. applyAddRotationPivot, applyEditRotationPivot y resolveRotateChange (absoluto y relative) usan el mismo cálculo.
+  const rect = layer("graphic", "Nota", { style: "musicNote", x: 200, y: 100, width: 120, height: 60, rotation: 90 });
+  const added = applyAddRotationPivot(rect, "center");
+  assert.equal(added.x, 290);
+  assert.equal(added.y, 70);
+  assert.equal(added.rotation, 90);
+
+  const editedBack = applyEditRotationPivot(added, { rotation: 0 }, "center");
+  assert.deepEqual(editedBack, { x: 200, y: 100, rotation: 0 });
+
+  const relativeTurn = resolveRotateChange(added, { angle: -90, relative: true });
+  assert.deepEqual(relativeTurn, { x: 200, y: 100, rotation: 0 });
+
+  const connectorLayer = layer("graphic", "Flecha", { style: "connector", x: 0, y: 0, width: 100, height: 100 });
+  assert.throws(() => resolveRotateChange(connectorLayer, { angle: 30 }), /connect/);
+
+  // 5. Normalización de alias en español/inglés para pivotes y operación rotate en normalizeRecipe.
+  assert.equal(normalizeRotationPivot("centro"), "center");
+  assert.equal(normalizeRotationPivot("topLeft"), "top-left");
+  assert.equal(normalizeRotationPivot("base"), "bottom");
+
+  const normalized = normalizeRecipe({
+    name: "Giros",
+    base: { type: "blank", width: 800, height: 600 },
+    changes: [
+      { op: "add", kind: "graphic", name: "Llave", set: { style: "keyIcon", x: 100, y: 100, width: 80, height: 80, rotation: -18, pivot: "centro" } },
+      { op: "girar", name: "Llave", grados: "45°", pivot: "base" },
+    ],
+  }) as { changes: Array<{ op?: string; layer?: string; angle?: number; pivot?: string; set?: Record<string, unknown> }> };
+  assert.equal(normalized.changes[0].pivot, "center");
+  assert.equal(normalized.changes[0].set?.pivot, undefined);
+  assert.equal(normalized.changes[1].op, "rotate");
+  assert.equal(normalized.changes[1].layer, "Llave");
+  assert.equal(normalized.changes[1].angle, 45);
+  assert.equal(normalized.changes[1].pivot, "bottom");
 });

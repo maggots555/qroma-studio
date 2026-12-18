@@ -2,7 +2,7 @@ import { diagonalDesignOf, diagonalDesignPatch, diagonalDesigns } from "./diagon
 import { arcArrowheads, arcLimits, arcSettings, isArcStyle } from "./arcGeometry";
 import { containerPaddingLimits } from "./badgeLayout";
 import { isFrameStrokeStyle } from "./frameGeometry";
-import { isRuleLineStyle, ruleLineDashes, ruleLineDashLabels } from "./ruleLineGeometry";
+import { formatRuleLinePx, isRuleLineStyle, ruleLineDashes, ruleLineDashLabels } from "./ruleLineGeometry";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, defaultGradientEnd, defaultGradientMiddle, defaultLineHeight,
   designLimits, gradientAngleOf, hasBrandArtwork, hasBrandSymbol, isBrandStyle, isGradientStyle, isRadialStyle,
@@ -293,8 +293,14 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
         onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
     )}
     {isRuleLineStyle(item.style) && <>
-      <DesignRange label="Grosor de la línea" {...designLimits.stroke} value={item.design?.stroke ?? 100} unit=" %"
-        onChange={(stroke) => change({ design: { ...item.design, stroke } })} />
+      {/* Muestra el porcentaje guardado junto al grosor real en píxeles calculado con el mismo motor del lienzo. */}
+      <DesignRange
+        label="Grosor de la línea"
+        {...designLimits.stroke}
+        value={item.design?.stroke ?? 100}
+        unit={` % (${formatRuleLinePx(item.width, item.height, item.design?.stroke ?? 100)} px)`}
+        onChange={(stroke) => change({ design: { ...item.design, stroke } })}
+      />
       <label>
         Estilo de línea
         <select

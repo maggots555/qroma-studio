@@ -4770,6 +4770,14 @@ test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y 
         },
         {
           op: "add",
+          kind: "graphic",
+          name: "Tarjeta pastel",
+          set: {
+            style: "plain", x: 72, y: 140, width: 420, height: 300, color: "#ede9fe",
+          },
+        },
+        {
+          op: "add",
           kind: "text",
           name: "Tarjeta",
           set: {
@@ -4787,7 +4795,7 @@ test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y 
     const report = toolData(measured) as {
       warnings: Array<{ code: string; severity?: string; layer: string; text?: string; widthPercent?: number }>;
     };
-    // Ningún PALETTE_COLOR por los tintes cercanos #e6dccb y #4a4360.
+    // Ningún PALETTE_COLOR por los tintes cercanos #e6dccb y #4a4360 ni por el pastel claro #ede9fe derivado de #6a4fc9.
     expect(report.warnings.some((w) => w.code === "PALETTE_COLOR")).toBe(false);
     // Sí detecta la palabra huérfana "lugar" como aviso informativo.
     const orphan = report.warnings.find((w) => w.code === "ORPHAN_WORD");
@@ -4808,6 +4816,7 @@ test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y 
           changes: [
             ...recipe.changes,
             { op: "edit", layer: "Tarjeta", set: { width: 470 } },
+            { op: "add", kind: "graphic", name: "Pastel ajeno", set: { style: "plain", x: 560, y: 140, width: 220, height: 120, color: "#dcfce7" } },
             { op: "add", kind: "text", name: "Ajeno", set: { x: 72, y: 500, width: 300, height: 60, font: "Atkinson Hyperlegible Next", fontSize: 30, ink: "#16a34a", text: "Verde ajeno" } },
           ],
         },
@@ -4816,6 +4825,7 @@ test("el MCP acepta tintes cercanos de paleta, guía el encuadre transparente y 
     const polishedReport = toolData(polished) as { warnings: Array<{ code: string; layer: string; value?: string }> };
     expect(polishedReport.warnings.some((w) => w.code === "ORPHAN_WORD")).toBe(false);
     expect(polishedReport.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PALETTE_COLOR", layer: "Pastel ajeno", value: "#dcfce7" }),
       expect.objectContaining({ code: "PALETTE_COLOR", layer: "Ajeno", value: "#16a34a" }),
     ]));
   } finally {
@@ -4852,6 +4862,7 @@ test("el MCP expone guía de conectores, línea divisoria ruleLine y pastillas h
     expect(catalogData.partes.formas.styles.graphic["Gráficos"]).toContain("ruleLine");
     expect(catalogData.partes.formas.styles.notes.divider?.note).toContain("ruleLine");
     expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toContain("horizontal o vertical");
+    expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toContain("no píxeles");
     expect(catalogData.partes.formas.styles.notes.connector?.note).toContain("connect");
     expect(catalogData.partes.esquema.schema.layerSet.design).toContain("lineDash");
     expect(catalogData.partes.esquema.schema.layerSet.connectorNote).toContain("proporciones de 0 a 1");
@@ -4916,8 +4927,17 @@ test("el MCP expone guía de conectores, línea divisoria ruleLine y pastillas h
       },
     });
     expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
-    const report = toolData(measured) as { warnings: Array<{ code: string; severity?: string }> };
+    const report = toolData(measured) as {
+      layers: Array<{ name: string; ruleLine?: { orientation: string; strokeWidth: number; dash?: string } }>;
+      warnings: Array<{ code: string; severity?: string }>;
+    };
     expect(report.warnings.filter((w) => w.severity !== "info")).toEqual([]);
+    expect(report.layers.find((layer) => layer.name === "Regla horizontal")?.ruleLine).toEqual({
+      orientation: "horizontal", strokeWidth: 4.9, dash: "dashed",
+    });
+    expect(report.layers.find((layer) => layer.name === "Regla vertical")?.ruleLine).toEqual({
+      orientation: "vertical", strokeWidth: 4.5, dash: "dotted",
+    });
   } finally {
     await client.close();
   }
@@ -5247,6 +5267,89 @@ test("el MCP reporta innerMargins en tarjetas plain y ajusta su altura con fit-c
     expect(Math.abs(bothCard!.innerMargins!.bottom - 28)).toBeLessThanOrEqual(1.5);
     expect(Math.abs(bothCard!.innerMargins!.left - 28)).toBeLessThanOrEqual(1.5);
     expect(Math.abs(bothCard!.innerMargins!.right - 28)).toBeLessThanOrEqual(1.5);
+  } finally {
+    await client.close();
+  }
+});
+
+/** Comprueba por MCP el pivote de rotación en add/edit y la operación dedicada rotate (defecto center). */
+test("el MCP expone pivote de giro en add/edit y la operación rotate alrededor del centro o la base", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. El esquema compacto expone la operación rotate y el campo pivot en add y edit.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: {
+        operations: Record<string, { required: string[]; optional: string[]; values?: Record<string, string[]> }>;
+      };
+    };
+    expect(schemaData.schema.operations.rotate).toBeDefined();
+    expect(schemaData.schema.operations.rotate.required).toEqual(expect.arrayContaining(["layer", "angle"]));
+    expect(schemaData.schema.operations.rotate.values?.pivot).toEqual(expect.arrayContaining(["center", "top-left", "bottom"]));
+    expect(schemaData.schema.operations.add.optional).toContain("pivot");
+    expect(schemaData.schema.operations.edit.optional).toContain("pivot");
+
+    // 2. add con pivot: center, rotate relativo y rotate con pivot: bottom preservan el punto fijo exacto.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Pivotes de giro",
+          base: { type: "blank", width: 800, height: 600, color: "#f6f0e4" },
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Placa 90 centro", pivot: "center",
+              set: { style: "plain", x: 200, y: 100, width: 120, height: 60, rotation: 90, color: "#18181b" },
+            },
+            {
+              op: "add", kind: "graphic", name: "Placa ida y vuelta", pivot: "center",
+              set: { style: "plain", x: 200, y: 260, width: 120, height: 60, rotation: 90, color: "#2563eb" },
+            },
+            {
+              op: "rotate", layer: "Placa ida y vuelta", angle: -90, relative: true,
+            },
+            {
+              op: "add", kind: "graphic", name: "Barra base fija",
+              set: { style: "plain", x: 500, y: 200, width: 20, height: 100, color: "#be123c" },
+            },
+            {
+              op: "rotate", layer: "Barra base fija", angle: 90, pivot: "bottom",
+            },
+          ],
+        },
+      },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const layers = (toolData(measured) as {
+      layers: Array<{ name: string; bounds: { x: number; y: number; width: number; height: number } }>;
+    }).layers;
+    // (200,100,120x60) girado 90° sobre su centro (260,130) ocupa [230..290] × [70..190].
+    expect(layers.find((entry) => entry.name === "Placa 90 centro")?.bounds).toEqual({ x: 230, y: 70, width: 60, height: 120 });
+    // Al girar -90° relativo sobre el centro regresa exactamente a (200,260,120x60).
+    expect(layers.find((entry) => entry.name === "Placa ida y vuelta")?.bounds).toEqual({ x: 200, y: 260, width: 120, height: 60 });
+    // Barra (500,200,20x100) tiene centro de base en (510,300); al girar 90° sobre su base ocupa [510..610] × [290..310].
+    expect(layers.find((entry) => entry.name === "Barra base fija")?.bounds).toEqual({ x: 510, y: 290, width: 100, height: 20 });
+
+    // 3. rotate sobre un conector rechaza con guía hacia connect.
+    const badRotate = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Rotar conector",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [
+            { op: "add", kind: "graphic", name: "Conector", set: { style: "connector", x: 100, y: 100, width: 200, height: 40, color: "#18181b" } },
+            { op: "rotate", layer: "Conector", angle: 45 },
+          ],
+        },
+      },
+    });
+    expect(badRotate.isError).toBe(true);
+    expect(JSON.stringify(badRotate.content)).toContain("connect");
   } finally {
     await client.close();
   }

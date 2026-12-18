@@ -3,10 +3,8 @@ import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
 import { innerTextLayer } from "./badgeLayout";
 import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { connectorCoversWord } from "./connectorCoverage";
-import {
-  connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector,
-  type ConnectorPoint, type ConnectorRoute,
-} from "./connectors";
+import { connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector, type ConnectorPoint, type ConnectorRoute } from "./connectors";
+import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
 import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
@@ -57,6 +55,8 @@ type MeasuredLayer = {
   opaqueBounds?: Bounds;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
   clipTo?: string;
+  /** Orientación, grosor real en píxeles y patrón de una línea divisoria (`style: "ruleLine"`). */
+  ruleLine?: MeasuredRuleLine;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
   connector?: {
     start: ConnectorPoint;
@@ -346,19 +346,17 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
       const contentBox = layerContentBounds(item);
       const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
-      const photoInfo = item.kind === "photo" && item.assetId
-        ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
+      const photoInfo = item.kind === "photo" && item.assetId ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
       const opaqueBounds = photoInfo
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
+      const ruleLine = measuredRuleLine(item);
       const layer: MeasuredLayer = {
-        index,
-        name: item.name,
-        kind: item.kind,
-        bounds,
+        index, name: item.name, kind: item.kind, bounds,
         ...(contentBox && { contentBox: roundBox(contentBox) }),
         ...(opaqueBounds && { opaqueBounds: roundBox(opaqueBounds) }),
         ...(clipFrame && { clipTo: clipFrame.name }),
+        ...(ruleLine && { ruleLine }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);

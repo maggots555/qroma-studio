@@ -1,3 +1,4 @@
+import { normalizeRotationPivot } from "./layerRotation";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 import type { LayerData } from "./model";
 
@@ -221,10 +222,46 @@ const fitContainerAxisAliases: Record<string, "height" | "both"> = {
 };
 
 /**
- * Normaliza los campos de dirección y posición de `anchor` y `connect` en una receta,
- * subiendo propiedades que el modelo colocó dentro de `set` y traduciendo alias en español.
+ * Normaliza los campos espaciales de `anchor`, `connect`, `fit-container`, `rotate`, `add` y `edit`
+ * en una receta, subiendo propiedades que el modelo colocó dentro de `set` y traduciendo alias en español.
  */
 export function normalizeSpatialChange(hinted: string, next: Record<string, unknown>, set: Record<string, unknown>) {
+  if (hinted === "add" || hinted === "edit") {
+    // Permite que `pivot` venga en la raíz del cambio o dentro de `set` (p. ej. "centro" o "topLeft").
+    if (next.pivot === undefined && set.pivot !== undefined) {
+      next.pivot = set.pivot;
+    }
+    delete set.pivot;
+    const mappedPivot = normalizeRotationPivot(next.pivot);
+    if (mappedPivot) next.pivot = mappedPivot;
+    return;
+  }
+  if (hinted === "rotate") {
+    for (const key of ["angle", "pivot", "relative"] as const) {
+      if (next[key] === undefined && set[key] !== undefined) {
+        next[key] = set[key];
+        delete set[key];
+      }
+    }
+    // Acepta alias frecuentes para el ángulo en grados (`rotation`, `degrees`, `grados`, `angulo`).
+    for (const alias of ["rotation", "degrees", "grados", "angulo", "ángulo"] as const) {
+      if (next.angle === undefined && next[alias] !== undefined) {
+        next.angle = next[alias];
+        delete next[alias];
+      }
+      if (next.angle === undefined && set[alias] !== undefined) {
+        next.angle = set[alias];
+        delete set[alias];
+      }
+    }
+    if (typeof next.angle === "string") {
+      const parsed = Number(next.angle.trim().replace(/(?:deg|°)$/i, ""));
+      if (Number.isFinite(parsed)) next.angle = parsed;
+    }
+    const mappedPivot = normalizeRotationPivot(next.pivot);
+    if (mappedPivot) next.pivot = mappedPivot;
+    return;
+  }
   if (hinted === "anchor") {
     for (const key of ["to", "word", "side", "gap", "place", "fit"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {

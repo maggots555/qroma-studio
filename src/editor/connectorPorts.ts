@@ -1,6 +1,7 @@
+import { z } from "zod";
 import {
-  autoEdgeFraction, connectorEndpointPatch, connectorFraction, connectorLocalPoint, connectorTargetAt, isConnectorTarget,
-  type ConnectorEnd, type ConnectorPoint,
+  autoEdgeFraction, connectorEndpointPatch, connectorFraction, connectorGapLimits, connectorLocalPoint,
+  connectorTargetAt, isConnectorTarget, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
 import type { LayerData } from "./model";
 
@@ -176,4 +177,26 @@ export function resolveConnectChange(
     throw Error("Indica x e y en píxeles del anuncio para un extremo libre.");
   }
   return connectorEndpointPatch(item, end, { x, y });
+}
+
+/**
+ * Construye el esquema Zod de la operación `connect` para recetas, MCP y chat BYOK.
+ * Con `to`, fija un extremo del conector usando `side` o proporciones `0..1` y `gap` opcional;
+ * sin `to`, lo deja libre en coordenadas `x`, `y` en píxeles del anuncio.
+ */
+export function connectChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
+  return z.strictObject({
+    op: z.literal("connect"),
+    layer: layerRef,
+    end: z.enum(["start", "end"]).describe("Extremo del conector que se va a colocar."),
+    to: layerRef.optional().describe("Capa que seguirá el extremo. Omite to para dejarlo libre."),
+    side: z.enum(connectorSides).optional()
+      .describe("Puerto al fijar con to: auto (borde más cercano dinámico), top, right, bottom, left o center."),
+    x: z.number().min(-1e9).max(1e9).optional()
+      .describe("Posición horizontal. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
+    y: z.number().min(-1e9).max(1e9).optional()
+      .describe("Posición vertical. Con to usa 0 a 1 (o omite x/y para usar side/auto). Sin to usa píxeles."),
+    gap: z.number().min(connectorGapLimits.min).max(connectorGapLimits.max).optional()
+      .describe("Separación exterior en píxeles respecto al borde de la capa conectada (0 a 200; solo con to)."),
+  }).describe("Coloca un extremo del conector: con to usa side o x/y de 0 a 1 y opcionalmente gap en píxeles; sin to usa x e y en píxeles del anuncio.");
 }
