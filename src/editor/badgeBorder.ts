@@ -31,6 +31,19 @@ export function borderDashPattern(dash: BadgeBorderDash | undefined, strokeWidth
   return [Math.max(4, strokeWidth * 2.6), Math.max(3, strokeWidth * 1.8)];
 }
 
+/**
+ * Calcula el patrón `dash` compensado para bordes trazados al doble de grosor dentro de un recorte `clipFunc`
+ * (como marcos geométricos de fotos). Al duplicarse `lineWidth = 2 * strokeWidth`, las tapas redondas
+ * ocupan `2 * strokeWidth` en total; ampliar el hueco evita que los guiones o puntos se cierren entre sí.
+ */
+export function clippedBorderDashPattern(dash: BadgeBorderDash | undefined, strokeWidth: number): number[] | undefined {
+  if (!dash || dash === "solid" || !(strokeWidth > 0)) return undefined;
+  if (dash === "dotted") {
+    return [Math.max(0.5, strokeWidth * 0.25), Math.max(6, strokeWidth * 3.2)];
+  }
+  return [Math.max(4, strokeWidth * 2.2), Math.max(6, strokeWidth * 2.8)];
+}
+
 // Estos dos estilos ya se dibujan a partir de trazos propios y no usan un contorno extra sobre relleno.
 const outlineOnlyBadgeStyles = new Set<LayerData["style"]>(["badgeOutline", "badgeDouble"]);
 
@@ -68,9 +81,10 @@ export function isBorderedGraphicStyle(style: LayerData["style"]) {
     || borderedGraphicStyles.has(style);
 }
 
-/** Indica si un distintivo relleno, rectángulo gráfico, globo o forma vectorial rellena admite un borde configurable alrededor. */
+/** Indica si un distintivo relleno, foto, rectángulo gráfico, globo o forma vectorial rellena admite un borde configurable alrededor. */
 export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "assetId">) {
-  return (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
+  return item.kind === "photo"
+    || (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
     || isPlainGraphicRect(item)
     || acceptsBubbleTail(item)
     || (item.kind === "graphic" && !item.assetId && isBorderedGraphicStyle(item.style));

@@ -12,7 +12,13 @@ import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
 import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
-import { applyAddRotationPivot, applyEditRotationPivot, resolveRotateChange, rotateChangeSchema } from "./layerRotation";
+import {
+  applyAddRotationPivot,
+  applyEditRotationPivot,
+  resolveRotateChange,
+  rotateChangeSchema,
+  rotationPivotSchema,
+} from "./layerRotation";
 import { fitContainerChangeSchema } from "./containerFit";
 import { resolveFitContainerOperation } from "./containerGroupFit";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
@@ -55,8 +61,16 @@ const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, c
 }).partial().strict();
 const axis = z.enum(["x", "y"]);
 const coordinate = z.number().min(0).max(1);
-// X e Y señalan la esquina superior izquierda del grupo. La escala es un factor, con 1 como tamaño actual.
-const placement = { x: z.number().optional(), y: z.number().optional(), scale: z.number().positive().optional() };
+// X e Y señalan la esquina superior izquierda del grupo, scale es el factor proporcional y angle gira el bloque sobre pivot.
+const placement = {
+  x: z.number().optional(),
+  y: z.number().optional(),
+  scale: z.number().positive().optional(),
+  angle: z.number().min(-3600).max(3600).optional()
+    .describe("Giro relativo en grados (horario positivo) aplicado a todo el grupo alrededor de pivot."),
+  pivot: rotationPivotSchema.optional()
+    .describe("Punto de la caja envolvente del grupo que permanece inmóvil al girar (defecto center)."),
+};
 const retouchAction = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("clear-light"),
@@ -219,12 +233,13 @@ function applyGroupChange(doc: TemplateDocument, change: Extract<Change, { op: "
 
   const block = captureLayerGroup(source, group);
   if (change.name) block.name = change.name;
-  const { x, y, scale } = change;
+  const { x, y, scale, angle, pivot } = change;
   // Una copia local se desplaza 12 px para que se distinga. Un bloque de catálogo se centra si no se indica posición.
   const origin = change.op === "duplicate-group" ? layerSelectionBounds(block.layers) : null;
   const placement = origin
-    ? { x: x ?? origin.x + 12, y: y ?? origin.y + 12, scale }
-    : x !== undefined || y !== undefined || scale !== undefined ? { x, y, scale } : undefined;
+    ? { x: x ?? origin.x + 12, y: y ?? origin.y + 12, scale, angle, pivot }
+    : x !== undefined || y !== undefined || scale !== undefined || angle !== undefined || pivot !== undefined
+      ? { x, y, scale, angle, pivot } : undefined;
   return insertGroupBlock(doc, block, placement).document;
 }
 

@@ -45,7 +45,9 @@ const designKeys = new Set([
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
-  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFadeSide", "photoFadeAmount", "photoStickerWidth", "photoStickerColor",
+  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
+  "photoBrightness", "photoContrast", "photoSaturation",
+  "photoFadeSide", "photoFadeAmount", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
   "chartValues", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
@@ -147,6 +149,22 @@ export function foldDesignFields(set: Record<string, unknown>) {
   }
   if (typeof design.textHighlightOpacity === "number" && design.textHighlightOpacity > 1 && design.textHighlightOpacity <= 100) {
     design.textHighlightOpacity = design.textHighlightOpacity / 100;
+  }
+  // Normaliza la intensidad del acabado fotográfico si llegó como porcentaje (2..100) o texto con "%".
+  if (typeof design.photoFilterIntensity === "string") {
+    const parsed = Number(design.photoFilterIntensity.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.photoFilterIntensity = parsed;
+  }
+  if (typeof design.photoFilterIntensity === "number" && design.photoFilterIntensity > 1 && design.photoFilterIntensity <= 100) {
+    design.photoFilterIntensity = design.photoFilterIntensity / 100;
+  }
+  // Limpia el símbolo "%" en los ajustes básicos de brillo, contraste y saturación (-100..100).
+  for (const toneKey of ["photoBrightness", "photoContrast", "photoSaturation"] as const) {
+    const rawTone = design[toneKey];
+    if (typeof rawTone === "string") {
+      const parsed = Number(rawTone.trim().replace(/%$/, ""));
+      if (Number.isFinite(parsed)) design[toneKey] = parsed;
+    }
   }
   // Normaliza la opacidad de la sombra de silueta de foto si llegó como porcentaje (2..100) o texto numérico.
   if (typeof design.photoShadowOpacity === "string") {
@@ -267,6 +285,31 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
       next.pivot = set.pivot;
     }
     delete set.pivot;
+    const mappedPivot = normalizeRotationPivot(next.pivot);
+    if (mappedPivot) next.pivot = mappedPivot;
+    return;
+  }
+  if (hinted === "transform-group" || hinted === "duplicate-group" || hinted === "insert-group") {
+    for (const key of ["angle", "pivot"] as const) {
+      if (next[key] === undefined && set[key] !== undefined) {
+        next[key] = set[key];
+        delete set[key];
+      }
+    }
+    for (const alias of ["rotation", "degrees", "grados", "angulo", "ángulo"] as const) {
+      if (next.angle === undefined && next[alias] !== undefined) {
+        next.angle = next[alias];
+        delete next[alias];
+      }
+      if (next.angle === undefined && set[alias] !== undefined) {
+        next.angle = set[alias];
+        delete set[alias];
+      }
+    }
+    if (typeof next.angle === "string") {
+      const parsed = Number(next.angle.trim().replace(/(?:deg|°)$/i, ""));
+      if (Number.isFinite(parsed)) next.angle = parsed;
+    }
     const mappedPivot = normalizeRotationPivot(next.pivot);
     if (mappedPivot) next.pivot = mappedPivot;
     return;

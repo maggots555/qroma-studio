@@ -236,11 +236,11 @@ export function libraryPhoto(id: string) {
   return photoSamples.find((photo) => photo.id === id);
 }
 
-/** Medidas base de una foto transparente para proyectar su silueta visible al medir un diseño. */
+/** Medidas base de una foto decodificada (dimensiones naturales y silueta opaca si es transparente) al medir un diseño. */
 export type PhotoOpaqueMetrics = {
   width: number;
   height: number;
-  opaqueBounds: NormalizedOpaqueBounds;
+  opaqueBounds?: NormalizedOpaqueBounds;
 };
 
 /** Clave de caché para distinguir una foto original de su versión retocada con máscara. */
@@ -249,7 +249,7 @@ export function photoOpaqueKey(assetId: string, maskId: string | null) {
 }
 
 /**
- * Reúne las dimensiones naturales y los límites opacos normalizados de cada foto transparente pedida.
+ * Reúne las dimensiones naturales y, en recortes transparentes, los límites opacos normalizados de cada foto pedida.
  * Si la capa tiene máscara de retoque (`maskId`), analiza la versión ya enmascarada para reflejar
  * recortes con `clear-light` o pincel; si no, reutiliza la caché de `photoCard` y `loadImage`.
  */
@@ -267,15 +267,15 @@ export async function photoOpaqueMetrics(targets: readonly { assetId: string; ma
         const height = bitmap instanceof HTMLImageElement ? bitmap.naturalHeight : bitmap.height;
         if (!(width > 0) || !(height > 0)) return;
         const card = describeBitmap(bitmap, width, height);
-        if (card.opaqueBounds) result.set(key, { width, height, opaqueBounds: card.opaqueBounds });
+        result.set(key, { width, height, ...(card.opaqueBounds && { opaqueBounds: card.opaqueBounds }) });
         return;
       }
       const [card, image] = await Promise.all([photoCard(assetId), loadImage(assetId)]);
-      if (card.opaqueBounds && image.naturalWidth > 0 && image.naturalHeight > 0) {
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
         result.set(key, {
           width: image.naturalWidth,
           height: image.naturalHeight,
-          opaqueBounds: card.opaqueBounds,
+          ...(card.opaqueBounds && { opaqueBounds: card.opaqueBounds }),
         });
       }
     } catch {

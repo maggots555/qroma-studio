@@ -4805,6 +4805,113 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta borde de tarjeta, sombra corta, intensidad de filtro y ajustes de tono en una foto",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-tarjeta-tono-valida",
+        "revision": 0,
+        "name": "Foto tarjeta y tono",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "p1",
+            "name": "Retrato",
+            "kind": "photo",
+            "x": 120,
+            "y": 140,
+            "width": 640,
+            "height": 800,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#2a1d24",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-taza-cafe",
+            "maskId": null,
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.4,
+            "enhanced": false,
+            "reflection": false,
+            "shapeShadow": 0.45,
+            "editable": ["crop"],
+            "style": "photoRounded",
+            "design": {
+              "frameCut": 6,
+              "badgeBorderWidth": 4,
+              "badgeBorderColor": "#2a1d24",
+              "badgeBorderDash": "solid",
+              "shapeShadowColor": "#2a1d24",
+              "shadowStyle": "soft",
+              "photoFilter": "warm",
+              "photoFilterIntensity": 0.55,
+              "photoBrightness": 12,
+              "photoContrast": 8,
+              "photoSaturation": -10
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza ajustes de tono fotográfico en una capa de texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "foto-tono-en-texto-invalido",
+        "revision": 0,
+        "name": "Tono fotográfico en texto inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Título",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 500,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#000000",
+            "ink": "#ffffff",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "photoBrightness": 20
+            }
+          }
+        ]
+      }
     }
   ]
 }

@@ -55,7 +55,7 @@ export function BubbleOverlapNotice({
         const info = entry.kind === "photo" && entry.assetId
           ? metrics.get(photoOpaqueKey(entry.assetId, entry.maskId))
           : undefined;
-        const opaqueBounds = info
+        const opaqueBounds = info?.opaqueBounds
           ? (photoVisibleBounds(entry, info, info.opaqueBounds, entry.clipTo ? bounds : null) ?? undefined)
           : undefined;
         measured.push({ index, name: entry.name, kind: entry.kind, bounds, contentBox, opaqueBounds });

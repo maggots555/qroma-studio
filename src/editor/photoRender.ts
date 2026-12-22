@@ -1,6 +1,6 @@
 import { applyDuotoneToImageData, type PhotoDuotone } from "./photoDuotone";
 import { applyPhotoFadeToContext, type PhotoFadeConfig } from "./photoFade";
-import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay } from "./photoStyle";
+import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay, type PhotoToneAdjustments } from "./photoStyle";
 import { assets, decode } from "./storage";
 
 /** Mapa de bits ya decodificado o procesado en un lienzo auxiliar para dibujar en Konva. */
@@ -66,7 +66,8 @@ export function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 /**
  * Prepara la foto que se dibuja en pantalla y en el PNG. Devuelve la imagen original si no requiere retoque.
- * Aplica contraste, acabado fotográfico (incluido duotono por luminancia), máscara de retoque y velo de color
+ * Aplica contraste, acabado fotográfico con su intensidad (incluido duotono por luminancia),
+ * ajustes básicos de brillo/contraste/saturación, máscara de retoque y velo de color
  * respetando la transparencia real de la imagen (`source-atop`), para no pintar rectángulos sobre recortes PNG.
  */
 export async function renderPhoto(
@@ -76,9 +77,10 @@ export async function renderPhoto(
   filter?: PhotoFilter,
   overlay?: PhotoOverlay | null,
   duotone?: PhotoDuotone | null,
+  tone?: Partial<PhotoToneAdjustments> | null,
 ): Promise<Bitmap> {
   const image = await loadImage(id);
-  const cssFilter = photoCanvasFilter(enhance, filter);
+  const cssFilter = photoCanvasFilter(enhance, filter, tone ?? undefined);
   const hasOverlay = Boolean(overlay && overlay.opacity > 0);
   const hasDuotone = Boolean(duotone);
   if (!mask && !cssFilter && !hasOverlay && !hasDuotone) return image;
@@ -219,6 +221,8 @@ export function renderFramedPhotoSurface(
     flipY: boolean;
     clipFunc?: (ctx: CanvasRenderingContext2D) => void;
     borderSticker?: { width: number; color: string; isCoverPlain: boolean } | null;
+    /** Borde de tarjeta (`badgeBorderWidth` / `badgeBorderColor` / `badgeBorderDash`) trazado por dentro del marco. */
+    cardBorder?: { width: number; color: string; dash?: number[] } | null;
     /** Radio de desenfoque gaussiano en píxeles del anuncio (0 lo omite). */
     blur?: number;
     /** Configuración de desvanecimiento suave de bordes hacia transparente. */
@@ -227,7 +231,7 @@ export function renderFramedPhotoSurface(
 ): HTMLCanvasElement {
   const {
     frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
-    flipX, flipY, clipFunc, borderSticker, blur = 0, fade = null,
+    flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, fade = null,
   } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
@@ -297,9 +301,32 @@ export function renderFramedPhotoSurface(
     ctx.restore();
   }
 
-  // Aplica el desvanecimiento suave hacia transparente al final en coordenadas exactas del marco visible.
+  // Aplica el desvanecimiento suave hacia transparente antes del borde de tarjeta para que el marco quede nítido.
   if (fade) {
     applyPhotoFadeToContext(ctx, safeW, safeH, fade);
+  }
+
+  // Traza el borde de tarjeta siguiendo exactamente el contorno del marco (geométrico o caja rectangular).
+  if (cardBorder && cardBorder.width > 0) {
+    ctx.save();
+    ctx.strokeStyle = cardBorder.color;
+    ctx.lineJoin = "round";
+    if (cardBorder.dash) {
+      ctx.setLineDash(cardBorder.dash);
+      ctx.lineCap = "round";
+    }
+    if (clipFunc) {
+      // El clip exterior recorta la mitad externa del trazo doble, dejando exactamente `cardBorder.width` hacia adentro.
+      ctx.lineWidth = cardBorder.width * 2;
+      ctx.beginPath();
+      clipFunc(ctx);
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = cardBorder.width;
+      const half = cardBorder.width / 2;
+      ctx.strokeRect(half, half, Math.max(1, safeW - cardBorder.width), Math.max(1, safeH - cardBorder.width));
+    }
+    ctx.restore();
   }
 
   ctx.restore();

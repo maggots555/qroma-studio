@@ -7,7 +7,13 @@ import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
-import { photoFilters, photoOverlayLimits, photoStickerLimits } from "./photoStyle";
+import {
+  photoFilterIntensityLimits,
+  photoFilters,
+  photoOverlayLimits,
+  photoStickerLimits,
+  photoToneLimits,
+} from "./photoStyle";
 import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
@@ -29,8 +35,8 @@ export const layerDesignSchema = z.strictObject({
   endColor: hex.optional(),
   gradientFill: z.boolean().optional().describe("Activa el degradado lineal de dos colores en una cápsula, placa rectangular, forma vectorial rellena o capa de texto sin imagen (en texto va de ink a endColor)."),
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
-    .describe("Grosor del borde exterior en píxeles del diseño para un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
-  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de un distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
+    .describe("Grosor del borde exterior en píxeles del diseño para una foto, distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
+  badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de una foto, distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
   badgeBorderDash: z.enum(badgeBorderDashes)
     .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   lineDash: z.enum(ruleLineDashes)
@@ -68,9 +74,9 @@ export const layerDesignSchema = z.strictObject({
     .describe("Opacidad del resaltado por renglón en una capa de texto, de 0 (apagado) a 1.").optional(),
   textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
   textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
-  shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
+  shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de una foto, un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
   shadowStyle: z.enum(shadowStyles)
-    .describe("Estilo de sombra para texto, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
+    .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
     .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso y distintivos plain.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
@@ -84,6 +90,14 @@ export const layerDesignSchema = z.strictObject({
     .describe("Opacidad del velo de color sobre una foto, de 0 (apagado) a 1.").optional(),
   photoFilter: z.enum(photoFilters)
     .describe("Acabado de color en una foto: none, bw, warm, cool, contrast o duotone (sombras en photoOverlayColor y luces en endColor).").optional(),
+  photoFilterIntensity: number.min(photoFilterIntensityLimits.min).max(photoFilterIntensityLimits.max)
+    .describe("Intensidad del acabado photoFilter en una foto, de 0 (apagado) a 1 (efecto completo, defecto 1).").optional(),
+  photoBrightness: number.min(photoToneLimits.min).max(photoToneLimits.max)
+    .describe("Ajuste de brillo de una foto en porcentaje relativo, de -100 a 100 (0 conserva el original).").optional(),
+  photoContrast: number.min(photoToneLimits.min).max(photoToneLimits.max)
+    .describe("Ajuste de contraste de una foto en porcentaje relativo, de -100 a 100 (0 conserva el original).").optional(),
+  photoSaturation: number.min(photoToneLimits.min).max(photoToneLimits.max)
+    .describe("Ajuste de saturación de una foto en porcentaje relativo, de -100 a 100 (0 conserva el original; -100 desatura a grises).").optional(),
   // Desvanecimiento suave del canal alfa en un borde o viñeta radial para fundir una foto con cualquier fondo.
   photoFadeSide: z.enum(photoFadeSides)
     .describe("Dirección del desvanecimiento suave de bordes en una foto: none, bottom, top, left, right o radial.").optional(),

@@ -13,7 +13,7 @@ import { acceptsReflectionSettings } from "./photoReflection";
 import { acceptsLayerBlend, blendModes } from "./layerBlend";
 import { layerDesignSchema } from "./layerDesignSchema";
 import { scaledLayerDesign } from "./layerResize";
-import { acceptsPhotoStyle } from "./photoStyle";
+import { validatePhotoStyle } from "./photoStyle";
 import { validateBackdropBlur } from "./backdropBlur";
 import { validateChartDesign } from "./chartGeometry";
 import { validatePhotoFade } from "./photoFade";
@@ -127,7 +127,7 @@ export const layerSchema = z.object({
     .describe("Fuerza de la sombra de apoyo bajo una foto, de 0 a 1. 0 la apaga y 0.4 deja una sombra corta y suave.")
     .optional(),
   shapeShadow: number.min(shapeShadowLimits.min).max(shapeShadowLimits.max)
-    .describe("Fuerza de la sombra corta de un distintivo o una forma, de 0 a 1. 0 la apaga y 0.4 deja una sombra baja y suave.")
+    .describe("Fuerza de la sombra corta de una foto, un distintivo o una forma, de 0 a 1. 0 la apaga y 0.4 deja una sombra baja y suave.")
     .optional(),
   connector: connectorSchema.optional(),
   clipTo: id.nullable().optional().describe("Clave de una capa marco (texto, rectángulo, círculo, globo o forma rellena) que recorta esta capa a su interior."),
@@ -239,21 +239,12 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula, placa rectangular, forma vectorial rellena o capa de texto sin imagen" });
       }
-      // El borde exterior se aplica solo a distintivos rellenos, rectángulos gráficos, globos y formas vectoriales rellenas.
+      // El borde exterior se aplica a fotos, distintivos rellenos, rectángulos gráficos, globos y formas vectoriales rellenas.
       if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
-          message: "Usa el borde en una placa rellena, un rectángulo gráfico, un globo o una forma vectorial rellena sin imagen" });
+          message: "Usa el borde en una foto, una placa rellena, un rectángulo gráfico, un globo o una forma vectorial rellena sin imagen" });
       }
-      // El velo, el borde sticker y el acabado fotográfico pertenecen solo a capas de foto.
-      const photoField = item.design?.photoOverlayOpacity !== undefined ? "photoOverlayOpacity"
-        : item.design?.photoOverlayColor !== undefined ? "photoOverlayColor"
-        : item.design?.photoFilter !== undefined ? "photoFilter"
-        : item.design?.photoStickerWidth !== undefined ? "photoStickerWidth"
-        : item.design?.photoStickerColor !== undefined ? "photoStickerColor" : null;
-      if (photoField && !acceptsPhotoStyle(item)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "design", photoField],
-          message: "Usa el velo de color, el borde sticker y el acabado fotográfico solo en capas de foto" });
-      }
+      validatePhotoStyle(item, index, ctx);
       // La dirección y posición de la cola solo aplican a globos de diálogo, pensamiento o grito.
       const bubbleField = item.design?.bubbleTailSide !== undefined ? "bubbleTailSide"
         : item.design?.bubbleTailOffset !== undefined ? "bubbleTailOffset" : null;
@@ -270,9 +261,9 @@ export const documentSchema = z
       if (item.contactShadow !== undefined && item.kind !== "photo") {
         ctx.addIssue({ code: "custom", path: ["layers", index, "contactShadow"], message: "Usa la sombra de apoyo en una capa de foto" });
       }
-      // La sombra corta levanta una placa o una forma. En otro tipo no hay silueta a la que seguir.
+      // La sombra corta levanta una foto, una placa o una forma. En otro tipo no hay silueta a la que seguir.
       if (item.shapeShadow !== undefined && !acceptsShapeShadow(item)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "shapeShadow"], message: "Usa la sombra corta en un distintivo o una forma" });
+        ctx.addIssue({ code: "custom", path: ["layers", index, "shapeShadow"], message: "Usa la sombra corta en una foto, un distintivo o una forma" });
       }
       // El fondo no tiene nada debajo. Mezclarlo abre un hueco transparente en el PNG.
       if (item.blend !== undefined && !acceptsLayerBlend(item)) {

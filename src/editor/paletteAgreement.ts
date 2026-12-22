@@ -65,7 +65,7 @@ export function paintedColors(item: LayerData): string[] {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
   if (item.kind === "photo") {
-    // Una foto por sí sola no entra al acuerdo; si activa duotono, velo, borde sticker o sombra con color, sí se vigilan.
+    // Una foto por sí sola no entra al acuerdo; si activa duotono, velo, borde, sticker o sombras con color, sí se vigilan.
     const duotone = photoDuotoneProps(item);
     if (duotone) {
       add(duotone.dark);
@@ -75,7 +75,11 @@ export function paintedColors(item: LayerData): string[] {
     if (overlay) add(overlay.fill);
     const sticker = photoStickerProps(item);
     if (sticker) add(sticker.color);
+    if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
+      add(item.design?.badgeBorderColor ?? item.ink);
+    }
     if ((item.design?.photoShadowOpacity ?? 0) > 0) add(item.design?.photoShadowColor);
+    if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
     return colors;
   }
   if (item.kind === "background") {

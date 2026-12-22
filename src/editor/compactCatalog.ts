@@ -396,8 +396,8 @@ export function compactCatalogSchema(fullSchema: unknown) {
     if (!opName) continue;
     const { required, optional } = objectFields(variant);
     const values = extractFieldValues(props, defs, { skip: skipOpKey });
-    // Evita triplicar el arreglo de 9 pivotes en add y edit cuando rotate ya publica `pivot` en sus valores.
-    if (opName === "add" || opName === "edit") delete values.pivot;
+    // Evita repetir el arreglo de 9 pivotes en add, edit y operaciones de grupo cuando rotate ya publica `pivot`.
+    if (opName !== "rotate") delete values.pivot;
     // Para operaciones con `set` distinto de `layerSet` (como `style-word`), publica sus propios campos permitidos.
     const customSet = opName !== "edit" && opName !== "add" && props.set
       ? extractCustomSetFields(props.set, defs)

@@ -11,6 +11,7 @@ import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
 import { layerContentBounds, layerContentZones, type ContentZoneName } from "./shapeContentBox";
 import { photoVisibleBounds } from "./opaqueBounds";
+import { measurePhotoMetrics, photoMetricWarnings, type MeasuredPhoto, type PhotoMetricWarning } from "./photoMetrics";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
@@ -40,6 +41,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
+  | PhotoMetricWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -60,6 +62,8 @@ type MeasuredLayer = {
   innerMargins?: ContainerInnerMargins;
   /** Caja visible real sin píxeles transparentes en píxeles del anuncio, para capas photo con fondo recortado. */
   opaqueBounds?: Bounds;
+  /** Resolución nativa, factor de ampliación y porcentaje de recorte real de una capa de foto. */
+  photo?: MeasuredPhoto;
   /** Nombre del marco que recorta esta capa cuando `clipTo` está activo. */
   clipTo?: string;
   /** Índice interno del marco `clipTo` (usado para no marcar como cobertura las capas que rellenan una máscara de texto). */
@@ -260,9 +264,10 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         : null;
       const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
       const photoInfo = item.kind === "photo" && item.assetId ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
-      const opaqueBounds = photoInfo
+      const opaqueBounds = photoInfo?.opaqueBounds
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
+      const photo = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds) : null;
       const ruleLine = measuredRuleLine(item);
       const decorative = isDecorativeText(item);
       const layer: MeasuredLayer = {
@@ -270,12 +275,14 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         ...(contentBox && { contentBox: roundBox(contentBox) }),
         ...(contentZones && { contentZones }),
         ...(opaqueBounds && { opaqueBounds: roundBox(opaqueBounds) }),
+        ...(photo && { photo }),
         ...(clipFrame && { clipTo: clipFrame.name, clipToIndex: frameIndices.get(clipFrame.id) }),
         ...(ruleLine && { ruleLine }),
         ...(decorative && { decorative: true }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);
+      if (photo) warnings.push(...photoMetricWarnings(item, index, photo));
       const reference = { layer: item.name, index };
       // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
       const layerNode = drawnLayers.get(item.id);

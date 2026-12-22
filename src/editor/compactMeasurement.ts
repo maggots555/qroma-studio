@@ -43,7 +43,7 @@ export function compactMeasurementReport<
 // Códigos informativos de guía visual que no implican texto ilegible, recortado ni fuera de margen.
 const infoWarningCodes = new Set([
   "PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE", "ORPHAN_WORD", "DETACHED_UNIT",
-  "BUBBLE_OVERLAP", "CONNECTOR_CROSSING",
+  "BUBBLE_OVERLAP", "CONNECTOR_CROSSING", "PHOTO_HEAVY_CROP", "PHOTO_LOW_RES",
 ]);
 
 /**

@@ -1,7 +1,9 @@
-import { ClipboardPaste, Copy, Download, Group as GroupIcon, Ungroup } from "lucide-react";
+import { useState } from "react";
+import { ClipboardPaste, Copy, Download, Group as GroupIcon, RotateCw, Ungroup } from "lucide-react";
 import { NumberField } from "./NumberField";
 import type { GroupPlacement } from "./layerGroups";
 import type { Bounds } from "./layerLayout";
+import { rotationPivotLabels, rotationPivots, type RotationPivot } from "./layerRotation";
 import type { LayerGroup } from "./model";
 
 /** Muestra los grupos y las acciones de copiar o pegar en el panel de capas. */
@@ -33,7 +35,7 @@ export function GroupList({ groups, active, canCreate, clipboard, onCreate, onPa
   );
 }
 
-/** Edita el nombre y la geometría de un grupo, y permite llevárselo con sus capas editables. */
+/** Edita el nombre y la geometría de un grupo (posición, escala y giro), y permite llevárselo con sus capas editables. */
 export function GroupInspector({ group, bounds, locked, onRename, onTransform, onCopy, onExport, onUngroup }: {
   group: LayerGroup;
   bounds: Bounds;
@@ -44,6 +46,16 @@ export function GroupInspector({ group, bounds, locked, onRename, onTransform, o
   onExport: () => void;
   onUngroup: () => void;
 }) {
+  const [angle, setAngle] = useState(0);
+  const [pivot, setPivot] = useState<RotationPivot>("center");
+
+  /** Aplica el giro relativo sobre todas las capas del grupo manteniendo fijo el pivote elegido. */
+  function applyGroupRotation() {
+    if (locked || !Number.isFinite(angle) || angle === 0) return;
+    onTransform({ angle, pivot });
+    setAngle(0);
+  }
+
   return (
     <>
       <div className="selected-name group-selected-name">
@@ -74,6 +86,28 @@ export function GroupInspector({ group, bounds, locked, onRename, onTransform, o
             onChange={(width) => onTransform({ scale: width / bounds.width })} />
           <NumberField label="Alto del grupo" min={0.01} value={bounds.height}
             onChange={(height) => onTransform({ scale: height / bounds.height })} />
+        </fieldset>
+        <fieldset className="section-body" disabled={locked}>
+          {/* Gira todas las capas del grupo alrededor de un pivote común sin desalinear sus posiciones relativas. */}
+          <NumberField label="Girar grupo (°)" min={-3600} max={3600} value={angle} onChange={setAngle} />
+          <label>
+            Pivote del grupo
+            <select
+              aria-label="Pivote del grupo"
+              value={pivot}
+              onChange={(event) => {
+                const next = rotationPivots.find((option) => option === event.target.value);
+                if (next) setPivot(next);
+              }}
+            >
+              {rotationPivots.map((option) => (
+                <option key={option} value={option}>{rotationPivotLabels[option]}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="full" disabled={locked || angle === 0} onClick={applyGroupRotation}>
+            <RotateCw size={15} /> Aplicar giro
+          </button>
         </fieldset>
         {locked && <p className="layer-layout-hint">Desbloquea las capas del grupo para transformarlo.</p>}
       </section>

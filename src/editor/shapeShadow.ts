@@ -22,11 +22,11 @@ type ShadowLayer = Pick<LayerData, "kind" | "style">;
 
 /**
  * Indica si la capa puede apoyar una sombra corta.
- * Sirve en distintivos y en formas rellenas. Una foto ya tiene su sombra de apoyo,
- * el texto tiene la suya, y un patrón, una diagonal o un conector no tienen una placa que levantar.
+ * Sirve en fotos (como sombra de tarjeta sobre su marco), distintivos y formas rellenas.
+ * El texto tiene su propia sombra, y un patrón, una diagonal o un conector no tienen una placa que levantar.
  */
 export function acceptsShapeShadow(item: ShadowLayer) {
-  if (item.kind === "badge") return true;
+  if (item.kind === "badge" || item.kind === "photo") return true;
   if (item.kind !== "graphic" || item.style === "connector" || item.style === "spotlight" || item.style === "speedLines") return false;
   if (techDesignOf(item.style)) return false;
   if ((diagonalBandStyles as readonly string[]).includes(item.style)) return false;

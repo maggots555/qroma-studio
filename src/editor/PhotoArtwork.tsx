@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as CanvasImage, Rect, Shape, Text } from "react-konva";
 import { ContactShadow } from "./ContactShadow";
+import { clippedBorderDashPattern, shapeBorderGeometry } from "./badgeBorder";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
@@ -14,10 +15,13 @@ import {
   photoOverlayProps,
   photoStickerInset,
   photoStickerProps,
+  photoToneAdjustments,
   type PhotoFilter,
   type PhotoOverlay,
+  type PhotoToneAdjustments,
 } from "./photoStyle";
 import { photoUsesFramedBlur, shapeBlurRadius } from "./shapeBlur";
+import { shapeShadowProps } from "./shapeShadow";
 import { photoBitmapNodeName } from "./usePhotoCropGesture";
 
 /**
@@ -47,8 +51,42 @@ export function PhotoArtwork({
   const photoShadow = photoShadowProps(l);
   const photoFade = photoFadeProps(l);
   const framedBlur = photoUsesFramedBlur(l) ? shapeBlurRadius(l) : 0;
+  const cardBorderGeom = useMemo(() => {
+    if (!box || l.kind !== "photo") return null;
+    const geom = shapeBorderGeometry({ ...l, height: box.height });
+    if (!(geom.strokeWidth > 0) || !geom.stroke) return null;
+    // En marcos geométricos el trazo se dibuja al doble de grosor dentro del clip: compensa el hueco de guiones/puntos.
+    const dash = clipFunc
+      ? clippedBorderDashPattern(l.design?.badgeBorderDash, geom.strokeWidth)
+      : geom.dash;
+    return { width: geom.strokeWidth, color: geom.stroke, dash };
+  }, [
+    box?.height,
+    clipFunc,
+    l.kind,
+    l.style,
+    l.assetId,
+    l.width,
+    l.ink,
+    l.design?.badgeBorderWidth,
+    l.design?.badgeBorderColor,
+    l.design?.badgeBorderDash,
+  ]);
+  const cardShadow = useMemo(() => {
+    if (!box || l.kind !== "photo" || !(l.shapeShadow && l.shapeShadow > 0)) return null;
+    const props = shapeShadowProps(
+      l.shapeShadow,
+      l.width,
+      box.height,
+      { x: 1, y: 1 },
+      l.design?.shapeShadowColor,
+      l.design?.shadowStyle,
+    );
+    return Object.keys(props).length ? props : null;
+  }, [box?.height, l.kind, l.shapeShadow, l.width, l.design?.shapeShadowColor, l.design?.shadowStyle]);
   const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
-  const usesFramedBuffer = usesFramedShadow || Boolean(photoFade) || framedBlur > 0;
+  // La sombra corta de tarjeta también usa lienzo enmarcado para proyectarse fuera del recorte Konva sin cortarse.
+  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || framedBlur > 0;
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -100,6 +138,7 @@ export function PhotoArtwork({
       borderSticker: sticker && (clipFunc || l.fit === "cover")
         ? { width: sticker.width, color: sticker.color, isCoverPlain: !clipFunc && l.fit === "cover" }
         : null,
+      cardBorder: cardBorderGeom,
       blur: framedBlur,
       fade: photoFade,
     });
@@ -123,6 +162,7 @@ export function PhotoArtwork({
     clipFunc,
     sticker?.width,
     sticker?.color,
+    cardBorderGeom,
     framedBlur,
     photoFade?.side,
     photoFade?.amount,
@@ -203,6 +243,8 @@ export function PhotoArtwork({
   const openShadowBounds = Boolean(photoShadow && !usesFramedShadow);
 
   if (usesFramedBuffer && framedCanvas) {
+    // Si la foto activa sombra de tarjeta y sombra de silueta a la vez, dibuja la de tarjeta detrás sin anular ninguna.
+    const primaryShadow = photoShadow ? shadowProps : (cardShadow ?? {});
     return (
       <Group>
         <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
@@ -226,12 +268,21 @@ export function PhotoArtwork({
             )}
           </Group>
         </Group>
+        {cardShadow && photoShadow && (
+          <CanvasImage
+            image={framedCanvas}
+            width={l.width}
+            height={box.height}
+            listening={false}
+            {...cardShadow}
+          />
+        )}
         <CanvasImage
           name={photoBitmapNodeName}
           image={framedCanvas}
           width={l.width}
           height={box.height}
-          {...shadowProps}
+          {...primaryShadow}
         />
       </Group>
     );
@@ -319,11 +370,44 @@ export function PhotoArtwork({
           }}
         />
       )}
+      {cardBorderGeom && !clipFunc && (
+        // Dibuja el borde de tarjeta hacia adentro del marco rectangular respetando la franja del reflejo.
+        <Rect
+          x={cardBorderGeom.width / 2}
+          y={cardBorderGeom.width / 2}
+          width={Math.max(1, l.width - cardBorderGeom.width)}
+          height={Math.max(1, box.height - cardBorderGeom.width)}
+          stroke={cardBorderGeom.color}
+          strokeWidth={cardBorderGeom.width}
+          lineJoin="round"
+          dash={cardBorderGeom.dash}
+          lineCap={cardBorderGeom.dash ? "round" : undefined}
+          listening={false}
+        />
+      )}
+      {cardBorderGeom && clipFunc && (
+        // En marcos geométricos el clip recorta la mitad exterior del trazo doble, dejando el grosor exacto adentro.
+        <Shape
+          width={l.width}
+          height={l.height}
+          stroke={cardBorderGeom.color}
+          strokeWidth={cardBorderGeom.width * 2}
+          lineJoin="round"
+          dash={cardBorderGeom.dash}
+          lineCap={cardBorderGeom.dash ? "round" : undefined}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            clipFunc(context);
+            context.strokeShape(shape);
+          }}
+        />
+      )}
     </Group>
   );
 }
 
-/** Carga la combinación de foto, máscara, mejora, acabado y velo de esta capa mientras espera. */
+/** Carga la combinación de foto, máscara, mejora, acabado, tono básico y velo de esta capa mientras espera. */
 export function PhotoLayer({
   item: l,
   load,
@@ -337,6 +421,7 @@ export function PhotoLayer({
     filter?: PhotoFilter,
     overlay?: PhotoOverlay | null,
     duotone?: PhotoDuotone | null,
+    tone?: Partial<PhotoToneAdjustments> | null,
   ) => Promise<Bitmap>;
   /** Aviso opcional al terminar de decodificar la imagen (usado por máscaras tipográficas `TextMaskedGroup` y `BlurredGroup`). */
   onReady?: () => void;
@@ -344,13 +429,15 @@ export function PhotoLayer({
   const filter = l.design?.photoFilter;
   const overlay = photoOverlayProps(l);
   const duotone = photoDuotoneProps(l);
+  const tone = photoToneAdjustments(l);
   const key = [
     l.assetId,
     l.maskId,
     l.enhanced,
     filter ?? "none",
+    `${tone.filterIntensity}:${tone.brightness}:${tone.contrast}:${tone.saturation}`,
     overlay ? `${overlay.fill}@${overlay.opacity}` : "no-overlay",
-    duotone ? `${duotone.dark}->${duotone.light}` : "no-duotone",
+    duotone ? `${duotone.dark}->${duotone.light}@${duotone.intensity ?? 1}` : "no-duotone",
   ].join("|");
   const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
     null,
@@ -361,7 +448,7 @@ export function PhotoLayer({
   useEffect(() => {
     let alive = true;
     if (l.assetId)
-      load(l.assetId, l.maskId, l.enhanced, filter, overlay, duotone)
+      load(l.assetId, l.maskId, l.enhanced, filter, overlay, duotone, tone)
         .then((image) => {
           if (alive) {
             set({ key, image });
@@ -374,7 +461,23 @@ export function PhotoLayer({
     return () => {
       alive = false;
     };
-  }, [key, l.assetId, l.maskId, l.enhanced, filter, overlay?.fill, overlay?.opacity, duotone?.dark, duotone?.light, load]);
+  }, [
+    key,
+    l.assetId,
+    l.maskId,
+    l.enhanced,
+    filter,
+    tone.filterIntensity,
+    tone.brightness,
+    tone.contrast,
+    tone.saturation,
+    overlay?.fill,
+    overlay?.opacity,
+    duotone?.dark,
+    duotone?.light,
+    duotone?.intensity,
+    load,
+  ]);
   const image = loaded?.key === key ? loaded.image : null;
   return (
     <PhotoArtwork

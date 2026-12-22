@@ -114,6 +114,42 @@ function cleanCoord(value: number): number {
 }
 
 /**
+ * Devuelve la coordenada `(x, y)` en píxeles del anuncio correspondiente a `pivot`
+ * sobre una caja recta alineada a los ejes (por ejemplo la caja envolvente de un grupo).
+ */
+export function pivotPointOfBounds(
+  bounds: { x: number; y: number; width: number; height: number },
+  pivot: RotationPivot = "center",
+): { x: number; y: number } {
+  const { fx, fy } = pivotFractions[pivot];
+  return {
+    x: bounds.x + bounds.width * fx,
+    y: bounds.y + bounds.height * fy,
+  };
+}
+
+/**
+ * Gira un punto `(x, y)` en píxeles alrededor de un centro `pivot` el ángulo `angle` en grados
+ * (horario positivo, igual que Konva) devolviendo coordenadas limpias sin ruido de punto flotante.
+ */
+export function rotatePointAroundPivot(
+  point: { x: number; y: number },
+  pivot: { x: number; y: number },
+  angle: number,
+): { x: number; y: number } {
+  if (!angle) return { x: point.x, y: point.y };
+  const radians = (angle * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = point.x - pivot.x;
+  const dy = point.y - pivot.y;
+  return {
+    x: cleanCoord(pivot.x + dx * cos - dy * sin),
+    y: cleanCoord(pivot.y + dx * sin + dy * cos),
+  };
+}
+
+/**
  * Traduce un texto en español o inglés (como `"centro"`, `"topLeft"` o `"base"`)
  * al nombre canónico de `RotationPivot`, o devuelve `undefined` si no coincide.
  */

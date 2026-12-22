@@ -16,6 +16,7 @@ import { GraphicFillFields } from "./GraphicFillFields";
 import { BubbleFields } from "./BubbleFields";
 import { CardFitControl } from "./CardFitControl";
 import { FlipFields } from "./FlipFields";
+import { PhotoBorderFields } from "./PhotoBorderFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
@@ -144,8 +145,8 @@ function BackgroundFields({ item, change, palette }: FieldProps) {
   </>;
 }
 
-/** Cambia solo el recorte visual de una foto y ofrece ajustar el tamaño de sus esquinas. */
-function PhotoFrameFields({ item, change }: FieldProps) {
+/** Cambia el recorte visual de una foto, sus esquinas y el borde de tarjeta sobre el marco. */
+function PhotoFrameFields({ item, change, palette }: FieldProps) {
   const style = photoFrames.find(({ id }) => id === item.style)?.id ?? "plain";
   const adjustable = style === "photoRounded" || style === "photoChamfer";
   return <>
@@ -161,6 +162,7 @@ function PhotoFrameFields({ item, change }: FieldProps) {
     {adjustable && <DesignRange label="Tamaño de las esquinas" {...designLimits.frameCut}
       value={item.design?.frameCut ?? 18} unit=" %"
       onChange={(frameCut) => change({ design: { ...item.design, frameCut } })} />}
+    <PhotoBorderFields item={item} change={change} palette={palette} />
   </>;
 }
 
@@ -444,7 +446,7 @@ export function DesignFields({ item, change, patchLayers, palette, layers, fonts
   const diagonals = diagonalDesignOf(item);
   if (diagonals) return <DiagonalFields item={item} change={change} active={diagonals} />;
   if (item.kind === "background") return <BackgroundFields item={item} change={change} palette={palette} />;
-  if (item.kind === "photo") return <PhotoFrameFields item={item} change={change} />;
+  if (item.kind === "photo") return <PhotoFrameFields item={item} change={change} palette={palette} />;
   if (item.kind === "logo") return <BrandFields item={item} change={change} palette={palette} />;
   if (item.kind === "badge") return <StyleSelect options={badgeDesigns} value={item.style} pick={(style) => {
     // En un marco sin relleno, el texto blanco de una oferta nueva puede desaparecer sobre un fondo claro.

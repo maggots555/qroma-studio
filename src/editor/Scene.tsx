@@ -24,7 +24,7 @@ import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { photoDuotoneProps } from "./photoDuotone";
-import { photoOverlayProps } from "./photoStyle";
+import { photoOverlayProps, photoToneAdjustments } from "./photoStyle";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
@@ -430,7 +430,15 @@ export async function withRenderedScene<T>(
       try {
         images.set(
           l.id,
-          await renderPhoto(l.assetId, l.maskId, l.enhanced, l.design?.photoFilter, photoOverlayProps(l), photoDuotoneProps(l)),
+          await renderPhoto(
+            l.assetId,
+            l.maskId,
+            l.enhanced,
+            l.design?.photoFilter,
+            photoOverlayProps(l),
+            photoDuotoneProps(l),
+            photoToneAdjustments(l),
+          ),
         );
       } catch {
         throw Error("No se pudo cargar la imagen de «" + l.name + "».");

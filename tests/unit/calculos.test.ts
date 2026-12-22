@@ -45,7 +45,7 @@ import {
 import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "../../src/editor/textDecorative";
 import { anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox } from "../../src/editor/textAnchorSpan";
 import { coveredTextWarnings } from "../../src/editor/textCoverageWarning";
-import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument } from "../../src/editor/layerGroups";
+import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument, transformLayerGroup } from "../../src/editor/layerGroups";
 import { insetBox } from "../../src/editor/layerLayout";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
@@ -66,7 +66,7 @@ import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset 
 import { safeAreaForDocument } from "../../src/editor/safeArea";
 import { normalizedRatio, photoVisibleBounds } from "../../src/editor/opaqueBounds";
 import { resolveAddLayerIndex } from "../../src/editor/addLayerOrder";
-import { borderDashPattern } from "../../src/editor/badgeBorder";
+import { borderDashPattern, clippedBorderDashPattern } from "../../src/editor/badgeBorder";
 import { acceptsBadgeGradient, shapeFillProps } from "../../src/editor/gradientFill";
 import { editorialGraphicStyles, isEditorialGraphicStyle } from "../../src/editor/editorialGraphics";
 import { infographicGraphicStyles } from "../../src/editor/infographicGraphics";
@@ -103,7 +103,8 @@ import {
 import { garabatoMetadata, memeMetadata, photoFacings, photoMetadataOf } from "../../src/editor/garabatoMetadata";
 import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
-import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps } from "../../src/editor/photoStyle";
+import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps, photoToneAdjustments } from "../../src/editor/photoStyle";
+import { measurePhotoMetrics, photoMetricWarnings } from "../../src/editor/photoMetrics";
 import {
   acceptsPhotoShadow, photoShadowDefaults, photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps,
 } from "../../src/editor/photoShadow";
@@ -4308,4 +4309,137 @@ test("bloque 3: desvanecimiento, duotono y blur en fotos, gráfica de dona donut
   const fullDonut = donutChartGeometry(layer("graphic", "Dona 100%", { style: "donutChart", width: 200, height: 200, design: { chartValues: [100, 0] } }));
   assert.equal(fullDonut.slices.length, 1);
   assert.ok(fullDonut.slices[0].path.length > 40);
+});
+
+test("mejoras fotográficas: borde/sombra de tarjeta, intensidad/tono, giro de grupo y métricas de foto", () => {
+  // 1. Borde de tarjeta y sombra corta aceptados directamente en capas photo y vigilados por la paleta.
+  const cardPhoto = layer("photo", "Retrato", {
+    assetId: "studio-taza-cafe",
+    style: "photoRounded",
+    width: 400,
+    height: 500,
+    fit: "cover",
+    shapeShadow: 0.4,
+    design: {
+      frameCut: 6,
+      badgeBorderWidth: 4,
+      badgeBorderColor: "#2a1d24",
+      badgeBorderDash: "dashed",
+      shapeShadowColor: "#4e3f47",
+      shadowStyle: "hard",
+      photoFilter: "warm",
+      photoFilterIntensity: 0.5,
+      photoBrightness: 15,
+      photoContrast: -10,
+      photoSaturation: 20,
+    },
+  });
+  assert.equal(acceptsBadgeBorder(cardPhoto), true);
+  assert.equal(acceptsShapeShadow(cardPhoto), true);
+  assert.equal(shapeBorderGeometry(cardPhoto).strokeWidth, 4);
+  assert.ok(Array.isArray(shapeBorderGeometry(cardPhoto).dash));
+  // En marcos geométricos con clipFunc el trazo doble necesita un hueco > 2 * strokeWidth para que las tapas redondas no lo cierren.
+  const clippedDash = clippedBorderDashPattern("dashed", 5)!;
+  assert.ok(clippedDash[1] > 5 * 2);
+  const clippedDot = clippedBorderDashPattern("dotted", 5)!;
+  assert.ok(clippedDot[1] > 5 * 2);
+  assert.deepEqual(paintedColors(cardPhoto), ["#2a1d24", "#4e3f47"]);
+
+  // 2. Intensidad del acabado fotográfico y ajustes básicos de brillo, contraste y saturación.
+  const tone = photoToneAdjustments(cardPhoto);
+  assert.deepEqual(tone, { filterIntensity: 0.5, brightness: 15, contrast: -10, saturation: 20 });
+  const css = photoCanvasFilter(false, "warm", tone);
+  assert.ok(css.includes("sepia(0.14)"));
+  assert.ok(css.includes("brightness(1.15)"));
+  assert.ok(css.includes("contrast(0.9)"));
+  assert.ok(css.includes("saturate(1.2)"));
+  // Intensidad 0 apaga el filtro cálido sin alterar ajustes neutros.
+  assert.equal(photoCanvasFilter(false, "warm", { filterIntensity: 0 }), "");
+
+  // Duotono con intensidad 0.5 mezcla a mitad de camino entre original y mapa duotono; con 0 se desactiva.
+  const halfDuotone = photoDuotoneProps(layer("photo", "Mitad", {
+    design: { photoFilter: "duotone", photoFilterIntensity: 0.5, photoOverlayColor: "#000000", endColor: "#ffffff" },
+  }));
+  assert.deepEqual(halfDuotone, { dark: "#000000", light: "#ffffff", intensity: 0.5 });
+  const duoPixels = new Uint8ClampedArray([200, 100, 50, 255]);
+  applyDuotoneToImageData(duoPixels, halfDuotone!);
+  assert.ok(duoPixels[0] < 200 && duoPixels[0] > 100);
+  assert.equal(photoDuotoneProps(layer("photo", "Cero", {
+    design: { photoFilter: "duotone", photoFilterIntensity: 0 },
+  })), null);
+
+  // Normalización de porcentajes y alias en receta (photoFilterIntensity, tono y transform-group).
+  const normalized = normalizeRecipe({
+    name: "Foto y grupo",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [
+      {
+        op: "add", kind: "photo", name: "Foto",
+        set: { assetId: "studio-taza-cafe", photoFilter: "warm", photoFilterIntensity: "50%", photoBrightness: "+15%", photoSaturation: "-20%" },
+      },
+      { op: "transform-group", group: "Polaroid", grados: "-12°", pivot: "centro" },
+    ],
+  }) as {
+    changes: [
+      { set: { design?: { photoFilterIntensity?: number; photoBrightness?: number; photoSaturation?: number } } },
+      { angle?: number; pivot?: string },
+    ];
+  };
+  assert.equal(normalized.changes[0].set.design?.photoFilterIntensity, 0.5);
+  assert.equal(normalized.changes[0].set.design?.photoBrightness, 15);
+  assert.equal(normalized.changes[0].set.design?.photoSaturation, -20);
+  assert.equal(normalized.changes[1].angle, -12);
+  assert.equal(normalized.changes[1].pivot, "center");
+
+  // 3. Rotación rígida de grupo: girar +15° y luego -15° sobre center preserva distancias exactas y vuelve al origen.
+  const baseDoc = blank("Polaroid", 1080, 1350);
+  const frame = layer("graphic", "Marco", { x: 200, y: 300, width: 400, height: 500 });
+  const inner = layer("photo", "Foto", { x: 220, y: 320, width: 360, height: 380, assetId: "studio-taza-cafe" });
+  const caption = layer("text", "Pie", { x: 220, y: 720, width: 360, height: 60, text: "recuerdo" });
+  const grouped = createLayerGroup({ ...baseDoc, layers: [...baseDoc.layers, frame, inner, caption] }, [frame.id, inner.id, caption.id], "Polaroid");
+  const rotated = transformLayerGroup(grouped.document, grouped.group, { angle: 15, pivot: "center" });
+  const rotFrame = rotated.layers.find((entry) => entry.id === frame.id)!;
+  const rotInner = rotated.layers.find((entry) => entry.id === inner.id)!;
+  const rotCaption = rotated.layers.find((entry) => entry.id === caption.id)!;
+  assert.equal(rotFrame.rotation, 15);
+  assert.equal(rotInner.rotation, 15);
+  assert.equal(rotCaption.rotation, 15);
+  // La distancia entre los orígenes de Marco y Pie (20, 420) permanece invariante bajo rotación rígida.
+  assert.ok(Math.abs(Math.hypot(rotCaption.x - rotFrame.x, rotCaption.y - rotFrame.y) - Math.hypot(20, 420)) < 0.05);
+  const restored = transformLayerGroup(rotated, grouped.group, { angle: -15, pivot: "center" });
+  const backInner = restored.layers.find((entry) => entry.id === inner.id)!;
+  assert.ok(Math.abs(backInner.x - inner.x) < 0.05);
+  assert.ok(Math.abs(backInner.y - inner.y) < 0.05);
+  assert.equal(backInner.rotation, 0);
+
+  // 4. Métricas de resolución y recorte efectivo de fotos + avisos informativos sin falsos positivos en garabatos.
+  const balanced = measurePhotoMetrics(
+    layer("photo", "Bien", { width: 480, height: 854, fit: "cover" }),
+    { width: 576, height: 1024 },
+  )!;
+  assert.equal(balanced.naturalWidth, 576);
+  assert.equal(balanced.naturalHeight, 1024);
+  assert.ok(balanced.scaleFactor < 1);
+  assert.ok(balanced.croppedPercent < 5);
+  assert.deepEqual(photoMetricWarnings({ name: "Bien", fit: "cover", photoZoom: 1 }, 1, balanced), []);
+
+  // Foto vertical 576×1024 forzada en caja ancha 1000×400 con cover dispara PHOTO_HEAVY_CROP y PHOTO_LOW_RES.
+  const stretched = measurePhotoMetrics(
+    layer("photo", "Estirada", { width: 1000, height: 400, fit: "cover" }),
+    { width: 576, height: 1024 },
+  )!;
+  assert.ok(stretched.croppedPercent > 70);
+  assert.ok(stretched.scaleFactor > 1.7);
+  const warnings = photoMetricWarnings({ name: "Estirada", fit: "cover", photoZoom: 1 }, 2, stretched);
+  assert.deepEqual(warnings.map((w) => w.code), ["PHOTO_HEAVY_CROP", "PHOTO_LOW_RES"]);
+  assert.equal(warnings.every((w) => isInfoWarning(w)), true);
+
+  // Garabato transparente con photoZoom 1.25 recorta solo aire transparente fuera de opaqueBounds -> 0 avisos.
+  const doodle = measurePhotoMetrics(
+    layer("photo", "Garabato", { width: 240, height: 240, fit: "contain", photoZoom: 1.25 }),
+    { width: 512, height: 512 },
+    { left: 0.15, top: 0.12, right: 0.85, bottom: 0.88 },
+  )!;
+  assert.equal(doodle.croppedPercent, 0);
+  assert.deepEqual(photoMetricWarnings({ name: "Garabato", fit: "contain", photoZoom: 1.25 }, 3, doodle), []);
 });

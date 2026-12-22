@@ -4,12 +4,13 @@ import { detachClipTargets, remapClipTarget, updateClipReferences } from "./laye
 export { updateClipReferences };
 import { layerSelectionBounds } from "./layerLayout";
 import { scaledLayerDesign } from "./layerResize";
+import { pivotPointOfBounds, rotatePointAroundPivot, type RotationPivot } from "./layerRotation";
 import { blank, groupNameSchema, kindNames, uid, type LayerData, type LayerGroup, type TemplateDocument } from "./model";
 
 /** Capas de una copia, ordenadas de atrás hacia delante y con sus recursos de imagen. */
 export type GroupBlock = { name: string; layers: LayerData[] };
-/** Posición de la esquina superior izquierda en píxeles y factor de escala proporcional. */
-export type GroupPlacement = { x?: number; y?: number; scale?: number };
+/** Posición de la esquina superior izquierda en píxeles, escala proporcional y giro relativo alrededor del pivote del grupo. */
+export type GroupPlacement = { x?: number; y?: number; scale?: number; angle?: number; pivot?: RotationPivot };
 
 /** Devuelve las capas de un grupo en el orden de dibujo de la plantilla. */
 export function groupLayers(doc: TemplateDocument, group: LayerGroup): LayerData[] {
@@ -93,15 +94,26 @@ export function removeLayerFromDocument(doc: TemplateDocument, id: string): Temp
   };
 }
 
-/** Coloca las capas con una escala uniforme alrededor de la esquina de la caja que las contiene. */
+/** Limpia ruido de punto flotante en un ángulo en grados tras sumar un giro de grupo. */
+function cleanGroupAngle(value: number): number {
+  const nearestInt = Math.round(value);
+  if (Math.abs(value - nearestInt) < 1e-6) return nearestInt === 0 ? 0 : nearestInt;
+  const rounded = Number(value.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** Coloca las capas con una escala uniforme y un giro rígido opcional alrededor del pivote de la caja del grupo. */
 function placeLayers(layers: LayerData[], placement: GroupPlacement, references = layers): LayerData[] {
   const bounds = layerSelectionBounds(layers, references);
   if (!bounds) throw Error("El grupo está vacío.");
-  const { x = bounds.x, y = bounds.y, scale = 1 } = placement;
-  if (![x, y, scale].every(Number.isFinite) || scale <= 0) throw Error("La posición debe ser numérica y la escala mayor que cero.");
-  if (x === bounds.x && y === bounds.y && scale === 1) return layers;
+  const { x = bounds.x, y = bounds.y, scale = 1, angle = 0, pivot = "center" } = placement;
+  if (![x, y, scale, angle].every(Number.isFinite) || scale <= 0) {
+    throw Error("La posición y el ángulo deben ser numéricos y la escala mayor que cero.");
+  }
+  if (Math.abs(angle) > 3600) throw Error("El ángulo del grupo debe estar entre -3600 y 3600 grados.");
+  if (x === bounds.x && y === bounds.y && scale === 1 && angle === 0) return layers;
 
-  return layers.map((item) => {
+  const movedAndScaled = layers.map((item) => {
     const width = item.width * scale;
     const height = item.height * scale;
     const hasText = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
@@ -128,6 +140,25 @@ function placeLayers(layers: LayerData[], placement: GroupPlacement, references 
       ...(wordStyles && words && { wordStyles: { ...wordStyles, words } }),
       // Los grosores guardados en píxeles (contorno, borde y sticker) escalan junto con el grupo.
       ...(design !== item.design && { design }),
+    };
+  });
+
+  if (angle === 0) return movedAndScaled;
+
+  // Calcula el pivote sobre la caja envolvente ya escalada/desplazada y rota rígidamente cada miembro.
+  // Así una polaroid (marco + foto + pie) o cualquier collage conserva distancias y ángulos exactos.
+  const updatedById = new Map(movedAndScaled.map((item) => [item.id, item]));
+  const updatedReferences = references.map((item) => updatedById.get(item.id) ?? item);
+  const groupBounds = layerSelectionBounds(movedAndScaled, updatedReferences);
+  if (!groupBounds) return movedAndScaled;
+  const origin = pivotPointOfBounds(groupBounds, pivot);
+  return movedAndScaled.map((item) => {
+    const rotatedOrigin = rotatePointAroundPivot({ x: item.x, y: item.y }, origin, angle);
+    return {
+      ...item,
+      x: rotatedOrigin.x,
+      y: rotatedOrigin.y,
+      rotation: cleanGroupAngle(item.rotation + angle),
     };
   });
 }

@@ -6,6 +6,7 @@ import { defaultDuotoneDark, defaultDuotoneLight } from "./photoDuotone";
 import { PhotoDuotoneFields } from "./PhotoDuotoneFields";
 import { PhotoFadeFields } from "./PhotoFadeFields";
 import { PhotoShadowFields } from "./PhotoShadowFields";
+import { PhotoToneFields } from "./PhotoToneFields";
 import {
   defaultPhotoOverlayColor,
   defaultPhotoStickerColor,
@@ -62,6 +63,7 @@ export function PhotoStyleFields({
           ))}
         </select>
       </label>
+      <PhotoToneFields item={item} patch={patch} />
       <PhotoDuotoneFields item={item} patch={patch} palette={palette} />
       <PhotoFadeFields item={item} patch={patch} />
       <DesignRange

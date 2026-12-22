@@ -5205,6 +5205,78 @@ test("inspector permite desvanecimiento, duotono y blur en fotos, gráfica de do
   expect(savedTitle.design?.textOutlineWidth).toBe(4);
 });
 
+test("inspector permite borde y sombra de tarjeta en foto, intensidad/tono básico y girar un grupo completo", async ({ page }) => {
+  const doc = blank("Fotos y giro de grupo", 1000, 1000, "#fbf5ec");
+  const photo = layer("photo", "Retrato tarjeta", {
+    x: 200, y: 180, width: 420, height: 480, assetId: "studio-taza-cafe", fit: "cover", style: "photoRounded",
+    design: { frameCut: 6 },
+  });
+  const caption = layer("text", "Pie de foto", {
+    x: 200, y: 680, width: 420, height: 60, text: "recuerdo", font: "Inter Variable", fontSize: 28, ink: "#2a1d24", align: "center",
+  });
+  doc.layers.push(photo, caption);
+  doc.groups = [{ id: "g-polaroid", name: "Polaroid", layerIds: [photo.id, caption.id] }];
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "foto-tarjeta-grupo.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto: acabado cálido al 45 %, brillo +15, contraste +10, saturación -15, borde de tarjeta y sombra corta.
+  await page.getByRole("button", { name: "Retrato tarjeta", exact: true }).click();
+  await inspector.getByLabel("Acabado de color").selectOption("warm");
+  await inspector.getByRole("slider", { name: "Intensidad del acabado" }).fill("45");
+  await inspector.getByRole("slider", { name: "Brillo", exact: true }).fill("15");
+  await inspector.getByRole("slider", { name: "Contraste", exact: true }).fill("10");
+  await inspector.getByRole("slider", { name: "Saturación", exact: true }).fill("-15");
+  await inspector.getByRole("slider", { name: "Borde de la foto" }).fill("6");
+  await inspector.getByLabel("Estilo de borde de foto").selectOption("dashed");
+  await inspector.getByLabel("Color del borde de foto").fill("#2a1d24");
+  await inspector.getByRole("slider", { name: "Sombra corta" }).fill("50");
+  await inspector.getByLabel("Estilo de sombra corta").selectOption("hard");
+  await inspector.getByLabel("Color de la sombra corta").fill("#8c4a6b");
+
+  // 2. Grupo: selecciona el grupo Polaroid y lo gira 15 grados alrededor de su centro.
+  await page.getByRole("button", { name: "Seleccionar grupo Polaroid", exact: true }).click();
+  const angleInput = inspector.getByLabel("Girar grupo (°)", { exact: true });
+  await angleInput.fill("15");
+  await angleInput.press("Enter");
+  await inspector.getByRole("button", { name: "Aplicar giro", exact: true }).click();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Retrato tarjeta")!;
+  const savedCaption = exported.layers.find((entry) => entry.name === "Pie de foto")!;
+
+  expect(savedPhoto.design?.photoFilter).toBe("warm");
+  expect(savedPhoto.design?.photoFilterIntensity).toBeCloseTo(0.45, 2);
+  expect(savedPhoto.design?.photoBrightness).toBe(15);
+  expect(savedPhoto.design?.photoContrast).toBe(10);
+  expect(savedPhoto.design?.photoSaturation).toBe(-15);
+  expect(savedPhoto.design?.badgeBorderWidth).toBe(6);
+  expect(savedPhoto.design?.badgeBorderDash).toBe("dashed");
+  expect(savedPhoto.design?.badgeBorderColor).toBe("#2a1d24");
+  expect(savedPhoto.shapeShadow).toBeCloseTo(0.5, 2);
+  expect(savedPhoto.design?.shadowStyle).toBe("hard");
+  expect(savedPhoto.design?.shapeShadowColor).toBe("#8c4a6b");
+  // Ambas capas del grupo giraron 15° conservando exactamente su distancia original (500 px en Y).
+  expect(savedPhoto.rotation).toBe(15);
+  expect(savedCaption.rotation).toBe(15);
+  expect(Math.hypot(savedCaption.x - savedPhoto.x, savedCaption.y - savedPhoto.y)).toBeCloseTo(500, 1);
+});
+
 
 
 

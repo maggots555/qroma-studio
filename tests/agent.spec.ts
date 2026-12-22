@@ -6553,6 +6553,152 @@ test("el MCP renderiza duotono, desvanecimiento y blur en fotos, gráfica donutC
   }
 });
 
+test("el MCP pinta borde y sombra de tarjeta en foto, regula intensidad/tono, gira grupos y reporta métricas de foto", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Fotos tarjeta y grupo MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#fbf5ec" },
+      changes: [
+        {
+          op: "add", kind: "photo", name: "Foto tarjeta",
+          set: {
+            x: 120, y: 120, width: 360, height: 420, assetId: "studio-taza-cafe", fit: "cover",
+            style: "photoRounded", shapeShadow: 0.75,
+            design: {
+              frameCut: 6,
+              badgeBorderWidth: 10,
+              badgeBorderColor: "#c8374b",
+              shapeShadowColor: "#2a1d24",
+              shadowStyle: "hard",
+              photoFilter: "warm",
+              photoFilterIntensity: 0.5,
+              photoBrightness: 20,
+              photoContrast: 10,
+              photoSaturation: -40,
+            },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Pie tarjeta",
+          set: { x: 120, y: 556, width: 360, height: 54, text: "Nota", font: "Inter Variable", fontSize: 24, ink: "#2a1d24", align: "center" },
+        },
+        { op: "group", name: "Polaroid", layers: ["Foto tarjeta", "Pie tarjeta"] },
+        { op: "transform-group", group: "Polaroid", angle: 12, pivot: "center" },
+        {
+          op: "add", kind: "photo", name: "Foto muy recortada",
+          set: { x: 560, y: 160, width: 380, height: 120, assetId: "studio-taza-cafe", fit: "cover", photoZoom: 3 },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as {
+      layers: Array<{ name: string; photo?: { naturalWidth: number; naturalHeight: number; scaleFactor: number; croppedPercent: number; visibleAreaPercent: number } }>;
+      warnings: Array<{ code: string; layer?: string; severity?: string }>;
+    };
+    const measuredCard = report.layers.find((entry) => entry.name === "Foto tarjeta");
+    const measuredCropped = report.layers.find((entry) => entry.name === "Foto muy recortada");
+    expect(measuredCard?.photo?.naturalWidth).toBeGreaterThan(100);
+    expect(measuredCard?.photo?.naturalHeight).toBeGreaterThan(100);
+    expect(measuredCropped?.photo?.croppedPercent).toBeGreaterThanOrEqual(45);
+    expect(report.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PHOTO_HEAVY_CROP", layer: "Foto muy recortada", severity: "info" }),
+    ]));
+
+    // Compone diseño con borde/sombra/tono vs control sin borde ni sombra para verificar el render real en PNG.
+    const [composed, control] = await Promise.all([
+      client.callTool({ name: "qroma_componer", arguments: { receta } }),
+      client.callTool({
+        name: "qroma_componer",
+        arguments: {
+          receta: {
+            name: "Control foto plana",
+            base: { type: "blank", width: 1000, height: 1000, color: "#fbf5ec" },
+            changes: [
+              {
+                op: "add", kind: "photo", name: "Foto tarjeta",
+                set: {
+                  x: 120, y: 120, width: 360, height: 420, assetId: "studio-taza-cafe", fit: "cover",
+                  style: "photoRounded", design: { frameCut: 6 },
+                },
+              },
+              {
+                op: "add", kind: "text", name: "Pie tarjeta",
+                set: { x: 120, y: 556, width: 360, height: 54, text: "Nota", font: "Inter Variable", fontSize: 24, ink: "#2a1d24", align: "center" },
+              },
+              { op: "group", name: "Polaroid", layers: ["Foto tarjeta", "Pie tarjeta"] },
+              { op: "transform-group", group: "Polaroid", angle: 12, pivot: "center" },
+            ],
+          },
+        },
+      }),
+    ]);
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    expect(control.isError, JSON.stringify(control.content)).not.toBe(true);
+    const composedData = toolData(composed);
+    const controlData = toolData(control);
+    if (typeof composedData.qroma !== "string" || typeof composedData.png !== "string" || typeof controlData.png !== "string") {
+      throw Error("Faltaron los archivos exportados de la prueba fotográfica MCP.");
+    }
+    dirs.push(dirname(composedData.qroma), dirname(controlData.png));
+
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composedData.qroma))["template.json"])) as TemplateDocument;
+    const savedPhoto = savedDoc.layers.find((entry) => entry.name === "Foto tarjeta")!;
+    const savedCaption = savedDoc.layers.find((entry) => entry.name === "Pie tarjeta")!;
+    expect(savedPhoto.rotation).toBe(12);
+    expect(savedCaption.rotation).toBe(12);
+    expect(Math.hypot(savedCaption.x - savedPhoto.x, savedCaption.y - savedPhoto.y)).toBeCloseTo(436, 1);
+    expect(savedPhoto.design?.badgeBorderWidth).toBe(10);
+    expect(savedPhoto.design?.photoFilterIntensity).toBe(0.5);
+    expect(savedPhoto.design?.photoBrightness).toBe(20);
+    expect(savedPhoto.shapeShadow).toBe(0.75);
+
+    // Verifica en píxeles que el borde rojo (#c8374b) y la sombra oscura (#2a1d24) aparecen en la zona de la tarjeta.
+    const fxB64 = (await readFile(composedData.png)).toString("base64");
+    const ctrlB64 = (await readFile(controlData.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const pixelCheck = await page.evaluate(async ([fx, ctrl]) => {
+      async function loadCtx(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx;
+      }
+      const fxCtx = await loadCtx(fx);
+      const ctrlCtx = await loadCtx(ctrl);
+      const regionFx = fxCtx.getImageData(60, 80, 480, 520).data;
+      const regionCtrl = ctrlCtx.getImageData(60, 80, 480, 520).data;
+      let redBorderPixels = 0;
+      let darkShadowAdded = 0;
+      let shiftedInteriorPixels = 0;
+      for (let i = 0; i < regionFx.length; i += 4) {
+        if (regionFx[i] > 175 && regionFx[i + 1] < 80 && regionFx[i + 2] < 100) redBorderPixels += 1;
+        const fxLuma = regionFx[i] + regionFx[i + 1] + regionFx[i + 2];
+        const ctrlLuma = regionCtrl[i] + regionCtrl[i + 1] + regionCtrl[i + 2];
+        // Píxeles que antes eran fondo crema claro (#fbf5ec -> 732) y quedaron oscurecidos por la sombra corta dura (~263).
+        if (ctrlLuma > 680 && ctrlLuma - fxLuma > 300) darkShadowAdded += 1;
+        // Píxeles interiores de la foto cuyo tono cambió por brillo/contraste/saturación/acabado cálido.
+        if (ctrlLuma < 650 && Math.abs(fxLuma - ctrlLuma) > 24) shiftedInteriorPixels += 1;
+      }
+      return { redBorderPixels, darkShadowAdded, shiftedInteriorPixels };
+    }, [fxB64, ctrlB64]);
+    expect(pixelCheck.redBorderPixels).toBeGreaterThan(4000);
+    expect(pixelCheck.darkShadowAdded).toBeGreaterThan(2000);
+    expect(pixelCheck.shiftedInteriorPixels).toBeGreaterThan(5000);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

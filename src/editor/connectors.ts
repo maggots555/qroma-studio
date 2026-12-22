@@ -468,7 +468,7 @@ export function patchConnectorStyle(item: LayerData, patch: Partial<LayerData>):
   // Si el cambio pide la sombra en una capa que no la admite, se rechaza para no guardarla en silencio.
   if (next.shapeShadow !== undefined && !acceptsShapeShadow(next)) {
     if (Object.hasOwn(patch, "shapeShadow")) {
-      throw Error("Usa la sombra corta en un distintivo o una forma.");
+      throw Error("Usa la sombra corta en una foto, un distintivo o una forma.");
     }
     delete next.shapeShadow;
   }
