@@ -42,7 +42,7 @@ const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "padding",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
@@ -289,7 +289,7 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     if (mappedPivot) next.pivot = mappedPivot;
     return;
   }
-  if (hinted === "transform-group" || hinted === "duplicate-group" || hinted === "insert-group") {
+  if (hinted === "transform-group" || hinted === "duplicate-group" || hinted === "insert-group" || hinted === "transform-layers") {
     for (const key of ["angle", "pivot"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {
         next[key] = set[key];

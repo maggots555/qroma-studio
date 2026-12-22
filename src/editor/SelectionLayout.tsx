@@ -7,6 +7,7 @@ import { IconBtn } from "./LayerPanels";
 import type { LayerLayoutAction } from "./layerLayout";
 import type { LayerData } from "./model";
 import { SelectionCardFit } from "./SelectionCardFit";
+import { SelectionTransformFields } from "./SelectionTransformFields";
 
 // Estos botones alinean los bordes y centros de las capas en el eje indicado por el icono.
 const alignments = [
@@ -64,12 +65,19 @@ export function SelectionLayout({
         {!canDistribute && <p className="layer-layout-hint">Selecciona al menos tres capas.</p>}
       </section>
       {selectedLayers && layers && patchLayers && (
-        <SelectionCardFit
-          selectedLayers={selectedLayers}
-          layers={layers}
-          fontsReady={fontsReady}
-          patchLayers={patchLayers}
-        />
+        <>
+          <SelectionTransformFields
+            selectedLayers={selectedLayers}
+            layers={layers}
+            patchLayers={patchLayers}
+          />
+          <SelectionCardFit
+            selectedLayers={selectedLayers}
+            layers={layers}
+            fontsReady={fontsReady}
+            patchLayers={patchLayers}
+          />
+        </>
       )}
     </>
   );

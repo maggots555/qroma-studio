@@ -1,5 +1,6 @@
 import { normalizedRatio, type NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoSamples } from "./photoCatalog";
+import { extractDominantColors } from "./photoPalette";
 import { renderPhoto } from "./photoRender";
 import { loadImage, surface } from "./Scene";
 
@@ -17,6 +18,8 @@ export type PhotoCard = {
   crop: PhotoCrop;
   /** Límites visibles sin píxeles transparentes (0 a 1 de la imagen original), solo en recortes transparentes. */
   opaqueBounds?: NormalizedOpaqueBounds;
+  /** Hasta 4 colores hex dominantes representativos de la imagen, separados perceptualmente en OKLab. */
+  dominantColors?: string[];
 };
 
 // El análisis usa una muestra chica. Los factores de 0 a 1 no cambian al reducir la foto.
@@ -132,6 +135,7 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   const border = borderPixels(sample);
   const background = backgroundOf(border);
   const reference = referenceColor(border);
+  const dominantColors = extractDominantColors(sample, 4);
   let minX = sample.width;
   let minY = sample.height;
   let maxX = -1;
@@ -147,7 +151,12 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   }
   // Sin un motivo distinto del borde, el centro y el zoom 1 dejan la foto como está.
   if (maxX < minX || maxY < minY) {
-    return { background, note: notes[background], crop: { focusX: 0.5, focusY: 0.5, photoZoom: 1 } };
+    return {
+      background,
+      note: notes[background],
+      crop: { focusX: 0.5, focusY: 0.5, photoZoom: 1 },
+      ...(dominantColors.length && { dominantColors }),
+    };
   }
   const boxWidth = maxX - minX + 1;
   const boxHeight = maxY - minY + 1;
@@ -171,6 +180,7 @@ export function describePhoto(pixels: ImageData): PhotoCard {
       photoZoom,
     },
     ...(opaqueBounds && { opaqueBounds }),
+    ...(dominantColors.length && { dominantColors }),
   };
 }
 
@@ -236,11 +246,12 @@ export function libraryPhoto(id: string) {
   return photoSamples.find((photo) => photo.id === id);
 }
 
-/** Medidas base de una foto decodificada (dimensiones naturales y silueta opaca si es transparente) al medir un diseño. */
+/** Medidas base de una foto decodificada (dimensiones naturales, colores dominantes y silueta opaca si es transparente). */
 export type PhotoOpaqueMetrics = {
   width: number;
   height: number;
   opaqueBounds?: NormalizedOpaqueBounds;
+  dominantColors?: string[];
 };
 
 /** Clave de caché para distinguir una foto original de su versión retocada con máscara. */
@@ -249,7 +260,7 @@ export function photoOpaqueKey(assetId: string, maskId: string | null) {
 }
 
 /**
- * Reúne las dimensiones naturales y, en recortes transparentes, los límites opacos normalizados de cada foto pedida.
+ * Reúne las dimensiones naturales, colores dominantes y, en recortes transparentes, los límites opacos normalizados.
  * Si la capa tiene máscara de retoque (`maskId`), analiza la versión ya enmascarada para reflejar
  * recortes con `clear-light` o pincel; si no, reutiliza la caché de `photoCard` y `loadImage`.
  */
@@ -267,7 +278,12 @@ export async function photoOpaqueMetrics(targets: readonly { assetId: string; ma
         const height = bitmap instanceof HTMLImageElement ? bitmap.naturalHeight : bitmap.height;
         if (!(width > 0) || !(height > 0)) return;
         const card = describeBitmap(bitmap, width, height);
-        result.set(key, { width, height, ...(card.opaqueBounds && { opaqueBounds: card.opaqueBounds }) });
+        result.set(key, {
+          width,
+          height,
+          ...(card.opaqueBounds && { opaqueBounds: card.opaqueBounds }),
+          ...(card.dominantColors?.length && { dominantColors: card.dominantColors }),
+        });
         return;
       }
       const [card, image] = await Promise.all([photoCard(assetId), loadImage(assetId)]);
@@ -276,6 +292,7 @@ export async function photoOpaqueMetrics(targets: readonly { assetId: string; ma
           width: image.naturalWidth,
           height: image.naturalHeight,
           ...(card.opaqueBounds && { opaqueBounds: card.opaqueBounds }),
+          ...(card.dominantColors?.length && { dominantColors: card.dominantColors }),
         });
       }
     } catch {

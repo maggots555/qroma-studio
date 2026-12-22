@@ -1,11 +1,14 @@
+import { useState } from "react";
+import { photoCard } from "./assetCard";
 import { fontNames, paletteColorLimits, type PaletteAgreement, type TemplateDocument } from "./model";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "./paletteAgreement";
+import { buildHarmonyPaletteFromColors, planPhotoPalette } from "./photoPalette";
 import { PaletteNotice } from "./PaletteNotice";
 import { useBrandKit } from "./useBrandKit";
 
 /**
  * Muestra el acuerdo de colores y fuentes del diseño.
- * Si no hay acuerdo, lo arma con lo que el lienzo ya pinta. Quitarlo deja el documento como antes.
+ * Permite crearlo desde el lienzo, desde el Kit de diseño o extrayendo colores armónicos de las fotos.
  */
 export function PaletteFields({
   doc, onChange,
@@ -13,12 +16,29 @@ export function PaletteFields({
   doc: TemplateDocument;
   onChange: (palette: PaletteAgreement | null) => void;
 }) {
+  const [extracting, setExtracting] = useState(false);
   const palette = doc.palette;
   const warnings = palette ? paletteWarnings(doc) : [];
   const kit = useBrandKit();
-  // Las fuentes se conservan: el kit guarda colores, no tipografías. Si no hay letras, queda Arial.
-  const fromKit = paletteFromBrandColors(kit.colors.map((color) => color.hex), palette?.fonts ?? suggestPalette(doc).fonts);
+  // Las fuentes se conservan: el kit y las fotos proponen colores, no tipografías. Si no hay letras, queda Arial.
+  const currentFonts = palette?.fonts ?? suggestPalette(doc).fonts;
+  const fromKit = paletteFromBrandColors(kit.colors.map((color) => color.hex), currentFonts);
+  const photoPlan = planPhotoPalette(doc);
   const warningLabel = warnings.length > 0 ? ` · ${warnings.length} ${warnings.length === 1 ? "aviso" : "avisos"}` : "";
+
+  /** Analiza las fotos visibles del lienzo en OKLab y aplica una paleta armónica con alto contraste. */
+  async function applyFromPhotos() {
+    if (!photoPlan.visible || extracting) return;
+    setExtracting(true);
+    try {
+      const cards = await Promise.all(photoPlan.photoAssetIds.map((assetId) => photoCard(assetId).catch(() => null)));
+      const extracted = cards.flatMap((card) => card?.dominantColors ?? []);
+      const suggested = buildHarmonyPaletteFromColors(extracted, currentFonts);
+      if (suggested) onChange(suggested);
+    } finally {
+      setExtracting(false);
+    }
+  }
   return (
     <details className="section">
       <summary>
@@ -64,6 +84,11 @@ export function PaletteFields({
           </>
         ) : (
           <button type="button" onClick={() => onChange(suggestPalette(doc))}>Crear acuerdo con lo que ya está</button>
+        )}
+        {photoPlan.visible && (
+          <button type="button" disabled={extracting} onClick={() => void applyFromPhotos()}>
+            {extracting ? "Analizando fotos…" : "Sugerir paleta desde fotos"}
+          </button>
         )}
         {fromKit && (
           <button type="button" onClick={() => onChange(fromKit)}>Crear acuerdo con el kit</button>

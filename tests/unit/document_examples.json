@@ -4912,6 +4912,134 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta equilibrio automático de renglones en texto y distintivo sin imagen",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "texto-equilibrado-valido",
+        "revision": 0,
+        "name": "Texto equilibrado válido",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "t1",
+            "name": "Subtítulo",
+            "kind": "text",
+            "x": 96,
+            "y": 140,
+            "width": 720,
+            "height": 180,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#000000",
+            "ink": "#1f2937",
+            "text": "Historias bonitas que se quedan cerca del corazón cada día",
+            "fontSize": 40,
+            "font": "Inter Variable",
+            "bold": false,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "textBalance": true
+            }
+          },
+          {
+            "id": "b1",
+            "name": "Distintivo",
+            "kind": "badge",
+            "x": 96,
+            "y": 380,
+            "width": 440,
+            "height": 110,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2b2340",
+            "ink": "#ffffff",
+            "text": "Edición especial de temporada",
+            "fontSize": 26,
+            "font": "Inter Variable",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "textBalance": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza equilibrio automático de renglones en una forma gráfica sin texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "texto-equilibrado-en-grafico-invalido",
+        "revision": 0,
+        "name": "Equilibrio en gráfico inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Caja",
+            "kind": "graphic",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 200,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2b2340",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": {
+              "textBalance": true
+            }
+          }
+        ]
+      }
     }
   ]
 }

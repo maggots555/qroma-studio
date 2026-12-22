@@ -11,6 +11,7 @@ import { NumberField } from "./NumberField";
 import { TextBoxSuggestion } from "./TextBoxSuggestion";
 import { fontNames, type LayerData } from "./model";
 import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "./textDecorative";
+import { acceptsTextBalance, isTextBalanced, textBalancePatch } from "./textBalance";
 import { acceptsTextVerticalAlign, effectiveVerticalAlign } from "./textVerticalAlign";
 import { acceptsItalic, changeLayerFont } from "./typography";
 import { acceptsWordStyles } from "./wordStyles";
@@ -75,6 +76,19 @@ export function TypographyFields({ item, fontsReady, change }: {
       </div>
     )}
     <TextDesignFields item={item} change={change} />
+    {acceptsTextBalance(item) && (
+      <label
+        className="check"
+        title="Reparte los saltos de renglón para que las líneas tengan un ancho parecido sin aumentar el total de renglones."
+      >
+        <input
+          type="checkbox"
+          checked={isTextBalanced(item)}
+          onChange={(event) => change(textBalancePatch(item, event.target.checked))}
+        />
+        Equilibrar renglones
+      </label>
+    )}
     {acceptsDecorativeText(item) && (
       <label
         className="check"

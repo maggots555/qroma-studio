@@ -1,6 +1,7 @@
 import { detachedUnitWarnings, type DetachedUnitWarning } from "./detachedUnitWarning";
 import { highlightSplitWarnings, type HighlightSplitWarning } from "./highlightSplitWarning";
 import { orphanWordWarnings, type OrphanWordWarning } from "./orphanWordWarning";
+import { unbalancedLinesWarnings, type UnbalancedLinesWarning } from "./textBalance";
 import { wordBreakWarnings, type WordBreakWarning } from "./wordBreakWarning";
 
 /** Unión de avisos tipográficos que analizan renglones y saltos de palabra ya medidos. */
@@ -8,7 +9,8 @@ export type TextLineWarning =
   | WordBreakWarning
   | HighlightSplitWarning
   | OrphanWordWarning
-  | DetachedUnitWarning;
+  | DetachedUnitWarning
+  | UnbalancedLinesWarning;
 
 type MeasuredTextForLineWarnings = {
   clipped: boolean;
@@ -19,13 +21,15 @@ type MeasuredTextForLineWarnings = {
 /**
  * Ejecuta las revisiones tipográficas de renglón sobre una capa de texto o distintivo ya medida:
  * palabras partidas (`WORD_BROKEN`), pastillas partidas (`HIGHLIGHT_SPLIT`),
- * palabras huérfanas (`ORPHAN_WORD`) y unidades/símbolos separados (`DETACHED_UNIT`).
+ * palabras huérfanas (`ORPHAN_WORD`), renglones desbalanceados (`UNBALANCED_LINES`)
+ * y unidades/símbolos separados (`DETACHED_UNIT`).
  */
 export function textLineWarnings(
   layer: string,
   index: number,
   originalText: string,
   measured: MeasuredTextForLineWarnings,
+  balanced = false,
 ): TextLineWarning[] {
   const warnings: TextLineWarning[] = [
     ...wordBreakWarnings(layer, index, originalText, measured.lines),
@@ -33,6 +37,7 @@ export function textLineWarnings(
   ];
   if (!measured.clipped) {
     warnings.push(...orphanWordWarnings(layer, index, originalText, measured.lines));
+    warnings.push(...unbalancedLinesWarnings(layer, index, originalText, measured.lines, balanced));
     warnings.push(...detachedUnitWarnings(layer, index, originalText, measured.lines));
   }
   return warnings;

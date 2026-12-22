@@ -36,6 +36,8 @@ export type MeasuredPhoto = {
   visibleAreaPercent: number;
   /** Porcentaje del contenido real de la foto que queda recortado fuera del marco (0 a 100). */
   croppedPercent: number;
+  /** Colores hex dominantes extraídos de la foto en OKLab (cuando la imagen tiene píxeles opacos). */
+  dominantColors?: string[];
 };
 
 /** Avisos informativos sobre resolución insuficiente o recorte excesivo de una capa `photo`. */
@@ -81,6 +83,7 @@ export function measurePhotoMetrics(
   item: Pick<LayerData, "kind" | "style" | "fit" | "width" | "height" | "photoZoom" | "focusX" | "focusY" | "reflection" | "design">,
   imageSize: { width: number; height: number },
   opaqueBounds?: NormalizedOpaqueBounds,
+  dominantColors?: readonly string[],
 ): MeasuredPhoto | null {
   if (item.kind !== "photo" || !(imageSize.width > 0) || !(imageSize.height > 0)) return null;
   const box = photoCropBox(item, imageSize);
@@ -136,6 +139,7 @@ export function measurePhotoMetrics(
     scaleFactor,
     visibleAreaPercent,
     croppedPercent,
+    ...(dominantColors?.length ? { dominantColors: [...dominantColors] } : {}),
   };
 }
 

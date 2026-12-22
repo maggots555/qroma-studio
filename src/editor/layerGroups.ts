@@ -102,8 +102,8 @@ function cleanGroupAngle(value: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
-/** Coloca las capas con una escala uniforme y un giro rígido opcional alrededor del pivote de la caja del grupo. */
-function placeLayers(layers: LayerData[], placement: GroupPlacement, references = layers): LayerData[] {
+/** Coloca las capas con una escala uniforme y un giro rígido opcional alrededor del pivote de su caja envolvente. */
+export function placeLayers(layers: LayerData[], placement: GroupPlacement, references = layers): LayerData[] {
   const bounds = layerSelectionBounds(layers, references);
   if (!bounds) throw Error("El grupo está vacío.");
   const { x = bounds.x, y = bounds.y, scale = 1, angle = 0, pivot = "center" } = placement;

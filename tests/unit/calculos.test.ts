@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { readRecipeFile } from "../../scripts/qroma-recipe-file.mjs";
 import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
-import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
+import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, paletteSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
 import {
   autoEdgeFraction, connectorBezier, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints,
   connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
@@ -105,6 +105,12 @@ import { highlightSplitWarnings } from "../../src/editor/highlightSplitWarning";
 import { wordBreakWarnings } from "../../src/editor/wordBreakWarning";
 import { photoCanvasFilter, photoOverlayProps, photoStickerInset, photoStickerProps, photoToneAdjustments } from "../../src/editor/photoStyle";
 import { measurePhotoMetrics, photoMetricWarnings } from "../../src/editor/photoMetrics";
+import { buildHarmonyPaletteFromColors, extractDominantColors, okLabToHex } from "../../src/editor/photoPalette";
+import { selectionTransformPatches, transformLayerSelection } from "../../src/editor/selectionTransform";
+import {
+  acceptsTextBalance, balanceParagraphText, computeBalancedBreaks, isTextBalanced, textBalancePatch, unbalancedLinesWarnings,
+} from "../../src/editor/textBalance";
+import { textLineWarnings } from "../../src/editor/textLineWarnings";
 import {
   acceptsPhotoShadow, photoShadowDefaults, photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps,
 } from "../../src/editor/photoShadow";
@@ -4442,4 +4448,207 @@ test("mejoras fotográficas: borde/sombra de tarjeta, intensidad/tono, giro de g
   )!;
   assert.equal(doodle.croppedPercent, 0);
   assert.deepEqual(photoMetricWarnings({ name: "Garabato", fit: "contain", photoZoom: 1.25 }, 3, doodle), []);
+});
+
+test("paquete 1: paleta OKLab desde fotos, transform-layers sin agrupar y equilibrio de renglones con UNBALANCED_LINES", () => {
+  // 1. Extracción de colores dominantes en OKLab (ignora píxeles transparentes) y paleta armónica WCAG >= 7:1.
+  const width = 40;
+  const height = 20;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (x < 10) {
+        // Borde transparente: no debe aparecer en los colores dominantes.
+        pixels[i] = 0; pixels[i + 1] = 255; pixels[i + 2] = 0; pixels[i + 3] = 0;
+      } else if (x < 25) {
+        // Rosa terracota cálido.
+        pixels[i] = 198; pixels[i + 1] = 88; pixels[i + 2] = 112; pixels[i + 3] = 255;
+      } else if (x < 34) {
+        // Azul noche profundo.
+        pixels[i] = 36; pixels[i + 1] = 54; pixels[i + 2] = 118; pixels[i + 3] = 255;
+      } else {
+        // Dorado suave.
+        pixels[i] = 224; pixels[i + 1] = 176; pixels[i + 2] = 74; pixels[i + 3] = 255;
+      }
+    }
+  }
+  const dominant = extractDominantColors({ data: pixels, width, height }, 4);
+  assert.ok(dominant.length >= 3, `Se esperaban al menos 3 colores dominantes, llegaron: ${dominant.join(", ")}`);
+  assert.equal(dominant.every((hex) => /^#[0-9a-f]{6}$/.test(hex)), true);
+  // Ningún píxel verde transparente (#00ff00) debe colarse.
+  assert.equal(dominant.some((hex) => hex === "#00ff00"), false);
+
+  // Un sujeto con degradado orgánico de luz (disperso en varios cubos RGB) sobre un fondo gris plano
+  // debe agruparse en OKLab y aparecer como color dominante líder en vez de perder ante el gris.
+  const gradW = 40;
+  const gradH = 20;
+  const gradPixels = new Uint8ClampedArray(gradW * gradH * 4);
+  for (let y = 0; y < gradH; y++) {
+    for (let x = 0; x < gradW; x++) {
+      const i = (y * gradW + x) * 4;
+      if (x < 24) {
+        // Fondo gris uniforme concentrado en un solo cubo RGB (60 % del área).
+        gradPixels[i] = 148; gradPixels[i + 1] = 146; gradPixels[i + 2] = 145; gradPixels[i + 3] = 255;
+      } else {
+        // Sujeto naranja con gradiente continuo de luz/sombra repartido en múltiples cubos RGB (40 % del área).
+        const t = (x - 24) / 15;
+        gradPixels[i] = Math.round(195 + t * 55);
+        gradPixels[i + 1] = Math.round(70 + t * 65);
+        gradPixels[i + 2] = Math.round(28 + t * 32);
+        gradPixels[i + 3] = 255;
+      }
+    }
+  }
+  const gradDominant = extractDominantColors({ data: gradPixels, width: gradW, height: gradH }, 3);
+  const leadR = Number.parseInt(gradDominant[0]!.slice(1, 3), 16);
+  const leadG = Number.parseInt(gradDominant[0]!.slice(3, 5), 16);
+  const leadB = Number.parseInt(gradDominant[0]!.slice(5, 7), 16);
+  assert.ok(leadR > 195 && leadG > 80 && leadG < 150 && leadB < 75, `El líder debió ser el naranja agrupado, llegó ${gradDominant[0]}`);
+
+  const roundtrip = okLabToHex({ L: 0.5, a: 0.1, b: -0.05 });
+  assert.match(roundtrip, /^#[0-9a-f]{6}$/);
+
+  const harmony = buildHarmonyPaletteFromColors(dominant, ["Fraunces", "Inter Variable"]);
+  assert.ok(harmony);
+  assert.equal(paletteSchema.safeParse(harmony).success, true);
+  assert.deepEqual(harmony.fonts, ["Fraunces", "Inter Variable"]);
+  // Contraste WCAG entre fondo (colors[0]) y tinta (colors[1]) debe ser >= 7:1.
+  const parseRgb = (hex: string) => ({
+    r: Number.parseInt(hex.slice(1, 3), 16),
+    g: Number.parseInt(hex.slice(3, 5), 16),
+    b: Number.parseInt(hex.slice(5, 7), 16),
+  });
+  assert.ok(contrastRatio(parseRgb(harmony.colors[1]), parseRgb(harmony.colors[0])) >= 7);
+  assert.equal(buildHarmonyPaletteFromColors([]), null);
+
+  // measurePhotoMetrics incluye dominantColors cuando se proporcionan.
+  const withColors = measurePhotoMetrics(
+    layer("photo", "Retrato", { width: 400, height: 400, fit: "cover" }),
+    { width: 800, height: 800 },
+    undefined,
+    dominant,
+  );
+  assert.deepEqual(withColors?.dominantColors, dominant);
+
+  // 2. Escala y giro rígido de selección múltiple sin agrupar (selectionTransform + normalizeRecipe).
+  const doc = blank("Selección libre", 1080, 1350);
+  const frame = layer("graphic", "Marco", { x: 180, y: 240, width: 320, height: 400 });
+  const badge = layer("badge", "Sello", { x: 220, y: 560, width: 240, height: 60, text: "Nuevo", fontSize: 24 });
+  doc.layers.push(frame, badge);
+
+  const patches = selectionTransformPatches([frame, badge], doc.layers, { scale: 1.25, angle: 15, pivot: "center" });
+  assert.equal(patches.length, 2);
+  const transformed = transformLayerSelection(doc, [frame.id, badge.id], { scale: 1.25, angle: 15, pivot: "center" });
+  const nextFrame = transformed.layers.find((entry) => entry.id === frame.id)!;
+  const nextBadge = transformed.layers.find((entry) => entry.id === badge.id)!;
+  assert.equal(nextFrame.width, 400);
+  assert.equal(nextFrame.height, 500);
+  assert.equal(nextBadge.width, 300);
+  assert.equal(nextBadge.fontSize, 30);
+  assert.equal(nextFrame.rotation, 15);
+  assert.equal(nextBadge.rotation, 15);
+  // La distancia entre orígenes (40, 320) escala exactamente por 1.25 y se conserva bajo giro rígido.
+  assert.ok(Math.abs(Math.hypot(nextBadge.x - nextFrame.x, nextBadge.y - nextFrame.y) - Math.hypot(40, 320) * 1.25) < 0.1);
+  // No crea ningún grupo en el documento.
+  assert.equal(transformed.groups, undefined);
+
+  // Rechaza si alguna capa de la selección está bloqueada.
+  const lockedDoc = { ...doc, layers: [doc.layers[0], { ...frame, locked: true }, badge] };
+  assert.throws(() => transformLayerSelection(lockedDoc, [frame.id, badge.id], { angle: 10 }), /Desbloquea/);
+
+  // Normaliza transform-layers con alias en español dentro y fuera de set.
+  const normSel = normalizeRecipe({
+    name: "Giro múltiple",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      { op: "transform-layers", layers: ["Marco", "Sello"], set: { grados: "-18°", pivot: "centro" }, scale: 1.1 },
+    ],
+  }) as { changes: [{ angle?: number; pivot?: string; scale?: number }] };
+  assert.equal(normSel.changes[0].angle, -18);
+  assert.equal(normSel.changes[0].pivot, "center");
+  assert.equal(normSel.changes[0].scale, 1.1);
+
+  // 3. Equilibrio automático de renglones (`design.textBalance`) y aviso informativo `UNBALANCED_LINES`.
+  const subtitle = layer("text", "Subtítulo", {
+    x: 80, y: 120, width: 640, height: 140, text: "Cada paso que damos juntos hace bonito el camino",
+  });
+  assert.equal(acceptsTextBalance(subtitle), true);
+  assert.equal(acceptsTextBalance(layer("badge", "Placa", { text: "Oferta" })), true);
+  assert.equal(acceptsTextBalance(layer("graphic", "Caja", { style: "plain" })), false);
+  assert.equal(isTextBalanced(subtitle), false);
+  const patchedBalance = { ...subtitle, ...textBalancePatch(subtitle, true) };
+  assert.equal(isTextBalanced(patchedBalance), true);
+  assert.equal(isTextBalanced({ ...patchedBalance, ...textBalancePatch(patchedBalance, false) }), false);
+
+  // computeBalancedBreaks mantiene exacto el número de renglones y equilibra las longitudes (sin dejar cola corta).
+  const words = ["Historias", "bonitas", "que", "viven", "en", "casa", "hoy"];
+  const measureWidth = (text: string) => text.length * 10;
+  // Con ancho 350: voraz deja "Historias bonitas que viven en casa" (350) + "hoy" (30); DP parte en [2] -> 170 vs 210.
+  const breaks = computeBalancedBreaks(
+    words.map((word) => measureWidth(word)),
+    new Array<number>(words.length - 1).fill(measureWidth(" ")),
+    350,
+  );
+  assert.deepEqual(breaks, [2]);
+
+  // balanceParagraphText respeta espacios inseparables (\u00a0) y conserva las palabras intactas.
+  const withNbsp = balanceParagraphText("Descuento real del 80\u00a0% hoy mismo", 220, measureWidth);
+  assert.ok(withNbsp.includes("80\u00a0%"), "El equilibrio no debe partir una unidad unida con espacio inseparable");
+  assert.equal(withNbsp.replace(/\s+/g, " "), "Descuento real del 80 % hoy mismo");
+
+  // unbalancedLinesWarnings dispara cuando el último renglón de 2-4 líneas envueltas tiene >= 2 palabras y <= 45 % del ancho.
+  const unbalanced = unbalancedLinesWarnings(
+    "Subtítulo",
+    2,
+    "Cada momento contigo se vuelve un recuerdo muy especial de verdad",
+    [
+      { text: "Cada momento contigo se vuelve un recuerdo muy", width: 520 },
+      { text: "especial de verdad", width: 170 },
+    ],
+  );
+  assert.equal(unbalanced.length, 1);
+  assert.equal(unbalanced[0].code, "UNBALANCED_LINES");
+  assert.equal(unbalanced[0].severity, "info");
+  assert.equal(isInfoWarning(unbalanced[0]), true);
+  assert.equal(unbalanced[0].lastLineWidthPercent, 33);
+
+  // No dispara si ya está activado textBalance, si es 1 sola palabra (eso lo cubre ORPHAN_WORD) o si hubo \n explícito.
+  assert.deepEqual(
+    unbalancedLinesWarnings("Subtítulo", 2, "Cada momento contigo se vuelve un recuerdo muy especial de verdad", [
+      { text: "Cada momento contigo se vuelve un recuerdo muy", width: 520 },
+      { text: "especial de verdad", width: 170 },
+    ], true),
+    [],
+  );
+  assert.deepEqual(
+    unbalancedLinesWarnings("Huérfana", 2, "Cada momento contigo se vuelve un recuerdo especial", [
+      { text: "Cada momento contigo se vuelve un recuerdo", width: 520 },
+      { text: "especial", width: 90 },
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    unbalancedLinesWarnings("Explícito", 2, "Primera línea larga de ejemplo\nsegunda corta", [
+      { text: "Primera línea larga de ejemplo", width: 500 },
+      { text: "segunda corta", width: 140 },
+    ]),
+    [],
+  );
+  // textLineWarnings omite UNBALANCED_LINES cuando alreadyBalanced = true.
+  const combinedBalanced = textLineWarnings(
+    "Subtítulo",
+    2,
+    "Cada momento contigo se vuelve un recuerdo muy especial de verdad",
+    {
+      lines: [
+        { text: "Cada momento contigo se vuelve un recuerdo muy", width: 520 },
+        { text: "especial de verdad", width: 170 },
+      ],
+      words: [],
+      clipped: false,
+    },
+    true,
+  );
+  assert.equal(combinedBalanced.some((w) => w.code === "UNBALANCED_LINES"), false);
 });

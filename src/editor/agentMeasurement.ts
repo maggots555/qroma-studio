@@ -30,6 +30,7 @@ import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
+import { isTextBalanced } from "./textBalance";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
 import { isDecorativeText } from "./textDecorative";
 import type { WrongPaintFieldWarning } from "./paintFieldWarning";
@@ -267,7 +268,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       const opaqueBounds = photoInfo?.opaqueBounds
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
-      const photo = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds) : null;
+      const photo = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds, photoInfo.dominantColors) : null;
       const ruleLine = measuredRuleLine(item);
       const decorative = isDecorativeText(item);
       const layer: MeasuredLayer = {
@@ -329,7 +330,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
           });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
-        warnings.push(...textLineWarnings(item.name, index, item.text, text));
+        warnings.push(...textLineWarnings(item.name, index, item.text, text, isTextBalanced(item)));
       }
 
       // El texto usa sus renglones (salvo si es decorativo de fondo, que puede sangrar más allá del margen).

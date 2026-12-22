@@ -12,13 +12,7 @@ import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
 import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
-import {
-  applyAddRotationPivot,
-  applyEditRotationPivot,
-  resolveRotateChange,
-  rotateChangeSchema,
-  rotationPivotSchema,
-} from "./layerRotation";
+import { applyAddRotationPivot, applyEditRotationPivot, resolveRotateChange, rotateChangeSchema, rotationPivotSchema } from "./layerRotation";
 import { fitContainerChangeSchema } from "./containerFit";
 import { resolveFitContainerOperation } from "./containerGroupFit";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
@@ -26,6 +20,7 @@ import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
   renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
 } from "./layerGroups";
+import { transformLayerSelection } from "./selectionTransform";
 import {
   assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid,
   type LayerData, type TemplateDocument,
@@ -61,15 +56,13 @@ const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, c
 }).partial().strict();
 const axis = z.enum(["x", "y"]);
 const coordinate = z.number().min(0).max(1);
-// X e Y señalan la esquina superior izquierda del grupo, scale es el factor proporcional y angle gira el bloque sobre pivot.
+// X e Y señalan la esquina superior izquierda del bloque, scale es el factor proporcional y angle gira sobre pivot.
 const placement = {
   x: z.number().optional(),
   y: z.number().optional(),
   scale: z.number().positive().optional(),
-  angle: z.number().min(-3600).max(3600).optional()
-    .describe("Giro relativo en grados (horario positivo) aplicado a todo el grupo alrededor de pivot."),
-  pivot: rotationPivotSchema.optional()
-    .describe("Punto de la caja envolvente del grupo que permanece inmóvil al girar (defecto center)."),
+  angle: z.number().min(-3600).max(3600).optional().describe("Giro relativo en grados (horario positivo) aplicado alrededor de pivot."),
+  pivot: rotationPivotSchema.optional().describe("Punto de la caja envolvente que permanece inmóvil al girar (defecto center)."),
 };
 const retouchAction = z.discriminatedUnion("op", [
   z.strictObject({
@@ -106,6 +99,8 @@ const compositionSchema = z.strictObject({
     rotateChangeSchema(layerRef),
     z.strictObject({ op: z.literal("align"), layers: z.array(layerRef).min(2).max(200), axis, fraction: z.union([z.literal(0), z.literal(0.5), z.literal(1)]) }),
     distributeChangeSchema(layerRef, axis),
+    z.strictObject({ op: z.literal("transform-layers"), layers: z.array(layerRef).min(2).max(200), ...placement })
+      .describe("Mueve, escala o gira rígidamente dos o más capas seleccionadas sin agruparlas (pivot por defecto center)."),
     anchorChangeSchema(layerRef),
     connectChangeSchema(layerRef),
     fitContainerChangeSchema(layerRef),
@@ -316,6 +311,11 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
         : undefined;
     const index = resolveAddLayerIndex(layers, change.kind, reference?.index, reference?.placement);
     layers.splice(index, 0, addLayer(doc, change));
+    return;
+  }
+  if (change.op === "transform-layers") {
+    const selectedIds = change.layers.map((ref) => findLayer(layers, ref).id);
+    Object.assign(doc, transformLayerSelection(doc, selectedIds, change));
     return;
   }
   if (change.op === "align" || change.op === "distribute") {

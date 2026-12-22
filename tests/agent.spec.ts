@@ -6699,6 +6699,112 @@ test("el MCP pinta borde y sombra de tarjeta en foto, regula intensidad/tono, gi
   }
 });
 
+test("el MCP expone dominantColors en fotos, transforma selecciones sin agrupar y equilibra renglones con UNBALANCED_LINES", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    // 1. qroma_catalogo incluye dominantColors en la ficha de una foto.
+    const card = await client.callTool({ name: "qroma_catalogo", arguments: { recurso: "studio-taza-cafe" } });
+    expect(card.isError, JSON.stringify(card.content)).not.toBe(true);
+    const cardData = toolData(card) as { dominantColors?: string[] };
+    expect(Array.isArray(cardData.dominantColors)).toBe(true);
+    expect(cardData.dominantColors!.length).toBeGreaterThanOrEqual(2);
+    expect(cardData.dominantColors!.every((hex) => /^#[0-9a-f]{6}$/.test(hex))).toBe(true);
+
+    // 2. qroma_medir reporta dominantColors en layer.photo y detecta UNBALANCED_LINES en un subtítulo desequilibrado.
+    const unbalancedRecipe = {
+      name: "Paquete uno MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#fbf5ec" },
+      changes: [
+        {
+          op: "add", kind: "photo", name: "Foto café",
+          set: { x: 100, y: 100, width: 320, height: 340, assetId: "studio-taza-cafe", fit: "cover" },
+        },
+        {
+          op: "add", kind: "text", name: "Subtítulo",
+          set: {
+            x: 100, y: 500, width: 720, height: 180,
+            text: "Cada mañana tranquila con café recién hecho es un lujo",
+            font: "Inter Variable", fontSize: 34, ink: "#2a1d24", align: "left",
+          },
+        },
+        {
+          op: "add", kind: "badge", name: "Etiqueta",
+          set: {
+            x: 100, y: 740, width: 220, height: 56,
+            text: "Café de hoy", font: "Inter Variable", fontSize: 22, bold: true, color: "#2a1d24", ink: "#fbf5ec",
+          },
+        },
+      ],
+    };
+    const firstMeasure = await client.callTool({ name: "qroma_medir", arguments: { receta: unbalancedRecipe } });
+    expect(firstMeasure.isError, JSON.stringify(firstMeasure.content)).not.toBe(true);
+    const firstReport = toolData(firstMeasure) as {
+      layers: Array<{
+        name: string;
+        photo?: { dominantColors?: string[] };
+        text?: { lines: Array<{ text: string; width: number }> };
+      }>;
+      warnings: Array<{ code: string; layer?: string; severity?: string }>;
+    };
+    const measuredPhoto = firstReport.layers.find((entry) => entry.name === "Foto café");
+    expect(measuredPhoto?.photo?.dominantColors?.length).toBeGreaterThanOrEqual(2);
+    expect(firstReport.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "UNBALANCED_LINES", layer: "Subtítulo", severity: "info" }),
+    ]));
+    const rawLines = firstReport.layers.find((entry) => entry.name === "Subtítulo")!.text!.lines;
+    const rawSpread = Math.max(...rawLines.map((l) => l.width)) - Math.min(...rawLines.map((l) => l.width));
+
+    // 3. Activar design.textBalance: true elimina UNBALANCED_LINES, conserva el número de renglones y reduce la diferencia de anchos,
+    //    y transform-layers escala y gira rígidamente dos capas sin crear ningún grupo.
+    const balancedRecipe = {
+      ...unbalancedRecipe,
+      changes: [
+        ...unbalancedRecipe.changes,
+        { op: "edit", layer: "Subtítulo", set: { design: { textBalance: true } } },
+        { op: "transform-layers", layers: ["Foto café", "Etiqueta"], scale: 1.2, angle: 12, pivot: "center" },
+      ],
+    };
+    const secondMeasure = await client.callTool({ name: "qroma_medir", arguments: { receta: balancedRecipe } });
+    expect(secondMeasure.isError, JSON.stringify(secondMeasure.content)).not.toBe(true);
+    const secondReport = toolData(secondMeasure) as {
+      layers: Array<{ name: string; text?: { lines: Array<{ text: string; width: number }> } }>;
+      warnings: Array<{ code: string; layer?: string }>;
+    };
+    expect(secondReport.warnings.some((w) => w.code === "UNBALANCED_LINES")).toBe(false);
+    const balancedLines = secondReport.layers.find((entry) => entry.name === "Subtítulo")!.text!.lines;
+    expect(balancedLines.length).toBe(rawLines.length);
+    const balancedSpread = Math.max(...balancedLines.map((l) => l.width)) - Math.min(...balancedLines.map((l) => l.width));
+    expect(balancedSpread).toBeLessThan(rawSpread);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta: balancedRecipe } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const composedData = toolData(composed);
+    if (typeof composedData.qroma !== "string" || typeof composedData.png !== "string") {
+      throw Error("Faltaron los archivos exportados de la prueba del Paquete 1.");
+    }
+    dir = dirname(composedData.qroma);
+
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(composedData.qroma))["template.json"])) as TemplateDocument;
+    const savedPhoto = saved.layers.find((entry) => entry.name === "Foto café")!;
+    const savedBadge = saved.layers.find((entry) => entry.name === "Etiqueta")!;
+    const savedSub = saved.layers.find((entry) => entry.name === "Subtítulo")!;
+    expect(saved.groups).toBeUndefined();
+    expect(savedSub.design?.textBalance).toBe(true);
+    expect(savedPhoto.rotation).toBe(12);
+    expect(savedBadge.rotation).toBe(12);
+    expect(savedPhoto.width).toBeCloseTo(320 * 1.2, 1);
+    expect(savedBadge.width).toBeCloseTo(220 * 1.2, 1);
+    // Distancia original entre Foto café (100,100) y Etiqueta (100,740) = 640 px -> escalada ×1.2 = 768 px.
+    expect(Math.hypot(savedBadge.x - savedPhoto.x, savedBadge.y - savedPhoto.y)).toBeCloseTo(640 * 1.2, 1);
+    expect((await readFile(composedData.png)).readUInt32BE(16)).toBe(1000);
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

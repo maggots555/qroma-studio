@@ -5277,6 +5277,81 @@ test("inspector permite borde y sombra de tarjeta en foto, intensidad/tono bási
   expect(Math.hypot(savedCaption.x - savedPhoto.x, savedCaption.y - savedPhoto.y)).toBeCloseTo(500, 1);
 });
 
+test("inspector sugiere paleta desde fotos, escala/gira selección sin agrupar y equilibra renglones de texto", async ({ page }) => {
+  const doc = blank("Paquete uno UI", 1000, 1000, "#fbf5ec");
+  const photo = layer("photo", "Taza protagonista", {
+    x: 120, y: 120, width: 340, height: 380, assetId: "studio-taza-cafe", fit: "cover",
+  });
+  const note = layer("text", "Subtítulo largo", {
+    x: 120, y: 540, width: 640, height: 180,
+    text: "Cada mañana empieza mejor cuando el café llega caliente a la mesa",
+    font: "Inter Variable", fontSize: 34, ink: "#2a1d24", align: "left",
+  });
+  doc.layers.push(photo, note);
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "paquete-uno-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Acuerdo visual -> Sugerir paleta desde fotos.
+  await inspector.locator("summary", { hasText: "Acuerdo visual" }).click();
+  await inspector.getByRole("button", { name: "Sugerir paleta desde fotos", exact: true }).click();
+  await expect(inspector.getByRole("button", { name: "Quitar acuerdo", exact: true })).toBeVisible();
+
+  // 2. Equilibrar renglones en la capa de texto.
+  await layers.getByRole("button", { name: "Subtítulo largo", exact: true }).click();
+  await inspector.getByRole("checkbox", { name: "Equilibrar renglones", exact: true }).check();
+
+  // 3. Selección múltiple sin agrupar -> Escala (120 %) y Giro (15°) rígidos, con Deshacer atómico.
+  await layers.getByRole("button", { name: "Taza protagonista", exact: true }).click();
+  await layers.getByRole("button", { name: "Subtítulo largo", exact: true }).click({ modifiers: ["Shift"] });
+  const scaleInput = inspector.getByLabel("Escala de selección (%)", { exact: true });
+  const angleInput = inspector.getByLabel("Girar selección (°)", { exact: true });
+  await scaleInput.fill("120");
+  await scaleInput.press("Enter");
+  await angleInput.fill("15");
+  await angleInput.press("Enter");
+  await inspector.getByRole("button", { name: "Aplicar transformación", exact: true }).click();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Taza protagonista")!;
+  const savedNote = exported.layers.find((entry) => entry.name === "Subtítulo largo")!;
+
+  expect(exported.palette?.colors.length).toBeGreaterThanOrEqual(3);
+  expect(exported.groups).toBeUndefined();
+  expect(savedNote.design?.textBalance).toBe(true);
+  expect(savedPhoto.rotation).toBe(15);
+  expect(savedNote.rotation).toBe(15);
+  expect(savedPhoto.width).toBeCloseTo(340 * 1.2, 1);
+  expect(savedNote.width).toBeCloseTo(640 * 1.2, 1);
+  // La distancia entre orígenes (0, 420) escala exactamente ×1.2 bajo transformación rígida.
+  expect(Math.hypot(savedNote.x - savedPhoto.x, savedNote.y - savedPhoto.y)).toBeCloseTo(420 * 1.2, 1);
+
+  // Un solo Deshacer revierte ambas capas a su estado original (rotation 0, ancho original).
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  const undoPack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const undone: TemplateDocument = JSON.parse(strFromU8(unzipSync(undoPack)["template.json"]));
+  expect(undone.layers.find((entry) => entry.name === "Taza protagonista")?.rotation).toBe(0);
+  expect(undone.layers.find((entry) => entry.name === "Subtítulo largo")?.rotation).toBe(0);
+});
+
 
 
 

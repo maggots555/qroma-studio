@@ -3,6 +3,7 @@ import Konva from "konva";
 import { Text } from "react-konva";
 import type { LayerData } from "./model";
 import { textEffects } from "./textEffects";
+import { balancePlainTextForKonva, isTextBalanced } from "./textBalance";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { hasTextGradient, textFillProps, textGradientBox } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
@@ -34,15 +35,23 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     () => fitTextSize(text, width, height, fontSize, fontFamily, fontStyle, lineHeight, tracking),
     [text, width, height, fontSize, fontFamily, fontStyle, lineHeight, tracking],
   );
+  const balanced = isTextBalanced(item);
+  // Cuando textBalance está activo, distribuye los saltos de renglón sin alterar item.text ni sumar líneas.
+  const displayText = useMemo(
+    () => (balanced && text.trim()
+      ? balancePlainTextForKonva(text, width, fitted, fontFamily, fontStyle, tracking)
+      : text),
+    [balanced, text, width, fitted, fontFamily, fontStyle, tracking],
+  );
   const highlight = textHighlightProps(item);
   const hollow = isTextHollow(item);
   const gradientActive = !hollow && hasTextGradient(item);
 
   // Calcula la caja real de cada renglón con el mismo motor de Konva cuando el resaltado o el degradado está activo.
   const lineBoxes = useMemo(() => {
-    if ((!highlight && !gradientActive) || !text.trim()) return [];
+    if ((!highlight && !gradientActive) || !displayText.trim()) return [];
     const probe = new Konva.Text({
-      text,
+      text: displayText,
       width,
       height,
       fontSize: fitted,
@@ -58,7 +67,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
     } finally {
       probe.destroy();
     }
-  }, [highlight, gradientActive, text, width, height, fitted, fontFamily, fontStyle, align, resolvedVerticalAlign, lineHeight, tracking]);
+  }, [highlight, gradientActive, displayText, width, height, fitted, fontFamily, fontStyle, align, resolvedVerticalAlign, lineHeight, tracking]);
 
   const fillProps = hollow
     ? { fillEnabled: false }
@@ -84,7 +93,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
         name={canvasTextNodeName}
         width={width}
         height={height}
-        text={text}
+        text={displayText}
         fontSize={fitted}
         fontFamily={fontFamily}
         fontStyle={fontStyle}

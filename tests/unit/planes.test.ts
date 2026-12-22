@@ -11,6 +11,8 @@ import {
 } from "../../src/editor/pendingResultPlan";
 import { planChatOpen } from "../../src/editor/openConversation";
 import { duplicateAsNextSlide, nextSlideName } from "../../src/editor/seriesPlan";
+import { planPhotoPalette } from "../../src/editor/photoPalette";
+import { planSelectionTransform } from "../../src/editor/selectionTransform";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
   assert.equal(planStartup({
@@ -185,4 +187,43 @@ test("planConnectorClearance muestra aviso y ruta alternativa al detectar cruces
   assert.equal(pinPlan.canOptimize, true);
   assert.equal(pinPlan.suggestedPatch?.connector?.end?.x, 0.52);
   assert.equal(pinPlan.suggestedPatch?.connector?.end?.y, 0.46);
+});
+
+test("planPhotoPalette muestra la acción solo cuando hay fotos visibles con imagen y deduplica assetId", () => {
+  const emptyDoc = blank("Sin fotos", 1080, 1080);
+  assert.deepEqual(planPhotoPalette(emptyDoc), { visible: false, photoAssetIds: [] });
+
+  const photoA = layer("photo", "Foto A", { assetId: "studio-taza-cafe", visible: true, opacity: 1 });
+  const photoADup = layer("photo", "Foto A copia", { assetId: "studio-taza-cafe", visible: true, opacity: 0.8 });
+  const photoHidden = layer("photo", "Foto oculta", { assetId: "studio-laptop", visible: false, opacity: 1 });
+  const photoGhost = layer("photo", "Foto transparente", { assetId: "studio-audifonos", visible: true, opacity: 0 });
+  const photoEmpty = layer("photo", "Foto vacía", { assetId: null, visible: true, opacity: 1 });
+  const photoB = layer("photo", "Foto B", { assetId: "studio-camara", visible: true, opacity: 1 });
+  const doc = { ...emptyDoc, layers: [emptyDoc.layers[0], photoA, photoADup, photoHidden, photoGhost, photoEmpty, photoB] };
+
+  assert.deepEqual(planPhotoPalette(doc), {
+    visible: true,
+    photoAssetIds: ["studio-taza-cafe", "studio-camara"],
+  });
+});
+
+test("planSelectionTransform habilita escala y giro múltiple solo en 2+ capas desbloqueadas", () => {
+  const card = layer("graphic", "Marco", { x: 100, y: 120, width: 300, height: 360 });
+  const title = layer("text", "Pie", { x: 120, y: 420, width: 260, height: 48, text: "Recuerdo" });
+  const all = [card, title];
+
+  // Con menos de dos capas el panel no aparece.
+  assert.equal(planSelectionTransform([card], all).visible, false);
+
+  // Con dos capas desbloqueadas queda habilitado con su caja envolvente.
+  const ok = planSelectionTransform([card, title], all);
+  assert.equal(ok.visible, true);
+  assert.equal(ok.disabled, false);
+  assert.deepEqual(ok.bounds, { x: 100, y: 120, width: 300, height: 360 });
+
+  // Si alguna capa está bloqueada, sigue visible pero deshabilitado con motivo claro.
+  const locked = planSelectionTransform([{ ...card, locked: true }, title], all);
+  assert.equal(locked.visible, true);
+  assert.equal(locked.disabled, true);
+  assert.match(locked.reason ?? "", /Desbloquea/);
 });

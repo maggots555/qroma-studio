@@ -2,6 +2,7 @@ import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { acceptsWordStyles, resolveWordStyles } from "./wordStyles";
+import { computeBalancedBreaks, isTextBalanced } from "./textBalance";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 
@@ -103,6 +104,54 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
 
     // Un espacio inseparable (\u00a0 o \u202f) une dos palabras en el mismo bloque indivisible al envolver renglones.
     const nonBreakingSpace = /^[\u00a0\u202f]+$/u;
+    const balanceActive = isTextBalanced(item);
+
+    // Cuando textBalance está activo, precalcula qué índices de run deben iniciar un renglón balanceado por párrafo.
+    const forcedBreaks = new Set<number>();
+    if (balanceActive) {
+      let paraStart = 0;
+      while (paraStart < runs.length) {
+        let paraEnd = paraStart;
+        while (paraEnd < runs.length && !/^[\r\n\u2028\u2029]/u.test(runs[paraEnd]!.text)) paraEnd += 1;
+        const clusterStarts: number[] = [];
+        const clusterWidths: number[] = [];
+        const gapWidths: number[] = [];
+        let pendingGap = 0;
+        let idx = paraStart;
+        while (idx < paraEnd) {
+          const run = runs[idx]!;
+          const fontSize = run.requestedSize * scale;
+          const metrics = measure(run.text, run.bold, run.italic, fontSize);
+          if (run.index < 0) {
+            pendingGap += metrics.width;
+            idx += 1;
+            continue;
+          }
+          if (clusterStarts.length > 0) gapWidths.push(pendingGap);
+          pendingGap = 0;
+          clusterStarts.push(idx);
+          let clusterWidth = metrics.width;
+          while (idx + 2 < paraEnd) {
+            const spaceRun = runs[idx + 1]!;
+            const nextWord = runs[idx + 2]!;
+            if (spaceRun.index >= 0 || !nonBreakingSpace.test(spaceRun.text) || nextWord.index < 0) break;
+            clusterWidth += measure(spaceRun.text, spaceRun.bold, spaceRun.italic, spaceRun.requestedSize * scale).width
+              + measure(nextWord.text, nextWord.bold, nextWord.italic, nextWord.requestedSize * scale).width;
+            idx += 2;
+          }
+          clusterWidths.push(clusterWidth);
+          idx += 1;
+        }
+        const cuts = computeBalancedBreaks(clusterWidths, gapWidths, item.width);
+        if (cuts) {
+          for (const cut of cuts) {
+            const runIdx = clusterStarts[cut];
+            if (runIdx !== undefined) forcedBreaks.add(runIdx);
+          }
+        }
+        paraStart = paraEnd + 1;
+      }
+    }
 
     for (let runIndex = 0; runIndex < runs.length; runIndex += 1) {
       const run = runs[runIndex];
@@ -129,8 +178,8 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
         clusterWidth += spaceMetrics.width + nextMetrics.width;
         lookAhead += 2;
       }
-      // Primero intenta saltar por bloque indivisible. Nunca parte justo después de un espacio inseparable.
-      if (words.length && !nonBreakingSpace.test(spaces) && width + gap + clusterWidth > item.width) finishLine();
+      // Respeta los cortes equilibrados de textBalance y nunca parte justo después de un espacio inseparable.
+      if (words.length && !nonBreakingSpace.test(spaces) && (forcedBreaks.has(runIndex) || width + gap + clusterWidth > item.width)) finishLine();
       words.push({ ...run, x: width + gap, width: metrics.width, fontSize });
       width += gap + metrics.width;
       text += spaces + run.text;
