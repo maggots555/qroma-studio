@@ -5615,11 +5615,28 @@ test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm 
   await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
   const inspector = page.getByRole("complementary", { name: "Propiedades" });
 
-  // 1. Código QR: editar enlace, color de fondo y esquinas redondeadas.
+  // 1. Código QR: editar enlace, estilo de módulos, color de fondo, esquinas redondeadas y logo central.
   await page.getByRole("button", { name: "QR enlace", exact: true }).click();
   await inspector.getByLabel("Enlace o texto del QR").fill("https://qroma.studio/flores");
+  await inspector.getByLabel("Estilo de módulos").selectOption("dots");
   await inspector.getByLabel("Fondo del QR").fill("#faf7f0");
   await inspector.getByRole("slider", { name: "Esquinas del QR" }).fill("14");
+  const logoBytes = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#e11d48";
+    ctx.fillRect(0, 0, 64, 64);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await inspector.getByLabel("Subir logo para QR").setInputFiles({
+    name: "logo-qr.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(logoBytes, "base64"),
+  });
+  await expect(inspector.getByLabel("Forma de la ventana del logo")).toBeVisible();
+  await inspector.getByLabel("Forma de la ventana del logo").selectOption("circle");
+  await inspector.getByRole("slider", { name: "Tamaño del logo" }).fill("20");
 
   // 2. Foto: probar Marco Polaroid instantánea y luego cambiar a Película 35 mm.
   await page.getByRole("button", { name: "Foto marco", exact: true }).click();
@@ -5638,15 +5655,21 @@ test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm 
   const pack = await readFile(await downloaded(page, () =>
     page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
   ));
-  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const files = unzipSync(pack);
+  const exported: TemplateDocument = JSON.parse(strFromU8(files["template.json"]));
   const savedQr = exported.layers.find((entry) => entry.name === "QR enlace")!;
   const savedPhoto = exported.layers.find((entry) => entry.name === "Foto marco")!;
   const savedTitle = exported.layers.find((entry) => entry.name === "Titular 3D")!;
 
   expect(savedQr.style).toBe("qrCode");
   expect(savedQr.text).toBe("https://qroma.studio/flores");
+  expect(savedQr.design?.qrDotStyle).toBe("dots");
   expect(savedQr.design?.trackColor).toBe("#faf7f0");
   expect(savedQr.design?.frameCut).toBe(14);
+  expect(savedQr.design?.qrLogoShape).toBe("circle");
+  expect(savedQr.design?.qrLogoSize).toBe(20);
+  expect(savedQr.design?.qrLogoAssetId).toBeTruthy();
+  expect(files["assets/" + savedQr.design?.qrLogoAssetId]).toBeDefined();
   expect(savedPhoto.style).toBe("photoFilm");
   expect(savedTitle.design?.textExtrude).toBe(true);
   expect(savedTitle.design?.textShadowColor).toBe("#e11d48");

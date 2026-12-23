@@ -1,4 +1,5 @@
 import { assetIds, type TemplateDocument } from "./model";
+import { remapLayerAssetRefs } from "./layerAssetRefs";
 import { bundled } from "./presets";
 import { assets, readQromaArchive } from "./storage";
 
@@ -33,12 +34,8 @@ export async function openAgentArchive(
   }
 
   if (renamed.size) {
-    // Actualiza tanto las fotos como las máscaras que usan una clave reasignada.
-    doc.layers = doc.layers.map((item) => ({
-      ...item,
-      assetId: item.assetId ? renamed.get(item.assetId) ?? item.assetId : null,
-      maskId: item.maskId ? renamed.get(item.maskId) ?? item.maskId : null,
-    }));
+    // Actualiza fotos, máscaras y logos centrales de códigos QR que usan una clave reasignada.
+    doc.layers = doc.layers.map((item) => remapLayerAssetRefs(item, renamed));
   }
   return { doc, embeddedIds };
 }

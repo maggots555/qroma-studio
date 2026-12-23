@@ -7478,6 +7478,138 @@ test("el MCP expone, mide y renderiza código QR vectorial, photoPolaroid, photo
   }
 });
 
+test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en nivel H automático", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1. Mide y compone un QR dots con logo central (debe activar nivel H automático y reportar logo).
+    const receta = {
+      name: "QR personalizado MCP",
+      base: { type: "blank", width: 800, height: 800, color: "#0f172a" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "QR dots con logo",
+          set: {
+            style: "qrCode",
+            x: 80,
+            y: 160,
+            width: 300,
+            height: 300,
+            color: "#111827",
+            text: "https://qroma.studio/qr",
+            design: {
+              trackColor: "#ffffff",
+              frameCut: 12,
+              qrDotStyle: "dots",
+              qrLogoAssetId: "studio-taza-cafe",
+              qrLogoShape: "circle",
+              qrLogoSize: 22,
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "QR redondeado",
+          set: {
+            style: "qrCode",
+            x: 420,
+            y: 160,
+            width: 300,
+            height: 300,
+            color: "#1e1b4b",
+            text: "https://qroma.studio/qr",
+            design: {
+              trackColor: "#faf7f0",
+              frameCut: 10,
+              qrDotStyle: "rounded",
+              qrLogoAssetId: "studio-taza-cafe",
+              qrLogoShape: "rounded",
+              qrLogoSize: 22,
+            },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const layersReport = measuredLayers(toolData(measured)) as Array<{
+      name: string;
+      qr?: { ecLevel: string; dotStyle: string; scannable: boolean; logo?: { shape: string; sizePercent: number } };
+    }>;
+    const dotsQr = layersReport.find((e) => e.name === "QR dots con logo")!;
+    expect(dotsQr.qr?.ecLevel).toBe("H");
+    expect(dotsQr.qr?.dotStyle).toBe("dots");
+    expect(dotsQr.qr?.logo?.shape).toBe("circle");
+    expect(dotsQr.qr?.logo?.sizePercent).toBe(22);
+    expect(dotsQr.qr?.scannable).toBe(true);
+
+    // 2. Comprueba que un logo demasiado grande (> 24 %) dispare QR_LOGO_TOO_LARGE.
+    const oversized = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "QR logo grande",
+          base: { type: "blank", width: 600, height: 600, color: "#0f172a" },
+          changes: [{
+            op: "add",
+            kind: "graphic",
+            name: "QR enorme",
+            set: {
+              style: "qrCode",
+              x: 150,
+              y: 150,
+              width: 300,
+              height: 300,
+              color: "#111827",
+              text: "https://qroma.studio",
+              design: { qrLogoAssetId: "studio-taza-cafe", qrLogoSize: 27 },
+            },
+          }],
+        },
+      },
+    });
+    const warnings = (toolData(oversized) as { warnings: Array<{ code: string }> }).warnings;
+    expect(warnings.some((w) => w.code === "QR_LOGO_TOO_LARGE")).toBe(true);
+
+    // 3. Compone el PNG y verifica que el .qroma incrusta el asset del logo y el centro dibuja píxeles de la imagen.
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const zipFiles = unzipSync(await readFile(composed.qroma));
+    expect(zipFiles["assets/studio-taza-cafe"]).toBeDefined();
+
+    const b64 = (await readFile(composed.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const stats = await page.evaluate(async (pngB64) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + pngB64;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      // Zona central del QR dots (centro = 230, 310): debe contener píxeles coloreados/oscuros del logo (no solo blanco).
+      const centerData = ctx.getImageData(210, 290, 40, 40).data;
+      let nonWhite = 0;
+      for (let i = 0; i < centerData.length; i += 4) {
+        if (centerData[i] < 235 || centerData[i + 1] < 235 || centerData[i + 2] < 235) nonWhite += 1;
+      }
+      return { nonWhite };
+    }, b64);
+    expect(stats.nonWhite).toBeGreaterThan(150);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

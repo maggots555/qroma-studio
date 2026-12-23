@@ -26,6 +26,7 @@ import { acceptsTextGradient } from "./textGradient";
 import { remapClipTarget, validateLayerClip } from "./layerClip";
 import { validateLayerFlip } from "./layerFlip";
 import { validateRuleLine } from "./ruleLineGeometry";
+import { validateQrDesign } from "./qrCodeGeometry";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -288,6 +289,7 @@ export const documentSchema = z
       validateShapeBlur(item, index, ctx);
       validateBackdropBlur(item, index, ctx);
       validateChartDesign(item, index, ctx);
+      validateQrDesign(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();
@@ -478,11 +480,7 @@ export function copyPiece(doc: TemplateDocument): TemplateDocument {
     createdAt: new Date().toISOString(),
   };
 }
-/** Reúne una sola vez cada imagen y máscara usada en el documento. */
+/** Reúne una sola vez cada imagen, máscara y logo central de código QR usados en el documento. */
 export const assetIds = (doc: TemplateDocument) => [
-  ...new Set(
-    doc.layers
-      .flatMap((l) => [l.assetId, l.maskId])
-      .filter((v): v is string => !!v),
-  ),
+  ...new Set(doc.layers.flatMap((l) => [l.assetId, l.maskId, l.design?.qrLogoAssetId]).filter((v): v is string => !!v)),
 ];

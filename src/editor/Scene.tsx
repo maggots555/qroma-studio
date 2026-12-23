@@ -25,7 +25,7 @@ import { layerClipFunc } from "./layerClipDraw";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { photoDuotoneProps } from "./photoDuotone";
 import { photoOverlayProps, photoToneAdjustments } from "./photoStyle";
-import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
+import { loadImage, renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
 import { ConnectorArtwork, ConnectorHandles } from "./ConnectorArtwork";
@@ -122,7 +122,7 @@ function Artwork({
     return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
   }
   if (l.kind === "graphic" && isGraphicStyle(l.style)) {
-    return <BlurredGroup item={l}><GraphicArtwork item={{ ...l, style: l.style }} /></BlurredGroup>;
+    return <BlurredGroup item={l}><GraphicArtwork item={{ ...l, style: l.style }} image={image} /></BlurredGroup>;
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
@@ -442,6 +442,10 @@ export async function withRenderedScene<T>(
         );
       } catch {
         throw Error("No se pudo cargar la imagen de «" + l.name + "».");
+      }
+    } else if (l.kind === "graphic" && l.style === "qrCode" && l.design?.qrLogoAssetId) {
+      try { images.set(l.id, await loadImage(l.design.qrLogoAssetId)); } catch {
+        throw Error("No se pudo cargar el logo del código QR «" + l.name + "».");
       }
     }
   }

@@ -2,6 +2,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { localDatabase, transact } from "./database";
 import { localDocuments } from "./localDocuments";
 import { assetIds, documentSchema, uid, type TemplateDocument } from "./model";
+import { remapLayerAssetRefs } from "./layerAssetRefs";
 import { bundled } from "./presets";
 import { maxArchiveBytes, maxArchiveContents, maxImageBytes } from "./assetLimits";
 import { type DocumentArchiveAction, type TemplateCatalog } from "./documentArchive";
@@ -130,11 +131,7 @@ export async function stageQroma(file: File, signal?: AbortSignal) {
     ...doc,
     id: uid(),
     revision: 0,
-    layers: doc.layers.map((item) => ({
-      ...item,
-      assetId: item.assetId ? mapping.get(item.assetId) ?? item.assetId : null,
-      maskId: item.maskId ? mapping.get(item.maskId) ?? item.maskId : null,
-    })),
+    layers: doc.layers.map((item) => remapLayerAssetRefs(item, mapping)),
   };
   for (const [id, blob] of embedded) {
     // Si ya se canceló, no se empiezan más cargas de imágenes o máscaras.
@@ -235,11 +232,7 @@ export async function stageImport(file: File) {
     revision: 0,
     type: doc.type === "piece" ? "piece" : "template",
     source: doc.type === "piece" ? doc.source : null,
-    layers: doc.layers.map((l) => ({
-      ...l,
-      assetId: l.assetId ? mapping.get(l.assetId) ?? l.assetId : null,
-      maskId: l.maskId ? mapping.get(l.maskId) ?? l.maskId : null,
-    })),
+    layers: doc.layers.map((l) => remapLayerAssetRefs(l, mapping)),
   };
   for (const [id, blob] of embedded) await assets.put(mapping.get(id)!, blob);
   return imported;

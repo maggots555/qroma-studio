@@ -1,5 +1,6 @@
 import type { LayerData } from "./model";
-import { isQrCodeStyle, qrCodeGeometry, qrMinContrastRatio, qrMinModulePx } from "./qrCodeGeometry";
+import { isQrCodeStyle, qrCodeGeometry, qrLogoSafeMaxPercent, qrMinContrastRatio, qrMinModulePx, type QrDotStyle, type QrLogoShape } from "./qrCodeGeometry";
+import type { QrErrorCorrectionLevel } from "./qrEncoder";
 
 /**
  * Resumen técnico de un código QR vectorial incluido en el informe de `qroma_medir`.
@@ -10,13 +11,24 @@ export type MeasuredQrCode = {
   text: string;
   /** Versión ISO del símbolo (1 a 10). */
   version: number;
+  /** Nivel de corrección de errores efectivo (`"M"` = 15 % sin logo, `"H"` = 30 % automático con logo). */
+  ecLevel: QrErrorCorrectionLevel;
+  /** Estilo visual de los módulos y esquinas (`"square"`, `"rounded"` o `"dots"`). */
+  dotStyle: QrDotStyle;
   /** Número de módulos por lado (21 a 57). */
   modules: number;
   /** Tamaño real de cada módulo en píxeles del diseño. */
   modulePx: number;
   /** Relación de contraste WCAG entre los módulos oscuros y la tarjeta de fondo. */
   contrastRatio: number;
-  /** `true` si cumple contraste mínimo, módulos oscuros sobre fondo claro, tamaño suficiente y sin recorte. */
+  /** Resumen del logo central cuando `design.qrLogoAssetId` está activo. */
+  logo?: {
+    assetId: string;
+    sizePercent: number;
+    shape: QrLogoShape;
+    clearedAreaPercent: number;
+  };
+  /** `true` si cumple contraste mínimo, módulos oscuros sobre fondo claro, tamaño suficiente, sin recorte y logo en rango seguro. */
   scannable: boolean;
 };
 
@@ -24,7 +36,8 @@ export type MeasuredQrCode = {
 export type QrCodeWarning =
   | { code: "QR_LOW_CONTRAST"; layer: string; index: number; ratio: number; required: number; inverted: boolean }
   | { code: "QR_TOO_SMALL"; layer: string; index: number; modulePx: number; minimumPx: number }
-  | { code: "QR_TRUNCATED"; layer: string; index: number; byteLength: number };
+  | { code: "QR_TRUNCATED"; layer: string; index: number; byteLength: number; ecLevel: QrErrorCorrectionLevel }
+  | { code: "QR_LOGO_TOO_LARGE"; layer: string; index: number; sizePercent: number; recommendedMaxPercent: number };
 
 /** Convierte un color hexadecimal `#rrggbb` a su luminancia relativa WCAG (0 a 1). */
 function relativeLuminance(hex: string): number {
@@ -37,7 +50,7 @@ function relativeLuminance(hex: string): number {
 }
 
 /**
- * Mide la geometría, el contraste óptico y la capacidad de una capa `qrCode`,
+ * Mide la geometría, el contraste óptico, la capacidad y la ventana del logo de una capa `qrCode`,
  * devolviendo su ficha de medición y cualquier aviso de escaneabilidad para `qroma_medir`.
  */
 export function measureQrCode(
@@ -81,6 +94,16 @@ export function measureQrCode(
       layer: item.name,
       index,
       byteLength: geom.matrix.byteLength,
+      ecLevel: geom.ecLevel,
+    });
+  }
+  if (geom.logo?.exceedsSafeSize) {
+    warnings.push({
+      code: "QR_LOGO_TOO_LARGE",
+      layer: item.name,
+      index,
+      sizePercent: geom.logo.sizePercent,
+      recommendedMaxPercent: qrLogoSafeMaxPercent,
     });
   }
 
@@ -88,9 +111,19 @@ export function measureQrCode(
     qr: {
       text: geom.payload,
       version: geom.matrix.version,
+      ecLevel: geom.ecLevel,
+      dotStyle: geom.dotStyle,
       modules: geom.matrix.size,
       modulePx,
       contrastRatio: ratio,
+      ...(geom.logo && {
+        logo: {
+          assetId: geom.logo.assetId,
+          sizePercent: geom.logo.sizePercent,
+          shape: geom.logo.shape,
+          clearedAreaPercent: geom.logo.clearedAreaPercent,
+        },
+      }),
       scannable: warnings.length === 0,
     },
     warnings,

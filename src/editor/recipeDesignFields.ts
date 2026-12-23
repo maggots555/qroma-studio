@@ -38,11 +38,20 @@ const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "
   chamfer: "chamfer", chaflan: "chamfer", bisel: "chamfer", codo45: "chamfer", "45": "chamfer",
   curve: "curve", curva: "curve", suave: "curve", bezier: "curve", arco: "curve", spline: "curve",
 };
+const qrDotStyleAliases: Record<string, "square" | "rounded" | "dots"> = {
+  square: "square", cuadrado: "square", cuadrados: "square", clasico: "square",
+  rounded: "rounded", redondeado: "rounded", redondeados: "rounded", suave: "rounded",
+  dots: "dots", punto: "dots", puntos: "dots", circular: "dots", circulos: "dots",
+};
+const qrLogoShapeAliases: Record<string, "rounded" | "circle"> = {
+  rounded: "rounded", cuadrado: "rounded", redondeado: "rounded", redondeada: "rounded",
+  circle: "circle", circulo: "circle", circular: "circle", redondo: "circle", redonda: "circle",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
-  "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
+  "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
@@ -242,6 +251,19 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.shadowStyle === "string") {
     const mapped = shadowStyleAliases[fold(design.shadowStyle)];
     if (mapped) design.shadowStyle = mapped;
+  }
+  // Acepta alias en español para el estilo de módulos y la forma del logo central en códigos QR.
+  if (typeof design.qrDotStyle === "string") {
+    const mapped = qrDotStyleAliases[fold(design.qrDotStyle)];
+    if (mapped) design.qrDotStyle = mapped;
+  }
+  if (typeof design.qrLogoShape === "string") {
+    const mapped = qrLogoShapeAliases[fold(design.qrLogoShape)];
+    if (mapped) design.qrLogoShape = mapped;
+  }
+  if (typeof design.qrLogoSize === "string") {
+    const parsed = Number(design.qrLogoSize.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.qrLogoSize = parsed;
   }
   // Acepta alias en español para dash y route, y convierte curve porcentual (-100..100 fuera de -1..1) a -1..1.
   const connector = asRecord(set.connector);

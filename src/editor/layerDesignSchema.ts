@@ -19,6 +19,7 @@ import {
 import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
+import { qrDotStyles, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
@@ -50,6 +51,14 @@ export const layerDesignSchema = z.strictObject({
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
     .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
   trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas o de la tarjeta con zona de silencio en qrCode (defecto #ffffff).").optional(),
+  qrDotStyle: z.enum(qrDotStyles)
+    .describe("Estilo visual de los módulos y esquinas (ojos) de un código QR (style qrCode): square (cuadrados clásicos, defecto), rounded (redondeados) o dots (puntos circulares).").optional(),
+  qrLogoAssetId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
+    .describe("Identificador de la imagen o logo central dentro de un código QR (style qrCode). Activa automáticamente corrección de errores nivel H (30 %).").optional(),
+  qrLogoSize: number.min(qrLogoSizeLimits.min).max(qrLogoSizeLimits.max)
+    .describe("Porcentaje del ancho de la matriz reservado para el logo central en qrCode (12 a 28 %, defecto 22 %; > 24 % avisa QR_LOGO_TOO_LARGE).").optional(),
+  qrLogoShape: z.enum(qrLogoShapes)
+    .describe("Forma de la ventana limpia central del logo en qrCode: rounded (cuadrado redondeado, defecto) o circle (circular).").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),

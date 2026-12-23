@@ -1,8 +1,22 @@
+import {
+  QR_MAX_BYTES,
+  QR_MAX_BYTES_H,
+  VERSION_SPECS_H,
+  VERSION_SPECS_M,
+  type QrErrorCorrectionLevel,
+  type VersionSpec,
+} from "./qrVersionSpecs";
+
+export { QR_MAX_BYTES, QR_MAX_BYTES_H, type QrErrorCorrectionLevel };
+
 /**
- * Codificador nativo de códigos QR conforme a ISO/IEC 18004 (Modo Byte UTF-8, corrección de errores nivel M).
+ * Codificador nativo de códigos QR conforme a ISO/IEC 18004 (Modo Byte UTF-8, niveles M y H).
  *
- * Soporta versiones 1 a 10 (de 21×21 a 57×57 módulos, hasta 213 bytes UTF-8) sin dependencias externas,
- * con aritmética GF(256), corrección Reed-Solomon intercalada, patrones de búsqueda/alineación/sincronización,
+ * Soporta versiones 1 a 10 (de 21×21 a 57×57 módulos) sin dependencias externas:
+ * - Nivel M (~15 % de recuperación, hasta 213 bytes UTF-8) para códigos estándar sin logo.
+ * - Nivel H (~30 % de recuperación, hasta 119 bytes UTF-8) activado automáticamente cuando el QR incluye logo central.
+ *
+ * Incluye aritmética GF(256), corrección Reed-Solomon intercalada, patrones de búsqueda/alineación/sincronización,
  * bits de formato/versión y evaluación completa de las 8 máscaras oficiales con reglas de penalización ISO.
  *
  * Es determinista y puro para garantizar exactamente la misma matriz en el lienzo, medición y exportación PNG.
@@ -12,51 +26,22 @@
 export type QrMatrix = {
   /** Versión ISO del símbolo (1 a 10). */
   version: number;
+  /** Nivel de corrección efectivamente aplicado (`"M"` = 15 %, `"H"` = 30 %). */
+  ecLevel: QrErrorCorrectionLevel;
   /** Cantidad de módulos por lado (`17 + version * 4`, de 21 a 57). */
   size: number;
   /** Grilla cuadrada de módulos (`true` = módulo oscuro, `false` = módulo claro). */
   modules: boolean[][];
   /** Cantidad de bytes UTF-8 efectivamente codificados. */
   byteLength: number;
-  /** `true` si el texto original superó la capacidad máxima (213 bytes) y fue acortado en frontera UTF-8. */
+  /** `true` si el texto original superó la capacidad máxima del nivel elegido y fue acortado en frontera UTF-8. */
   truncated: boolean;
 };
 
-/**
- * Tabla oficial ISO/IEC 18004 de capacidad y bloques Reed-Solomon para nivel de corrección M (15 %),
- * versiones 1 a 10:
- * - `ecPerBlock`: codewords de corrección por bloque.
- * - `g1Blocks` / `g1Data`: cantidad de bloques del grupo 1 y sus codewords de datos.
- * - `g2Blocks` / `g2Data`: cantidad de bloques del grupo 2 y sus codewords de datos.
- * - `align`: centros de patrones de alineación 5×5 (vacío en versión 1).
- * - `remBits`: bits de resto al final de la secuencia intercalada.
- */
-type VersionSpec = {
-  version: number;
-  ecPerBlock: number;
-  g1Blocks: number;
-  g1Data: number;
-  g2Blocks: number;
-  g2Data: number;
-  align: readonly number[];
-  remBits: number;
-};
-
-const VERSION_SPECS_M: readonly VersionSpec[] = [
-  { version: 1, ecPerBlock: 10, g1Blocks: 1, g1Data: 16, g2Blocks: 0, g2Data: 0, align: [], remBits: 0 },
-  { version: 2, ecPerBlock: 16, g1Blocks: 1, g1Data: 28, g2Blocks: 0, g2Data: 0, align: [6, 18], remBits: 7 },
-  { version: 3, ecPerBlock: 26, g1Blocks: 1, g1Data: 44, g2Blocks: 0, g2Data: 0, align: [6, 22], remBits: 7 },
-  { version: 4, ecPerBlock: 18, g1Blocks: 2, g1Data: 32, g2Blocks: 0, g2Data: 0, align: [6, 26], remBits: 7 },
-  { version: 5, ecPerBlock: 24, g1Blocks: 2, g1Data: 43, g2Blocks: 0, g2Data: 0, align: [6, 30], remBits: 7 },
-  { version: 6, ecPerBlock: 16, g1Blocks: 4, g1Data: 27, g2Blocks: 0, g2Data: 0, align: [6, 34], remBits: 7 },
-  { version: 7, ecPerBlock: 18, g1Blocks: 4, g1Data: 31, g2Blocks: 0, g2Data: 0, align: [6, 22, 38], remBits: 0 },
-  { version: 8, ecPerBlock: 22, g1Blocks: 2, g1Data: 38, g2Blocks: 2, g2Data: 39, align: [6, 24, 42], remBits: 0 },
-  { version: 9, ecPerBlock: 22, g1Blocks: 3, g1Data: 36, g2Blocks: 2, g2Data: 37, align: [6, 26, 46], remBits: 0 },
-  { version: 10, ecPerBlock: 26, g1Blocks: 4, g1Data: 43, g2Blocks: 1, g2Data: 44, align: [6, 28, 50], remBits: 0 },
-];
-
-/** Máximo de bytes UTF-8 admitidos en versión 10, nivel de corrección M (216 codewords - 3 de cabecera/fin). */
-export const QR_MAX_BYTES = 213;
+/** Devuelve la capacidad máxima en bytes UTF-8 según el nivel de corrección solicitado. */
+export function qrMaxBytesForLevel(ecLevel: QrErrorCorrectionLevel = "M"): number {
+  return ecLevel === "H" ? QR_MAX_BYTES_H : QR_MAX_BYTES;
+}
 
 // Tablas exponencial y logarítmica precalculadas en el campo de Galois GF(256) con polinomio primitivo 0x11d.
 const GF_EXP = new Uint8Array(512);
@@ -110,20 +95,21 @@ function reedSolomonRemainder(data: Uint8Array, ecCount: number): Uint8Array {
   return remainder;
 }
 
-/** Codifica texto en UTF-8 acotándolo a `QR_MAX_BYTES` sin partir secuencias multibyte por la mitad. */
-function utf8BytesBounded(text: string): { bytes: Uint8Array; truncated: boolean } {
+/** Codifica texto en UTF-8 acotándolo a `maxBytes` sin partir secuencias multibyte por la mitad. */
+function utf8BytesBounded(text: string, maxBytes: number): { bytes: Uint8Array; truncated: boolean } {
   const encoder = new TextEncoder();
   const full = encoder.encode(text);
-  if (full.length <= QR_MAX_BYTES) return { bytes: full, truncated: false };
+  if (full.length <= maxBytes) return { bytes: full, truncated: false };
   // Retrocede si el corte cae dentro de bytes de continuación UTF-8 (10xxxxxx).
-  let end = QR_MAX_BYTES;
+  let end = maxBytes;
   while (end > 0 && (full[end] & 0xc0) === 0x80) end -= 1;
   return { bytes: full.slice(0, end), truncated: true };
 }
 
-/** Elige la versión QR más pequeña (1 a 10) capaz de alojar `byteCount` bytes en modo Byte nivel M. */
-function selectVersionSpec(byteCount: number): VersionSpec {
-  for (const spec of VERSION_SPECS_M) {
+/** Elige la versión QR más pequeña (1 a 10) capaz de alojar `byteCount` bytes en el nivel de corrección indicado. */
+function selectVersionSpec(byteCount: number, ecLevel: QrErrorCorrectionLevel): VersionSpec {
+  const table = ecLevel === "H" ? VERSION_SPECS_H : VERSION_SPECS_M;
+  for (const spec of table) {
     const totalDataCodewords = spec.g1Blocks * spec.g1Data + spec.g2Blocks * spec.g2Data;
     // Versiones 1–9 usan 8 bits para el contador de longitud en modo Byte; versión 10 usa 16 bits.
     const countBits = spec.version <= 9 ? 8 : 16;
@@ -131,7 +117,7 @@ function selectVersionSpec(byteCount: number): VersionSpec {
     const capacityBytes = Math.floor((totalDataCodewords * 8 - overheadBits) / 8);
     if (byteCount <= capacityBytes) return spec;
   }
-  return VERSION_SPECS_M[VERSION_SPECS_M.length - 1];
+  return table[table.length - 1];
 }
 
 /** Empaqueta los bytes de entrada en los codewords de datos y añade los bytes de relleno ISO (`0xEC`, `0x11`). */
@@ -204,9 +190,10 @@ function buildInterleavedBits(data: Uint8Array, spec: VersionSpec): number[] {
   return bits;
 }
 
-/** Calcula los 15 bits BCH(15,5) con máscara `0x5412` para el nivel de corrección M (indicador `00`) y `mask` (0..7). */
-function formatInfoBits(mask: number): number {
-  const data = (0b00 << 3) | (mask & 0x7);
+/** Calcula los 15 bits BCH(15,5) con máscara `0x5412` para el nivel de corrección (`M` = `00`, `H` = `10`) y `mask` (0..7). */
+function formatInfoBits(mask: number, ecLevel: QrErrorCorrectionLevel): number {
+  const indicator = ecLevel === "H" ? 0b10 : 0b00;
+  const data = (indicator << 3) | (mask & 0x7);
   let rem = data << 10;
   for (let bit = 14; bit >= 10; bit -= 1) {
     if ((rem >>> bit) & 1) rem ^= 0x537 << (bit - 10);
@@ -315,9 +302,9 @@ function createFunctionGrid(spec: VersionSpec) {
 }
 
 /** Escribe los 15 bits de formato en ambas copias alrededor de los patrones de búsqueda. */
-function writeFormatBits(modules: boolean[][], mask: number) {
+function writeFormatBits(modules: boolean[][], mask: number, ecLevel: QrErrorCorrectionLevel) {
   const size = modules.length;
-  const bits = formatInfoBits(mask);
+  const bits = formatInfoBits(mask, ecLevel);
   const bitAt = (index: number) => ((bits >>> index) & 1) === 1;
 
   // Copia 1: alrededor de la esquina superior izquierda.
@@ -338,6 +325,7 @@ function placeDataWithMask(
   reserved: boolean[][],
   dataBits: readonly number[],
   mask: number,
+  ecLevel: QrErrorCorrectionLevel,
 ): boolean[][] {
   const size = baseModules.length;
   const modules = baseModules.map((row) => [...row]);
@@ -360,7 +348,7 @@ function placeDataWithMask(
     upward = !upward;
   }
 
-  writeFormatBits(modules, mask);
+  writeFormatBits(modules, mask, ecLevel);
   return modules;
 }
 
@@ -428,13 +416,18 @@ function maskPenaltyScore(modules: boolean[][]): number {
 }
 
 /**
- * Codifica cualquier texto o URL en una matriz QR válida ISO/IEC 18004 (nivel M, versiones 1 a 10).
+ * Codifica cualquier texto o URL en una matriz QR válida ISO/IEC 18004 (versiones 1 a 10).
+ * Usa nivel `"M"` por defecto (15 % de recuperación) y admite `"H"` (30 %) para códigos con logo central.
  * Si `text` llega vacío, codifica la URL por defecto de Qroma para que la capa siempre dibuje un símbolo escaneable.
  */
-export function encodeQrMatrix(text: string): QrMatrix {
+export function encodeQrMatrix(
+  text: string,
+  options?: { ecLevel?: QrErrorCorrectionLevel },
+): QrMatrix {
+  const ecLevel: QrErrorCorrectionLevel = options?.ecLevel ?? "M";
   const payload = text.trim() || "https://qroma.studio";
-  const { bytes, truncated } = utf8BytesBounded(payload);
-  const spec = selectVersionSpec(bytes.length);
+  const { bytes, truncated } = utf8BytesBounded(payload, qrMaxBytesForLevel(ecLevel));
+  const spec = selectVersionSpec(bytes.length, ecLevel);
   const dataCodewords = buildDataCodewords(bytes, spec);
   const interleavedBits = buildInterleavedBits(dataCodewords, spec);
   const { size, modules: baseModules, reserved } = createFunctionGrid(spec);
@@ -442,7 +435,7 @@ export function encodeQrMatrix(text: string): QrMatrix {
   let bestModules: boolean[][] | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
   for (let mask = 0; mask < 8; mask += 1) {
-    const candidate = placeDataWithMask(baseModules, reserved, interleavedBits, mask);
+    const candidate = placeDataWithMask(baseModules, reserved, interleavedBits, mask, ecLevel);
     const score = maskPenaltyScore(candidate);
     if (score < bestScore) {
       bestScore = score;
@@ -452,6 +445,7 @@ export function encodeQrMatrix(text: string): QrMatrix {
 
   return {
     version: spec.version,
+    ecLevel,
     size,
     modules: bestModules!,
     byteLength: bytes.length,

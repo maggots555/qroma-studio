@@ -11,6 +11,7 @@ import { graphics, type GraphicStyle } from "./graphics";
 import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
+import type { Bitmap } from "./photoRender";
 import { QrCodeArtwork } from "./QrCodeArtwork";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { RatingStarsArtwork } from "./RatingStarsArtwork";
@@ -61,7 +62,7 @@ function SpotlightArtwork({ item }: { item: LayerData }) {
  * Dibuja las formas vectoriales del catálogo, los marcos con grosor real y el halo de luz radial.
  * Comparte el mismo renderizado entre el lienzo interactivo, la medición y la exportación PNG.
  */
-export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicStyle } }) {
+export function GraphicArtwork({ item, image }: { item: LayerData & { style: GraphicStyle }; image?: Bitmap }) {
   const { width: w, height: h, style } = item;
   if (style === "plain") {
     // El rectángulo básico admite degradado, esquinas redondeadas proporcionales (frameCut), borde sólido/discontinuo y sombra.
@@ -156,7 +157,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     </Group>;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
-  if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} />;
+  if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} logoImage={image} />;
   if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {

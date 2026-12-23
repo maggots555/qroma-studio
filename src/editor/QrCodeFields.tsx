@@ -1,13 +1,33 @@
+import { useRef, useState } from "react";
+import { ImagePlus, Trash2 } from "lucide-react";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
 import type { LayerData, PaletteAgreement } from "./model";
-import { QR_MAX_BYTES } from "./qrEncoder";
-import { defaultQrBackground, defaultQrCornerCut, defaultQrText, isQrCodeStyle, qrCornerLimits } from "./qrCodeGeometry";
+import { qrMaxBytesForLevel } from "./qrEncoder";
+import {
+  defaultQrBackground,
+  defaultQrCornerCut,
+  defaultQrLogoSize,
+  defaultQrText,
+  isQrCodeStyle,
+  qrCornerLimits,
+  qrDotStyleLabels,
+  qrDotStyles,
+  qrLogoSafeMaxPercent,
+  qrLogoShapeLabels,
+  qrLogoShapes,
+  qrLogoSizeLimits,
+  type QrDotStyle,
+  type QrLogoShape,
+} from "./qrCodeGeometry";
+import { storePhoto } from "./storage";
+import { useBrandKit } from "./useBrandKit";
 
 /**
  * Controles del inspector para configurar un código QR vectorial (`style: "qrCode"`):
- * enlace o texto a codificar (`item.text`), color de fondo de la tarjeta (`design.trackColor`)
- * y redondeo proporcional de las esquinas exteriores (`design.frameCut`).
+ * enlace o texto (`item.text`), estilo de módulos/ojos (`qrDotStyle`), color de fondo (`trackColor`),
+ * redondeo exterior (`frameCut`) y logo central (`qrLogoAssetId`, `qrLogoShape`, `qrLogoSize`)
+ * con activación automática de corrección de errores nivel H (30 %).
  */
 export function QrCodeFields({
   item,
@@ -18,12 +38,46 @@ export function QrCodeFields({
   change: (patch: Partial<LayerData>) => void;
   palette?: PaletteAgreement;
 }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState("");
+  const kit = useBrandKit();
+
   if (!isQrCodeStyle(item.style)) return null;
   const design = item.design;
   const background = design?.trackColor ?? defaultQrBackground;
   const rawCorner = design?.frameCut ?? defaultQrCornerCut;
   const corner = Math.max(qrCornerLimits.min, Math.min(qrCornerLimits.max, rawCorner));
+  const dotStyle: QrDotStyle = design?.qrDotStyle ?? "square";
+  const logoAssetId = design?.qrLogoAssetId;
+  const logoShape: QrLogoShape = design?.qrLogoShape ?? "rounded";
+  const logoSize = Math.max(
+    qrLogoSizeLimits.min,
+    Math.min(qrLogoSizeLimits.max, design?.qrLogoSize ?? defaultQrLogoSize),
+  );
+  const ecLevel = logoAssetId ? "H" : "M";
+  const maxBytes = qrMaxBytesForLevel(ecLevel);
   const byteCount = new TextEncoder().encode(item.text.trim() || defaultQrText).length;
+  const kitAssets = [...kit.logos, ...kit.photos];
+
+  /** Valida e importa un archivo de imagen local en IndexedDB para incrustarlo como logo central del QR. */
+  async function handleLogoUpload(file: File | undefined) {
+    if (!file) return;
+    setUploadError("");
+    try {
+      const id = await storePhoto(file);
+      change({ design: { ...design, qrLogoAssetId: id } });
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "No se pudo cargar el logo del QR.");
+    } finally {
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  /** Quita el logo central y limpia su tamaño y forma para volver al nivel de corrección M. */
+  function clearLogo() {
+    const { qrLogoAssetId: _a, qrLogoSize: _s, qrLogoShape: _sh, ...rest } = design ?? {};
+    change({ design: Object.keys(rest).length ? rest : undefined });
+  }
 
   return (
     <>
@@ -37,11 +91,31 @@ export function QrCodeFields({
           onChange={(event) => change({ text: event.target.value })}
         />
       </label>
-      {byteCount > QR_MAX_BYTES && (
+      {byteCount > maxBytes && (
         <p className="hint">
-          El texto supera {QR_MAX_BYTES} bytes UTF-8 ({byteCount} bytes); el QR acortará el final.
+          El texto supera {maxBytes} bytes UTF-8 para nivel {ecLevel} ({byteCount} bytes); el QR acortará el final.
         </p>
       )}
+      <label>
+        Estilo de módulos
+        <select
+          aria-label="Estilo de módulos"
+          value={dotStyle}
+          onChange={(event) => {
+            const next = event.target.value as QrDotStyle;
+            if (next === "square") {
+              const { qrDotStyle: _removed, ...rest } = design ?? {};
+              change({ design: Object.keys(rest).length ? rest : undefined });
+              return;
+            }
+            change({ design: { ...design, qrDotStyle: next } });
+          }}
+        >
+          {qrDotStyles.map((option) => (
+            <option key={option} value={option}>{qrDotStyleLabels[option]}</option>
+          ))}
+        </select>
+      </label>
       <label className="color-line">
         Fondo del QR
         <input
@@ -71,6 +145,78 @@ export function QrCodeFields({
           change({ design: { ...design, frameCut } });
         }}
       />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        aria-label="Subir logo para QR"
+        onChange={(event) => { void handleLogoUpload(event.target.files?.[0]); }}
+      />
+      <button
+        type="button"
+        className="full"
+        onClick={() => fileRef.current?.click()}
+      >
+        <ImagePlus size={15} />
+        {logoAssetId ? "Cambiar logo central" : "Agregar logo central"}
+      </button>
+      {kitAssets.length > 0 && (
+        <label>
+          Logo desde mi Kit
+          <select
+            aria-label="Logo desde mi Kit"
+            value={kitAssets.some((entry) => entry.id === logoAssetId) ? logoAssetId : ""}
+            onChange={(event) => {
+              const chosen = event.target.value;
+              if (chosen) change({ design: { ...design, qrLogoAssetId: chosen } });
+            }}
+          >
+            <option value="" disabled>Elegir del Kit de diseño</option>
+            {kitAssets.map((entry) => (
+              <option key={entry.id} value={entry.id}>{entry.label}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {uploadError && <p className="hint">{uploadError}</p>}
+      {logoAssetId && (
+        <>
+          <p className="hint">
+            Corrección de errores nivel H (30 %) activa automáticamente para mantener el QR escaneable.
+          </p>
+          <label>
+            Forma de la ventana del logo
+            <select
+              aria-label="Forma de la ventana del logo"
+              value={logoShape}
+              onChange={(event) => {
+                change({ design: { ...design, qrLogoShape: event.target.value as QrLogoShape } });
+              }}
+            >
+              {qrLogoShapes.map((option) => (
+                <option key={option} value={option}>{qrLogoShapeLabels[option]}</option>
+              ))}
+            </select>
+          </label>
+          <DesignRange
+            label="Tamaño del logo"
+            {...qrLogoSizeLimits}
+            value={logoSize}
+            unit=" %"
+            onChange={(qrLogoSize) => change({ design: { ...design, qrLogoSize } })}
+          />
+          {logoSize > qrLogoSafeMaxPercent && (
+            <p className="hint">
+              Más de {qrLogoSafeMaxPercent} % puede dificultar la lectura en algunos celulares.
+            </p>
+          )}
+          <button type="button" className="full" onClick={clearLogo}>
+            <Trash2 size={15} />
+            Quitar logo central
+          </button>
+        </>
+      )}
     </>
   );
 }

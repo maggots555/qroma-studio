@@ -485,7 +485,7 @@ export async function compose(
     }
   }
   // Las máscaras se conservan al abrir el paquete o son generadas por el propio retoque.
-  for (const item of doc.layers) checkAsset(item.assetId, imageIds);
+  for (const item of doc.layers) { checkAsset(item.assetId, imageIds); checkAsset(item.design?.qrLogoAssetId ?? null, imageIds); }
   try {
     return documentSchema.parse(doc);
   } catch (error) {

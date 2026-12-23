@@ -39,7 +39,7 @@ export const shapeNotes: Record<string, string> = {
   handArrow: "Derecha. Flecha curva hecha a mano; usa design.flip, design.flipY o rotation con pivot center para cambiar de dirección.",
   handCircle: "Hueco (contentBox). Círculo editorial hecho a mano para encerrar una palabra, precio o dato.",
   handBracket: "Izquierda. Llave editorial vertical «{» hecha a mano; usa design.flip: true para invertirla a «}».",
-  qrCode: "QR (text, color, trackColor). Codifica item.text en ISO/IEC 18004 nivel M (hasta 213 bytes UTF-8) con color para módulos oscuros, design.trackColor para tarjeta/zona de silencio (defecto #ffffff), design.frameCut (0..30 %) para esquinas y borde/sombra opcionales.",
+  qrCode: "QR (text, color, trackColor). ISO/IEC 18004 (M hasta 213 B; H hasta 119 B automático con design.qrLogoAssetId). Acepta design.qrDotStyle (square, rounded, dots), design.qrLogoShape (rounded, circle), design.qrLogoSize (12..28 %, seguro <= 24 %), design.frameCut (0..30 %) y borde/sombra.",
 };
 
 export const arcNote = "Arco horario. Una apertura de 360° dibuja un anillo cerrado.";

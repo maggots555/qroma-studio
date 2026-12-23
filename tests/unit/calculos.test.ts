@@ -7,7 +7,8 @@ import { parseCliImageEntries } from "../../scripts/qroma-local-images.mjs";
 import { readRecipeFile } from "../../scripts/qroma-recipe-file.mjs";
 import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
-import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, paletteSchema, resizeCanvas, type LayerData } from "../../src/editor/model";
+import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, paletteSchema, resizeCanvas, assetIds, type LayerData } from "../../src/editor/model";
+import { remapLayerAssetRefs } from "../../src/editor/layerAssetRefs";
 import {
   autoEdgeFraction, connectorBezier, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints,
   connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
@@ -59,8 +60,9 @@ import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend"
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
 import { isTextExtruded, textEffectsWithoutShadow, textExtrusionPlan } from "../../src/editor/textExtrusion";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "../../src/editor/photoDecorativeFrames";
-import { encodeQrMatrix, QR_MAX_BYTES } from "../../src/editor/qrEncoder";
-import { isQrCodeStyle, qrCodeGeometry } from "../../src/editor/qrCodeGeometry";
+import { encodeQrMatrix, QR_MAX_BYTES, QR_MAX_BYTES_H } from "../../src/editor/qrEncoder";
+import { VERSION_SPECS_H, VERSION_SPECS_M } from "../../src/editor/qrVersionSpecs";
+import { isModuleInLogoHole, isQrCodeStyle, qrCodeGeometry } from "../../src/editor/qrCodeGeometry";
 import { measureQrCode } from "../../src/editor/qrCodeWarnings";
 import { paintedColors, paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony";
@@ -5298,4 +5300,103 @@ test("bloque 4 mejoras: código QR vectorial nativo, marcos photoPolaroid/photoF
   }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
   assert.equal(normExtrude.changes[0].set.design?.textExtrude, true);
   assert.equal(normExtrude.changes[0].set.design?.textShadowOffsetX, 12);
+});
+
+test("QR personalizado: nivel H automático con logo central, estilos rounded/dots y empaquetado de assets", () => {
+  // 1. Contrato v1 publica los nuevos enums y límites de logo y estilo de módulos.
+  const contract = documentContract();
+  assert.deepEqual(contract.design.qrDotStyle, ["square", "rounded", "dots"]);
+  assert.deepEqual(contract.design.qrLogoShape, ["rounded", "circle"]);
+  assert.deepEqual(contract.design.intervals.qrLogoSize, [12, 28]);
+  assert.ok(contract.design.colors.includes("qrLogoAssetId"));
+
+  // 2. Verifica que el total de codewords (datos + EC) en nivel H coincida exactamente con nivel M en versiones 1 a 10.
+  for (let i = 0; i < 10; i += 1) {
+    const m = VERSION_SPECS_M[i];
+    const h = VERSION_SPECS_H[i];
+    const totalM = m.g1Blocks * (m.g1Data + m.ecPerBlock) + m.g2Blocks * (m.g2Data + m.ecPerBlock);
+    const totalH = h.g1Blocks * (h.g1Data + h.ecPerBlock) + h.g2Blocks * (h.g2Data + h.ecPerBlock);
+    assert.equal(totalH, totalM, `Total de codewords distinto en versión ${m.version}`);
+  }
+
+  // 3. Nivel H automático con qrLogoAssetId, truncamiento en QR_MAX_BYTES_H y protección de patrones de búsqueda.
+  const matrixH = encodeQrMatrix("https://qroma.studio/café", { ecLevel: "H" });
+  assert.equal(matrixH.ecLevel, "H");
+  assert.equal(matrixH.truncated, false);
+  const overH = encodeQrMatrix("a".repeat(QR_MAX_BYTES_H + 30), { ecLevel: "H" });
+  assert.equal(overH.ecLevel, "H");
+  assert.equal(overH.truncated, true);
+  assert.equal(overH.byteLength, QR_MAX_BYTES_H);
+
+  const logoQr = layer("graphic", "QR marca", {
+    style: "qrCode",
+    x: 100,
+    y: 100,
+    width: 300,
+    height: 300,
+    color: "#111827",
+    text: "https://qroma.studio",
+    design: {
+      trackColor: "#ffffff",
+      qrDotStyle: "dots",
+      qrLogoAssetId: "studio-taza-cafe",
+      qrLogoShape: "circle",
+      qrLogoSize: 22,
+    },
+  });
+  const geom = qrCodeGeometry(logoQr);
+  assert.equal(geom.ecLevel, "H");
+  assert.equal(geom.dotStyle, "dots");
+  assert.ok(geom.logo && geom.logo.clearedModules > 0 && !geom.logo.exceedsSafeSize);
+  // Los 3 patrones de búsqueda 7×7 nunca deben despejarse.
+  assert.equal(isModuleInLogoHole(0, 0, geom.matrix.size, geom.originX, geom.originY, geom.modulePx, geom.logo), false);
+  assert.equal(isModuleInLogoHole(3, geom.matrix.size - 4, geom.matrix.size, geom.originX, geom.originY, geom.modulePx, geom.logo), false);
+  assert.equal(isModuleInLogoHole(geom.matrix.size - 4, 3, geom.matrix.size, geom.originX, geom.originY, geom.modulePx, geom.logo), false);
+
+  const auditOk = measureQrCode(logoQr, 1)!;
+  assert.equal(auditOk.qr.ecLevel, "H");
+  assert.equal(auditOk.qr.dotStyle, "dots");
+  assert.equal(auditOk.qr.logo?.shape, "circle");
+  assert.equal(auditOk.qr.scannable, true);
+
+  // Logo > 24 % dispara QR_LOGO_TOO_LARGE y marca scannable: false.
+  const largeLogoQr = { ...logoQr, design: { ...logoQr.design, qrLogoSize: 27 } };
+  const auditLarge = measureQrCode(largeLogoQr, 1)!;
+  assert.equal(auditLarge.qr.scannable, false);
+  assert.ok(auditLarge.warnings.some((w) => w.code === "QR_LOGO_TOO_LARGE"));
+
+  // 4. Empaquetado (.qroma): assetIds incluye design.qrLogoAssetId y remapLayerAssetRefs actualiza su clave.
+  const doc = blank("Doc QR logo", 800, 800, "#ffffff");
+  doc.layers.push(logoQr);
+  assert.deepEqual(assetIds(doc), ["studio-taza-cafe"]);
+  const remapped = remapLayerAssetRefs(logoQr, new Map([["studio-taza-cafe", "nuevo-id-logo"]]));
+  assert.equal(remapped.design?.qrLogoAssetId, "nuevo-id-logo");
+
+  // 5. Cambiar qrCode a otro estilo gráfico limpia qrDotStyle y qrLogo*.
+  const stripped = patchBadgeDesign(logoQr, { style: "plain" });
+  assert.equal(stripped?.qrDotStyle, undefined);
+  assert.equal(stripped?.qrLogoAssetId, undefined);
+  assert.equal(stripped?.qrLogoShape, undefined);
+  assert.equal(stripped?.qrLogoSize, undefined);
+
+  // 6. normalizeRecipe traduce alias en español para estilo de módulos y forma/tamaño del logo.
+  const norm = normalizeRecipe({
+    name: "QR personalizado",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [{
+      op: "add",
+      kind: "graphic",
+      name: "QR",
+      set: {
+        style: "qrCode",
+        text: "https://qroma.studio",
+        qrDotStyle: "puntos",
+        qrLogoShape: "circular",
+        qrLogoSize: "20%",
+      },
+    }],
+  }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
+  assert.equal(norm.changes[0].set.design?.qrDotStyle, "dots");
+  assert.equal(norm.changes[0].set.design?.qrLogoShape, "circle");
+  assert.equal(norm.changes[0].set.design?.qrLogoSize, 20);
 });

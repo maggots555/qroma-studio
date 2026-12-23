@@ -5952,6 +5952,105 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta código QR con estilo dots y logo central circular (nivel H automático)",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "qr-logo-dots-valido",
+        "revision": 0,
+        "name": "QR con logo y puntos",
+        "width": 800,
+        "height": 800,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "qr1",
+            "name": "QR marca",
+            "kind": "graphic",
+            "x": 200,
+            "y": 200,
+            "width": 320,
+            "height": 320,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#1e1b4b",
+            "ink": "#ffffff",
+            "text": "https://qroma.studio/marca",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "qrCode",
+            "design": {
+              "trackColor": "#ffffff",
+              "frameCut": 12,
+              "qrDotStyle": "dots",
+              "qrLogoAssetId": "studio-taza-cafe",
+              "qrLogoShape": "circle",
+              "qrLogoSize": 22
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza opciones qrLogoAssetId en un rectángulo plain",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "qr-logo-en-plain-invalido",
+        "revision": 0,
+        "name": "QR logo inválido",
+        "width": 800,
+        "height": 800,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Caja",
+            "kind": "graphic",
+            "x": 100,
+            "y": 100,
+            "width": 240,
+            "height": 240,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#111827",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "design": { "qrLogoAssetId": "studio-taza-cafe" }
+          }
+        ]
+      }
     }
   ]
 }

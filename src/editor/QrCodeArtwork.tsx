@@ -1,18 +1,51 @@
-import { useMemo } from "react";
-import { Group, Rect, Shape } from "react-konva";
+import { useEffect, useMemo, useState } from "react";
+import { Group, Image as CanvasImage, Rect, Shape } from "react-konva";
 import { borderStrokePaintProps } from "./borderGradient";
 import type { LayerData } from "./model";
+import { loadImage, type Bitmap } from "./photoRender";
+import { drawQrMatrix } from "./qrCodeDraw";
 import { qrCodeGeometry } from "./qrCodeGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 
 /**
+ * Calcula la caja `contain` para centrar la imagen del logo dentro de un cuadrado de `boxSize × boxSize`
+ * sin deformar su relación de aspecto original.
+ */
+function logoContainBox(
+  image: Bitmap,
+  boxX: number,
+  boxY: number,
+  boxSize: number,
+) {
+  const natW = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+  const natH = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+  if (!(natW > 0) || !(natH > 0)) return { x: boxX, y: boxY, width: boxSize, height: boxSize };
+  const scale = Math.min(boxSize / natW, boxSize / natH);
+  const width = natW * scale;
+  const height = natH * scale;
+  return {
+    x: boxX + (boxSize - width) / 2,
+    y: boxY + (boxSize - height) / 2,
+    width,
+    height,
+  };
+}
+
+/**
  * Dibuja un código QR vectorial real (`kind: "graphic"`, `style: "qrCode"`) en Konva.
  *
- * Pinta la tarjeta de fondo con su zona de silencio (sombra y borde opcionales) y todos los módulos
- * de la matriz ISO/IEC 18004 dentro de un único `<Shape>` Canvas 2D para mantener excelente rendimiento
- * incluso en códigos densos de versión 10 (57×57 módulos).
+ * Pinta la tarjeta de fondo con su zona de silencio (sombra y borde opcionales), todos los módulos
+ * de la matriz ISO/IEC 18004 (cuadrados, redondeados o puntos circulares) dentro de un único `<Shape>`
+ * Canvas 2D y, si `design.qrLogoAssetId` está activo, la ventana limpia central con el logo encajado.
  */
-export function QrCodeArtwork({ item }: { item: LayerData }) {
+export function QrCodeArtwork({
+  item,
+  logoImage: providedLogo,
+}: {
+  item: LayerData;
+  /** Bitmap precargado por `withRenderedScene` en exportaciones PNG y mediciones MCP. */
+  logoImage?: Bitmap | null;
+}) {
   const geom = useMemo(
     () => qrCodeGeometry(item),
     [
@@ -23,6 +56,10 @@ export function QrCodeArtwork({ item }: { item: LayerData }) {
       item.text,
       item.design?.trackColor,
       item.design?.frameCut,
+      item.design?.qrDotStyle,
+      item.design?.qrLogoAssetId,
+      item.design?.qrLogoSize,
+      item.design?.qrLogoShape,
       item.design?.badgeBorderWidth,
       item.design?.badgeBorderColor,
       item.design?.badgeBorderEndColor,
@@ -30,6 +67,25 @@ export function QrCodeArtwork({ item }: { item: LayerData }) {
       item.design?.angle,
     ],
   );
+  const logoAssetId = geom.logo?.assetId ?? null;
+  const [loadedLogo, setLoadedLogo] = useState<{ id: string; image: Bitmap | null } | null>(null);
+
+  useEffect(() => {
+    if (providedLogo || !logoAssetId) return;
+    let alive = true;
+    loadImage(logoAssetId)
+      .then((image) => {
+        if (alive) setLoadedLogo({ id: logoAssetId, image });
+      })
+      .catch(() => {
+        if (alive) setLoadedLogo({ id: logoAssetId, image: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [logoAssetId, providedLogo]);
+
+  const activeLogo = providedLogo ?? (loadedLogo?.id === logoAssetId ? loadedLogo.image : null);
   const shadow = shapeShadowProps(
     item.shapeShadow ?? 0,
     item.width,
@@ -38,6 +94,9 @@ export function QrCodeArtwork({ item }: { item: LayerData }) {
     item.design?.shapeShadowColor,
     item.design?.shadowStyle,
   );
+  const logoBox = geom.logo && activeLogo
+    ? logoContainBox(activeLogo, geom.logo.logoX, geom.logo.logoY, geom.logo.logoSize)
+    : null;
 
   return (
     <Group>
@@ -57,33 +116,49 @@ export function QrCodeArtwork({ item }: { item: LayerData }) {
         })}
         {...shadow}
       />
-      {/* Matriz QR trazada en un único camino Canvas 2D con micro-solape antialias para eliminar costuras entre celdas. */}
+      {/* Matriz QR dibujada en un único `<Shape>` ligero para todos los estilos de módulo. */}
       <Shape
         width={item.width}
         height={item.height}
         listening={false}
-        sceneFunc={(context) => {
-          const { matrix, originX, originY, modulePx, foreground } = geom;
-          // Un solape mínimo de 0.35 px (o 6 % del módulo) sella las uniones subpíxel en miniaturas y escalados.
-          const overlap = Math.min(0.6, Math.max(0.35, modulePx * 0.06));
-          context.save();
-          context.beginPath();
-          for (let row = 0; row < matrix.size; row += 1) {
-            const y = originY + row * modulePx;
-            const line = matrix.modules[row];
-            for (let col = 0; col < matrix.size; col += 1) {
-              if (!line[col]) continue;
-              // Solo extiende el borde hacia módulos vecinos oscuros para conservar el ancho exacto frente a celdas claras.
-              const extendRight = col + 1 < matrix.size && line[col + 1] ? overlap : 0;
-              const extendBottom = row + 1 < matrix.size && matrix.modules[row + 1][col] ? overlap : 0;
-              context.rect(originX + col * modulePx, y, modulePx + extendRight, modulePx + extendBottom);
-            }
-          }
-          context.setAttr("fillStyle", foreground);
-          context.fill();
-          context.restore();
-        }}
+        sceneFunc={(context) => drawQrMatrix(context, geom)}
       />
+      {/* Ventana limpia central y logo encajado con recorte circular o redondeado. */}
+      {geom.logo && (
+        <Group listening={false}>
+          <Rect
+            x={geom.logo.holeX}
+            y={geom.logo.holeY}
+            width={geom.logo.holeSize}
+            height={geom.logo.holeSize}
+            fill={geom.background}
+            cornerRadius={geom.logo.holeRadius}
+          />
+          {activeLogo && logoBox && (
+            <Group
+              clipFunc={(ctx) => {
+                ctx.beginPath();
+                ctx.roundRect(
+                  geom.logo!.holeX,
+                  geom.logo!.holeY,
+                  geom.logo!.holeSize,
+                  geom.logo!.holeSize,
+                  geom.logo!.holeRadius,
+                );
+                ctx.closePath();
+              }}
+            >
+              <CanvasImage
+                image={activeLogo}
+                x={logoBox.x}
+                y={logoBox.y}
+                width={logoBox.width}
+                height={logoBox.height}
+              />
+            </Group>
+          )}
+        </Group>
+      )}
     </Group>
   );
 }
