@@ -9,6 +9,7 @@ import {
   formatChartValue,
   resolveChartItemSolidColor,
 } from "./chartExtras";
+import { placeChartRefPill, sparklineShapeBoxes } from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData } from "./model";
 
@@ -104,8 +105,11 @@ export type ChartReferenceLine = {
   value: number;
   label: string;
   color: string;
-  /** Coordenada Y sugerida para el texto de la línea (arriba por defecto, o abajo si pega al techo). */
+  /** Coordenada X y Y de la pastilla de texto, ubicadas para evitar tapar valores o la curva. */
+  labelX: number;
   labelY: number;
+  pillWidth: number;
+  pillHeight: number;
   fontSize: number;
 };
 
@@ -221,16 +225,25 @@ export function barChartGeometry(
       const ratio = scaleMax > 0 ? refValue / scaleMax : 0;
       const y = topPad + plotHeight * (1 - Math.max(0, Math.min(1, ratio)));
       const label = item.design?.chartRefLabel?.trim() ?? "";
-      // Si la línea está pegada al techo, baja la etiqueta 4 px debajo para que no choque con los valores.
-      const labelY = y - refFontSize * 1.25 - 3 >= 0 ? y - refFontSize * 1.25 - 3 : y + 4;
-      return {
-        y,
-        value: refValue,
+      const pill = placeChartRefPill({
+        refY: y,
         label,
-        color: item.design?.chartRefColor ?? defaultChartRefColor,
-        labelY,
         fontSize: refFontSize,
-      };
+        areaX: 0,
+        areaW: w,
+        minY: 0,
+        maxY: baselineY - 2,
+        valueBoxes: showValues
+          ? bars.filter((bar) => bar.valueText).map((bar) => ({
+            x: bar.centerX - slotWidth / 2,
+            y: Math.max(0, bar.y - valueFontSize * 1.32 - 2),
+            width: slotWidth,
+            height: valueFontSize * 1.32,
+          }))
+          : [],
+        shapeBoxes: bars.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width, height: bar.height })),
+      });
+      return { y, value: refValue, label, color: item.design?.chartRefColor ?? defaultChartRefColor, ...pill, fontSize: refFontSize };
     })()
     : null;
 
@@ -432,37 +445,42 @@ export function sparklineGeometry(
     : "";
 
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
-  const refLine: ChartReferenceLine | null = refValue !== undefined
-    ? (() => {
-      const ny = span > 0 ? (refValue - scaleMin) / span : 0.5;
-      const y = padTop + (1 - Math.max(0, Math.min(1, ny))) * plotH;
-      const label = item.design?.chartRefLabel?.trim() ?? "";
-      // Si la línea está cerca del techo o chocaría con un valor superior, coloca el texto debajo de la línea.
-      const labelY = y - refFontSize * 1.25 - 4 >= Math.max(2, padTop - refFontSize * 1.4)
-        ? y - refFontSize * 1.25 - 4
-        : y + 5;
-      return {
-        y,
-        value: refValue,
-        label,
-        color: item.design?.chartRefColor ?? defaultChartRefColor,
-        labelY,
-        fontSize: refFontSize,
-      };
-    })()
-    : null;
-
-  // Evita que la línea punteada de referencia atraviese un valor numérico cercano (ej. +1.38 °C bajo el límite +1.5 °C).
-  if (showValues && refLine) {
+  let refLine: ChartReferenceLine | null = null;
+  if (refValue !== undefined) {
+    const ny = span > 0 ? (refValue - scaleMin) / span : 0.5;
+    const refY = padTop + (1 - Math.max(0, Math.min(1, ny))) * plotH;
+    const label = item.design?.chartRefLabel?.trim() ?? "";
+    // Primero despeja cualquier valor numérico atravesado por la propia línea punteada.
     const valHeight = valueFontSize * 1.2;
-    for (const pt of points) {
-      if (!pt.valueText) continue;
-      if (refLine.y >= pt.valueY - 2 && refLine.y <= pt.valueY + valHeight + 2) {
-        const aboveY = refLine.y - valHeight - 5;
-        if (aboveY >= 0) pt.valueY = aboveY;
-        else pt.valueY = Math.min(h - valHeight, refLine.y + 5);
+    if (showValues) {
+      for (const pt of points) {
+        if (!pt.valueText) continue;
+        if (refY >= pt.valueY - 2 && refY <= pt.valueY + valHeight + 2) {
+          const aboveY = refY - valHeight - 5;
+          pt.valueY = aboveY >= 0 ? aboveY : Math.min(h - valHeight, refY + 5);
+        }
       }
     }
+    // Luego ubica la pastilla en la esquina más libre (izquierda/derecha, arriba/abajo).
+    const pill = placeChartRefPill({
+      refY,
+      label,
+      fontSize: refFontSize,
+      areaX: padX,
+      areaW: plotW,
+      minY: 2,
+      maxY: bottomY - 2,
+      valueBoxes: showValues
+        ? points.filter((pt) => pt.valueText).map((pt) => ({
+          x: pt.textX,
+          y: pt.valueY,
+          width: pt.textWidth,
+          height: valHeight,
+        }))
+        : [],
+      shapeBoxes: sparklineShapeBoxes(points, strokeWidth, dotRadius),
+    });
+    refLine = { y: refY, value: refValue, label, color: item.design?.chartRefColor ?? defaultChartRefColor, ...pill, fontSize: refFontSize };
   }
 
   const gridYs = [padTop, padTop + plotH * 0.5, bottomY];

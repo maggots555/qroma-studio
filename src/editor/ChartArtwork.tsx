@@ -1,6 +1,7 @@
 import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
 import { borderStrokePaintProps } from "./borderGradient";
 import { barChartGeometry, isBarChartStyle, isDonutChartStyle, sparklineGeometry } from "./chartGeometry";
+import { contrastInkOnHex } from "./chartExtras";
 import { defaultGradientEnd } from "./designs";
 import { donutChartGeometry } from "./donutChartGeometry";
 import { canvasFont } from "./fonts";
@@ -91,19 +92,22 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               opacity={0.9}
             />
             {geo.refLine.label && (
-              <Text
-                x={4}
-                y={geo.refLine.labelY}
-                width={Math.max(40, w - 8)}
-                text={geo.refLine.label}
-                fontFamily={fontFamily}
-                fontSize={geo.refLine.fontSize}
-                fontStyle="bold"
-                fill={geo.refLine.color}
-                align="left"
-                wrap="none"
-                ellipsis
-              />
+              <Group x={geo.refLine.labelX} y={geo.refLine.labelY}>
+                <Rect width={geo.refLine.pillWidth} height={geo.refLine.pillHeight} fill={geo.refLine.color} cornerRadius={geo.refLine.pillHeight / 2} />
+                <Text
+                  x={8}
+                  y={Math.round((geo.refLine.pillHeight - geo.refLine.fontSize) / 2)}
+                  width={Math.max(20, geo.refLine.pillWidth - 16)}
+                  text={geo.refLine.label}
+                  fontFamily={fontFamily}
+                  fontSize={geo.refLine.fontSize}
+                  fontStyle="bold"
+                  fill={contrastInkOnHex(geo.refLine.color)}
+                  align="left"
+                  wrap="none"
+                  ellipsis
+                />
+              </Group>
             )}
           </Group>
         )}
@@ -301,19 +305,22 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             opacity={0.92}
           />
           {geo.refLine.label && (
-            <Text
-              x={geo.padX + 4}
-              y={geo.refLine.labelY}
-              width={Math.max(40, geo.plotW - 8)}
-              text={geo.refLine.label}
-              fontFamily={fontFamily}
-              fontSize={geo.refLine.fontSize}
-              fontStyle="bold"
-              fill={geo.refLine.color}
-              align="left"
-              wrap="none"
-              ellipsis
-            />
+            <Group x={geo.refLine.labelX} y={geo.refLine.labelY}>
+              <Rect width={geo.refLine.pillWidth} height={geo.refLine.pillHeight} fill={geo.refLine.color} cornerRadius={geo.refLine.pillHeight / 2} />
+              <Text
+                x={8}
+                y={Math.round((geo.refLine.pillHeight - geo.refLine.fontSize) / 2)}
+                width={Math.max(20, geo.refLine.pillWidth - 16)}
+                text={geo.refLine.label}
+                fontFamily={fontFamily}
+                fontSize={geo.refLine.fontSize}
+                fontStyle="bold"
+                fill={contrastInkOnHex(geo.refLine.color)}
+                align="left"
+                wrap="none"
+                ellipsis
+              />
+            </Group>
           )}
         </Group>
       )}

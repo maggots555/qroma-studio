@@ -431,4 +431,33 @@ test("Feedback 5: línea de referencia horizontal (chartRef*) y centrado exacto 
   }) as { changes: Array<{ set?: { design?: { chartRefValue?: number; chartRefLabel?: string } } }> };
   assert.equal(normalized.changes[0].set?.design?.chartRefValue, 1.5);
   assert.equal(normalized.changes[0].set?.design?.chartRefLabel, "París");
+
+  // Caso real El Niño 2026: la pastilla no debe tapar "+0.94 °C" ni "+1.55 °C" y debe moverse al lado libre.
+  const ninoSpark = makeLayer("graphic", "Aceleración Niño 3.4", {
+    style: "sparkline",
+    width: 856,
+    height: 310,
+    design: {
+      chartValues: [0.03, 0.94, 1.55, 2.03, 2.52, 2.84, 3.25],
+      chartLabels: ["Mar", "May", "Jun", "Jul", "Ago", "Sep", "Oct"],
+      chartShowValues: true,
+      chartDecimals: 2,
+      chartPrefix: "+",
+      chartSuffix: " °C",
+      chartRefValue: 2.0,
+      chartRefLabel: "Súper El Niño +2.0 °C",
+      chartRefColor: "#f5c242",
+    },
+  });
+  const ninoGeo = sparklineGeometry(ninoSpark);
+  assert.ok(ninoGeo.refLine);
+  const pill = ninoGeo.refLine;
+  const valHeight = ninoGeo.valueFontSize * 1.2;
+  for (const pt of ninoGeo.points) {
+    const xOverlap = Math.min(pill.labelX + pill.pillWidth, pt.textX + pt.textWidth) - Math.max(pill.labelX, pt.textX);
+    const yOverlap = Math.min(pill.labelY + pill.pillHeight, pt.valueY + valHeight) - Math.max(pill.labelY, pt.valueY);
+    assert.ok(xOverlap <= 0 || yOverlap <= 0, `La pastilla no debe tapar el valor "${pt.valueText}"`);
+  }
+  assert.ok(pill.labelX > ninoGeo.padX + ninoGeo.plotW * 0.4, "Debe ubicarse a la derecha, lejos de los puntos bajos");
+  assert.ok(pill.labelY >= pill.y, "Debe quedar debajo de la línea de referencia en la zona libre");
 });
