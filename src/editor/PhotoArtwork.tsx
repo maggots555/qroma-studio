@@ -9,9 +9,9 @@ import { photoCropBox } from "./photoCrop";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import { photoDuotoneProps, type PhotoDuotone } from "./photoDuotone";
 import { photoFadeProps } from "./photoFade";
-import { photoFrameClip } from "./photoFrame";
+import { photoFrameBodyLayer, photoFrameClip } from "./photoFrame";
 import { photoFramePaperColor } from "./photoFramePaper";
-import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
+import { reflectionDrawFrame, reflectionSettings, renderReflectionSurface } from "./photoReflection";
 import { renderFramedPhotoSurface, renderStickerSurface, type Bitmap } from "./photoRender";
 import { photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps } from "./photoShadow";
 import {
@@ -44,10 +44,17 @@ export function PhotoArtwork({
   image: Bitmap | null;
   failed?: boolean;
 }) {
-  const clipFunc = photoFrameClip(l);
+  const box = image ? photoCropBox(l, image) : null;
+  const bodyHeight = box ? box.height : l.height;
+  // El recorte y el borde del marco siguen solo el cuerpo real de la foto (`bodyHeight`), sin invadir la franja de reflejo.
+  const clipFunc = useMemo(
+    () => photoFrameClip(photoFrameBodyLayer(l, bodyHeight)),
+    [l.kind, l.style, l.width, bodyHeight, l.design?.frameCut],
+  );
   const framePaperColor = photoFramePaperColor(l);
   const decorativeFrame = l.kind === "photo" && isDecorativePhotoFrame(l.style) ? l.style : null;
-  const box = image ? photoCropBox(l, image) : null;
+  const reflection = reflectionSettings(l);
+  const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
   // En Polaroid y película 35 mm encuadra la foto sobre su ventana interior para centrar bien el sujeto.
   const windowBox = useMemo(() => {
     if (!image || !box || !decorativeFrame) return null;
@@ -93,8 +100,10 @@ export function PhotoArtwork({
     return Object.keys(props).length ? props : null;
   }, [box?.height, l.kind, l.shapeShadow, l.width, l.design?.shapeShadowColor, l.design?.shadowStyle]);
   const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
-  // La sombra corta, el desvanecimiento, el viñeteado, el blur enmarcado y los marcos decorativos comparten el mismo lienzo auxiliar.
-  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || Boolean(photoVignette) || framedBlur > 0 || Boolean(decorativeFrame);
+  // Al reflejar un marco geométrico o con papel, usa el buffer del cuerpo para que el reflejo copie la silueta exacta sin borde envolvente.
+  const usesReflectedFrame = Boolean(reflection.enabled && reflectionHeight > 0 && clipFunc);
+  // La sombra corta, el desvanecimiento, el viñeteado, el blur enmarcado, los marcos decorativos y el reflejo enmarcado comparten el mismo lienzo auxiliar.
+  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || Boolean(photoVignette) || framedBlur > 0 || Boolean(decorativeFrame) || usesReflectedFrame;
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -163,43 +172,24 @@ export function PhotoArtwork({
     framedBlur, photoVignette?.strength, photoFade?.side, photoFade?.amount,
   ]);
 
-  const reflection = reflectionSettings(l);
-  const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
-  // Memoriza el lienzo auxiliar del reflejo para regenerarlo solo cuando cambia la imagen, el encuadre o sus ajustes.
+  // Memoriza el lienzo auxiliar del reflejo: si existe `framedCanvas`, refleja el cuerpo ya recortado con su papel y borde cerrados.
   const reflectionCanvas = useMemo(() => {
     if (!image || !box || !reflection.enabled || !(reflectionHeight > 0)) return null;
-    const source = stickerSurface?.canvas ?? image;
+    const usesFramedBody = Boolean(usesFramedBuffer && framedCanvas);
+    const source = usesFramedBody && framedCanvas ? framedCanvas : (stickerSurface?.canvas ?? image);
     const drawX = cutoutBox ? cutoutBox.x : box.x;
     const drawY = cutoutBox ? cutoutBox.y : box.y;
     const drawWidth = cutoutBox && stickerSurface ? cutoutBox.width + stickerSurface.pad * 2 : box.width;
     const drawHeight = cutoutBox && stickerSurface ? cutoutBox.imageHeight + stickerSurface.pad * 2 : box.imageHeight;
-    return renderReflectionSurface(source, {
-      width: l.width,
-      height: reflectionHeight,
-      x: drawX,
-      y: flippedY ? drawY : box.height - drawY,
-      imageWidth: drawWidth,
-      imageHeight: drawHeight,
-      opacity: reflection.opacity,
-      flipY: flippedY,
-    });
+    return renderReflectionSurface(source, reflectionDrawFrame({
+      width: l.width, reflectionHeight, bodyHeight: box.height,
+      drawX, drawY, drawWidth, drawHeight, opacity: reflection.opacity, flipY: flippedY, usesFramedBody,
+    }));
   }, [
-    image,
-    stickerSurface,
-    cutoutBox?.x,
-    cutoutBox?.y,
-    cutoutBox?.width,
-    cutoutBox?.imageHeight,
-    box?.x,
-    box?.y,
-    box?.width,
-    box?.imageHeight,
-    box?.height,
-    l.width,
-    reflectionHeight,
-    reflection.enabled,
-    reflection.opacity,
-    flippedY,
+    image, framedCanvas, usesFramedBuffer, stickerSurface,
+    cutoutBox?.x, cutoutBox?.y, cutoutBox?.width, cutoutBox?.imageHeight,
+    box?.x, box?.y, box?.width, box?.imageHeight, box?.height,
+    l.width, reflectionHeight, reflection.enabled, reflection.opacity, flippedY,
   ]);
 
   // La caja temporal usa grises neutros y texto oscuro para distinguirse de una foto cargada.
@@ -242,77 +232,44 @@ export function PhotoArtwork({
     const primaryShadow = photoShadow ? shadowProps : (cardShadow ?? {});
     return (
       <Group>
-        <Group clipWidth={l.width} clipHeight={l.height} clipFunc={clipFunc}>
+        <Group clipWidth={l.width} clipHeight={box.height} clipFunc={clipFunc}>
           <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
-            <Group clipWidth={l.width} clipHeight={box.height}>
-              {cutoutFrame ? (
-                <Group x={stickerPad} y={stickerPad}>
-                  <ContactShadow item={cutoutFrame} image={image} />
-                </Group>
-              ) : (
-                <ContactShadow item={l} image={image} />
-              )}
-            </Group>
-            {reflectionCanvas && (
-              <CanvasImage
-                image={reflectionCanvas}
-                y={box.height}
-                width={l.width}
-                height={reflectionHeight}
-              />
+            {cutoutFrame ? (
+              <Group x={stickerPad} y={stickerPad}>
+                <ContactShadow item={cutoutFrame} image={image} />
+              </Group>
+            ) : (
+              <ContactShadow item={l} image={image} />
             )}
           </Group>
         </Group>
-        {cardShadow && photoShadow && (
-          <CanvasImage
-            image={framedCanvas}
-            width={l.width}
-            height={box.height}
-            listening={false}
-            {...cardShadow}
-          />
+        {reflectionCanvas && (
+          // El reflejo cae fuera del marco y del trazo cardBorder, replicando la silueta exacta del cuerpo ya recortado.
+          <CanvasImage image={reflectionCanvas} y={box.height} width={l.width} height={reflectionHeight} listening={false} />
         )}
-        <CanvasImage
-          name={photoBitmapNodeName}
-          image={framedCanvas}
-          width={l.width}
-          height={box.height}
-          {...primaryShadow}
-        />
+        {cardShadow && photoShadow && (
+          <CanvasImage image={framedCanvas} width={l.width} height={box.height} listening={false} {...cardShadow} />
+        )}
+        <CanvasImage name={photoBitmapNodeName} image={framedCanvas} width={l.width} height={box.height} {...primaryShadow} />
       </Group>
     );
   }
 
   return (
-    <Group
-      clipWidth={openShadowBounds ? undefined : l.width}
-      clipHeight={openShadowBounds ? undefined : l.height}
-      clipFunc={clipFunc}
-    >
-      {/* El espejo horizontal invierte foto, sombra de apoyo, borde troquelado y reflejo juntos dentro del marco. */}
-      <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
-        <Group
-          clipWidth={openShadowBounds ? undefined : l.width}
-          clipHeight={openShadowBounds ? undefined : box.height}
-        >
+    <Group>
+      {/* Cuerpo de la foto: papel, imagen, sticker y borde comparten estrictamente `box.height` sin invadir el reflejo. */}
+      <Group clipWidth={openShadowBounds ? undefined : l.width} clipHeight={openShadowBounds ? undefined : box.height} clipFunc={clipFunc}>
+        <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
           {framePaperColor && (
-            // Rellena el marco recortado con color de papel para que la silueta se vea aunque la foto tenga transparencia.
-            <Rect
-              width={l.width}
-              height={box.height}
-              fill={framePaperColor}
-              listening={false}
-            />
+            <Rect width={l.width} height={box.height} fill={framePaperColor} listening={false} />
           )}
           {cutoutFrame ? (
-            // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
             <Group x={stickerPad} y={stickerPad}>
               <ContactShadow item={cutoutFrame} image={image} />
             </Group>
           ) : (
             <ContactShadow item={l} image={image} />
           )}
-          {/* El espejo vertical invierte la foto y su borde troquelado dejando la sombra de apoyo y el reflejo abajo. */}
           <Group y={flippedY ? box.height : 0} scaleY={flippedY ? -1 : 1}>
             {stickerSurface && cutoutBox ? (
               <CanvasImage
@@ -337,75 +294,69 @@ export function PhotoArtwork({
             )}
           </Group>
         </Group>
-        {reflectionCanvas && (
-          <CanvasImage
-            image={reflectionCanvas}
-            y={box.height}
+        {sticker && !clipFunc && l.fit === "cover" && (
+          <Rect
+            x={sticker.width / 2}
+            y={sticker.width / 2}
+            width={Math.max(1, l.width - sticker.width)}
+            height={Math.max(1, box.height - sticker.width)}
+            stroke={sticker.color}
+            strokeWidth={sticker.width}
+            listening={false}
+          />
+        )}
+        {sticker && clipFunc && (
+          <Shape
             width={l.width}
-            height={reflectionHeight}
+            height={box.height}
+            stroke={sticker.color}
+            strokeWidth={sticker.width * 2}
+            lineJoin="round"
+            listening={false}
+            sceneFunc={(context, shape) => {
+              context.beginPath();
+              clipFunc(context);
+              context.strokeShape(shape);
+            }}
+          />
+        )}
+        {cardBorderGeom && !clipFunc && (
+          <Rect
+            x={cardBorderGeom.width / 2}
+            y={cardBorderGeom.width / 2}
+            width={Math.max(1, l.width - cardBorderGeom.width)}
+            height={Math.max(1, box.height - cardBorderGeom.width)}
+            {...borderStrokePaintProps(l, Math.max(1, l.width - cardBorderGeom.width), Math.max(1, box.height - cardBorderGeom.width), cardBorderGeom.color)}
+            strokeWidth={cardBorderGeom.width}
+            lineJoin="round"
+            dash={cardBorderGeom.dash}
+            lineCap={cardBorderGeom.dash ? "round" : undefined}
+            listening={false}
+          />
+        )}
+        {cardBorderGeom && clipFunc && (
+          <Shape
+            width={l.width}
+            height={box.height}
+            {...borderStrokePaintProps(l, l.width, box.height, cardBorderGeom.color)}
+            strokeWidth={cardBorderGeom.width * 2}
+            lineJoin="round"
+            dash={cardBorderGeom.dash}
+            lineCap={cardBorderGeom.dash ? "round" : undefined}
+            listening={false}
+            sceneFunc={(context, shape) => {
+              context.beginPath();
+              clipFunc(context);
+              context.strokeShape(shape);
+            }}
           />
         )}
       </Group>
-      {sticker && !clipFunc && l.fit === "cover" && (
-        // En fotos rectangulares cubiertas, dibuja el borde sticker por dentro de la caja.
-        <Rect
-          x={sticker.width / 2}
-          y={sticker.width / 2}
-          width={Math.max(1, l.width - sticker.width)}
-          height={Math.max(1, box.height - sticker.width)}
-          stroke={sticker.color}
-          strokeWidth={sticker.width}
-          listening={false}
-        />
-      )}
-      {sticker && clipFunc && (
-        // El grupo padre recorta la mitad exterior del trazo, dejando el grosor exacto del sticker hacia adentro.
-        <Shape
-          width={l.width}
-          height={l.height}
-          stroke={sticker.color}
-          strokeWidth={sticker.width * 2}
-          lineJoin="round"
-          listening={false}
-          sceneFunc={(context, shape) => {
-            context.beginPath();
-            clipFunc(context);
-            context.strokeShape(shape);
-          }}
-        />
-      )}
-      {cardBorderGeom && !clipFunc && (
-        // Dibuja el borde de tarjeta (sólido o degradado) hacia adentro del marco rectangular respetando el reflejo.
-        <Rect
-          x={cardBorderGeom.width / 2}
-          y={cardBorderGeom.width / 2}
-          width={Math.max(1, l.width - cardBorderGeom.width)}
-          height={Math.max(1, box.height - cardBorderGeom.width)}
-          {...borderStrokePaintProps(l, Math.max(1, l.width - cardBorderGeom.width), Math.max(1, box.height - cardBorderGeom.width), cardBorderGeom.color)}
-          strokeWidth={cardBorderGeom.width}
-          lineJoin="round"
-          dash={cardBorderGeom.dash}
-          lineCap={cardBorderGeom.dash ? "round" : undefined}
-          listening={false}
-        />
-      )}
-      {cardBorderGeom && clipFunc && (
-        // En marcos geométricos el clip recorta la mitad exterior del trazo doble, dejando el grosor exacto adentro.
-        <Shape
-          width={l.width}
-          height={l.height}
-          {...borderStrokePaintProps(l, l.width, box.height, cardBorderGeom.color)}
-          strokeWidth={cardBorderGeom.width * 2}
-          lineJoin="round"
-          dash={cardBorderGeom.dash}
-          lineCap={cardBorderGeom.dash ? "round" : undefined}
-          listening={false}
-          sceneFunc={(context, shape) => {
-            context.beginPath();
-            clipFunc(context);
-            context.strokeShape(shape);
-          }}
-        />
+      {/* En la ruta directa el reflejo también vive fuera del grupo con borde y respeta el espejo horizontal. */}
+      {reflectionCanvas && (
+        <Group x={flipped ? l.width : 0} scaleX={flipped ? -1 : 1}>
+          <CanvasImage image={reflectionCanvas} y={box.height} width={l.width} height={reflectionHeight} listening={false} />
+        </Group>
       )}
     </Group>
   );

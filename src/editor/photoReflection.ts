@@ -37,6 +37,30 @@ export function reflectionSettings(item: ReflectionSource) {
 }
 
 /**
+ * Calcula las coordenadas de origen para reflejar el cuerpo de la foto justo debajo de `bodyHeight`.
+ * Cuando `usesFramedBody` es true, `framedCanvas` ya incluye recorte, papel, borde y espejo, por lo que
+ * se refleja tal cual desde `(0, bodyHeight)` sin volver a aplicar `flipY`.
+ */
+export function reflectionDrawFrame(params: {
+  width: number;
+  reflectionHeight: number;
+  bodyHeight: number;
+  drawX: number;
+  drawY: number;
+  drawWidth: number;
+  drawHeight: number;
+  opacity: number;
+  flipY: boolean;
+  usesFramedBody: boolean;
+}) {
+  const { width, reflectionHeight, bodyHeight, drawX, drawY, drawWidth, drawHeight, opacity, flipY, usesFramedBody } = params;
+  if (usesFramedBody) {
+    return { width, height: reflectionHeight, x: 0, y: bodyHeight, imageWidth: width, imageHeight: bodyHeight, opacity, flipY: false };
+  }
+  return { width, height: reflectionHeight, x: drawX, y: flipY ? drawY : bodyHeight - drawY, imageWidth: drawWidth, imageHeight: drawHeight, opacity, flipY };
+}
+
+/**
  * Dibuja la franja reflejada de una foto sobre un lienzo auxiliar con desvanecimiento vertical suave
  * hacia transparente para que el reflejo se funda con el fondo sin cortes bruscos.
  */

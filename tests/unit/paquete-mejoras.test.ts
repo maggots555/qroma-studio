@@ -11,7 +11,9 @@ import { donutChartGeometry } from "../../src/editor/donutChartGeometry.ts";
 import { acceptsBadgeGradient, patchBadgeDesign } from "../../src/editor/gradientFill.ts";
 import { graphics } from "../../src/editor/graphics.ts";
 import { paintedColors } from "../../src/editor/paletteAgreement.ts";
+import { photoFrameBodyLayer } from "../../src/editor/photoFrame.ts";
 import { acceptsPhotoFramePaper, photoFramePaperColor } from "../../src/editor/photoFramePaper.ts";
+import { reflectionDrawFrame } from "../../src/editor/photoReflection.ts";
 import { contrastFixAdvice, minimumOutlineWidth, outlineHelps } from "../../src/editor/readability.ts";
 import { normalizeRecipe } from "../../src/editor/recipeShape.ts";
 import { hasShapeContentBox, shapeContentBounds } from "../../src/editor/shapeContentBox.ts";
@@ -230,4 +232,40 @@ test("Mejora 3: anchor con matchRotation y contraste consciente del contorno", (
   });
   assert.equal(advice.recommendedOutlineWidth, 7);
   assert.match(advice.hint ?? "", /textOutlineWidth/);
+});
+
+test("Reflejo en marcos recortados: bodyHeight separa el marco del reflejo y reflectionDrawFrame no duplica flipY", () => {
+  const stamp = makeLayer("photo", "Estampilla reflejada", {
+    style: "photoStamp",
+    width: 300,
+    height: 400,
+    reflection: true,
+    design: { trackColor: "#f6f1e7", badgeBorderWidth: 3, badgeBorderColor: "#9c3d2d" },
+  });
+  // Sin reflejo (alto igual), reutiliza la misma referencia de capa.
+  assert.equal(photoFrameBodyLayer(stamp, 400), stamp);
+  // Con franja de reflejo (cuerpo de 312 px), el marco solo usa 312 px y nunca invade los 88 px del reflejo.
+  const body = photoFrameBodyLayer(stamp, 312);
+  assert.equal(body.height, 312);
+  assert.equal(body.width, 300);
+
+  // Cuando usa el lienzo auxiliar ya recortado y volteado (`usesFramedBody: true`), el reflejo toma `(0, bodyHeight)` y apaga flipY.
+  const framedRefl = reflectionDrawFrame({
+    width: 300, reflectionHeight: 88, bodyHeight: 312,
+    drawX: 20, drawY: 15, drawWidth: 260, drawHeight: 280,
+    opacity: 0.4, flipY: true, usesFramedBody: true,
+  });
+  assert.deepEqual(framedRefl, {
+    width: 300, height: 88, x: 0, y: 312, imageWidth: 300, imageHeight: 312, opacity: 0.4, flipY: false,
+  });
+
+  // En la ruta directa sin buffer conserva el encuadre de la imagen y el indicador flipY.
+  const directRefl = reflectionDrawFrame({
+    width: 300, reflectionHeight: 88, bodyHeight: 312,
+    drawX: 20, drawY: 15, drawWidth: 260, drawHeight: 280,
+    opacity: 0.4, flipY: false, usesFramedBody: false,
+  });
+  assert.deepEqual(directRefl, {
+    width: 300, height: 88, x: 20, y: 297, imageWidth: 260, imageHeight: 280, opacity: 0.4, flipY: false,
+  });
 });

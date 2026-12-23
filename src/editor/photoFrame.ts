@@ -4,6 +4,15 @@ import type { LayerData } from "./model";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import { tracePhotoBlob, tracePhotoStamp, tracePhotoTorn } from "./photoFrameShapes";
 
+/**
+ * Ajusta el alto usado por el marco al alto real del cuerpo fotográfico (sin la franja de reflejo),
+ * evitando que el recorte o el borde del marco envuelvan el reflejo inferior.
+ */
+export function photoFrameBodyLayer(item: LayerData, bodyHeight?: number): LayerData {
+  if (bodyHeight === undefined || Math.abs(bodyHeight - item.height) < 0.01) return item;
+  return { ...item, height: Math.max(1, bodyHeight) };
+}
+
 /** Prepara el recorte del marco en píxeles. Se usa para la foto, su reflejo y el marcador de imagen. */
 export function photoFrameClip(item: LayerData) {
   const { kind, style, width, height, design } = item;
