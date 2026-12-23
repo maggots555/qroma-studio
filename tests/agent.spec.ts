@@ -13,7 +13,9 @@ import { missingLayerError } from "../src/editor/missingLayer";
 import { blank, copyTemplate, documentSchema, layer, type TemplateDocument } from "../src/editor/model";
 import { connectorPoints } from "../src/editor/connectors";
 import { captureLayerGroup, createLayerGroup, groupAsTemplate } from "../src/editor/layerGroups";
+import { qrCodeGeometry } from "../src/editor/qrCodeGeometry";
 import { normalizeRecipe } from "../src/editor/recipeShape";
+import { decodeQrMatrix } from "./unit/qrDecoder";
 import { equipmentSaleRecipe } from "../src/editor/equipmentSale";
 import { archiveChangedDuringRead, measureTextPhrase, writeComposition } from "../scripts/qroma-render.mjs";
 
@@ -7505,13 +7507,14 @@ test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en
               qrDotStyle: "dots",
               qrLogoAssetId: "studio-taza-cafe",
               qrLogoShape: "circle",
+              qrLogoFit: "cover",
               qrLogoSize: 22,
             },
           },
         },
         {
           op: "add",
-          kind: "graphic",
+          // Omite kind intencionalmente para validar que resolveKind prioriza style qrCode sobre text.
           name: "QR redondeado",
           set: {
             style: "qrCode",
@@ -7538,14 +7541,19 @@ test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en
     expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
     const layersReport = measuredLayers(toolData(measured)) as Array<{
       name: string;
-      qr?: { ecLevel: string; dotStyle: string; scannable: boolean; logo?: { shape: string; sizePercent: number } };
+      qr?: { ecLevel: string; dotStyle: string; scannable: boolean; logo?: { shape: string; fit: string; sizePercent: number } };
     }>;
     const dotsQr = layersReport.find((e) => e.name === "QR dots con logo")!;
+    const roundedQr = layersReport.find((e) => e.name === "QR redondeado")!;
     expect(dotsQr.qr?.ecLevel).toBe("H");
     expect(dotsQr.qr?.dotStyle).toBe("dots");
     expect(dotsQr.qr?.logo?.shape).toBe("circle");
+    expect(dotsQr.qr?.logo?.fit).toBe("cover");
     expect(dotsQr.qr?.logo?.sizePercent).toBe(22);
     expect(dotsQr.qr?.scannable).toBe(true);
+    expect(roundedQr.qr?.ecLevel).toBe("H");
+    expect(roundedQr.qr?.dotStyle).toBe("rounded");
+    expect(roundedQr.qr?.logo?.fit).toBe("contain");
 
     // 2. Comprueba que un logo demasiado grande (> 24 %) dispare QR_LOGO_TOO_LARGE.
     const oversized = await client.callTool({
@@ -7585,8 +7593,23 @@ test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en
     expect(zipFiles["assets/studio-taza-cafe"]).toBeDefined();
 
     const b64 = (await readFile(composed.png)).toString("base64");
+    const savedDoc = JSON.parse(strFromU8(zipFiles["template.json"])) as TemplateDocument;
+    const qrSpecs = savedDoc.layers
+      .filter((entry) => entry.style === "qrCode")
+      .map((entry) => {
+        const geom = qrCodeGeometry(entry);
+        return {
+          name: entry.name,
+          x: entry.x,
+          y: entry.y,
+          originX: geom.originX,
+          originY: geom.originY,
+          size: geom.matrix.size,
+          modulePx: geom.modulePx,
+        };
+      });
     await page.setContent("<!doctype html><canvas></canvas>");
-    const stats = await page.evaluate(async (pngB64) => {
+    const stats = await page.evaluate(async ({ pngB64, specs }) => {
       const img = new Image();
       img.src = "data:image/png;base64," + pngB64;
       await img.decode();
@@ -7601,9 +7624,31 @@ test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en
       for (let i = 0; i < centerData.length; i += 4) {
         if (centerData[i] < 235 || centerData[i + 1] < 235 || centerData[i + 2] < 235) nonWhite += 1;
       }
-      return { nonWhite };
-    }, b64);
+      // Muestrea el centro de cada módulo desde los píxeles reales del PNG para decodificar con Reed-Solomon.
+      const matrices = specs.map((spec) => {
+        const modules: boolean[][] = [];
+        for (let r = 0; r < spec.size; r += 1) {
+          const row: boolean[] = [];
+          for (let c = 0; c < spec.size; c += 1) {
+            const px = Math.round(spec.x + spec.originX + (c + 0.5) * spec.modulePx);
+            const py = Math.round(spec.y + spec.originY + (r + 0.5) * spec.modulePx);
+            const d = ctx.getImageData(px, py, 1, 1).data;
+            const lum = 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2];
+            row.push(lum < 128);
+          }
+          modules.push(row);
+        }
+        return { name: spec.name, modules };
+      });
+      return { nonWhite, matrices };
+    }, { pngB64: b64, specs: qrSpecs });
     expect(stats.nonWhite).toBeGreaterThan(150);
+    for (const sampled of stats.matrices) {
+      const decoded = decodeQrMatrix(sampled.modules);
+      expect(decoded.text, `Decodificación fallida en ${sampled.name}`).toBe("https://qroma.studio/qr");
+      expect(decoded.ecLevel).toBe("H");
+      expect(decoded.correctedCodewords).toBeGreaterThan(0);
+    }
   } finally {
     await client.close();
     for (const dir of dirs) await rm(dir, { recursive: true, force: true });

@@ -6000,6 +6000,7 @@
               "qrDotStyle": "dots",
               "qrLogoAssetId": "studio-taza-cafe",
               "qrLogoShape": "circle",
+              "qrLogoFit": "cover",
               "qrLogoSize": 22
             }
           }

@@ -19,7 +19,7 @@ import {
 import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
-import { qrDotStyles, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
+import { qrDotStyles, qrLogoFits, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
@@ -59,6 +59,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Porcentaje del ancho de la matriz reservado para el logo central en qrCode (12 a 28 %, defecto 22 %; > 24 % avisa QR_LOGO_TOO_LARGE).").optional(),
   qrLogoShape: z.enum(qrLogoShapes)
     .describe("Forma de la ventana limpia central del logo en qrCode: rounded (cuadrado redondeado, defecto) o circle (circular).").optional(),
+  qrLogoFit: z.enum(qrLogoFits)
+    .describe("Encaje de la imagen central dentro de la ventana del QR (style qrCode): contain (completo sin recorte, defecto, ideal para logos transparentes) o cover (llena toda la ventana circular o redondeada, ideal para fotos).").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),

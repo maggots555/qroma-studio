@@ -4,32 +4,8 @@ import { borderStrokePaintProps } from "./borderGradient";
 import type { LayerData } from "./model";
 import { loadImage, type Bitmap } from "./photoRender";
 import { drawQrMatrix } from "./qrCodeDraw";
-import { qrCodeGeometry } from "./qrCodeGeometry";
+import { qrCodeGeometry, qrLogoDrawBox } from "./qrCodeGeometry";
 import { shapeShadowProps } from "./shapeShadow";
-
-/**
- * Calcula la caja `contain` para centrar la imagen del logo dentro de un cuadrado de `boxSize × boxSize`
- * sin deformar su relación de aspecto original.
- */
-function logoContainBox(
-  image: Bitmap,
-  boxX: number,
-  boxY: number,
-  boxSize: number,
-) {
-  const natW = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
-  const natH = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
-  if (!(natW > 0) || !(natH > 0)) return { x: boxX, y: boxY, width: boxSize, height: boxSize };
-  const scale = Math.min(boxSize / natW, boxSize / natH);
-  const width = natW * scale;
-  const height = natH * scale;
-  return {
-    x: boxX + (boxSize - width) / 2,
-    y: boxY + (boxSize - height) / 2,
-    width,
-    height,
-  };
-}
 
 /**
  * Dibuja un código QR vectorial real (`kind: "graphic"`, `style: "qrCode"`) en Konva.
@@ -60,6 +36,7 @@ export function QrCodeArtwork({
       item.design?.qrLogoAssetId,
       item.design?.qrLogoSize,
       item.design?.qrLogoShape,
+      item.design?.qrLogoFit,
       item.design?.badgeBorderWidth,
       item.design?.badgeBorderColor,
       item.design?.badgeBorderEndColor,
@@ -94,8 +71,10 @@ export function QrCodeArtwork({
     item.design?.shapeShadowColor,
     item.design?.shadowStyle,
   );
+  const logoNatW = activeLogo ? (activeLogo instanceof HTMLImageElement ? activeLogo.naturalWidth : activeLogo.width) : 0;
+  const logoNatH = activeLogo ? (activeLogo instanceof HTMLImageElement ? activeLogo.naturalHeight : activeLogo.height) : 0;
   const logoBox = geom.logo && activeLogo
-    ? logoContainBox(activeLogo, geom.logo.logoX, geom.logo.logoY, geom.logo.logoSize)
+    ? qrLogoDrawBox(logoNatW, logoNatH, geom.logo)
     : null;
 
   return (

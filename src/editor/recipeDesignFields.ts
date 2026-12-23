@@ -47,11 +47,15 @@ const qrLogoShapeAliases: Record<string, "rounded" | "circle"> = {
   rounded: "rounded", cuadrado: "rounded", redondeado: "rounded", redondeada: "rounded",
   circle: "circle", circulo: "circle", circular: "circle", redondo: "circle", redonda: "circle",
 };
+const qrLogoFitAliases: Record<string, "contain" | "cover"> = {
+  contain: "contain", ajustar: "contain", contener: "contain", completo: "contain", entero: "contain",
+  cover: "cover", llenar: "cover", cubrir: "cover", recortar: "cover", rellenar: "cover",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
-  "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "middleColor", "symbolColor", "textOutlineColor",
+  "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
@@ -260,6 +264,10 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.qrLogoShape === "string") {
     const mapped = qrLogoShapeAliases[fold(design.qrLogoShape)];
     if (mapped) design.qrLogoShape = mapped;
+  }
+  if (typeof design.qrLogoFit === "string") {
+    const mapped = qrLogoFitAliases[fold(design.qrLogoFit)];
+    if (mapped) design.qrLogoFit = mapped;
   }
   if (typeof design.qrLogoSize === "string") {
     const parsed = Number(design.qrLogoSize.trim().replace(/%$/, ""));

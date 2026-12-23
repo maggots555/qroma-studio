@@ -45,6 +45,16 @@ export const qrLogoShapeLabels: Record<QrLogoShape, string> = {
   circle: "Circular",
 };
 
+/** Modos de encaje de la imagen central dentro de la ventana limpia de un código QR. */
+export const qrLogoFits = ["contain", "cover"] as const;
+export type QrLogoFit = (typeof qrLogoFits)[number];
+
+/** Etiquetas legibles en español para el selector de encaje del logo del QR en el Inspector. */
+export const qrLogoFitLabels: Record<QrLogoFit, string> = {
+  contain: "Ajustar completo (sin recorte)",
+  cover: "Llenar ventana (recorte)",
+};
+
 /** Límites porcentuales del tamaño de la ventana del logo respecto al lado de la matriz QR. */
 export const qrLogoSizeLimits = { min: 12, max: 28 } as const;
 
@@ -71,6 +81,8 @@ export function isQrFinderModule(row: number, col: number, size: number): boolea
 export type QrLogoGeometry = {
   assetId: string;
   shape: QrLogoShape;
+  /** Modo de encaje de la imagen dentro de la ventana (`contain` completo con respiro, `cover` llenando la forma). */
+  fit: QrLogoFit;
   /** Tamaño porcentual solicitado respecto al lado de la matriz (acotado a `12..28 %`). */
   sizePercent: number;
   /** Caja total despejada (incluye el respiro limpio del color de fondo alrededor del logo). */
@@ -125,6 +137,38 @@ export type QrCodeGeometry = {
   /** Configuración de la ventana central limpia cuando la capa tiene `design.qrLogoAssetId`. */
   logo: QrLogoGeometry | null;
 };
+
+/**
+ * Calcula la caja de dibujo en píxeles locales para pintar el logo central de un código QR.
+ *
+ * En `contain` (por defecto) encaja toda la imagen sin recortarla dentro del área con respiro interior (`logoX/Y/Size`),
+ * ideal para logos con fondo transparente. En `cover` llena por completo la ventana (`holeX/Y/Size`) para que una foto
+ * rectangular adopte la forma circular o redondeada del recorte sin bordes sueltos.
+ */
+export function qrLogoDrawBox(
+  naturalWidth: number,
+  naturalHeight: number,
+  logo: Pick<QrLogoGeometry, "fit" | "holeX" | "holeY" | "holeSize" | "logoX" | "logoY" | "logoSize">,
+): { x: number; y: number; width: number; height: number } {
+  const isCover = logo.fit === "cover";
+  const boxX = isCover ? logo.holeX : logo.logoX;
+  const boxY = isCover ? logo.holeY : logo.logoY;
+  const boxSize = isCover ? logo.holeSize : logo.logoSize;
+  if (!(naturalWidth > 0) || !(naturalHeight > 0)) {
+    return { x: boxX, y: boxY, width: boxSize, height: boxSize };
+  }
+  const scale = isCover
+    ? Math.max(boxSize / naturalWidth, boxSize / naturalHeight)
+    : Math.min(boxSize / naturalWidth, boxSize / naturalHeight);
+  const width = naturalWidth * scale;
+  const height = naturalHeight * scale;
+  return {
+    x: boxX + (boxSize - width) / 2,
+    y: boxY + (boxSize - height) / 2,
+    width,
+    height,
+  };
+}
 
 /**
  * Determina si la celda `(row, col)` cae dentro de la ventana central despejada para el logo.
@@ -196,6 +240,7 @@ export function qrCodeGeometry(
     const rawPercent = item.design?.qrLogoSize ?? defaultQrLogoSize;
     const sizePercent = Math.max(qrLogoSizeLimits.min, Math.min(qrLogoSizeLimits.max, rawPercent));
     const shape: QrLogoShape = item.design?.qrLogoShape ?? "rounded";
+    const fit: QrLogoFit = item.design?.qrLogoFit ?? "contain";
     const holeSize = matrixSidePx * (sizePercent / 100);
     const holeX = originX + (matrixSidePx - holeSize) / 2;
     const holeY = originY + (matrixSidePx - holeSize) / 2;
@@ -219,6 +264,7 @@ export function qrCodeGeometry(
     logo = {
       assetId: logoAssetId,
       shape,
+      fit,
       sizePercent,
       holeX,
       holeY,
@@ -258,7 +304,7 @@ export function qrCodeGeometry(
 
 /**
  * Valida dentro de `documentSchema` que las propiedades exclusivas de código QR
- * (`qrDotStyle`, `qrLogoAssetId`, `qrLogoSize`, `qrLogoShape`) solo se guarden en capas `graphic`
+ * (`qrDotStyle`, `qrLogoAssetId`, `qrLogoSize`, `qrLogoShape`, `qrLogoFit`) solo se guarden en capas `graphic`
  * con `style: "qrCode"` sin `assetId` de foto.
  */
 export function validateQrDesign(item: LayerData, index: number, ctx: z.RefinementCtx) {
@@ -267,7 +313,8 @@ export function validateQrDesign(item: LayerData, index: number, ctx: z.Refineme
   const field = design.qrDotStyle !== undefined ? "qrDotStyle"
     : design.qrLogoAssetId !== undefined ? "qrLogoAssetId"
     : design.qrLogoSize !== undefined ? "qrLogoSize"
-    : design.qrLogoShape !== undefined ? "qrLogoShape" : null;
+    : design.qrLogoShape !== undefined ? "qrLogoShape"
+    : design.qrLogoFit !== undefined ? "qrLogoFit" : null;
   if (field && (item.kind !== "graphic" || Boolean(item.assetId) || !isQrCodeStyle(item.style))) {
     ctx.addIssue({
       code: "custom",

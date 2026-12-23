@@ -13,11 +13,14 @@ import {
   qrCornerLimits,
   qrDotStyleLabels,
   qrDotStyles,
+  qrLogoFitLabels,
+  qrLogoFits,
   qrLogoSafeMaxPercent,
   qrLogoShapeLabels,
   qrLogoShapes,
   qrLogoSizeLimits,
   type QrDotStyle,
+  type QrLogoFit,
   type QrLogoShape,
 } from "./qrCodeGeometry";
 import { storePhoto } from "./storage";
@@ -26,7 +29,7 @@ import { useBrandKit } from "./useBrandKit";
 /**
  * Controles del inspector para configurar un código QR vectorial (`style: "qrCode"`):
  * enlace o texto (`item.text`), estilo de módulos/ojos (`qrDotStyle`), color de fondo (`trackColor`),
- * redondeo exterior (`frameCut`) y logo central (`qrLogoAssetId`, `qrLogoShape`, `qrLogoSize`)
+ * redondeo exterior (`frameCut`) y logo central (`qrLogoAssetId`, `qrLogoShape`, `qrLogoFit`, `qrLogoSize`)
  * con activación automática de corrección de errores nivel H (30 %).
  */
 export function QrCodeFields({
@@ -50,6 +53,7 @@ export function QrCodeFields({
   const dotStyle: QrDotStyle = design?.qrDotStyle ?? "square";
   const logoAssetId = design?.qrLogoAssetId;
   const logoShape: QrLogoShape = design?.qrLogoShape ?? "rounded";
+  const logoFit: QrLogoFit = design?.qrLogoFit ?? "contain";
   const logoSize = Math.max(
     qrLogoSizeLimits.min,
     Math.min(qrLogoSizeLimits.max, design?.qrLogoSize ?? defaultQrLogoSize),
@@ -73,9 +77,9 @@ export function QrCodeFields({
     }
   }
 
-  /** Quita el logo central y limpia su tamaño y forma para volver al nivel de corrección M. */
+  /** Quita el logo central y limpia su tamaño, forma y encaje para volver al nivel de corrección M. */
   function clearLogo() {
-    const { qrLogoAssetId: _a, qrLogoSize: _s, qrLogoShape: _sh, ...rest } = design ?? {};
+    const { qrLogoAssetId: _a, qrLogoSize: _s, qrLogoShape: _sh, qrLogoFit: _f, ...rest } = design ?? {};
     change({ design: Object.keys(rest).length ? rest : undefined });
   }
 
@@ -196,6 +200,20 @@ export function QrCodeFields({
             >
               {qrLogoShapes.map((option) => (
                 <option key={option} value={option}>{qrLogoShapeLabels[option]}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Encaje del logo
+            <select
+              aria-label="Encaje del logo en QR"
+              value={logoFit}
+              onChange={(event) => {
+                change({ design: { ...design, qrLogoFit: event.target.value as QrLogoFit } });
+              }}
+            >
+              {qrLogoFits.map((option) => (
+                <option key={option} value={option}>{qrLogoFitLabels[option]}</option>
               ))}
             </select>
           </label>

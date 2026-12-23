@@ -5636,6 +5636,7 @@ test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm 
   });
   await expect(inspector.getByLabel("Forma de la ventana del logo")).toBeVisible();
   await inspector.getByLabel("Forma de la ventana del logo").selectOption("circle");
+  await inspector.getByLabel("Encaje del logo en QR").selectOption("cover");
   await inspector.getByRole("slider", { name: "Tamaño del logo" }).fill("20");
 
   // 2. Foto: probar Marco Polaroid instantánea y luego cambiar a Película 35 mm.
@@ -5667,6 +5668,7 @@ test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm 
   expect(savedQr.design?.trackColor).toBe("#faf7f0");
   expect(savedQr.design?.frameCut).toBe(14);
   expect(savedQr.design?.qrLogoShape).toBe("circle");
+  expect(savedQr.design?.qrLogoFit).toBe("cover");
   expect(savedQr.design?.qrLogoSize).toBe(20);
   expect(savedQr.design?.qrLogoAssetId).toBeTruthy();
   expect(files["assets/" + savedQr.design?.qrLogoAssetId]).toBeDefined();

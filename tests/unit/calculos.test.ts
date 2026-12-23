@@ -62,7 +62,8 @@ import { isTextExtruded, textEffectsWithoutShadow, textExtrusionPlan } from "../
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "../../src/editor/photoDecorativeFrames";
 import { encodeQrMatrix, QR_MAX_BYTES, QR_MAX_BYTES_H } from "../../src/editor/qrEncoder";
 import { VERSION_SPECS_H, VERSION_SPECS_M } from "../../src/editor/qrVersionSpecs";
-import { isModuleInLogoHole, isQrCodeStyle, qrCodeGeometry } from "../../src/editor/qrCodeGeometry";
+import { isModuleInLogoHole, isQrCodeStyle, qrCodeGeometry, qrLogoDrawBox } from "../../src/editor/qrCodeGeometry";
+import { decodeQrMatrix } from "./qrDecoder";
 import { measureQrCode } from "../../src/editor/qrCodeWarnings";
 import { paintedColors, paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony";
@@ -5307,6 +5308,7 @@ test("QR personalizado: nivel H automático con logo central, estilos rounded/do
   const contract = documentContract();
   assert.deepEqual(contract.design.qrDotStyle, ["square", "rounded", "dots"]);
   assert.deepEqual(contract.design.qrLogoShape, ["rounded", "circle"]);
+  assert.deepEqual(contract.design.qrLogoFit, ["contain", "cover"]);
   assert.deepEqual(contract.design.intervals.qrLogoSize, [12, 28]);
   assert.ok(contract.design.colors.includes("qrLogoAssetId"));
 
@@ -5357,7 +5359,19 @@ test("QR personalizado: nivel H automático con logo central, estilos rounded/do
   assert.equal(auditOk.qr.ecLevel, "H");
   assert.equal(auditOk.qr.dotStyle, "dots");
   assert.equal(auditOk.qr.logo?.shape, "circle");
+  assert.equal(auditOk.qr.logo?.fit, "contain");
   assert.equal(auditOk.qr.scannable, true);
+
+  // qrLogoDrawBox: contain conserva toda la foto dentro del respiro interior; cover llena toda la ventana.
+  const containBox = qrLogoDrawBox(576, 1024, geom.logo!);
+  assert.ok(containBox.width < containBox.height);
+  assert.ok(containBox.height <= geom.logo!.logoSize + 0.01);
+  const coverQr = { ...logoQr, design: { ...logoQr.design, qrLogoFit: "cover" as const } };
+  const coverGeom = qrCodeGeometry(coverQr);
+  const coverBox = qrLogoDrawBox(576, 1024, coverGeom.logo!);
+  assert.equal(Math.round(coverBox.width * 100), Math.round(coverGeom.logo!.holeSize * 100));
+  assert.ok(coverBox.height > coverGeom.logo!.holeSize);
+  assert.equal(measureQrCode(coverQr, 1)!.qr.logo?.fit, "cover");
 
   // Logo > 24 % dispara QR_LOGO_TOO_LARGE y marca scannable: false.
   const largeLogoQr = { ...logoQr, design: { ...logoQr.design, qrLogoSize: 27 } };
@@ -5377,6 +5391,7 @@ test("QR personalizado: nivel H automático con logo central, estilos rounded/do
   assert.equal(stripped?.qrDotStyle, undefined);
   assert.equal(stripped?.qrLogoAssetId, undefined);
   assert.equal(stripped?.qrLogoShape, undefined);
+  assert.equal(stripped?.qrLogoFit, undefined);
   assert.equal(stripped?.qrLogoSize, undefined);
 
   // 6. normalizeRecipe traduce alias en español para estilo de módulos y forma/tamaño del logo.
@@ -5392,11 +5407,101 @@ test("QR personalizado: nivel H automático con logo central, estilos rounded/do
         text: "https://qroma.studio",
         qrDotStyle: "puntos",
         qrLogoShape: "circular",
+        qrLogoFit: "llenar",
         qrLogoSize: "20%",
       },
     }],
   }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
   assert.equal(norm.changes[0].set.design?.qrDotStyle, "dots");
   assert.equal(norm.changes[0].set.design?.qrLogoShape, "circle");
+  assert.equal(norm.changes[0].set.design?.qrLogoFit, "cover");
   assert.equal(norm.changes[0].set.design?.qrLogoSize, 20);
+});
+
+test("resolveKind reconoce style qrCode aunque lleve text y omite kind", () => {
+  // Sin kind (o con type erróneo), un estilo exclusivo como qrCode debe resolverse como graphic y no como text.
+  const qrNorm = normalizeRecipe({
+    name: "QR sin kind",
+    base: { type: "blank", width: 600, height: 600 },
+    changes: [{
+      op: "add",
+      name: "QR directo",
+      set: {
+        style: "qrCode",
+        text: "https://qroma.studio/directo",
+        qrDotStyle: "dots",
+      },
+    }],
+  }) as { changes: Array<{ kind: string; set: { design?: Record<string, unknown> } }> };
+  assert.equal(qrNorm.changes[0].kind, "graphic");
+  assert.equal(qrNorm.changes[0].set.design?.qrDotStyle, "dots");
+
+  // Una capa de texto normal (sin estilo exclusivo) sigue infiriéndose como text.
+  const textNorm = normalizeRecipe({
+    name: "Texto sin kind",
+    base: { type: "blank", width: 600, height: 600 },
+    changes: [{
+      op: "add",
+      name: "Titular",
+      set: { text: "Hola mundo" },
+    }],
+  }) as { changes: Array<{ kind: string }> };
+  assert.equal(textNorm.changes[0].kind, "text");
+});
+
+test("Decodificación real ISO/IEC 18004: recupera M y H (versiones 1..10) incluso con hueco de logo al 24 %", () => {
+  // 1. Verifica todas las versiones 1..10 tanto en nivel M como en nivel H (UTF-8 con acentos).
+  const samples = [
+    "https://qroma.studio",
+    "https://qroma.studio/café/otoño",
+    "https://qroma.studio/catalogo?coleccion=botanica&edicion=2026&origen=qr-nativo",
+    "https://qroma.studio/" + "x".repeat(95),
+  ];
+  for (const text of samples) {
+    for (const ecLevel of ["M", "H"] as const) {
+      const encoded = encodeQrMatrix(text, { ecLevel });
+      const decoded = decodeQrMatrix(encoded.modules);
+      assert.equal(decoded.text, text);
+      assert.equal(decoded.ecLevel, ecLevel);
+      assert.equal(decoded.version, encoded.version);
+      assert.equal(decoded.correctedCodewords, 0);
+    }
+  }
+  // Carga máxima nivel M (213 bytes) y nivel H (119 bytes).
+  const maxM = "M".repeat(QR_MAX_BYTES);
+  assert.equal(decodeQrMatrix(encodeQrMatrix(maxM, { ecLevel: "M" }).modules).text, maxM);
+  const maxH = "H".repeat(QR_MAX_BYTES_H);
+  assert.equal(decodeQrMatrix(encodeQrMatrix(maxH, { ecLevel: "H" }).modules).text, maxH);
+
+  // 2. Simula el hueco real del logo central (módulos puestos en blanco) en 22 % y 24 % (rounded y circle).
+  for (const shape of ["rounded", "circle"] as const) {
+    for (const sizePercent of [22, 24] as const) {
+      const qrLayer = layer("graphic", "QR prueba RS", {
+        style: "qrCode",
+        width: 300,
+        height: 300,
+        color: "#111827",
+        text: "https://casamalva.mx/otono",
+        design: {
+          trackColor: "#ffffff",
+          qrDotStyle: "dots",
+          qrLogoAssetId: "studio-sello-lacre",
+          qrLogoShape: shape,
+          qrLogoSize: sizePercent,
+        },
+      });
+      const geom = qrCodeGeometry(qrLayer);
+      const damaged = geom.matrix.modules.map((row, r) =>
+        row.map((dark, c) =>
+          isModuleInLogoHole(r, c, geom.matrix.size, geom.originX, geom.originY, geom.modulePx, geom.logo)
+            ? false
+            : dark,
+        ),
+      );
+      const decoded = decodeQrMatrix(damaged);
+      assert.equal(decoded.text, "https://casamalva.mx/otono");
+      assert.equal(decoded.ecLevel, "H");
+      assert.ok(decoded.correctedCodewords > 0, `Debe haber reconstruido codewords con logo ${shape} ${sizePercent}%`);
+    }
+  }
 });

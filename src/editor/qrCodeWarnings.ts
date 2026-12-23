@@ -1,5 +1,5 @@
 import type { LayerData } from "./model";
-import { isQrCodeStyle, qrCodeGeometry, qrLogoSafeMaxPercent, qrMinContrastRatio, qrMinModulePx, type QrDotStyle, type QrLogoShape } from "./qrCodeGeometry";
+import { isQrCodeStyle, qrCodeGeometry, qrLogoSafeMaxPercent, qrMinContrastRatio, qrMinModulePx, type QrDotStyle, type QrLogoFit, type QrLogoShape } from "./qrCodeGeometry";
 import type { QrErrorCorrectionLevel } from "./qrEncoder";
 
 /**
@@ -26,6 +26,7 @@ export type MeasuredQrCode = {
     assetId: string;
     sizePercent: number;
     shape: QrLogoShape;
+    fit: QrLogoFit;
     clearedAreaPercent: number;
   };
   /** `true` si cumple contraste mínimo, módulos oscuros sobre fondo claro, tamaño suficiente, sin recorte y logo en rango seguro. */
@@ -121,6 +122,7 @@ export function measureQrCode(
           assetId: geom.logo.assetId,
           sizePercent: geom.logo.sizePercent,
           shape: geom.logo.shape,
+          fit: geom.logo.fit,
           clearedAreaPercent: geom.logo.clearedAreaPercent,
         },
       }),

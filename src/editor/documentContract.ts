@@ -151,6 +151,7 @@ function designContract(shape: Record<string, Readable>) {
   let lineDash: string[] | null = null;
   let qrDotStyle: string[] | null = null;
   let qrLogoShape: string[] | null = null;
+  let qrLogoFit: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -167,6 +168,7 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "lineDash") lineDash = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "qrDotStyle") qrDotStyle = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "qrLogoShape") qrLogoShape = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "qrLogoFit") qrLogoFit = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else if (inner.type === "array" && inner.element) {
       const elem = open(inner.element);
@@ -176,11 +178,11 @@ function designContract(shape: Record<string, Readable>) {
     }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !booleans.includes("flip")) {
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !booleans.includes("flip")) {
     throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea o las opciones de código QR.");
   }
   return {
-    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, booleans,
+    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, booleans,
     fields: Object.keys(shape),
   };
 }

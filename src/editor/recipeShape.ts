@@ -264,10 +264,10 @@ function resolveKind(raw: unknown, set: Record<string, unknown>) {
   }
   if (kindAliases[folded]) return kindAliases[folded];
 
-  if (typeof set.text === "string" && set.text.trim()) return "text" as const;
-  if (typeof set.assetId === "string" && brandLogoById(set.assetId)) return "logo" as const;
-  if (typeof set.assetId === "string") return "photo" as const;
+  // Estilos exclusivos (como qrCode, que también lleva text) deciden kind antes de inferirlo por text o assetId.
   if (typeof set.style === "string" && styleKind.has(set.style)) return styleKind.get(set.style)!;
+  if (typeof set.text === "string" && set.text.trim()) return "text" as const;
+  if (typeof set.assetId === "string") return brandLogoById(set.assetId) ? "logo" : "photo";
   return "graphic" as const;
 }
 

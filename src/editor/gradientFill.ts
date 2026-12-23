@@ -183,12 +183,12 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   // Al cambiar un código QR a otro estilo gráfico, limpia sus opciones de puntos y logo central.
   if (
     (item.design?.qrDotStyle !== undefined || item.design?.qrLogoAssetId !== undefined
-      || item.design?.qrLogoSize !== undefined || item.design?.qrLogoShape !== undefined)
+      || item.design?.qrLogoSize !== undefined || item.design?.qrLogoShape !== undefined || item.design?.qrLogoFit !== undefined)
     && patch.design?.qrDotStyle === undefined && patch.design?.qrLogoAssetId === undefined
-    && patch.design?.qrLogoSize === undefined && patch.design?.qrLogoShape === undefined
+    && patch.design?.qrLogoSize === undefined && patch.design?.qrLogoShape === undefined && patch.design?.qrLogoFit === undefined
     && (target.kind !== "graphic" || Boolean(target.assetId) || !isQrCodeStyle(target.style))
   ) {
-    const { qrDotStyle: _qd, qrLogoAssetId: _qa, qrLogoSize: _qs, qrLogoShape: _qh, ...rest } = { ...item.design, ...design };
+    const { qrDotStyle: _qd, qrLogoAssetId: _qa, qrLogoSize: _qs, qrLogoShape: _qh, qrLogoFit: _qf, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;
