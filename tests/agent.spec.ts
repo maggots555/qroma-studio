@@ -6921,6 +6921,296 @@ test("el MCP inspecciona imágenes locales en qroma_medir y ancla con place edge
   }
 });
 
+test("el MCP pinta chartColors/chartLabels/chartShowValues en gráficas, marcos photoStamp/photoTorn/photoBlob y photoVignette", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  const tmpDir = await mkdtemp(join(tmpdir(), "qroma-mejoras-"));
+  dirs.push(tmpDir);
+  try {
+    // Genera una imagen opaca uniforme (#f4b084) para comprobar matemáticamente recortes de marco y viñeteado en esquinas.
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const solidB64 = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 320;
+      c.height = 260;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#f4b084";
+      ctx.fillRect(0, 0, c.width, c.height);
+      return c.toDataURL("image/png").split(",")[1]!;
+    });
+    const solidPath = join(tmpDir, "solida.png");
+    await writeFile(solidPath, Buffer.from(solidB64, "base64"));
+    const imagenes = [{ id: "foto-solida", ruta: solidPath }];
+
+    const receta = {
+      name: "Mejoras creativas MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#ffffff" },
+      changes: [
+        {
+          op: "add", kind: "photo", name: "Foto estampilla",
+          set: { x: 40, y: 40, width: 260, height: 260, assetId: "foto-solida", fit: "cover", style: "photoStamp" },
+        },
+        {
+          op: "add", kind: "photo", name: "Foto rasgada",
+          set: { x: 340, y: 40, width: 260, height: 260, assetId: "foto-solida", fit: "cover", style: "photoTorn" },
+        },
+        {
+          op: "add", kind: "photo", name: "Foto mancha",
+          set: { x: 640, y: 40, width: 260, height: 260, assetId: "foto-solida", fit: "cover", style: "photoBlob" },
+        },
+        {
+          op: "add", kind: "photo", name: "Foto viñeteada",
+          set: {
+            x: 40, y: 360, width: 320, height: 260, assetId: "foto-solida", fit: "cover",
+            design: { photoVignette: 0.9 },
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Barras colores",
+          set: {
+            style: "barChart", x: 420, y: 360, width: 520, height: 260, color: "#111111", font: "Montserrat",
+            design: {
+              chartValues: [50, 80, 100],
+              chartColors: ["#ef4444", "#22c55e", "#3b82f6"],
+              chartLabels: ["Rojo", "Verde", "Azul"],
+              chartShowValues: true,
+              chartLabelColor: "#0f172a",
+            },
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Dona colores",
+          set: {
+            style: "donutChart", x: 420, y: 660, width: 520, height: 300, color: "#111111", font: "Montserrat",
+            design: {
+              chartValues: [50, 30, 20],
+              chartColors: ["#ef4444", "#22c55e", "#3b82f6"],
+              chartLabels: ["Uno", "Dos", "Tres"],
+              chartShowValues: true,
+              chartLabelColor: "#0f172a",
+            },
+          },
+        },
+      ],
+    };
+    const controlReceta = {
+      name: "Control sin viñeta",
+      base: { type: "blank", width: 1000, height: 1000, color: "#ffffff" },
+      changes: [
+        {
+          op: "add", kind: "photo", name: "Foto normal",
+          set: { x: 40, y: 360, width: 320, height: 260, assetId: "foto-solida", fit: "cover" },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, imagenes } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta, imagenes } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const controlRes = await client.callTool({ name: "qroma_componer", arguments: { receta: controlReceta, imagenes } });
+    expect(controlRes.isError, JSON.stringify(controlRes.content)).not.toBe(true);
+    const control = toolData(controlRes) as { png: string; qroma: string };
+    dirs.push(dirname(control.qroma));
+
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((e) => e.name === "Foto estampilla")?.style).toBe("photoStamp");
+    expect(savedDoc.layers.find((e) => e.name === "Foto rasgada")?.style).toBe("photoTorn");
+    expect(savedDoc.layers.find((e) => e.name === "Foto mancha")?.style).toBe("photoBlob");
+    expect(savedDoc.layers.find((e) => e.name === "Foto viñeteada")?.design?.photoVignette).toBe(0.9);
+    expect(savedDoc.layers.find((e) => e.name === "Barras colores")?.design?.chartColors).toEqual(["#ef4444", "#22c55e", "#3b82f6"]);
+    expect(savedDoc.layers.find((e) => e.name === "Dona colores")?.design?.chartLabels).toEqual(["Uno", "Dos", "Tres"]);
+
+    const fxB64 = (await readFile(composed.png)).toString("base64");
+    const ctrlB64 = (await readFile(control.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const pixels = await page.evaluate(async ([fx, ctrl]) => {
+      async function loadCtx(b64: string) {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx;
+      }
+      const fxCtx = await loadCtx(fx);
+      const ctrlCtx = await loadCtx(ctrl);
+      const px = (ctx: CanvasRenderingContext2D, x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+      const avgLuma = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
+        const d = ctx.getImageData(x, y, w, h).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        return sum / (w * h);
+      };
+      // 1. Esquinas extremas (x+2, y+2) de los 3 marcos creativos quedan blancas (fuera del recorte).
+      const stampCorner = px(fxCtx, 42, 42);
+      const tornCorner = px(fxCtx, 342, 42);
+      const blobCorner = px(fxCtx, 642, 42);
+      // 2. Viñeteado: la esquina superior izquierda de la foto viñeteada es mucho más oscura que en el control,
+      //    mientras el centro mantiene prácticamente la misma luminosidad.
+      const vigCornerLuma = avgLuma(fxCtx, 44, 364, 32, 32);
+      const ctrlCornerLuma = avgLuma(ctrlCtx, 44, 364, 32, 32);
+      const vigCenterLuma = avgLuma(fxCtx, 180, 470, 40, 40);
+      const ctrlCenterLuma = avgLuma(ctrlCtx, 180, 470, 40, 40);
+      // 3. Gráfica de barras con 3 colores reales (rojo, verde, azul) + tinta oscura de etiquetas/valores.
+      const barArea = fxCtx.getImageData(420, 360, 520, 260).data;
+      let redBars = 0, greenBars = 0, blueBars = 0, darkText = 0;
+      for (let i = 0; i < barArea.length; i += 4) {
+        const r = barArea[i], g = barArea[i + 1], b = barArea[i + 2];
+        if (r > 210 && g < 100 && b < 100) redBars += 1;
+        if (g > 170 && r < 90 && b < 130) greenBars += 1;
+        if (b > 210 && r < 100 && g < 160) blueBars += 1;
+        if (r < 45 && g < 55 && b < 70) darkText += 1;
+      }
+      return {
+        stampCorner, tornCorner, blobCorner,
+        vigCornerLuma, ctrlCornerLuma, vigCenterLuma, ctrlCenterLuma,
+        redBars, greenBars, blueBars, darkText,
+      };
+    }, [fxB64, ctrlB64]);
+
+    expect(pixels.stampCorner).toEqual([255, 255, 255, 255]);
+    expect(pixels.tornCorner).toEqual([255, 255, 255, 255]);
+    expect(pixels.blobCorner).toEqual([255, 255, 255, 255]);
+    expect(pixels.vigCornerLuma).toBeLessThan(pixels.ctrlCornerLuma * 0.65);
+    expect(Math.abs(pixels.vigCenterLuma - pixels.ctrlCenterLuma)).toBeLessThan(12);
+    expect(pixels.redBars).toBeGreaterThan(2500);
+    expect(pixels.greenBars).toBeGreaterThan(4000);
+    expect(pixels.blueBars).toBeGreaterThan(5000);
+    expect(pixels.darkText).toBeGreaterThan(250);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("el MCP pinta borde degradado, los 4 trazos hechos a mano y sombra desplazada de texto", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Bloque 2 mejoras MCP",
+      base: { type: "blank", width: 1000, height: 1000, color: "#14111c" },
+      changes: [
+        {
+          op: "add", kind: "graphic", name: "Tarjeta borde degradado",
+          set: {
+            style: "plain", x: 60, y: 60, width: 420, height: 220, color: "#241930",
+            design: {
+              frameCut: 8,
+              badgeBorderWidth: 12,
+              badgeBorderColor: "#ef4444",
+              badgeBorderEndColor: "#3b82f6",
+              angle: 45,
+            },
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "Flecha mano",
+          set: { style: "handArrow", x: 540, y: 70, width: 200, height: 96, color: "#f2c172" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Estrellitas mano",
+          set: { style: "handSparkles", x: 780, y: 60, width: 150, height: 118, color: "#cfa3d6" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Círculo mano",
+          set: { style: "handCircle", x: 540, y: 210, width: 260, height: 130, color: "#e6735c" },
+        },
+        {
+          op: "add", kind: "text", name: "Precio rodeado",
+          set: { text: "$490", font: "Montserrat", fontSize: 40, bold: true, ink: "#faf6f0", x: 580, y: 240, width: 180, height: 60, align: "center" },
+        },
+        {
+          op: "anchor", layer: "Precio rodeado", to: "Círculo mano", side: "center", place: "inside", fit: true, gap: 6,
+        },
+        {
+          op: "add", kind: "graphic", name: "Llave mano",
+          set: { style: "handBracket", x: 840, y: 210, width: 54, height: 160, color: "#f2c172", design: { flip: true } },
+        },
+        {
+          op: "add", kind: "text", name: "Titular sombra desplazada",
+          set: {
+            text: "QROMA", font: "Anton", fontSize: 150, ink: "#ffffff", x: 140, y: 520, width: 720, height: 200, align: "center",
+            design: {
+              textShadowOpacity: 1,
+              textShadowColor: "#ef4444",
+              shadowStyle: "hard",
+              textShadowOffsetX: -24,
+              textShadowOffsetY: 22,
+            },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    const circleMeasured = (measuredLayers(report) as Array<{ name: string; contentBox?: unknown }>)
+      .find((entry) => entry.name === "Círculo mano")!;
+    expect(circleMeasured.contentBox).toBeTruthy();
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((e) => e.name === "Tarjeta borde degradado")?.design?.badgeBorderEndColor).toBe("#3b82f6");
+    expect(savedDoc.layers.find((e) => e.name === "Titular sombra desplazada")?.design?.textShadowOffsetX).toBe(-24);
+    expect(savedDoc.layers.find((e) => e.name === "Titular sombra desplazada")?.design?.textShadowOffsetY).toBe(22);
+
+    const b64 = (await readFile(composed.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const stats = await page.evaluate(async (pngB64) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + pngB64;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const countColor = (x: number, y: number, w: number, h: number, pred: (r: number, g: number, b: number) => boolean) => {
+        const d = ctx.getImageData(x, y, w, h).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (pred(d[i], d[i + 1], d[i + 2])) n += 1;
+        return n;
+      };
+      // 1. Borde degradado: esquina superior izquierda (borde) domina azul o rojo y la opuesta el otro extremo.
+      const topLeftRed = countColor(60, 60, 120, 40, (r, g, b) => r > 170 && b < 140 && g < 110);
+      const bottomRightBlue = countColor(360, 240, 120, 40, (r, _g, b) => b > 170 && r < 140);
+      // 2. Trazos hechos a mano pintados en sus cajas.
+      const arrowGold = countColor(540, 70, 200, 96, (r, g, b) => r > 200 && g > 160 && b < 140);
+      const sparklesLilac = countColor(780, 60, 150, 118, (r, g, b) => r > 170 && b > 180 && g > 130);
+      const circleCoral = countColor(540, 210, 260, 130, (r, g, b) => r > 190 && g > 80 && g < 145 && b < 120);
+      const bracketGold = countColor(840, 210, 54, 160, (r, g, b) => r > 200 && g > 160 && b < 140);
+      // 3. Sombra roja desplazada a la izquierda-abajo del texto blanco.
+      const textShadowRed = countColor(110, 520, 760, 240, (r, g, b) => r > 200 && g < 90 && b < 90);
+      return { topLeftRed, bottomRightBlue, arrowGold, sparklesLilac, circleCoral, bracketGold, textShadowRed };
+    }, b64);
+
+    expect(stats.topLeftRed).toBeGreaterThan(300);
+    expect(stats.bottomRightBlue).toBeGreaterThan(300);
+    expect(stats.arrowGold).toBeGreaterThan(400);
+    expect(stats.sparklesLilac).toBeGreaterThan(400);
+    expect(stats.circleCoral).toBeGreaterThan(500);
+    expect(stats.bracketGold).toBeGreaterThan(250);
+    expect(stats.textShadowRed).toBeGreaterThan(1500);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

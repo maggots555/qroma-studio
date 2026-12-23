@@ -1,5 +1,6 @@
 import { acceptsBubbleTail } from "./bubbleGeometry";
 import { isEditorialGraphicStyle } from "./editorialGraphics";
+import { isHandDrawnGraphicStyle } from "./handDrawnGraphics";
 import type { LayerData } from "./model";
 import { isInfographicGraphicStyle } from "./infographicGraphics";
 import { isReactionGraphicStyle } from "./reactionGraphics";
@@ -78,6 +79,7 @@ export function isBorderedGraphicStyle(style: LayerData["style"]) {
   return isReactionGraphicStyle(style)
     || isInfographicGraphicStyle(style)
     || isEditorialGraphicStyle(style)
+    || isHandDrawnGraphicStyle(style)
     || borderedGraphicStyles.has(style);
 }
 

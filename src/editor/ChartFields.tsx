@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { arcLimits } from "./arcGeometry";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartExtraFields } from "./ChartExtraFields";
 import { DesignRange } from "./DesignFields";
 import {
   defaultBarChartCut,
@@ -79,6 +80,7 @@ export function ChartFields({
         />
       </label>
       {error && <small role="alert">{error}</small>}
+      <ChartExtraFields item={item} change={change} palette={palette} />
       <label>
         Dato destacado
         <select

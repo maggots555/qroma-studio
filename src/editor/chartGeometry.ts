@@ -1,5 +1,11 @@
 import type { z } from "zod";
 import { borderDashPattern } from "./badgeBorder";
+import {
+  chartAxisTextColor,
+  effectiveChartLabels,
+  formatChartValue,
+  resolveChartItemSolidColor,
+} from "./chartExtras";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData } from "./model";
 
@@ -99,6 +105,14 @@ export type BarChartBar = {
   height: number;
   radius: number;
   highlighted: boolean;
+  /** Color sólido individual cuando se definió `chartColors` o `chartHighlightIndex`; `null` usa el relleno base. */
+  solidColor: string | null;
+  /** Etiqueta corta opcional bajo la línea base. */
+  label: string;
+  /** Valor numérico formateado opcional sobre la barra. */
+  valueText: string;
+  /** Centro horizontal de la columna para centrar etiquetas y valores. */
+  centerX: number;
   trackY: number;
   trackHeight: number;
 };
@@ -106,7 +120,8 @@ export type BarChartBar = {
 /**
  * Calcula la geometría exacta de `barChart` en píxeles de la caja `width × height`:
  * separación proporcional entre barras, altura normalizada al valor máximo, piso mínimo visible,
- * redondeo superior (`frameCut`), borde opcional y barra destacada (`chartHighlightIndex`).
+ * redondeo superior (`frameCut`), borde opcional, barra destacada (`chartHighlightIndex`),
+ * colores individuales (`chartColors`) y bandas reservadas para valores y etiquetas (`chartShowValues`, `chartLabels`).
  */
 export function barChartGeometry(
   item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design">,
@@ -116,17 +131,33 @@ export function barChartGeometry(
   const values = effectiveChartValues(item);
   const count = values.length;
   const maxVal = Math.max(...values, 0);
-
-  // Reserva espacio inferior para la línea base y un respiro superior para evitar cortes por borde o sombra.
-  const baselineThickness = Math.max(2, Math.min(4, Math.round(h * 0.015)));
-  const topPad = Math.max(2, Math.round(h * 0.03));
-  const bottomPad = baselineThickness + Math.max(4, Math.round(h * 0.03));
-  const plotHeight = Math.max(4, h - topPad - bottomPad);
-  const baselineY = h - baselineThickness / 2;
+  const labels = effectiveChartLabels(item);
+  const showValues = Boolean(item.design?.chartShowValues);
+  const hasLabels = labels !== null;
 
   // Calcula separación proporcional entre barras (máximo ~32 % del ancho de cada ranura).
   const gap = count > 1 ? Math.max(4, Math.min(28, (w / count) * 0.28)) : 0;
   const barWidth = Math.max(4, (w - gap * (count - 1)) / count);
+  const slotWidth = Math.max(barWidth, barWidth + gap * 0.8);
+
+  // Dimensiona tipografía proporcional a la caja y al ancho de cada columna para evitar desbordes.
+  const valueFontSize = showValues
+    ? Math.max(10, Math.min(22, Math.round(Math.min(h * 0.085, slotWidth * 0.36))))
+    : 0;
+  const labelFontSize = hasLabels
+    ? Math.max(10, Math.min(20, Math.round(Math.min(h * 0.08, slotWidth * 0.34))))
+    : 0;
+
+  // Reserva bandas superior e inferior solo cuando hay valores o etiquetas activas; si no, conserva las medidas previas.
+  const baselineThickness = Math.max(2, Math.min(4, Math.round(h * 0.015)));
+  const valueBand = showValues ? Math.round(valueFontSize * 1.45) + 4 : 0;
+  const labelBand = hasLabels ? Math.round(labelFontSize * 1.45) + 6 : 0;
+  const topPad = Math.max(2, Math.round(h * 0.03)) + valueBand;
+  const bottomPad = baselineThickness + Math.max(4, Math.round(h * 0.03)) + labelBand;
+  const plotHeight = Math.max(4, h - topPad - bottomPad);
+  const baselineY = h - labelBand - baselineThickness / 2;
+  const labelY = baselineY + baselineThickness / 2 + 5;
+
   const rawBorder = item.design?.badgeBorderWidth ?? 0;
   const strokeWidth = rawBorder > 0 ? Math.min(rawBorder, Math.min(barWidth, plotHeight) * 0.22) : 0;
   const inset = strokeWidth / 2;
@@ -142,6 +173,7 @@ export function barChartGeometry(
     const x = index * (barWidth + gap) + inset;
     const y = topPad + (plotHeight - rawHeight) + inset;
     const radius = Math.min(width * cut, height / 2, width / 2);
+    const highlighted = highlightIndex === index;
     return {
       index,
       value,
@@ -150,7 +182,11 @@ export function barChartGeometry(
       width,
       height,
       radius,
-      highlighted: highlightIndex === index,
+      highlighted,
+      solidColor: resolveChartItemSolidColor(item, index, highlighted),
+      label: labels?.[index]?.trim() ?? "",
+      valueText: showValues ? formatChartValue(value) : "",
+      centerX: index * (barWidth + gap) + barWidth / 2,
       trackY: topPad,
       trackHeight: plotHeight,
     };
@@ -160,6 +196,13 @@ export function barChartGeometry(
     bars,
     baselineY,
     baselineThickness,
+    slotWidth,
+    showValues,
+    hasLabels,
+    valueFontSize,
+    labelFontSize,
+    labelY,
+    textColor: chartAxisTextColor(item),
     trackColor: item.design?.trackColor ?? defaultChartTrackColor,
     highlightColor: item.design?.endColor ?? defaultGradientEnd,
     strokeWidth,
@@ -175,6 +218,12 @@ export type SparklinePoint = {
   x: number;
   y: number;
   highlighted: boolean;
+  /** Color sólido individual del nodo cuando se definió `chartColors` o `chartHighlightIndex`. */
+  solidColor: string | null;
+  /** Etiqueta corta opcional bajo el eje horizontal. */
+  label: string;
+  /** Valor numérico formateado opcional sobre el nodo. */
+  valueText: string;
 };
 
 /**
@@ -224,25 +273,45 @@ export function sparklineGeometry(
   const showDots = item.design?.chartShowDots ?? true;
   const showArea = item.design?.chartShowArea ?? true;
   const smooth = item.design?.chartSmooth ?? true;
+  const labels = effectiveChartLabels(item);
+  const showValues = Boolean(item.design?.chartShowValues);
+  const hasLabels = labels !== null;
   const dotRadius = showDots ? Math.max(3.5, strokeWidth * 1.35) : 0;
 
-  const padX = Math.max(dotRadius + 4, strokeWidth);
-  const padTop = Math.max(dotRadius + 4, strokeWidth);
-  const padBottom = Math.max(dotRadius + 6, strokeWidth + 2);
+  const slotWidth = Math.max(24, w / Math.max(1, values.length));
+  const valueFontSize = showValues
+    ? Math.max(10, Math.min(20, Math.round(Math.min(h * 0.085, slotWidth * 0.36))))
+    : 0;
+  const labelFontSize = hasLabels
+    ? Math.max(10, Math.min(18, Math.round(Math.min(h * 0.08, slotWidth * 0.34))))
+    : 0;
+  const valueBand = showValues ? Math.round(valueFontSize * 1.45) + Math.ceil(dotRadius * 1.2) + 4 : 0;
+  const labelGap = hasLabels ? Math.ceil(dotRadius * 1.5) + 6 : 0;
+  const labelBand = hasLabels ? Math.round(labelFontSize * 1.35) + labelGap : 0;
+
+  // Cuando hay valores o etiquetas en los extremos, reserva un respiro horizontal para que no se corten en los bordes.
+  const padX = Math.max(dotRadius + 4, strokeWidth, showValues || hasLabels ? Math.min(w * 0.08, slotWidth * 0.36) : 0);
+  const padTop = Math.max(dotRadius + 4, strokeWidth) + valueBand;
+  const padBottom = Math.max(dotRadius + 6, strokeWidth + 2) + labelBand;
   const plotW = Math.max(1, w - padX * 2);
   const plotH = Math.max(1, h - padTop - padBottom);
   const bottomY = padTop + plotH;
+  const labelY = bottomY + labelGap;
   const highlightIndex = item.design?.chartHighlightIndex;
 
   const points: SparklinePoint[] = values.map((value, index) => {
     const nx = values.length > 1 ? index / (values.length - 1) : 0.5;
     const ny = span > 0 ? (value - minVal) / span : 0.5;
+    const highlighted = highlightIndex === index;
     return {
       index,
       value,
       x: padX + nx * plotW,
       y: padTop + (1 - ny) * plotH,
-      highlighted: highlightIndex === index,
+      highlighted,
+      solidColor: resolveChartItemSolidColor(item, index, highlighted),
+      label: labels?.[index]?.trim() ?? "",
+      valueText: showValues ? formatChartValue(value) : "",
     };
   });
 
@@ -267,6 +336,13 @@ export function sparklineGeometry(
     showDots,
     showArea,
     smooth,
+    showValues,
+    hasLabels,
+    slotWidth,
+    valueFontSize,
+    labelFontSize,
+    labelY,
+    textColor: chartAxisTextColor(item),
     gridYs,
     padX,
     plotW,
@@ -279,9 +355,9 @@ export function sparklineGeometry(
 }
 
 /**
- * Valida dentro de `documentSchema` que los ajustes de datos (`chartValues`, `chartShowArea`,
- * `chartShowDots`, `chartSmooth`, `chartHighlightIndex`) solo se guarden en gráficas `barChart` o `sparkline`
- * y que el índice destacado exista dentro de la serie.
+ * Valida dentro de `documentSchema` que los ajustes de datos (`chartValues`, `chartColors`, `chartLabels`,
+ * `chartShowValues`, `chartLabelColor`, `chartShowArea`, `chartShowDots`, `chartSmooth`, `chartHighlightIndex`)
+ * solo se guarden en gráficas `barChart`, `sparkline` o `donutChart` y que el índice destacado exista dentro de la serie.
  */
 export function validateChartDesign(
   item: LayerData,
@@ -291,6 +367,10 @@ export function validateChartDesign(
   const design = item.design;
   if (!design) return;
   const chartField = design.chartValues !== undefined ? "chartValues"
+    : design.chartColors !== undefined ? "chartColors"
+    : design.chartLabels !== undefined ? "chartLabels"
+    : design.chartShowValues !== undefined ? "chartShowValues"
+    : design.chartLabelColor !== undefined ? "chartLabelColor"
     : design.chartShowArea !== undefined ? "chartShowArea"
     : design.chartShowDots !== undefined ? "chartShowDots"
     : design.chartSmooth !== undefined ? "chartSmooth"

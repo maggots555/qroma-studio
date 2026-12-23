@@ -1,6 +1,7 @@
 import { Group, Line, Path, Rect } from "react-konva";
 import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
+import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { ChartArtwork } from "./ChartArtwork";
 import { isChartStyle } from "./chartGeometry";
@@ -71,7 +72,12 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
       height={rectH}
       {...shapeFillProps(item, rectW, rectH)}
       cornerRadius={radius}
-      {...(strokeWidth > 0 && { stroke, strokeWidth, lineJoin: "round" as const, ...(dash ? { dash, lineCap: "round" as const } : {}) })}
+      {...(strokeWidth > 0 && {
+        ...borderStrokePaintProps(item, rectW, rectH, stroke),
+        strokeWidth,
+        lineJoin: "round" as const,
+        ...(dash ? { dash, lineCap: "round" as const } : {}),
+      })}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
     />;
   }
@@ -106,7 +112,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
             width={seg.trackWidth}
             height={seg.trackHeight}
             cornerRadius={seg.radius}
-            stroke={bar.stroke}
+            {...borderStrokePaintProps(item, seg.trackWidth, seg.trackHeight, bar.stroke)}
             strokeWidth={bar.strokeWidth}
             lineJoin="round"
             {...(bar.dash ? { dash: bar.dash, lineCap: "round" as const } : {})}
@@ -138,7 +144,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
         width={bar.trackWidth}
         height={bar.trackHeight}
         cornerRadius={bar.radius}
-        stroke={bar.stroke}
+        {...borderStrokePaintProps(item, bar.trackWidth, bar.trackHeight, bar.stroke)}
         strokeWidth={bar.strokeWidth}
         lineJoin="round"
         {...(bar.dash ? { dash: bar.dash, lineCap: "round" as const } : {})}
@@ -173,7 +179,10 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     const rawBorder = badgeBorderProps(item);
     const inset = bubbleBorderInset(w, h, rawBorder.strokeWidth ?? 0);
     const safeStrokeWidth = inset * 2;
-    const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
+    const { stroke: rawStroke, ...restBorder } = rawBorder;
+    const border = safeStrokeWidth > 0
+      ? { ...restBorder, ...borderStrokePaintProps(item, w, h, rawStroke), strokeWidth: safeStrokeWidth }
+      : {};
     const path = bubblePath(style, w, h, item.design, inset);
     return <Path data={path} {...shapeFillProps(item, w, h)} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
@@ -200,7 +209,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     scaleX={signedScaleX}
     scaleY={signedScaleY}
     {...(safeStrokeWidth > 0 && {
-      stroke,
+      ...borderStrokePaintProps(item, graphic.width, graphic.height, stroke),
       strokeWidth: safeStrokeWidth,
       lineJoin: "round" as const,
       strokeScaleEnabled: false,

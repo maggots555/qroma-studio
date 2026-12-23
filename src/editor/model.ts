@@ -8,7 +8,7 @@ import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaled
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
 import { acceptsBadgeGradient } from "./gradientFill";
-import { acceptsBadgeBorder } from "./badgeBorder";
+import { validateBadgeBorder } from "./borderGradient";
 import { acceptsReflectionSettings } from "./photoReflection";
 import { acceptsLayerBlend, blendModes } from "./layerBlend";
 import { layerDesignSchema } from "./layerDesignSchema";
@@ -18,6 +18,7 @@ import { validateBackdropBlur } from "./backdropBlur";
 import { validateChartDesign } from "./chartGeometry";
 import { validatePhotoFade } from "./photoFade";
 import { validatePhotoShadow } from "./photoShadow";
+import { validatePhotoVignette } from "./photoVignette";
 import { validateShapeBlur } from "./shapeBlur";
 import { acceptsBubbleTail } from "./bubbleGeometry";
 import { validateTextDesign } from "./textDecorative";
@@ -239,11 +240,8 @@ export const documentSchema = z
         ctx.addIssue({ code: "custom", path: ["layers", index, "design", "gradientFill"],
           message: "Usa el degradado de relleno en una cápsula, placa rectangular, forma vectorial rellena o capa de texto sin imagen" });
       }
-      // El borde exterior se aplica a fotos, distintivos rellenos, rectángulos gráficos, globos y formas vectoriales rellenas.
-      if ((item.design?.badgeBorderWidth ?? 0) > 0 && !acceptsBadgeBorder(item)) {
-        ctx.addIssue({ code: "custom", path: ["layers", index, "design", "badgeBorderWidth"],
-          message: "Usa el borde en una foto, una placa rellena, un rectángulo gráfico, un globo o una forma vectorial rellena sin imagen" });
-      }
+      // El borde exterior (sólido o degradado) se aplica a fotos, distintivos rellenos, rectángulos, globos y formas rellenas.
+      validateBadgeBorder(item, index, ctx);
       validatePhotoStyle(item, index, ctx);
       // La dirección y posición de la cola solo aplican a globos de diálogo, pensamiento o grito.
       const bubbleField = item.design?.bubbleTailSide !== undefined ? "bubbleTailSide"
@@ -285,6 +283,7 @@ export const documentSchema = z
       validateContainerPadding(item, index, ctx);
       validateRuleLine(item, index, ctx);
       validatePhotoFade(item, index, ctx);
+      validatePhotoVignette(item, index, ctx);
       validatePhotoShadow(item, index, ctx);
       validateShapeBlur(item, index, ctx);
       validateBackdropBlur(item, index, ctx);

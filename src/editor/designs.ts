@@ -64,6 +64,9 @@ export const photoFrames = [
   { id: "photoRounded", label: "Esquinas redondeadas" },
   { id: "photoChamfer", label: "Esquinas biseladas" },
   { id: "photoArch", label: "Arco superior" },
+  { id: "photoStamp", label: "Estampilla postal" },
+  { id: "photoTorn", label: "Papel rasgado" },
+  { id: "photoBlob", label: "Mancha orgánica" },
 ] as const;
 
 // La galería y Propiedades comparten los patrones tecnológicos y las tramas editoriales.

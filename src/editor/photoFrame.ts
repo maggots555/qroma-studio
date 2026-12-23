@@ -1,6 +1,7 @@
 import type { Context } from "konva/lib/Context";
 import { photoFrames } from "./designs";
 import type { LayerData } from "./model";
+import { tracePhotoBlob, tracePhotoStamp, tracePhotoTorn } from "./photoFrameShapes";
 
 /** Prepara el recorte del marco en píxeles. Se usa para la foto, su reflejo y el marcador de imagen. */
 export function photoFrameClip(item: LayerData) {
@@ -19,6 +20,12 @@ export function photoFrameClip(item: LayerData) {
       context.ellipse(width / 2, halfSide, width / 2, halfSide, 0, Math.PI, 2 * Math.PI);
       context.lineTo(width, height);
       context.lineTo(0, height);
+    } else if (style === "photoStamp") {
+      tracePhotoStamp(context, width, height);
+    } else if (style === "photoTorn") {
+      tracePhotoTorn(context, width, height);
+    } else if (style === "photoBlob") {
+      tracePhotoBlob(context, width, height);
     } else {
       // La esquina usa una proporción del lado corto para que los recortes nunca se crucen.
       const cut = halfSide * 2 * (design?.frameCut ?? 18) / 100;

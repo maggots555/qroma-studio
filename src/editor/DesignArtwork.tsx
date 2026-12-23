@@ -14,6 +14,7 @@ import { isEditorialPattern } from "./editorialPatterns";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
 import { backdropBlurRadius } from "./backdropBlur";
 import { badgeBorderProps } from "./badgeBorder";
+import { borderStrokePaintProps } from "./borderGradient";
 import { badgeCornerRadius, badgeTextBox } from "./badgeLayout";
 
 /** Dibuja el degradado en la caja de la capa. Los fondos Espectro anteriores conservan su paleta original. */
@@ -197,7 +198,10 @@ function BadgePlate({ item }: { item: LayerData }) {
   // El borde opcional dibuja un contorno fino sobre cualquier placa rellena sin invertir polígonos en cajas chicas.
   const rawBorder = badgeBorderProps(item);
   const safeStrokeWidth = rawBorder.strokeWidth ? Math.min(rawBorder.strokeWidth, shortest * 0.4) : 0;
-  const border = safeStrokeWidth > 0 ? { ...rawBorder, strokeWidth: safeStrokeWidth } : {};
+  const { stroke: rawStroke, ...restBorder } = rawBorder;
+  const border = safeStrokeWidth > 0
+    ? { ...restBorder, ...borderStrokePaintProps(item, width, height, rawStroke), strokeWidth: safeStrokeWidth }
+    : {};
   const inset = safeStrokeWidth / 2;
   if (style === "badgeCut") {
     // El corte depende del lado más corto para que las esquinas nunca se crucen.

@@ -139,7 +139,7 @@ function objectShape(schema: Readable, label: string) {
 function designContract(shape: Record<string, Readable>) {
   const colors: string[] = [];
   const intervals: Record<string, [number, number]> = {};
-  const arrays: Record<string, { value: [number, number] }> = {};
+  const arrays: Record<string, { value: [number, number] } | { string: { maxLength?: number } }> = {};
   let density: [number, number] | null = null;
   let arcArrowheads: string[] | null = null;
   let bubbleTailSide: string[] | null = null;
@@ -164,7 +164,12 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "badgeBorderDash") badgeBorderDash = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "lineDash") lineDash = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
-    else if (inner.type === "array" && inner.element) arrays[key] = { value: bounds(inner.element, `design.${key}[]`) };
+    else if (inner.type === "array" && inner.element) {
+      const elem = open(inner.element);
+      if (elem.type === "number") arrays[key] = { value: bounds(inner.element, `design.${key}[]`) };
+      else if (elem.type === "string") arrays[key] = { string: elem.maxLength != null ? { maxLength: elem.maxLength } : {} };
+      else throw Error(`Elemento de arreglo sin clasificar en design.${key}[] (${elem.type}).`);
+    }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
   if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !booleans.includes("flip")) {

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { LayerData } from "./model";
 import { acceptsTextHighlight } from "./textHighlight";
 import { validateTextBalance } from "./textBalance";
+import { validateTextShadowOffsets } from "./textEffects";
 import { validateTextHollow } from "./textHollow";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
@@ -75,4 +76,5 @@ export function validateTextDesign(
   }
   validateTextBalance(item, index, ctx);
   validateTextHollow(item, index, ctx);
+  validateTextShadowOffsets(item, index, ctx);
 }

@@ -1,5 +1,7 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { BorderGradientField } from "./BorderGradientField";
 import { ChartFields } from "./ChartFields";
+import { isDonutChartStyle } from "./chartGeometry";
 import { DesignRange } from "./DesignFields";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
@@ -103,6 +105,8 @@ export function GraphicFillFields({ item, change, palette }: {
         </label>
         <BrandColorChoices value={borderColor} palette={palette}
           onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+        {/* En donutChart, ChartFields ya expone `design.angle` ("Ángulo inicial"), evitando duplicar el deslizador. */}
+        <BorderGradientField item={item} change={change} palette={palette} showAngle={!gradient && !isDonutChartStyle(item.style)} />
         <label>
           Estilo del borde
           <select aria-label="Estilo del borde" value={design?.badgeBorderDash ?? "solid"}

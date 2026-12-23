@@ -1,4 +1,5 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
+import { hasChartTextAnnotations } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
 import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
@@ -77,6 +78,7 @@ export function paintedColors(item: LayerData): string[] {
     if (sticker) add(sticker.color);
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.badgeBorderEndColor);
     }
     if ((item.design?.photoShadowOpacity ?? 0) > 0) add(item.design?.photoShadowColor);
     if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
@@ -105,17 +107,25 @@ export function paintedColors(item: LayerData): string[] {
     if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.badgeBorderEndColor);
     }
   } else {
     // Las tramas y patrones tecnológicos pintan con tinta (`ink`); íconos, formas y diagonales pintan con relleno (`color`).
     add(graphicStylePaint(item.style) === "ink" ? item.ink : item.color);
     if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
     if ((item.style === "progressBar" || isChartStyle(item.style)) && item.design?.trackColor) add(item.design.trackColor);
-    if (isChartStyle(item.style) && item.design?.chartHighlightIndex !== undefined) {
+    if (isChartStyle(item.style) && item.design?.chartHighlightIndex !== undefined && !item.design?.chartColors?.length) {
       add(item.design.endColor ?? defaultGradientEnd);
+    }
+    if (isChartStyle(item.style) && item.design?.chartColors?.length) {
+      for (const chartColor of item.design.chartColors) add(chartColor);
+    }
+    if (isChartStyle(item.style) && hasChartTextAnnotations(item) && item.design?.chartLabelColor) {
+      add(item.design.chartLabelColor);
     }
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.badgeBorderEndColor);
     }
     if (isConnector(item) && (item.connector?.outlineWidth ?? 0) > 0) {
       add(item.connector?.outlineColor ?? defaultConnectorOutlineColor);

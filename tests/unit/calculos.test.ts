@@ -124,12 +124,29 @@ import { acceptsShapeBlur, photoUsesFramedBlur, shapeBlurCacheConfig, shapeBlurR
 import { acceptsBackdropBlur, backdropBlurRadius } from "../../src/editor/backdropBlur";
 import { effectiveTextOpacity } from "../../src/editor/contrastProbes";
 import {
+  contrastInkOnHex,
+  formatChartValue,
+  parseChartColorsString,
+  parseChartLabelsInput,
+  seedChartColorsForSeries,
+} from "../../src/editor/chartExtras";
+import {
   barChartGeometry, effectiveChartValues, formatChartValuesInput, isChartStyle, isDonutChartStyle,
   parseChartValuesInput, sparklineGeometry,
 } from "../../src/editor/chartGeometry";
 import { donutChartGeometry } from "../../src/editor/donutChartGeometry";
 import { applyDuotoneToImageData, photoDuotoneProps } from "../../src/editor/photoDuotone";
 import { acceptsPhotoFade, photoFadeProps } from "../../src/editor/photoFade";
+import {
+  borderGradientAngleOf,
+  borderStrokePaintProps,
+  hasBorderGradient,
+  strokeLinearGradientEndpoints,
+} from "../../src/editor/borderGradient";
+import { handDrawnGraphicStyles, isHandDrawnGraphicStyle } from "../../src/editor/handDrawnGraphics";
+import { defaultTextShadowOffset } from "../../src/editor/textEffects";
+import { photoFrameClip } from "../../src/editor/photoFrame";
+import { acceptsPhotoVignette, photoVignetteProps } from "../../src/editor/photoVignette";
 import { acceptsTextHollow, isTextHollow, textHollowStrokeColor, textHollowStrokeWidth } from "../../src/editor/textHollow";
 import { acceptsTextClipFrame } from "../../src/editor/layerClip";
 import { documentTextLayersForFonts } from "../../src/editor/fonts";
@@ -1072,7 +1089,7 @@ test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en form
   assert.equal(flippedHard.shadowBlur, normalHard.shadowBlur);
 
   // 4. Todas las formas contenedor devuelven una caja segura estrictamente interior que descuenta el borde cómic.
-  assert.equal(contentBoxGraphicStyles.length, 15);
+  assert.equal(contentBoxGraphicStyles.length, 16);
   for (const style of contentBoxGraphicStyles) {
     const shape = layer("graphic", style, {
       style, x: 100, y: 200, width: 200, height: 160,
@@ -4727,4 +4744,273 @@ test("anchor con place edge, gap negativo en outside/edge e inspección previa d
   ]);
   assert.throws(() => parseCliImageEntries(["sin-igual.jpg"]), /id=ruta/);
   assert.throws(() => parseCliImageEntries(["clave inválida=/tmp/a.jpg"]), /inválido/);
+});
+
+test("mejoras creativas: chartColors/chartLabels/chartShowValues, marcos photoStamp/photoTorn/photoBlob y photoVignette", () => {
+  // 1. Contrato v1 publica los 3 marcos nuevos, photoVignette y los campos de colores/etiquetas en gráficas.
+  const contract = documentContract();
+  assert.ok(contract.styles.includes("photoStamp"));
+  assert.ok(contract.styles.includes("photoTorn"));
+  assert.ok(contract.styles.includes("photoBlob"));
+  assert.deepEqual(contract.design.intervals.photoVignette, [0, 1]);
+  assert.deepEqual(contract.design.arrays.chartColors, { string: {} });
+  assert.deepEqual(contract.design.arrays.chartLabels, { string: { maxLength: 24 } });
+  assert.ok(contract.design.booleans.includes("chartShowValues"));
+  assert.ok(contract.design.colors.includes("chartLabelColor"));
+
+  // 2. Utilidades puras de gráficas: formato numérico compacto, contraste WCAG y parseo de etiquetas/colores.
+  assert.equal(formatChartValue(42), "42");
+  assert.equal(formatChartValue(1250), "1.3k");
+  assert.equal(formatChartValue(12500), "13k");
+  assert.equal(formatChartValue(2_500_000), "2.5M");
+  assert.equal(contrastInkOnHex("#14111c"), "#ffffff");
+  assert.equal(contrastInkOnHex("#f6f1e9"), "#0f172a");
+  assert.deepEqual(parseChartLabelsInput("Ene, Feb, Mar"), { labels: ["Ene", "Feb", "Mar"] });
+  assert.deepEqual(parseChartLabelsInput("   "), { labels: [] });
+  assert.ok("error" in parseChartLabelsInput("Una etiqueta excesivamente larga para caber en la columna"));
+  assert.deepEqual(parseChartColorsString("#bc91be, #634161 #74814e"), ["#bc91be", "#634161", "#74814e"]);
+  assert.equal(parseChartColorsString("no-es-hex"), null);
+  assert.deepEqual(seedChartColorsForSeries(4, "#111111", "#222222", ["#aa0000", "#00aa00"]), [
+    "#aa0000", "#00aa00", "#aa0000", "#00aa00",
+  ]);
+
+  // 3. Geometría de barChart, donutChart y sparkline con chartColors, chartLabels y chartShowValues.
+  const barPlain = barChartGeometry(layer("graphic", "Barras base", {
+    style: "barChart", width: 420, height: 260, color: "#7a5280",
+    design: { chartValues: [44, 24, 18, 14] },
+  }));
+  const barRich = barChartGeometry(layer("graphic", "Barras ricas", {
+    style: "barChart", width: 420, height: 260, color: "#7a5280",
+    design: {
+      chartValues: [44, 24, 18, 14],
+      chartColors: ["#bc91be", "#634161", "#74814e", "#d66250"],
+      chartLabels: ["Lavanda", "Ciruela", "Salvia", "Coral"],
+      chartShowValues: true,
+      chartLabelColor: "#1d2d26",
+    },
+  }));
+  assert.deepEqual(barRich.bars.map((b) => b.solidColor), ["#bc91be", "#634161", "#74814e", "#d66250"]);
+  assert.deepEqual(barRich.bars.map((b) => b.label), ["Lavanda", "Ciruela", "Salvia", "Coral"]);
+  assert.deepEqual(barRich.bars.map((b) => b.valueText), ["44", "24", "18", "14"]);
+  assert.equal(barRich.textColor, "#1d2d26");
+  // Al activar valores y etiquetas, la altura de trazado se reserva dentro de la caja para que nada se desborde.
+  assert.ok(barRich.bars[0].trackHeight < barPlain.bars[0].trackHeight);
+  assert.ok(barRich.labelY < 260);
+
+  const donutRich = donutChartGeometry(layer("graphic", "Dona rica", {
+    style: "donutChart", width: 360, height: 280, color: "#7a5280",
+    design: {
+      chartValues: [44, 24, 18, 14],
+      chartColors: ["#bc91be", "#634161", "#74814e", "#d66250"],
+      chartLabels: ["Lavanda", "Ciruela", "Salvia", "Coral"],
+      chartShowValues: true,
+      chartHighlightIndex: 0,
+      chartLabelColor: "#1d2d26",
+    },
+  }));
+  assert.deepEqual(donutRich.slices.map((s) => s.color), ["#bc91be", "#634161", "#74814e", "#d66250"]);
+  assert.equal(donutRich.slices[0].highlighted, true);
+  assert.ok(Math.hypot(donutRich.slices[0].offsetX, donutRich.slices[0].offsetY) > 0);
+  assert.equal(donutRich.slices[0].outsideText, "Lavanda 44%");
+
+  const donutValuesOnly = donutChartGeometry(layer("graphic", "Dona valores", {
+    style: "donutChart", width: 260, height: 260, color: "#7a5280",
+    design: {
+      chartValues: [60, 40],
+      chartColors: ["#14111c", "#f6f1e9"],
+      chartShowValues: true,
+    },
+  }));
+  assert.equal(donutValuesOnly.slices[0].insideText, "60%");
+  assert.equal(donutValuesOnly.slices[0].insideColor, "#ffffff");
+  assert.equal(donutValuesOnly.slices[1].insideText, "40%");
+  assert.equal(donutValuesOnly.slices[1].insideColor, "#0f172a");
+
+  const sparkRich = sparklineGeometry(layer("graphic", "Tendencia rica", {
+    style: "sparkline", width: 420, height: 220, color: "#5a7a52",
+    design: {
+      chartValues: [12, 35, 28, 64],
+      chartColors: ["#5a7a52", "#7a5280", "#d66250", "#1d2d26"],
+      chartLabels: ["T1", "T2", "T3", "T4"],
+      chartShowValues: true,
+    },
+  }));
+  assert.deepEqual(sparkRich.points.map((p) => p.solidColor), ["#5a7a52", "#7a5280", "#d66250", "#1d2d26"]);
+  assert.deepEqual(sparkRich.points.map((p) => p.label), ["T1", "T2", "T3", "T4"]);
+  assert.deepEqual(sparkRich.points.map((p) => p.valueText), ["12", "35", "28", "64"]);
+
+  // 4. Acuerdo de paleta vigila chartColors y chartLabelColor, y patchBadgeDesign los limpia al salir de gráfica.
+  const chartDoc = blank("Paleta gráfica", 800, 600, "#ffffff");
+  chartDoc.palette = { colors: ["#ffffff", "#1d2d26", "#7a5280"], fonts: ["Montserrat"] };
+  chartDoc.layers.push(layer("graphic", "Dona paleta", {
+    style: "donutChart", width: 240, height: 240, color: "#7a5280",
+    design: {
+      chartValues: [50, 50],
+      chartColors: ["#7a5280", "#00ff00"],
+      chartShowValues: true,
+      chartLabelColor: "#1d2d26",
+    },
+  }));
+  const chartPaletteWarnings = paletteWarnings(chartDoc);
+  assert.equal(chartPaletteWarnings.some((w) => w.code === "PALETTE_COLOR" && w.value === "#00ff00"), true);
+
+  const cleared = patchBadgeDesign(chartDoc.layers[1], { style: "circle" });
+  assert.equal(cleared?.chartColors, undefined);
+  assert.equal(cleared?.chartLabels, undefined);
+  assert.equal(cleared?.chartShowValues, undefined);
+  assert.equal(cleared?.chartLabelColor, undefined);
+
+  // 5. Viñeteado y marcos creativos (photoStamp, photoTorn, photoBlob).
+  const photo = layer("photo", "Flor", {
+    width: 300, height: 360, style: "photoStamp",
+    design: { photoVignette: 0.65, blur: 6 },
+  });
+  assert.equal(acceptsPhotoVignette(photo), true);
+  assert.equal(acceptsPhotoVignette(layer("text", "Txt")), false);
+  assert.deepEqual(photoVignetteProps(photo), { strength: 0.65 });
+  assert.equal(photoVignetteProps(layer("photo", "Sin viñeta", { design: { photoVignette: 0 } })), null);
+  assert.equal(photoUsesFramedBlur(layer("photo", "Blur + viñeta", { fit: "contain", design: { blur: 8, photoVignette: 0.4 } })), true);
+
+  for (const frameStyle of ["photoStamp", "photoTorn", "photoBlob"] as const) {
+    const clip = photoFrameClip(layer("photo", frameStyle, { width: 240, height: 300, style: frameStyle }));
+    assert.ok(clip, `photoFrameClip debía devolver un trazado para ${frameStyle}`);
+    let ops = 0;
+    const fakeCtx = {
+      moveTo: () => { ops += 1; },
+      lineTo: () => { ops += 1; },
+      bezierCurveTo: () => { ops += 1; },
+      arc: () => { ops += 1; },
+      closePath: () => { ops += 1; },
+    };
+    clip(fakeCtx as unknown as Parameters<NonNullable<typeof clip>>[0]);
+    assert.ok(ops >= 5, `Se esperaban varios trazos en ${frameStyle}, llegaron ${ops}`);
+  }
+
+  // 6. normalizeRecipe traduce cadenas para chartColors/chartLabels y porcentajes en photoVignette.
+  const normalized = normalizeRecipe({
+    name: "Normaliza mejoras",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      {
+        op: "add", kind: "graphic", name: "Barras",
+        set: {
+          style: "barChart",
+          chartValues: "20, 40, 80",
+          chartColors: "#bc91be, #634161, #74814e",
+          chartLabels: "Uno, Dos, Tres",
+          chartShowValues: true,
+        },
+      },
+      {
+        op: "add", kind: "photo", name: "Foto",
+        set: { assetId: "studio-taza-cafe", style: "photoStamp", photoVignette: "55%" },
+      },
+    ],
+  }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
+  assert.deepEqual(normalized.changes[0].set.design?.chartColors, ["#bc91be", "#634161", "#74814e"]);
+  assert.deepEqual(normalized.changes[0].set.design?.chartLabels, ["Uno", "Dos", "Tres"]);
+  assert.equal(normalized.changes[0].set.design?.chartShowValues, true);
+  assert.equal(normalized.changes[1].set.design?.photoVignette, 0.55);
+});
+
+test("bloque 2 mejoras: borde degradado (badgeBorderEndColor), 4 trazos hechos a mano y sombra desplazada en texto", () => {
+  // 1. Contrato v1 expone los 4 trazos a mano, badgeBorderEndColor y los intervalos de desplazamiento de sombra de texto.
+  const contract = documentContract();
+  for (const style of handDrawnGraphicStyles) {
+    assert.ok(contract.styles.includes(style), `Falta el estilo ${style} en el contrato`);
+    assert.equal(isHandDrawnGraphicStyle(style), true);
+    assert.ok(graphics[style], `Falta la definición de ${style} en graphics`);
+  }
+  assert.ok(contract.design.colors.includes("badgeBorderEndColor"));
+  assert.deepEqual(contract.design.intervals.textShadowOffsetX, [-80, 80]);
+  assert.deepEqual(contract.design.intervals.textShadowOffsetY, [-80, 80]);
+
+  // 2. Borde degradado: cálculo de extremos, propiedades Konva, paleta y limpieza al cambiar de forma.
+  const card = layer("graphic", "Tarjeta vidrio", {
+    style: "plain", width: 400, height: 200, color: "#1e1229", ink: "#ffffff",
+    design: { badgeBorderWidth: 3, badgeBorderColor: "#ffffff", badgeBorderEndColor: "#f0c27b" },
+  });
+  assert.equal(hasBorderGradient(card), true);
+  assert.equal(borderGradientAngleOf(card), 45);
+  const endpoints = strokeLinearGradientEndpoints(400, 200, 90);
+  assert.ok(endpoints.end.y > endpoints.start.y);
+  const paint = borderStrokePaintProps(card, 400, 200);
+  assert.deepEqual(paint.strokeLinearGradientColorStops, [0, "#ffffff", 1, "#f0c27b"]);
+  assert.equal(paint.stroke, undefined);
+
+  const solidCard = layer("graphic", "Tarjeta sólida", {
+    style: "plain", width: 400, height: 200, color: "#1e1229", ink: "#ffffff",
+    design: { badgeBorderWidth: 3, badgeBorderColor: "#ffffff" },
+  });
+  assert.equal(hasBorderGradient(solidCard), false);
+  assert.deepEqual(borderStrokePaintProps(solidCard, 400, 200), { stroke: "#ffffff" });
+
+  const borderDoc = blank("Paleta borde degradado", 800, 600, "#1e1229");
+  borderDoc.palette = { colors: ["#1e1229", "#ffffff"], fonts: ["Arial"] };
+  borderDoc.layers.push({ ...card, design: { ...card.design, badgeBorderEndColor: "#00ff00" } });
+  assert.equal(
+    paletteWarnings(borderDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#00ff00"),
+    true,
+  );
+  const clearedBorder = patchBadgeDesign(card, { style: "ruleLine" });
+  assert.equal(clearedBorder?.badgeBorderEndColor, undefined);
+
+  // 3. Trazos hechos a mano: admiten espejo, degradado, borde y handCircle ofrece contentBox seguro.
+  const handCircle = layer("graphic", "Círculo mano", { style: "handCircle", x: 100, y: 120, width: 200, height: 100 });
+  const circleContent = layerContentBounds(handCircle);
+  assert.ok(circleContent && circleContent.width > 120 && circleContent.height > 45);
+  assert.equal(acceptsLayerFlip(handCircle), true);
+  assert.equal(acceptsBadgeBorder(handCircle), true);
+  assert.equal(acceptsBadgeGradient(handCircle), true);
+  assert.ok(shapeNotes.handArrow && shapeNotes.handCircle && shapeNotes.handBracket);
+
+  // 4. Sombra desplazada de texto: respeta offsets explícitos, conserva defaults, escala con resizeCanvas y normaliza "px".
+  const softDefault = defaultTextShadowOffset({ textShadowOpacity: 0.6 }, 80);
+  assert.equal(softDefault.x, 0);
+  assert.ok(softDefault.y > 0);
+  const customFx = textEffects({
+    textShadowOpacity: 0.85,
+    textShadowColor: "#d66250",
+    shadowStyle: "hard",
+    textShadowOffsetX: -12,
+    textShadowOffsetY: 18,
+  }, 80);
+  assert.equal(customFx.shadowOffsetX, -12);
+  assert.equal(customFx.shadowOffsetY, 18);
+  assert.equal(customFx.shadowBlur, 0);
+
+  const scaled = scaledLayerDesign({ textShadowOffsetX: -12, textShadowOffsetY: 18 }, 0.5);
+  assert.equal(scaled?.textShadowOffsetX, -6);
+  assert.equal(scaled?.textShadowOffsetY, 9);
+
+  const normalized = normalizeRecipe({
+    name: "Normaliza bloque 2",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      {
+        op: "add", kind: "text", name: "Titular",
+        set: { text: "HOLA", textShadowOpacity: 0.8, textShadowOffsetX: "-8px", textShadowOffsetY: "12px" },
+      },
+      {
+        op: "add", kind: "graphic", name: "Vidrio",
+        set: { style: "plain", badgeBorderWidth: 3, badgeBorderColor: "#ffffff", badgeBorderEndColor: "#f0c27b" },
+      },
+    ],
+  }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
+  assert.equal(normalized.changes[0].set.design?.textShadowOffsetX, -8);
+  assert.equal(normalized.changes[0].set.design?.textShadowOffsetY, 12);
+  assert.equal(normalized.changes[1].set.design?.badgeBorderEndColor, "#f0c27b");
+
+  // 5. Cambiar un logo tipográfico con sombra desplazada a logo de imagen limpia los offsets para mantener el documento válido.
+  const typoLogo = layer("logo", "Marca", {
+    style: "wordmark",
+    design: { textShadowOpacity: 0.7, textShadowOffsetX: 10, textShadowOffsetY: -6 },
+  });
+  const strippedLogoDesign = patchBadgeDesign(typoLogo, { style: "plain", assetId: null });
+  assert.equal(strippedLogoDesign?.textShadowOffsetX, undefined);
+  assert.equal(strippedLogoDesign?.textShadowOffsetY, undefined);
+  assert.equal(strippedLogoDesign?.textShadowOpacity, 0.7);
+  // Si la capa no tenía offsets que limpiar, patchBadgeDesign devuelve undefined sin tocar el diseño previo.
+  const untouchedLogo = layer("logo", "Marca simple", { style: "wordmark", design: { textShadowOpacity: 0.5 } });
+  assert.equal(patchBadgeDesign(untouchedLogo, { style: "plain", assetId: null }), undefined);
 });

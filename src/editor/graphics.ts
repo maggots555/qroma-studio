@@ -2,6 +2,7 @@ import { arcPath, arcStyles } from "./arcGeometry";
 import { bubblePath } from "./bubbleGeometry";
 import { editorialGraphics, editorialGraphicStyles } from "./editorialGraphics";
 import { generalGraphicGroups, generalGraphics, generalGraphicStyles } from "./generalGraphics";
+import { handDrawnGraphics, handDrawnGraphicStyles } from "./handDrawnGraphics";
 import { infographicGraphicGroups, infographicGraphics, infographicGraphicStyles } from "./infographicGraphics";
 import { reactionGraphicGroups, reactionGraphics, reactionGraphicStyles } from "./reactionGraphics";
 import { speedLinesPath } from "./speedLinesGeometry";
@@ -18,6 +19,7 @@ export const graphicStyles = [
   "steppedAccentLine",
   ...generalGraphicStyles,
   ...editorialGraphicStyles,
+  ...handDrawnGraphicStyles,
   ...reactionGraphicStyles,
   ...infographicGraphicStyles,
 ] as const;
@@ -271,6 +273,7 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   ...generalGraphics,
   ...reactionGraphics,
   ...editorialGraphics,
+  ...handDrawnGraphics,
   ...infographicGraphics,
 };
 

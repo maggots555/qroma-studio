@@ -6,6 +6,7 @@ import type { LayerData } from "./model";
 import { scaledPhotoShadowDesign } from "./photoShadow";
 import { photoStickerLimits } from "./photoStyle";
 import { scaledShapeBlurDesign } from "./shapeBlur";
+import { scaledTextShadowDesign } from "./textEffects";
 
 /**
  * Redondea un grosor en píxeles a una décima y lo acota al rango aceptado por el documento v1.
@@ -28,9 +29,11 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
   const hasSticker = (design.photoStickerWidth ?? 0) > 0;
   const hasPadding = (design.padding ?? 0) > 0;
   const shadowScaled = scaledPhotoShadowDesign(design, scale);
+  const textShadowScaled = scaledTextShadowDesign(design, scale);
   const blurScaled = scaledShapeBlurDesign(design, scale);
   const backdropScaled = scaledBackdropBlurDesign(design, scale);
   const hasExtra = Object.keys(shadowScaled).length > 0
+    || Object.keys(textShadowScaled).length > 0
     || Object.keys(blurScaled).length > 0
     || Object.keys(backdropScaled).length > 0;
   if (!hasOutline && !hasBorder && !hasSticker && !hasPadding && !hasExtra) return design;
@@ -66,6 +69,7 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
       ),
     }),
     ...shadowScaled,
+    ...textShadowScaled,
     ...blurScaled,
     ...backdropScaled,
   };

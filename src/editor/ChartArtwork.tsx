@@ -1,7 +1,9 @@
-import { Circle, Group, Line, Path, Rect } from "react-konva";
+import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
+import { borderStrokePaintProps } from "./borderGradient";
 import { barChartGeometry, isBarChartStyle, isDonutChartStyle, sparklineGeometry } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
 import { donutChartGeometry } from "./donutChartGeometry";
+import { canvasFont } from "./fonts";
 import { shapeFillProps } from "./gradientFill";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
@@ -24,6 +26,7 @@ function hexWithAlpha(hex: string, alpha: number): string {
  */
 export function ChartArtwork({ item }: { item: LayerData }) {
   const { width: w, height: h, style } = item;
+  const fontFamily = canvasFont(item.font);
   const shadow = shapeShadowProps(
     item.shapeShadow ?? 0,
     w,
@@ -58,7 +61,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           opacity={0.45}
           lineCap="round"
         />
-        {/* Barras de datos reales con degradado o destaque individual y borde opcional. */}
+        {/* Barras de datos reales con color individual, degradado o destaque y borde opcional. */}
         {geo.bars.map((bar) => (
           <Rect
             key={`bar-${bar.index}`}
@@ -66,10 +69,10 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             y={bar.y}
             width={bar.width}
             height={bar.height}
-            {...(bar.highlighted ? { fill: geo.highlightColor } : shapeFillProps(item, bar.width, bar.height))}
+            {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, bar.height))}
             cornerRadius={[bar.radius, bar.radius, 0, 0]}
             {...(geo.strokeWidth > 0 && {
-              stroke: geo.stroke,
+              ...borderStrokePaintProps(item, bar.width, bar.height, geo.stroke),
               strokeWidth: geo.strokeWidth,
               lineJoin: "round" as const,
               ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
@@ -77,19 +80,59 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             {...shadow}
           />
         ))}
+        {/* Valores numéricos formateados sobre cada columna cuando chartShowValues está activo. */}
+        {geo.showValues && geo.bars.map((bar) => (
+          bar.valueText ? (
+            <Text
+              key={`val-${bar.index}`}
+              x={Math.max(0, Math.min(w - geo.slotWidth, bar.centerX - geo.slotWidth / 2))}
+              y={Math.max(0, bar.y - geo.valueFontSize * 1.32 - 2)}
+              width={geo.slotWidth}
+              text={bar.valueText}
+              fontFamily={fontFamily}
+              fontSize={geo.valueFontSize}
+              fontStyle="bold"
+              fill={geo.textColor}
+              align="center"
+              wrap="none"
+              ellipsis
+              listening={false}
+            />
+          ) : null
+        ))}
+        {/* Etiquetas cortas centradas bajo la línea base cuando chartLabels está definido. */}
+        {geo.hasLabels && geo.bars.map((bar) => (
+          bar.label ? (
+            <Text
+              key={`lbl-${bar.index}`}
+              x={Math.max(0, Math.min(w - geo.slotWidth, bar.centerX - geo.slotWidth / 2))}
+              y={geo.labelY}
+              width={geo.slotWidth}
+              text={bar.label}
+              fontFamily={fontFamily}
+              fontSize={geo.labelFontSize}
+              fill={geo.textColor}
+              align="center"
+              wrap="none"
+              ellipsis
+              listening={false}
+            />
+          ) : null
+        ))}
       </Group>
     );
   }
 
   if (isDonutChartStyle(style)) {
     const geo = donutChartGeometry(item);
+    const outsideFontSize = geo.hasLabels ? geo.labelFontSize : geo.valueFontSize;
     return (
       <Group>
         {/* Pista anular sutil visible en separaciones y cuando todos los valores son 0. */}
         {geo.trackPath && (
           <Path data={geo.trackPath} fill={geo.trackColor} opacity={0.14} />
         )}
-        {/* Sectores proporcionales con desplazamiento radial opcional en el dato destacado. */}
+        {/* Sectores proporcionales con color por dato y desplazamiento radial opcional en el dato destacado. */}
         {geo.slices.map((slice) => (
           <Path
             key={`slice-${slice.index}`}
@@ -98,13 +141,52 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             y={slice.offsetY}
             fill={slice.color}
             {...(geo.strokeWidth > 0 && {
-              stroke: geo.stroke,
+              ...borderStrokePaintProps(item, w, h, geo.stroke),
               strokeWidth: geo.strokeWidth,
               lineJoin: "round" as const,
               ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
             })}
             {...shadow}
           />
+        ))}
+        {/* Porcentajes centrados sobre el arco cuando caben dentro del anillo. */}
+        {geo.slices.map((slice) => (
+          slice.insideText ? (
+            <Text
+              key={`donut-in-${slice.index}`}
+              x={slice.insideX - 36}
+              y={slice.insideY - geo.valueFontSize * 0.55}
+              width={72}
+              text={slice.insideText}
+              fontFamily={fontFamily}
+              fontSize={geo.valueFontSize}
+              fontStyle="bold"
+              fill={slice.insideColor}
+              align="center"
+              wrap="none"
+              listening={false}
+            />
+          ) : null
+        ))}
+        {/* Etiquetas radiales externas (permiten envolver en 2 líneas si etiqueta + porcentaje es larga). */}
+        {geo.slices.map((slice) => (
+          slice.outsideText ? (
+            <Text
+              key={`donut-out-${slice.index}`}
+              x={slice.outsideX}
+              y={slice.outsideY}
+              width={slice.outsideWidth}
+              text={slice.outsideText}
+              fontFamily={fontFamily}
+              fontSize={outsideFontSize}
+              lineHeight={1.15}
+              fontStyle={geo.hasLabels ? "normal" : "bold"}
+              fill={geo.textColor}
+              align={slice.outsideAlign}
+              wrap="word"
+              listening={false}
+            />
+          ) : null
         ))}
       </Group>
     );
@@ -155,25 +237,68 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           {...shadow}
         />
       )}
-      {/* Nodos circulares sobre cada valor y halo enfático en el índice destacado. */}
-      {geo.showDots && geo.points.map((pt) => (
-        <Group key={`dot-${pt.index}`}>
-          {pt.highlighted && (
+      {/* Nodos circulares sobre cada valor con soporte para chartColors y halo enfático en el destacado. */}
+      {geo.showDots && geo.points.map((pt) => {
+        const dotFill = pt.solidColor ?? item.color;
+        return (
+          <Group key={`dot-${pt.index}`}>
+            {pt.highlighted && (
+              <Circle
+                x={pt.x}
+                y={pt.y}
+                radius={geo.dotRadius * 2.1}
+                fill={dotFill}
+                opacity={0.25}
+              />
+            )}
             <Circle
               x={pt.x}
               y={pt.y}
-              radius={geo.dotRadius * 2.1}
-              fill={geo.highlightColor}
-              opacity={0.25}
+              radius={pt.highlighted ? geo.dotRadius * 1.35 : geo.dotRadius}
+              fill={dotFill}
             />
-          )}
-          <Circle
-            x={pt.x}
-            y={pt.y}
-            radius={pt.highlighted ? geo.dotRadius * 1.35 : geo.dotRadius}
-            fill={pt.highlighted ? geo.highlightColor : item.color}
+          </Group>
+        );
+      })}
+      {/* Valores numéricos formateados sobre cada punto (despejando también el halo del punto destacado). */}
+      {geo.showValues && geo.points.map((pt) => {
+        const clearance = pt.highlighted ? geo.dotRadius * 2.15 : geo.dotRadius * 1.1;
+        return pt.valueText ? (
+          <Text
+            key={`sp-val-${pt.index}`}
+            x={Math.max(0, Math.min(w - geo.slotWidth, pt.x - geo.slotWidth / 2))}
+            y={Math.max(0, pt.y - clearance - geo.valueFontSize * 1.28 - 2)}
+            width={geo.slotWidth}
+            text={pt.valueText}
+            fontFamily={fontFamily}
+            fontSize={geo.valueFontSize}
+            fontStyle="bold"
+            fill={geo.textColor}
+            align="center"
+            wrap="none"
+            ellipsis
+            listening={false}
           />
-        </Group>
+        ) : null;
+      })}
+      {/* Etiquetas cortas alineadas bajo cada punto cuando chartLabels está definido. */}
+      {geo.hasLabels && geo.points.map((pt) => (
+        pt.label ? (
+          <Text
+            key={`sp-lbl-${pt.index}`}
+            x={Math.max(0, Math.min(w - geo.slotWidth, pt.x - geo.slotWidth / 2))}
+            y={geo.labelY}
+            width={geo.slotWidth}
+            text={pt.label}
+            fontFamily={fontFamily}
+            fontSize={geo.labelFontSize}
+            fill={geo.textColor}
+            align="center"
+            wrap="none"
+            ellipsis
+            listening={false}
+          />
+        ) : null
       ))}
     </Group>
   );

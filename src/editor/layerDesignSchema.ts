@@ -4,9 +4,11 @@ import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
+import { chartLabelMaxLength } from "./chartExtras";
 import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
+import { photoVignetteLimits } from "./photoVignette";
 import {
   photoFilterIntensityLimits,
   photoFilters,
@@ -21,6 +23,7 @@ import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
 import { textCurveLimits } from "./textCurve";
+import { textShadowOffsetLimits } from "./textEffects";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
 
@@ -37,6 +40,7 @@ export const layerDesignSchema = z.strictObject({
   badgeBorderWidth: number.min(badgeBorderLimits.min).max(badgeBorderLimits.max)
     .describe("Grosor del borde exterior en píxeles del diseño para una foto, distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena. 0 lo apaga.").optional(),
   badgeBorderColor: hex.describe("Color hexadecimal del borde exterior de una foto, distintivo relleno, rectángulo gráfico, globo, sticker de reacción o forma vectorial rellena.").optional(),
+  badgeBorderEndColor: hex.describe("Segundo color hexadecimal opcional para pintar el borde exterior con degradado lineal (efecto vidrio iluminado) desde badgeBorderColor usando design.angle (45° por defecto).").optional(),
   badgeBorderDash: z.enum(badgeBorderDashes)
     .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   lineDash: z.enum(ruleLineDashes)
@@ -76,6 +80,10 @@ export const layerDesignSchema = z.strictObject({
     .describe("Opacidad del resaltado por renglón en una capa de texto, de 0 (apagado) a 1.").optional(),
   textShadowOpacity: number.min(designLimits.textShadowOpacity.min).max(designLimits.textShadowOpacity.max).optional(),
   textShadowColor: hex.describe("Color hexadecimal de la sombra del texto. Si se omite, la sombra queda negra.").optional(),
+  textShadowOffsetX: number.min(textShadowOffsetLimits.min).max(textShadowOffsetLimits.max)
+    .describe("Desplazamiento horizontal en píxeles del anuncio para la sombra del texto, de -80 a 80.").optional(),
+  textShadowOffsetY: number.min(textShadowOffsetLimits.min).max(textShadowOffsetLimits.max)
+    .describe("Desplazamiento vertical en píxeles del anuncio para la sombra del texto, de -80 a 80.").optional(),
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de una foto, un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
   shadowStyle: z.enum(shadowStyles)
     .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
@@ -105,6 +113,9 @@ export const layerDesignSchema = z.strictObject({
     .describe("Dirección del desvanecimiento suave de bordes en una foto: none, bottom, top, left, right o radial.").optional(),
   photoFadeAmount: number.min(photoFadeLimits.min).max(photoFadeLimits.max)
     .describe("Profundidad del desvanecimiento alfa de una foto en porcentaje (0 a 100 %, defecto 45).").optional(),
+  // Viñeteado fotográfico suave hacia las esquinas dentro del marco o silueta de la foto (0 apagado, 1 máximo).
+  photoVignette: number.min(photoVignetteLimits.min).max(photoVignetteLimits.max)
+    .describe("Intensidad del viñeteado fotográfico suave hacia las esquinas en una foto, de 0 (apagado) a 1.").optional(),
   // El borde tipo sticker rodea la silueta real de una foto recortada o su marco geométrico en píxeles del anuncio.
   photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
     .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),
@@ -130,6 +141,22 @@ export const layerDesignSchema = z.strictObject({
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems)
     .describe("Serie de 2 a 12 valores numéricos (>= 0) para gráficas paramétricas barChart, sparkline y donutChart.")
+    .optional(),
+  chartColors: z.array(hex)
+    .min(1)
+    .max(chartLimits.maxItems)
+    .describe("Colores hex individuales por dato (1 a 12) para barras, sectores o nodos en barChart, donutChart y sparkline.")
+    .optional(),
+  chartLabels: z.array(z.string().max(chartLabelMaxLength))
+    .min(1)
+    .max(chartLimits.maxItems)
+    .describe("Etiquetas cortas opcionales (1 a 12 textos de hasta 24 caracteres) por dato en barChart, donutChart y sparkline.")
+    .optional(),
+  chartShowValues: z.boolean()
+    .describe("Muestra los valores numéricos (o porcentajes en donutChart) directamente sobre la gráfica (defecto false).")
+    .optional(),
+  chartLabelColor: hex
+    .describe("Color hexadecimal para las etiquetas y valores mostrados en una gráfica paramétrica.")
     .optional(),
   chartShowArea: z.boolean()
     .describe("Muestra relleno de área suave bajo la curva en sparkline (defecto true).").optional(),

@@ -1,3 +1,4 @@
+import { parseChartColorsString, parseChartLabelsInput } from "./chartExtras";
 import { normalizeRotationPivot } from "./layerRotation";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 import type { LayerData } from "./model";
@@ -40,17 +41,17 @@ const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
-  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderDash", "lineDash",
+  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
-  "textShadowOpacity", "textShadowColor", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
+  "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
   "photoBrightness", "photoContrast", "photoSaturation",
-  "photoFadeSide", "photoFadeAmount", "photoStickerWidth", "photoStickerColor",
+  "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
+  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -174,12 +175,40 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.photoShadowOpacity === "number" && design.photoShadowOpacity > 1 && design.photoShadowOpacity <= 100) {
     design.photoShadowOpacity = design.photoShadowOpacity / 100;
   }
+  // Limpia "px" si los desplazamientos de sombra de texto llegaron como cadena (p. ej. "6px" o "-4px").
+  for (const offsetKey of ["textShadowOffsetX", "textShadowOffsetY"] as const) {
+    const rawOffset = design[offsetKey];
+    if (typeof rawOffset === "string") {
+      const parsed = Number(rawOffset.trim().replace(/px$/i, ""));
+      if (Number.isFinite(parsed)) design[offsetKey] = parsed;
+    }
+  }
   // Acepta chartValues como cadena separada por comas (p. ej. "20, 45, 80") y convierte a números.
   if (typeof design.chartValues === "string") {
     const parts = design.chartValues.split(/[\s,;]+/).map((token) => token.trim()).filter(Boolean).map(Number);
     if (parts.length > 0 && parts.every((value) => Number.isFinite(value))) {
       design.chartValues = parts;
     }
+  }
+  // Acepta chartColors como cadena separada por comas o espacios (p. ej. "#bc91be, #634161").
+  if (typeof design.chartColors === "string") {
+    const parsedColors = parseChartColorsString(design.chartColors);
+    if (parsedColors) design.chartColors = parsedColors;
+  }
+  // Acepta chartLabels como cadena separada por comas (p. ej. "Ene, Feb, Mar").
+  if (typeof design.chartLabels === "string") {
+    const parsedLabels = parseChartLabelsInput(design.chartLabels);
+    if ("labels" in parsedLabels && parsedLabels.labels.length > 0) {
+      design.chartLabels = parsedLabels.labels;
+    }
+  }
+  // Normaliza photoVignette si llegó como texto numérico o porcentaje (2..100 -> 0..1).
+  if (typeof design.photoVignette === "string") {
+    const parsed = Number(design.photoVignette.trim().replace(/%$/, ""));
+    if (Number.isFinite(parsed)) design.photoVignette = parsed;
+  }
+  if (typeof design.photoVignette === "number" && design.photoVignette > 1 && design.photoVignette <= 100) {
+    design.photoVignette = design.photoVignette / 100;
   }
   // Acepta alias frecuentes como "center", "arriba", "centro" o "abajo" para la alineación vertical.
   if (typeof design.verticalAlign === "string") {

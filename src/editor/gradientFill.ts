@@ -10,6 +10,7 @@ import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
 import { acceptsLineDash } from "./ruleLineGeometry";
 import { acceptsShapeBlur } from "./shapeBlur";
+import { acceptsTextShadowOffsets } from "./textEffects";
 import { acceptsTextGradient } from "./textGradient";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
@@ -74,8 +75,8 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   if (item.design?.gradientFill && patch.design?.gradientFill === undefined && !acceptsBadgeGradient(target) && !acceptsTextGradient(target)) {
     design = { ...item.design, ...design, gradientFill: false };
   }
-  if ((item.design?.badgeBorderWidth ?? 0) > 0 && patch.design?.badgeBorderWidth === undefined && !acceptsBadgeBorder(target)) {
-    const { badgeBorderDash: _dash, ...rest } = { ...item.design, ...design };
+  if (((item.design?.badgeBorderWidth ?? 0) > 0 || item.design?.badgeBorderEndColor !== undefined) && patch.design?.badgeBorderWidth === undefined && patch.design?.badgeBorderEndColor === undefined && !acceptsBadgeBorder(target)) {
+    const { badgeBorderDash: _dash, badgeBorderEndColor: _end, ...rest } = { ...item.design, ...design };
     design = { ...rest, badgeBorderWidth: 0 };
   }
   if (
@@ -135,11 +136,19 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   }
   // Al cambiar una gráfica paramétrica a otra forma que no usa datos de serie, limpia los campos chart*.
   const hasChartField = item.design?.chartValues !== undefined
+    || item.design?.chartColors !== undefined
+    || item.design?.chartLabels !== undefined
+    || item.design?.chartShowValues !== undefined
+    || item.design?.chartLabelColor !== undefined
     || item.design?.chartShowArea !== undefined
     || item.design?.chartShowDots !== undefined
     || item.design?.chartSmooth !== undefined
     || item.design?.chartHighlightIndex !== undefined;
   const patchHasChartField = patch.design?.chartValues !== undefined
+    || patch.design?.chartColors !== undefined
+    || patch.design?.chartLabels !== undefined
+    || patch.design?.chartShowValues !== undefined
+    || patch.design?.chartLabelColor !== undefined
     || patch.design?.chartShowArea !== undefined
     || patch.design?.chartShowDots !== undefined
     || patch.design?.chartSmooth !== undefined
@@ -147,12 +156,26 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   if (hasChartField && !patchHasChartField && (target.kind !== "graphic" || Boolean(target.assetId) || !isChartStyle(target.style))) {
     const {
       chartValues: _cv,
+      chartColors: _cc,
+      chartLabels: _cl,
+      chartShowValues: _csv,
+      chartLabelColor: _clc,
       chartShowArea: _ca,
       chartShowDots: _cd,
       chartSmooth: _cs,
       chartHighlightIndex: _ch,
       ...rest
     } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al pasar una capa de texto/distintivo/logo tipográfico a una variante sin texto, limpia desplazamientos de sombra de texto.
+  if (
+    (item.design?.textShadowOffsetX !== undefined || item.design?.textShadowOffsetY !== undefined)
+    && patch.design?.textShadowOffsetX === undefined
+    && patch.design?.textShadowOffsetY === undefined
+    && !acceptsTextShadowOffsets(target)
+  ) {
+    const { textShadowOffsetX: _tx, textShadowOffsetY: _ty, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

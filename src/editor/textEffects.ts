@@ -1,3 +1,5 @@
+import type { z } from "zod";
+import { hasBrandArtwork } from "./designs";
 import type { LayerData } from "./model";
 import { textHollowStrokeWidth } from "./textHollow";
 
@@ -5,6 +7,24 @@ import { textHollowStrokeWidth } from "./textHollow";
 export const defaultTextOutlineColor = "#0f172a";
 // Si la capa no guardó color, la sombra sigue negra para no cambiar los anuncios que ya existían.
 export const defaultTextShadowColor = "#000000";
+
+/** Límites permitidos por el documento v1 para el desplazamiento horizontal y vertical de la sombra del texto (en px). */
+export const textShadowOffsetLimits = { min: -80, max: 80 } as const;
+
+/**
+ * Calcula el desplazamiento por defecto (`x`, `y`) en píxeles de la sombra del texto según su estilo y tamaño,
+ * cuando la capa no fijó `textShadowOffsetX` o `textShadowOffsetY` explícitamente.
+ */
+export function defaultTextShadowOffset(
+  design: LayerData["design"],
+  fontSize: number,
+): { x: number; y: number } {
+  if (design?.shadowStyle === "hard") {
+    const hardOffset = Math.min(10, Math.max(2, fontSize * 0.06));
+    return { x: hardOffset, y: hardOffset };
+  }
+  return { x: 0, y: Math.min(8, Math.max(1, fontSize * 0.05)) };
+}
 
 /**
  * Convierte los efectos guardados en propiedades de Konva según el tamaño de letra en píxeles del anuncio.
@@ -25,25 +45,68 @@ export function textEffects(design: LayerData["design"], fontSize: number, fallb
     hitStrokeWidth: 0,
   } : {};
 
-  // La sombra usa el tamaño de letra que realmente se dibuja. En modo "hard" quita el blur y desplaza en diagonal.
+  // La sombra usa el desplazamiento explícito en píxeles si se fijó, o conserva la proporción clásica por defecto.
   const hard = design?.shadowStyle === "hard";
-  const hardOffset = Math.min(10, Math.max(2, fontSize * 0.06));
-  const shadow = opacity > 0 ? (
-    hard ? {
-      shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
-      shadowOpacity: opacity,
-      shadowBlur: 0,
-      shadowOffsetX: hardOffset,
-      shadowOffsetY: hardOffset,
-    } : {
-      shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
-      shadowOpacity: opacity,
-      shadowBlur: Math.min(16, Math.max(2, fontSize * 0.1)),
-      shadowOffsetY: Math.min(8, Math.max(1, fontSize * 0.05)),
-    }
-  ) : {};
+  const defaults = defaultTextShadowOffset(design, fontSize);
+  const shadowOffsetX = design?.textShadowOffsetX ?? defaults.x;
+  const shadowOffsetY = design?.textShadowOffsetY ?? defaults.y;
+  const shadow = opacity > 0 ? {
+    shadowColor: design?.textShadowColor ?? defaultTextShadowColor,
+    shadowOpacity: opacity,
+    shadowBlur: hard ? 0 : Math.min(16, Math.max(2, fontSize * 0.1)),
+    shadowOffsetX,
+    shadowOffsetY,
+  } : {};
 
   return { ...outline, ...shadow };
+}
+
+/** Indica si una capa dibuja texto y puede guardar desplazamientos configurables de sombra de texto. */
+export function acceptsTextShadowOffsets(item: LayerData): boolean {
+  return (!item.assetId && (item.kind === "text" || item.kind === "badge")) || hasBrandArtwork(item);
+}
+
+/**
+ * Escala los desplazamientos en píxeles de la sombra del texto (`textShadowOffsetX`, `textShadowOffsetY`)
+ * al cambiar el tamaño del lienzo con un factor uniforme `scale`.
+ */
+export function scaledTextShadowDesign(
+  design: LayerData["design"],
+  scale: number,
+): Partial<NonNullable<LayerData["design"]>> {
+  if (!design) return {};
+  const clamp = (value: number) => Math.min(
+    textShadowOffsetLimits.max,
+    Math.max(textShadowOffsetLimits.min, Math.round(value * 10) / 10),
+  );
+  const scaled: Partial<NonNullable<LayerData["design"]>> = {};
+  if (design.textShadowOffsetX !== undefined && design.textShadowOffsetX !== 0) {
+    scaled.textShadowOffsetX = clamp(design.textShadowOffsetX * scale);
+  }
+  if (design.textShadowOffsetY !== undefined && design.textShadowOffsetY !== 0) {
+    scaled.textShadowOffsetY = clamp(design.textShadowOffsetY * scale);
+  }
+  return scaled;
+}
+
+/**
+ * Valida dentro de `documentSchema` que `textShadowOffsetX` y `textShadowOffsetY` solo se guarden
+ * en capas que dibujan texto (texto libre, distintivo sin imagen o logo tipográfico).
+ */
+export function validateTextShadowOffsets(
+  item: LayerData,
+  index: number,
+  ctx: z.RefinementCtx,
+) {
+  const field = item.design?.textShadowOffsetX !== undefined ? "textShadowOffsetX"
+    : item.design?.textShadowOffsetY !== undefined ? "textShadowOffsetY" : null;
+  if (field && !acceptsTextShadowOffsets(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "design", field],
+      message: "Usa el desplazamiento de sombra de texto solo en una capa de texto, distintivo o logo tipográfico",
+    });
+  }
 }
 
 /**

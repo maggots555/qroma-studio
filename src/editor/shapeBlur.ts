@@ -57,6 +57,7 @@ export function photoUsesFramedBlur(
     || (item.photoZoom ?? 1) > 1
     || item.reflection
     || Boolean(item.design?.photoFadeSide && item.design.photoFadeSide !== "none")
+    || Boolean(item.design?.photoVignette && item.design.photoVignette > 0)
   );
 }
 

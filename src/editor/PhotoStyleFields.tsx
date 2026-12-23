@@ -7,6 +7,7 @@ import { PhotoDuotoneFields } from "./PhotoDuotoneFields";
 import { PhotoFadeFields } from "./PhotoFadeFields";
 import { PhotoShadowFields } from "./PhotoShadowFields";
 import { PhotoToneFields } from "./PhotoToneFields";
+import { PhotoVignetteFields } from "./PhotoVignetteFields";
 import {
   defaultPhotoOverlayColor,
   defaultPhotoStickerColor,
@@ -66,6 +67,7 @@ export function PhotoStyleFields({
       <PhotoToneFields item={item} patch={patch} />
       <PhotoDuotoneFields item={item} patch={patch} palette={palette} />
       <PhotoFadeFields item={item} patch={patch} />
+      <PhotoVignetteFields item={item} patch={patch} />
       <DesignRange
         label="Velo de color"
         value={Math.round(overlayOpacity * 100)}

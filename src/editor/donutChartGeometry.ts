@@ -1,5 +1,12 @@
 import { arcLimits } from "./arcGeometry";
 import { borderDashPattern } from "./badgeBorder";
+import {
+  chartAxisTextColor,
+  contrastInkOnHex,
+  customChartColors,
+  effectiveChartLabels,
+  formatDonutPercent,
+} from "./chartExtras";
 import { defaultChartTrackColor, effectiveChartValues } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData } from "./model";
@@ -34,6 +41,21 @@ export type DonutSlice = {
   highlighted: boolean;
   offsetX: number;
   offsetY: number;
+  /** Etiqueta corta opcional del sector. */
+  label: string;
+  /** Porcentaje formateado opcional (`"44%"`). */
+  percentText: string;
+  /** Texto interior dibujado sobre el anillo cuando `chartShowValues` está activo y el sector tiene espacio. */
+  insideText: string;
+  insideX: number;
+  insideY: number;
+  insideColor: string;
+  /** Texto exterior radial cuando hay `chartLabels` definidos. */
+  outsideText: string;
+  outsideX: number;
+  outsideY: number;
+  outsideWidth: number;
+  outsideAlign: "left" | "center" | "right";
 };
 
 /** Convierte una tripleta RGB `[0..255]` en color hexadecimal `#rrggbb`. */
@@ -64,7 +86,10 @@ function sliceColor(
   trackColor: string,
   gradientFill: boolean,
   highlighted: boolean,
+  customColors: readonly string[] | null,
 ): string {
+  // Si el usuario definió colores por dato (`chartColors`), cada sector usa su color exacto aunque esté destacado.
+  if (customColors && customColors.length > 0) return customColors[index % customColors.length];
   if (highlighted) return endColor;
   const ratio = totalSlices > 1 ? index / (totalSlices - 1) : 0;
   if (gradientFill) return mixHex(baseColor, endColor, ratio);
@@ -145,14 +170,26 @@ export function donutChartGeometry(
   const minSide = Math.min(w, h);
   const highlightIndex = item.design?.chartHighlightIndex;
   const hasHighlight = highlightIndex !== undefined && highlightIndex >= 0 && highlightIndex < values.length;
+  const customColors = customChartColors(item);
+  const labels = effectiveChartLabels(item);
+  const showValues = Boolean(item.design?.chartShowValues);
+  const hasLabels = labels !== null;
 
   const rawBorder = item.design?.badgeBorderWidth ?? 0;
   const strokeWidth = rawBorder > 0 ? Math.min(rawBorder, minSide * 0.08) : 0;
-  // Reserva margen radial cuando hay un sector destacado para que su empuje nunca toque el borde de la caja.
-  const explodePad = hasHighlight ? Math.max(4, minSide * 0.045) : 0;
-  const outerRadius = Math.max(4, minSide / 2 - strokeWidth / 2 - explodePad - 1);
+  // Si hay etiquetas radiales externas (`chartLabels`), reserva un margen generoso para alojarlas sin truncar.
+  const labelMarginX = hasLabels ? Math.max(58, Math.min(138, w * (showValues ? 0.28 : 0.25))) : 0;
+  const labelMarginY = hasLabels ? Math.max(26, Math.min(58, h * 0.14)) : 0;
+  const availableSide = Math.max(16, Math.min(w - labelMarginX * 2, h - labelMarginY * 2));
+  // Reserva margen radial cuando hay un sector destacado para que su empuje nunca toque el borde ni las etiquetas.
+  const explodePad = hasHighlight ? Math.max(4, availableSide * 0.045) : 0;
+  const outerRadius = Math.max(4, availableSide / 2 - strokeWidth / 2 - explodePad - 1);
   const thicknessPct = Math.max(8, Math.min(arcLimits.arcThickness.max, item.design?.arcThickness ?? defaultDonutThickness));
   const innerRadius = Math.max(0, outerRadius * (1 - thicknessPct / 100));
+  const ringThickness = Math.max(0, outerRadius - innerRadius);
+  const labelFontSize = hasLabels ? Math.max(11, Math.min(17, Math.round(minSide * 0.045))) : 0;
+  const valueFontSize = showValues ? Math.max(10, Math.min(18, Math.round(Math.min(ringThickness * 0.42, minSide * 0.052)))) : 0;
+  const axisTextColor = chartAxisTextColor(item);
 
   const trackColor = item.design?.trackColor ?? defaultChartTrackColor;
   const endColor = item.design?.endColor ?? defaultGradientEnd;
@@ -184,6 +221,41 @@ export function donutChartGeometry(
       const offsetX = shift ? Math.cos(midAngle) * shift : 0;
       const offsetY = shift ? Math.sin(midAngle) * shift : 0;
       const path = annularSectorPath(cx, cy, outerRadius, innerRadius, startAngle, endAngle);
+      const color = sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted, customColors);
+      const label = labels?.[index]?.trim() ?? "";
+      const percentText = showValues ? formatDonutPercent(fraction) : "";
+
+      // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, con contraste automático.
+      const midRadius = innerRadius + ringThickness * 0.5;
+      const fitsInside = showValues && !hasLabels && rawSweep >= 0.34 && ringThickness >= 18;
+      const insideX = cx + Math.cos(midAngle) * midRadius + offsetX;
+      const insideY = cy + Math.sin(midAngle) * midRadius + offsetY;
+      const insideColor = item.design?.chartLabelColor ?? contrastInkOnHex(color);
+
+      // Si hay etiquetas externas (o si el sector era muy estrecho para porcentaje interior), coloca la anotación fuera del anillo.
+      const outsideText = hasLabels
+        ? (label ? (showValues ? `${label} ${percentText}` : label) : percentText)
+        : (!fitsInside && showValues ? percentText : "");
+      const cosM = Math.cos(midAngle);
+      const sinM = Math.sin(midAngle);
+      const outsideR = outerRadius + explodePad + Math.max(8, minSide * 0.032);
+      const anchorX = cx + cosM * outsideR;
+      const anchorY = cy + sinM * outsideR;
+      const outsideAlign: "left" | "center" | "right" = Math.abs(cosM) < 0.22
+        ? "center"
+        : cosM > 0 ? "left" : "right";
+      const outsideWidth = outsideAlign === "center"
+        ? Math.min(w - 8, Math.max(60, outerRadius * 1.4))
+        : outsideAlign === "left"
+          ? Math.max(32, w - anchorX - 4)
+          : Math.max(32, anchorX - 4);
+      const outsideX = outsideAlign === "center"
+        ? Math.max(4, Math.min(w - outsideWidth - 4, anchorX - outsideWidth / 2))
+        : outsideAlign === "left"
+          ? anchorX
+          : Math.max(4, anchorX - outsideWidth);
+      const outsideFont = hasLabels ? labelFontSize : valueFontSize;
+      const outsideY = Math.max(2, Math.min(h - outsideFont * 1.3 - 2, anchorY - outsideFont * 0.6));
 
       slices.push({
         index,
@@ -193,10 +265,21 @@ export function donutChartGeometry(
         endAngle,
         midAngle,
         path,
-        color: sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted),
+        color,
         highlighted,
         offsetX,
         offsetY,
+        label,
+        percentText,
+        insideText: fitsInside ? percentText : "",
+        insideX,
+        insideY,
+        insideColor,
+        outsideText,
+        outsideX,
+        outsideY,
+        outsideWidth,
+        outsideAlign,
       });
     }
   }
@@ -211,6 +294,11 @@ export function donutChartGeometry(
     trackPath,
     trackColor,
     highlightColor: endColor,
+    hasLabels,
+    showValues,
+    labelFontSize,
+    valueFontSize,
+    textColor: axisTextColor,
     strokeWidth,
     stroke: strokeWidth > 0 ? (item.design?.badgeBorderColor ?? item.ink) : undefined,
     dash: borderDashPattern(item.design?.badgeBorderDash, strokeWidth),

@@ -936,7 +936,7 @@ test("recorta una foto con cada marco sin cambiar el archivo original", async ({
   const red = [255, 0, 0, 255], white = [255, 255, 255, 255];
   expect(await samplePixels()).toEqual([red, red]);
   const frame = inspector.getByLabel("Marco de imagen");
-  for (const style of ["photoRound", "photoOval", "photoRounded", "photoArch", "photoChamfer"]) {
+  for (const style of ["photoRound", "photoOval", "photoRounded", "photoArch", "photoStamp", "photoTorn", "photoBlob", "photoChamfer"]) {
     await frame.selectOption(style);
     expect(await samplePixels()).toEqual([white, red]);
   }
@@ -5405,6 +5405,122 @@ test("el inspector permite anclar sobre el borde (edge) y con separación negati
   await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
 
   await expect.poll(() => inspector.getByLabel("Y", { exact: true }).inputValue()).toBe("734");
+});
+
+test("inspector permite colores/etiquetas/valores en gráficas, marcos creativos y viñeteado en fotos", async ({ page }) => {
+  const doc = blank("Mejoras creativas UI", 1000, 1000, "#faf6ef");
+  const photo = layer("photo", "Foto creativa", {
+    x: 60, y: 60, width: 380, height: 420, assetId: "studio-taza-cafe", fit: "cover",
+  });
+  const donut = layer("graphic", "Dona paleta", {
+    style: "donutChart", x: 500, y: 80, width: 420, height: 380, color: "#7a5280",
+    design: { chartValues: [45, 30, 25] },
+  });
+  doc.layers.push(photo, donut);
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "mejoras-creativas.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Foto: probar marcos photoStamp, photoTorn y photoBlob + viñeteado suave.
+  await page.getByRole("button", { name: "Foto creativa", exact: true }).click();
+  const frameSelect = inspector.getByLabel("Marco de imagen");
+  await frameSelect.selectOption("photoStamp");
+  await frameSelect.selectOption("photoTorn");
+  await frameSelect.selectOption("photoBlob");
+  await inspector.getByRole("slider", { name: "Viñeteado" }).fill("55");
+
+  // 2. Gráfica de dona: etiquetas, valores visibles, color de etiquetas y colores individuales por dato.
+  await page.getByRole("button", { name: "Dona paleta", exact: true }).click();
+  await inspector.getByRole("textbox", { name: "Etiquetas de datos" }).fill("Lavanda, Ciruela, Salvia");
+  await inspector.getByRole("checkbox", { name: "Mostrar valores en la gráfica" }).check();
+  await inspector.getByLabel("Color de etiquetas").fill("#1d2d26");
+  await inspector.getByRole("checkbox", { name: "Colores por dato" }).check();
+  await inspector.getByLabel("Color dato #1").fill("#bc91be");
+  await inspector.getByLabel("Color dato #2").fill("#634161");
+  await inspector.getByLabel("Color dato #3").fill("#74814e");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Foto creativa")!;
+  const savedDonut = exported.layers.find((entry) => entry.name === "Dona paleta")!;
+
+  expect(savedPhoto.style).toBe("photoBlob");
+  expect(savedPhoto.design?.photoVignette).toBe(0.55);
+  expect(savedDonut.design?.chartLabels).toEqual(["Lavanda", "Ciruela", "Salvia"]);
+  expect(savedDonut.design?.chartShowValues).toBe(true);
+  expect(savedDonut.design?.chartLabelColor).toBe("#1d2d26");
+  expect(savedDonut.design?.chartColors).toEqual(["#bc91be", "#634161", "#74814e"]);
+});
+
+test("inspector permite borde degradado, trazos hechos a mano y sombra desplazada de texto", async ({ page }) => {
+  const doc = blank("Bloque 2 mejoras UI", 1000, 1000, "#14111c");
+  const glass = layer("graphic", "Tarjeta vidrio", {
+    style: "plain", x: 80, y: 80, width: 420, height: 240, color: "#241930", opacity: 0.65,
+    design: { backdropBlur: 20, frameCut: 10 },
+  });
+  const hand = layer("graphic", "Anotación mano", {
+    style: "handCircle", x: 560, y: 120, width: 260, height: 140, color: "#f2c172",
+  });
+  const title = layer("text", "Titular sombra", {
+    x: 80, y: 420, width: 760, height: 160, text: "QROMA", font: "Anton", fontSize: 110, ink: "#faf6f0",
+  });
+  doc.layers.push(glass, hand, title);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "bloque-2-mejoras.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Tarjeta de vidrio: borde de 4 px + borde degradado + color final + ángulo.
+  await page.getByRole("button", { name: "Tarjeta vidrio", exact: true }).click();
+  await inspector.getByRole("slider", { name: "Grosor del borde" }).fill("4");
+  await inspector.getByRole("checkbox", { name: "Borde degradado" }).check();
+  await inspector.getByLabel("Color final del borde").fill("#f2c172");
+  await inspector.getByRole("slider", { name: "Ángulo del borde" }).fill("120");
+
+  // 2. Titular: sombra dura con desplazamiento horizontal negativo y vertical amplio.
+  await page.getByRole("button", { name: "Titular sombra", exact: true }).click();
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  await inspector.getByRole("slider", { name: "Intensidad de la sombra" }).fill("90");
+  await inspector.getByRole("slider", { name: "Desplazamiento X de sombra" }).fill("-12");
+  await inspector.getByRole("slider", { name: "Desplazamiento Y de sombra" }).fill("16");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedGlass = exported.layers.find((entry) => entry.name === "Tarjeta vidrio")!;
+  const savedHand = exported.layers.find((entry) => entry.name === "Anotación mano")!;
+  const savedTitle = exported.layers.find((entry) => entry.name === "Titular sombra")!;
+
+  expect(savedGlass.design?.badgeBorderWidth).toBe(4);
+  expect(savedGlass.design?.badgeBorderEndColor).toBe("#f2c172");
+  expect(savedGlass.design?.angle).toBe(120);
+  expect(savedHand.style).toBe("handCircle");
+  expect(savedTitle.design?.textShadowOffsetX).toBe(-12);
+  expect(savedTitle.design?.textShadowOffsetY).toBe(16);
 });
 
 

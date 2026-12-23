@@ -23,6 +23,7 @@ import { isBubbleStyle } from "./bubbleGeometry";
 import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { TextHighlightFields } from "./TextHighlightFields";
 import { TextHollowField } from "./TextHollowField";
+import { TextShadowOffsetFields } from "./TextShadowOffsetFields";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
@@ -177,14 +178,15 @@ function BrandFields({ item, change, palette }: FieldProps) {
         change({ style });
         return;
       }
+      const nextDesign = nextIsBrand
+        ? stripReflectionDesign(item.design)
+        : patchBadgeDesign(item, { style, assetId: null });
       change({
         style, assetId: null, maskId: null, enhanced: false, reflection: false,
         editable: [],
-        ...(nextIsBrand && {
-          text: item.text || "Tu marca",
-          bold: true,
-          design: stripReflectionDesign(item.design),
-        }),
+        ...(nextIsBrand
+          ? { text: item.text || "Tu marca", bold: true, design: nextDesign }
+          : nextDesign ? { design: nextDesign } : {}),
       });
     }} />
     {isBrand && hasBrandSymbol(item.style) && <>
@@ -437,6 +439,7 @@ export function TextEffectFields({ item, change, palette }: FieldProps) {
     </label>
     <BrandColorChoices value={shadowColor} palette={palette}
       onPick={(textShadowColor) => change({ design: { ...design, textShadowColor } })} />
+    <TextShadowOffsetFields item={item} change={change} />
     <TextHighlightFields item={item} change={change} palette={palette} />
   </>;
 }

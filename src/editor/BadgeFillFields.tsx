@@ -1,4 +1,5 @@
 import { DesignRange } from "./DesignFields";
+import { BorderGradientField } from "./BorderGradientField";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
@@ -79,6 +80,7 @@ export function BadgeFillFields({ item, change, palette }: {
             onChange={(event) => change({ design: { ...design, badgeBorderColor: event.target.value } })} />
         </label>
         <BrandColorChoices value={borderColor} palette={palette} onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })} />
+        <BorderGradientField item={item} change={change} palette={palette} showAngle={!gradient} />
         <label>
           Estilo del borde
           <select aria-label="Estilo del borde" value={design?.badgeBorderDash ?? "solid"}

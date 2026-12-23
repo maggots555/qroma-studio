@@ -1,6 +1,8 @@
+import { createCanvasBorderGradient } from "./borderGradient";
 import { applyDuotoneToImageData, type PhotoDuotone } from "./photoDuotone";
 import { applyPhotoFadeToContext, type PhotoFadeConfig } from "./photoFade";
 import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay, type PhotoToneAdjustments } from "./photoStyle";
+import { applyPhotoVignetteToContext, type PhotoVignetteConfig } from "./photoVignette";
 import { assets, decode } from "./storage";
 
 /** Mapa de bits ya decodificado o procesado en un lienzo auxiliar para dibujar en Konva. */
@@ -221,17 +223,19 @@ export function renderFramedPhotoSurface(
     flipY: boolean;
     clipFunc?: (ctx: CanvasRenderingContext2D) => void;
     borderSticker?: { width: number; color: string; isCoverPlain: boolean } | null;
-    /** Borde de tarjeta (`badgeBorderWidth` / `badgeBorderColor` / `badgeBorderDash`) trazado por dentro del marco. */
-    cardBorder?: { width: number; color: string; dash?: number[] } | null;
+    /** Borde de tarjeta (`badgeBorderWidth` / `badgeBorderColor` / `badgeBorderEndColor` / `badgeBorderDash`) trazado por dentro del marco. */
+    cardBorder?: { width: number; color: string; endColor?: string; angle?: number; dash?: number[] } | null;
     /** Radio de desenfoque gaussiano en píxeles del anuncio (0 lo omite). */
     blur?: number;
+    /** Viñeteado radial suave hacia las esquinas dentro del marco visible. */
+    vignette?: PhotoVignetteConfig | null;
     /** Configuración de desvanecimiento suave de bordes hacia transparente. */
     fade?: PhotoFadeConfig | null;
   },
 ): HTMLCanvasElement {
   const {
     frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
-    flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, fade = null,
+    flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, vignette = null, fade = null,
   } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
@@ -283,6 +287,11 @@ export function renderFramedPhotoSurface(
     ctx.restore();
   }
 
+  // Aplica el viñeteado radial sobre la foto antes del borde sticker, fade y borde de tarjeta para que los marcos queden limpios.
+  if (vignette) {
+    applyPhotoVignetteToContext(ctx, safeW, safeH, vignette);
+  }
+
   // Traza el borde sticker interior cuando la foto usa marco geométrico o modo cover sin marco.
   if (borderSticker && borderSticker.width > 0) {
     ctx.save();
@@ -306,10 +315,12 @@ export function renderFramedPhotoSurface(
     applyPhotoFadeToContext(ctx, safeW, safeH, fade);
   }
 
-  // Traza el borde de tarjeta siguiendo exactamente el contorno del marco (geométrico o caja rectangular).
+  // Traza el borde de tarjeta (sólido o degradado) siguiendo exactamente el contorno del marco.
   if (cardBorder && cardBorder.width > 0) {
     ctx.save();
-    ctx.strokeStyle = cardBorder.color;
+    ctx.strokeStyle = cardBorder.endColor
+      ? createCanvasBorderGradient(ctx, safeW, safeH, cardBorder.color, cardBorder.endColor, cardBorder.angle ?? 45)
+      : cardBorder.color;
     ctx.lineJoin = "round";
     if (cardBorder.dash) {
       ctx.setLineDash(cardBorder.dash);

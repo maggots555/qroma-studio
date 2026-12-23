@@ -54,6 +54,8 @@ const shapeContentFractions = {
   blobSoft: { x: 0.16, y: 0.17, width: 0.68, height: 0.66 },
   blobPebble: { x: 0.17, y: 0.18, width: 0.66, height: 0.64 },
   blobWave: { x: 0.18, y: 0.22, width: 0.64, height: 0.56 },
+  // Círculo editorial a mano: zona central libre dentro del óvalo de marcador para encerrar texto o precios.
+  handCircle: { x: 0.14, y: 0.22, width: 0.72, height: 0.56 },
 } as const satisfies Record<string, NormalizedBox>;
 
 /**

@@ -4,6 +4,7 @@ import {
   badgeBorderLimits,
   type BadgeBorderDash,
 } from "./badgeBorder";
+import { BorderGradientField } from "./BorderGradientField";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { DesignRange } from "./DesignFields";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -76,6 +77,7 @@ export function PhotoBorderFields({
             palette={palette}
             onPick={(badgeBorderColor) => change({ design: { ...design, badgeBorderColor } })}
           />
+          <BorderGradientField item={item} change={change} palette={palette} />
         </>
       )}
     </>

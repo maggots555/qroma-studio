@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as CanvasImage, Rect, Shape, Text } from "react-konva";
 import { ContactShadow } from "./ContactShadow";
 import { clippedBorderDashPattern, shapeBorderGeometry } from "./badgeBorder";
+import { borderGradientAngleOf, borderStrokePaintProps } from "./borderGradient";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
@@ -20,6 +21,7 @@ import {
   type PhotoOverlay,
   type PhotoToneAdjustments,
 } from "./photoStyle";
+import { photoVignetteProps } from "./photoVignette";
 import { photoUsesFramedBlur, shapeBlurRadius } from "./shapeBlur";
 import { shapeShadowProps } from "./shapeShadow";
 import { photoBitmapNodeName } from "./usePhotoCropGesture";
@@ -50,6 +52,7 @@ export function PhotoArtwork({
   const usesCutoutSticker = stickerPad > 0;
   const photoShadow = photoShadowProps(l);
   const photoFade = photoFadeProps(l);
+  const photoVignette = photoVignetteProps(l);
   const framedBlur = photoUsesFramedBlur(l) ? shapeBlurRadius(l) : 0;
   const cardBorderGeom = useMemo(() => {
     if (!box || l.kind !== "photo") return null;
@@ -59,19 +62,14 @@ export function PhotoArtwork({
     const dash = clipFunc
       ? clippedBorderDashPattern(l.design?.badgeBorderDash, geom.strokeWidth)
       : geom.dash;
-    return { width: geom.strokeWidth, color: geom.stroke, dash };
-  }, [
-    box?.height,
-    clipFunc,
-    l.kind,
-    l.style,
-    l.assetId,
-    l.width,
-    l.ink,
-    l.design?.badgeBorderWidth,
-    l.design?.badgeBorderColor,
-    l.design?.badgeBorderDash,
-  ]);
+    return {
+      width: geom.strokeWidth,
+      color: geom.stroke,
+      endColor: l.design?.badgeBorderEndColor,
+      angle: borderGradientAngleOf(l),
+      dash,
+    };
+  }, [box?.height, clipFunc, l.kind, l.style, l.assetId, l.width, l.ink, l.design?.badgeBorderWidth, l.design?.badgeBorderColor, l.design?.badgeBorderEndColor, l.design?.badgeBorderDash, l.design?.angle]);
   const cardShadow = useMemo(() => {
     if (!box || l.kind !== "photo" || !(l.shapeShadow && l.shapeShadow > 0)) return null;
     const props = shapeShadowProps(
@@ -85,8 +83,8 @@ export function PhotoArtwork({
     return Object.keys(props).length ? props : null;
   }, [box?.height, l.kind, l.shapeShadow, l.width, l.design?.shapeShadowColor, l.design?.shadowStyle]);
   const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
-  // La sombra corta de tarjeta también usa lienzo enmarcado para proyectarse fuera del recorte Konva sin cortarse.
-  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || framedBlur > 0;
+  // La sombra corta, el desvanecimiento, el viñeteado y el blur enmarcado comparten el mismo lienzo auxiliar.
+  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || Boolean(photoVignette) || framedBlur > 0;
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -140,6 +138,7 @@ export function PhotoArtwork({
         : null,
       cardBorder: cardBorderGeom,
       blur: framedBlur,
+      vignette: photoVignette,
       fade: photoFade,
     });
   }, [
@@ -164,6 +163,7 @@ export function PhotoArtwork({
     sticker?.color,
     cardBorderGeom,
     framedBlur,
+    photoVignette?.strength,
     photoFade?.side,
     photoFade?.amount,
   ]);
@@ -371,13 +371,13 @@ export function PhotoArtwork({
         />
       )}
       {cardBorderGeom && !clipFunc && (
-        // Dibuja el borde de tarjeta hacia adentro del marco rectangular respetando la franja del reflejo.
+        // Dibuja el borde de tarjeta (sólido o degradado) hacia adentro del marco rectangular respetando el reflejo.
         <Rect
           x={cardBorderGeom.width / 2}
           y={cardBorderGeom.width / 2}
           width={Math.max(1, l.width - cardBorderGeom.width)}
           height={Math.max(1, box.height - cardBorderGeom.width)}
-          stroke={cardBorderGeom.color}
+          {...borderStrokePaintProps(l, Math.max(1, l.width - cardBorderGeom.width), Math.max(1, box.height - cardBorderGeom.width), cardBorderGeom.color)}
           strokeWidth={cardBorderGeom.width}
           lineJoin="round"
           dash={cardBorderGeom.dash}
@@ -390,7 +390,7 @@ export function PhotoArtwork({
         <Shape
           width={l.width}
           height={l.height}
-          stroke={cardBorderGeom.color}
+          {...borderStrokePaintProps(l, l.width, box.height, cardBorderGeom.color)}
           strokeWidth={cardBorderGeom.width * 2}
           lineJoin="round"
           dash={cardBorderGeom.dash}
