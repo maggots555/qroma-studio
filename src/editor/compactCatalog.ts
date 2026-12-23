@@ -276,6 +276,87 @@ function extractFieldValues(
 }
 
 /**
+ * Extrae el rango numérico compacto (`"min..max"`, `">min..max"` o `"int min..max"`) de un nodo
+ * JSON Schema emitido por Zod 4, conservando los límites declarados en el propio nodo aunque
+ * incluya un `$ref` hermano (como ocurre con `reused: "ref"` en Zod 4) y desenvolviendo uniones opcionales.
+ */
+function extractNumericRange(node: unknown, defs: JsonRecord): string | undefined {
+  if (!isRecord(node)) return undefined;
+  const hasOwnBounds = typeof node.minimum === "number"
+    || typeof node.exclusiveMinimum === "number"
+    || typeof node.maximum === "number"
+    || typeof node.exclusiveMaximum === "number";
+  // Prioriza los límites propios del nodo antes de seguir `$ref`, porque Zod 4 conserva min/max en el nodo padre.
+  const resolved = hasOwnBounds ? node : resolveRef(node, defs);
+  const variants = variantsOf(resolved, defs);
+  if (variants.length > 0 && !hasOwnBounds) {
+    const nonNull = variants.filter((variant) => variant.type !== "null");
+    if (nonNull.length === 1) return extractNumericRange(nonNull[0], defs);
+    return undefined;
+  }
+  const type = typeof resolved.type === "string" ? resolved.type : resolveRef(node, defs).type;
+  if (type !== "number" && type !== "integer") return undefined;
+  const hasMin = typeof resolved.minimum === "number" && Math.abs(resolved.minimum) < 1e9;
+  const hasExMin = typeof resolved.exclusiveMinimum === "number" && Math.abs(resolved.exclusiveMinimum) < 1e9;
+  const hasMax = typeof resolved.maximum === "number" && Math.abs(resolved.maximum) < 1e9;
+  const hasExMax = typeof resolved.exclusiveMaximum === "number" && Math.abs(resolved.exclusiveMaximum) < 1e9;
+  if (!hasMin && !hasExMin && !hasMax && !hasExMax) return undefined;
+  // Omite rangos triviales sin cota superior (`>0`) o estándar `0..1` en `layerSet` cuando se solicita `skipTrivial`.
+  const prefix = type === "integer" ? "i:" : "";
+  const minPart = hasMin ? `${resolved.minimum}` : hasExMin ? `>${resolved.exclusiveMinimum}` : "";
+  const maxPart = hasMax ? `${resolved.maximum}` : hasExMax ? `<${resolved.exclusiveMaximum}` : "";
+  if (minPart && maxPart) return `${prefix}${minPart}..${maxPart}`;
+  if (minPart) return `${prefix}${hasExMin ? minPart : `>=${minPart}`}`;
+  return `${prefix}${hasExMax ? maxPart : `<=${maxPart}`}`;
+}
+
+// Rangos obvios o repetitivos que se omiten en el esquema compacto para mantener la consulta ligera bajo 18 KB.
+const trivialCompactRanges = new Set(["0..1", ">0"]);
+
+/**
+ * Recorre las propiedades de un objeto JSON Schema y reúne únicamente los rangos numéricos
+ * acotados y útiles (por ejemplo `density: "i:3..60"` o `tracking: "0..30"`), omitiendo
+ * centinelas gigantes de Zod y opcionalmente factores `0..1` / `>0` para no inflar el JSON.
+ */
+function extractFieldRanges(
+  properties: JsonRecord,
+  defs: JsonRecord,
+  options: { skip?: ReadonlySet<string>; prefix?: string; skipTrivial?: boolean } = {},
+): Record<string, string> {
+  const ranges: Record<string, string> = {};
+  for (const [key, rawNode] of Object.entries(properties)) {
+    if (options.skip?.has(key)) continue;
+    const range = extractNumericRange(rawNode, defs);
+    if (!range) continue;
+    if (options.skipTrivial && trivialCompactRanges.has(range)) continue;
+    ranges[options.prefix ? `${options.prefix}.${key}` : key] = range;
+  }
+  return ranges;
+}
+
+/**
+ * Compacta una lista de rangos fusionando pares de ejes idénticos (`*OffsetX` + `*OffsetY` -> `*OffsetXY`)
+ * para ahorrar bytes sin perder ningún límite real.
+ */
+function compactAxisRanges(ranges: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  const consumed = new Set<string>();
+  for (const [key, val] of Object.entries(ranges)) {
+    if (consumed.has(key)) continue;
+    if (key.endsWith("OffsetX")) {
+      const yKey = `${key.slice(0, -1)}Y`;
+      if (ranges[yKey] === val) {
+        result[`${key.slice(0, -1)}XY`] = val;
+        consumed.add(yKey);
+        continue;
+      }
+    }
+    result[key] = val;
+  }
+  return result;
+}
+
+/**
  * Extrae la estructura real de `palette` (propiedades obligatorias/opcionales y si admite `null`)
  * desde el JSON Schema generado por Zod para evitar que una IA adivine los nombres `colors` y `fonts`.
  */
@@ -380,6 +461,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
       required: string[];
       optional: string[];
       values?: Record<string, PrimitiveValue[]>;
+      ranges?: Record<string, string>;
       setFields?: string[];
       setNullable?: boolean;
       actionShapes?: Record<string, { required: string[]; optional: string[]; values?: Record<string, PrimitiveValue[]> }>;
@@ -398,17 +480,26 @@ export function compactCatalogSchema(fullSchema: unknown) {
     const values = extractFieldValues(props, defs, { skip: skipOpKey });
     // Evita repetir el arreglo de 9 pivotes en add, edit y operaciones de grupo cuando rotate ya publica `pivot`.
     if (opName !== "rotate") delete values.pivot;
+    // Publica rangos numéricos únicamente en operaciones con límites cortos útiles (evita centinelas y repeticiones).
+    const usefulOpRanges = opName === "fit-container" || opName === "connect" || opName === "distribute";
+    const ranges = usefulOpRanges ? extractFieldRanges(props, defs, { skip: skipOpKey, skipTrivial: true }) : {};
     // Para operaciones con `set` distinto de `layerSet` (como `style-word`), publica sus propios campos permitidos.
     const customSet = opName !== "edit" && opName !== "add" && props.set
       ? extractCustomSetFields(props.set, defs)
       : undefined;
     // Para operaciones con sub-acciones discriminadas (como `retouch.actions`), publica la forma de cada acción.
     const actionShapes = props.actions ? extractActionShapes(props.actions, defs) : undefined;
-    const compactNote = typeof variant.description === "string" ? compactStyleNote(variant.description) : undefined;
+    const redundantOpNotes = new Set(["rotate", "transform-layers", "fit-container"]);
+    const compactNote = typeof variant.description === "string" && !redundantOpNotes.has(opName)
+      ? (opName === "anchor"
+        ? "Ancla a to (outside/inside/edge, word/match/line/zone, fitWidth)."
+        : compactStyleNote(variant.description))
+      : undefined;
     operations[opName] = {
       required: required.filter((key) => key !== "op"),
       optional,
       ...(Object.keys(values).length ? { values } : {}),
+      ...(Object.keys(ranges).length ? { ranges } : {}),
       ...(customSet ? { setFields: customSet.fields, ...(customSet.nullable ? { setNullable: true } : {}) } : {}),
       ...(actionShapes ? { actionShapes } : {}),
       ...(compactNote ? { note: compactNote } : {}),
@@ -431,9 +522,30 @@ export function compactCatalogSchema(fullSchema: unknown) {
     ...extractFieldValues(designProps, defs, { prefix: "design" }),
     ...extractFieldValues(connectorProps, defs, { prefix: "connector" }),
   };
+  // Publica los rangos numéricos no triviales derivados de Zod (`i:` = entero; omite `0..1` y `>0` obvios).
+  const layerRanges = extractFieldRanges(setProps, defs, { skip: new Set(["design", "connector"]), skipTrivial: true });
+  const designRanges = extractFieldRanges(designProps, defs, { skipTrivial: true });
+  const connectorRanges = extractFieldRanges(connectorProps, defs, { skipTrivial: true });
+  // Omite el prefijo "design." y agrupa límites simétricos (`*OffsetXY`, `photoTone`) para ahorrar bytes.
+  const rawLayerRanges = compactAxisRanges({
+    ...layerRanges,
+    ...designRanges,
+    ...Object.fromEntries(Object.entries(connectorRanges).map(([k, v]) => [`connector.${k}`, v])),
+  });
+  const layerSetRanges: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawLayerRanges)) {
+    if (k === "fontSize" || k === "arcStart" || k === "chartHighlightIndex") continue;
+    if (k === "reflectionOpacity" || k === "reflectionHeight") continue;
+    if (k === "photoBrightness" || k === "photoContrast" || k === "photoSaturation") continue;
+    layerSetRanges[k] = v;
+  }
+  if (rawLayerRanges.photoBrightness && rawLayerRanges.photoBrightness === rawLayerRanges.photoContrast
+    && rawLayerRanges.photoContrast === rawLayerRanges.photoSaturation) {
+    layerSetRanges.photoTone = rawLayerRanges.photoBrightness;
+  }
 
   return {
-    note: "Compacto (edit fusiona design/connector; pivot en rotate).",
+    note: "Compacto (i:=entero, factores=0..1).",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
@@ -444,8 +556,8 @@ export function compactCatalogSchema(fullSchema: unknown) {
       connector: connectorFields,
       connectorNote: "set.connector usa proporciones de 0 a 1 (connect usa píxeles).",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
+      ...(Object.keys(layerSetRanges).length ? { ranges: layerSetRanges } : {}),
       partialMergeInEdit: ["design", "connector"],
-      stylesNote: "Ver 'formas' y 'fuentes'.",
     },
   };
 }

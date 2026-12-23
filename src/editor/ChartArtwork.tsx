@@ -80,6 +80,33 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             {...shadow}
           />
         ))}
+        {/* Línea horizontal de referencia (umbral o meta) opcional. */}
+        {geo.refLine && (
+          <Group listening={false}>
+            <Line
+              points={[0, geo.refLine.y, w, geo.refLine.y]}
+              stroke={geo.refLine.color}
+              strokeWidth={2}
+              dash={[8, 6]}
+              opacity={0.9}
+            />
+            {geo.refLine.label && (
+              <Text
+                x={4}
+                y={geo.refLine.labelY}
+                width={Math.max(40, w - 8)}
+                text={geo.refLine.label}
+                fontFamily={fontFamily}
+                fontSize={geo.refLine.fontSize}
+                fontStyle="bold"
+                fill={geo.refLine.color}
+                align="left"
+                wrap="none"
+                ellipsis
+              />
+            )}
+          </Group>
+        )}
         {/* Valores numéricos formateados sobre cada columna cuando chartShowValues está activo. */}
         {geo.showValues && geo.bars.map((bar) => (
           bar.valueText ? (
@@ -263,15 +290,41 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           </Group>
         );
       })}
-      {/* Valores numéricos formateados sobre cada punto (despejando también el halo del punto destacado). */}
+      {/* Línea horizontal de referencia (umbral o meta) opcional. */}
+      {geo.refLine && (
+        <Group listening={false}>
+          <Line
+            points={[geo.padX, geo.refLine.y, geo.padX + geo.plotW, geo.refLine.y]}
+            stroke={geo.refLine.color}
+            strokeWidth={2}
+            dash={[8, 6]}
+            opacity={0.92}
+          />
+          {geo.refLine.label && (
+            <Text
+              x={geo.padX + 4}
+              y={geo.refLine.labelY}
+              width={Math.max(40, geo.plotW - 8)}
+              text={geo.refLine.label}
+              fontFamily={fontFamily}
+              fontSize={geo.refLine.fontSize}
+              fontStyle="bold"
+              fill={geo.refLine.color}
+              align="left"
+              wrap="none"
+              ellipsis
+            />
+          )}
+        </Group>
+      )}
+      {/* Valores numéricos formateados sobre cada punto (centrados en su nodo y despejando pendientes). */}
       {geo.showValues && geo.points.map((pt) => {
-        const clearance = pt.highlighted ? geo.dotRadius * 2.15 : geo.dotRadius * 1.1;
         return pt.valueText ? (
           <Text
             key={`sp-val-${pt.index}`}
-            x={Math.max(0, Math.min(w - geo.slotWidth, pt.x - geo.slotWidth / 2))}
-            y={Math.max(0, pt.y - clearance - geo.valueFontSize * 1.28 - 2)}
-            width={geo.slotWidth}
+            x={pt.textX}
+            y={pt.valueY}
+            width={pt.textWidth}
             text={pt.valueText}
             fontFamily={fontFamily}
             fontSize={geo.valueFontSize}
@@ -284,14 +337,14 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           />
         ) : null;
       })}
-      {/* Etiquetas cortas alineadas bajo cada punto cuando chartLabels está definido. */}
+      {/* Etiquetas cortas centradas exactamente bajo cada punto (incluidos el primero y el último). */}
       {geo.hasLabels && geo.points.map((pt) => (
         pt.label ? (
           <Text
             key={`sp-lbl-${pt.index}`}
-            x={Math.max(0, Math.min(w - geo.slotWidth, pt.x - geo.slotWidth / 2))}
+            x={pt.textX}
             y={geo.labelY}
-            width={geo.slotWidth}
+            width={pt.textWidth}
             text={pt.label}
             fontFamily={fontFamily}
             fontSize={geo.labelFontSize}

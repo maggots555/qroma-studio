@@ -9,6 +9,7 @@ import {
   compactMeasurementReport, countWarningsBySeverity, orderMeasurementReport, warningsOnlyMeasurementReport,
 } from "./compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
+import { cutoutContentSpecOf } from "./cutoutContentBox";
 import {
   applyCatalogPhotoLimit, compactPhotoTagsThreshold, filterCompactSchemaOperations, filterFullSchemaOperations,
   validateCatalogQueryFilters,
@@ -148,11 +149,14 @@ export async function agentCatalog({
       }
       const card = await photoCard(item);
       const meta = photoMetadataOf(item);
+      const contentSpec = cutoutContentSpecOf(item);
       nextCards[item] = card;
       fichas[item] = {
         id: item, label: photo.label, kind: "photo" as const,
         ...(meta && { facing: meta.facing, tags: [...meta.tags] }),
         ...card,
+        ...(contentSpec && { contentBox: contentSpec.contentBox }),
+        ...(contentSpec?.contentZones && { contentZones: contentSpec.contentZones }),
       };
       if (includePreview) {
         sheetEntries.push({ id: item, preview: await photoThumbnail(item) });
@@ -167,11 +171,14 @@ export async function agentCatalog({
     if (!photo) return describeResource(resource, includePreview);
     const card = await photoCard(resource);
     const meta = photoMetadataOf(resource);
+    const contentSpec = cutoutContentSpecOf(resource);
     const preview = includePreview ? await photoThumbnail(resource) : undefined;
     return {
       id: resource, label: photo.label, kind: "photo" as const,
       ...(meta && { facing: meta.facing, tags: [...meta.tags] }),
       ...card,
+      ...(contentSpec && { contentBox: contentSpec.contentBox }),
+      ...(contentSpec?.contentZones && { contentZones: contentSpec.contentZones }),
       ...(preview && { preview }),
       cards: { ...cards, [resource]: card },
     };

@@ -5796,6 +5796,52 @@ test("inspector permite usar Caveat, banda textMarquee, dimensionLine y remate t
   expect(exported.layers.find((e) => e.name === "Mira UI")?.connector?.endCap).toBe("target");
 });
 
+test("el inspector edita decimales, prefijo y sufijo de una gráfica y los guarda en .qroma", async ({ page }) => {
+  const doc = blank("Gráfica precisa", 1080, 1080, "#f7f1e5");
+  const spark = layer("graphic", "Curva térmica", {
+    style: "sparkline",
+    x: 120,
+    y: 200,
+    width: 720,
+    height: 300,
+    color: "#c93b2b",
+    design: { chartValues: [0.45, 1.47], chartShowValues: true },
+  });
+  doc.layers.push(spark);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "grafica-precisa.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  await page.getByRole("button", { name: "Curva térmica", exact: true }).click();
+  await inspector.getByLabel("Decimales").selectOption("2");
+  await inspector.getByLabel("Prefijo de valores").fill("+");
+  await inspector.getByLabel("Sufijo de valores").fill(" °C");
+  await inspector.getByLabel("Línea de referencia").check();
+  await inspector.getByLabel("Valor de referencia").fill("1.5");
+  await inspector.getByLabel("Etiqueta de referencia").fill("Límite +1.5 °C");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const saved = exported.layers.find((e) => e.name === "Curva térmica");
+  expect(saved?.design?.chartDecimals).toBe(2);
+  expect(saved?.design?.chartPrefix).toBe("+");
+  expect(saved?.design?.chartSuffix).toBe(" °C");
+  expect(saved?.design?.chartRefValue).toBe(1.5);
+  expect(saved?.design?.chartRefLabel).toBe("Límite +1.5 °C");
+});
+
 
 
 

@@ -7846,6 +7846,198 @@ test("el MCP soporta fuente Caveat, banda textMarquee, dimensionLine, remate tar
   }
 });
 
+test("el MCP expone rangos en esquema compacto, formatea gráficas con decimales/afijos y detecta roces sutiles", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1. Rangos numéricos reales en el esquema compacto.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: { layerSet: { ranges?: Record<string, string> } };
+    };
+    expect(schemaData.schema.layerSet.ranges?.density).toBe("i:3..60");
+    expect(schemaData.schema.layerSet.ranges?.tracking).toBe("0..30");
+    expect(schemaData.schema.layerSet.ranges?.chartDecimals).toBe("i:0..2");
+
+    // 2. Gráfica con decimales y afijos + roce sutil recorte-texto + flecha montada en tarjetas.
+    const receta = {
+      name: "Feedback 3 mejoras",
+      base: { type: "blank", width: 1080, height: 1350, color: "#f7f1e5" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Curva precisa",
+          set: {
+            style: "sparkline",
+            x: 80,
+            y: 100,
+            width: 920,
+            height: 280,
+            color: "#c93b2b",
+            design: {
+              chartValues: [0.45, 1.47],
+              chartShowValues: true,
+              chartDecimals: 2,
+              chartPrefix: "+",
+              chartSuffix: " °C",
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tarjeta izq",
+          set: { style: "plain", x: 80, y: 460, width: 320, height: 220, color: "#fffbf2" },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tarjeta der",
+          set: { style: "plain", x: 424, y: 460, width: 320, height: 220, color: "#fffbf2" },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Flecha apretada",
+          set: { style: "handArrow", x: 390, y: 548, width: 44, height: 42, color: "#171c20" },
+        },
+        {
+          op: "add",
+          kind: "photo",
+          name: "Garabato cercano",
+          set: {
+            assetId: "studio-garabato-monito-plantita",
+            x: 80,
+            y: 800,
+            width: 220,
+            height: 220,
+            fit: "contain",
+            photoZoom: 1.23,
+          },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Texto rozado",
+          set: {
+            text: "Nota de pie demasiado pegada",
+            x: 80,
+            y: 1020,
+            width: 600,
+            height: 36,
+            font: "Inter Variable",
+            fontSize: 20,
+            ink: "#171c20",
+          },
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as {
+      warnings: Array<{ code: string; layer?: string; severity?: string; target?: string }>;
+    };
+    expect(measured.warnings.some((w) => w.code === "DECORATION_OVERLAP" && w.layer === "Flecha apretada" && w.severity === "info")).toBe(true);
+    expect(measured.warnings.some((w) => w.code === "CUTOUT_TEXT_PROXIMITY" && w.layer === "Texto rozado" && w.target === "Garabato cercano" && w.severity === "info")).toBe(true);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { qroma: string };
+    dirs.push(dirname(composed.qroma));
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    const spark = saved.layers.find((e) => e.name === "Curva precisa");
+    expect(spark?.design?.chartDecimals).toBe(2);
+    expect(spark?.design?.chartPrefix).toBe("+");
+    expect(spark?.design?.chartSuffix).toBe(" °C");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("el MCP expone contentBox en recortes escribibles y dibuja líneas de referencia en gráficas", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const res = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["studio-garabato-alto-letrero", "studio-garabato-monito-plan", "studio-marco-instantaneo"] },
+    });
+    expect(res.isError, JSON.stringify(res.content)).not.toBe(true);
+    const data = toolData(res) as {
+      recursos: Record<string, { contentBox?: { left: number; top: number; right: number; bottom: number }; contentZones?: { window?: unknown; caption?: unknown } }>;
+    };
+    expect(data.recursos["studio-garabato-alto-letrero"]?.contentBox?.left).toBeCloseTo(0.33, 2);
+    expect(data.recursos["studio-garabato-monito-plan"]?.contentBox?.top).toBeCloseTo(0.502, 2);
+    expect(data.recursos["studio-marco-instantaneo"]?.contentZones?.caption).toBeTruthy();
+
+    const receta = {
+      name: "ContentBox y umbral",
+      base: { type: "blank", width: 1080, height: 1080, color: "#f7f1e5" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Curva umbral",
+          set: {
+            style: "sparkline",
+            x: 80,
+            y: 80,
+            width: 920,
+            height: 300,
+            color: "#c93b2b",
+            design: {
+              chartValues: [0.45, 1.47, 1.38],
+              chartShowValues: true,
+              chartDecimals: 2,
+              chartPrefix: "+",
+              chartSuffix: " °C",
+              chartRefValue: 1.5,
+              chartRefLabel: "Límite +1.5 °C",
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "photo",
+          name: "Alto con letrero",
+          set: { assetId: "studio-garabato-alto-letrero", x: 100, y: 460, width: 420, height: 420, fit: "contain", photoZoom: 1 },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Mensaje letrero",
+          set: { text: "¡Hoy!", x: 0, y: 0, width: 120, height: 60, font: "Inter Variable", fontSize: 28, bold: true, align: "center", ink: "#171c20", design: { verticalAlign: "middle" } },
+        },
+        { op: "anchor", layer: "Mensaje letrero", to: "Alto con letrero", side: "center", place: "inside", gap: 4, fit: true },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { warnings: Array<{ code: string }> };
+    expect(measured.warnings.filter((w) => w.code !== "ORPHAN_WORD")).toEqual([]);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { qroma: string };
+    dirs.push(dirname(composed.qroma));
+    const saved = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    const spark = saved.layers.find((e) => e.name === "Curva umbral");
+    expect(spark?.design?.chartRefValue).toBe(1.5);
+    expect(spark?.design?.chartRefLabel).toBe("Límite +1.5 °C");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

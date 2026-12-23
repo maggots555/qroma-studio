@@ -4,6 +4,7 @@ import { acceptsBackdropBlur } from "./backdropBlur";
 import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
 import { acceptsContainerPadding } from "./badgeLayout";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
+import { firstChartDesignField, stripChartDesignFields } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
@@ -137,44 +138,10 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     design = rest;
   }
   // Al cambiar una gráfica paramétrica a otra forma que no usa datos de serie, limpia los campos chart*.
-  const hasChartField = item.design?.chartValues !== undefined
-    || item.design?.chartColors !== undefined
-    || item.design?.chartLabels !== undefined
-    || item.design?.chartShowValues !== undefined
-    || item.design?.chartLabelColor !== undefined
-    || item.design?.chartFontSize !== undefined
-    || item.design?.chartFormat !== undefined
-    || item.design?.chartShowArea !== undefined
-    || item.design?.chartShowDots !== undefined
-    || item.design?.chartSmooth !== undefined
-    || item.design?.chartHighlightIndex !== undefined;
-  const patchHasChartField = patch.design?.chartValues !== undefined
-    || patch.design?.chartColors !== undefined
-    || patch.design?.chartLabels !== undefined
-    || patch.design?.chartShowValues !== undefined
-    || patch.design?.chartLabelColor !== undefined
-    || patch.design?.chartFontSize !== undefined
-    || patch.design?.chartFormat !== undefined
-    || patch.design?.chartShowArea !== undefined
-    || patch.design?.chartShowDots !== undefined
-    || patch.design?.chartSmooth !== undefined
-    || patch.design?.chartHighlightIndex !== undefined;
+  const hasChartField = firstChartDesignField(item.design) !== null;
+  const patchHasChartField = firstChartDesignField(patch.design) !== null;
   if (hasChartField && !patchHasChartField && (target.kind !== "graphic" || Boolean(target.assetId) || !isChartStyle(target.style))) {
-    const {
-      chartValues: _cv,
-      chartColors: _cc,
-      chartLabels: _cl,
-      chartShowValues: _csv,
-      chartLabelColor: _clc,
-      chartFontSize: _cfs,
-      chartFormat: _cf,
-      chartShowArea: _ca,
-      chartShowDots: _cd,
-      chartSmooth: _cs,
-      chartHighlightIndex: _ch,
-      ...rest
-    } = { ...item.design, ...design };
-    design = rest;
+    design = stripChartDesignFields({ ...item.design, ...design });
   }
   // Al pasar una capa de texto/distintivo/logo tipográfico a una variante sin texto, limpia desplazamientos y extrusión 3D.
   if (

@@ -10,6 +10,7 @@ import { groupLayers } from "./layerGroups";
 import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
 import { layerContentBounds, layerContentZones, type ContentZoneName } from "./shapeContentBox";
+import { cutoutContentBounds, cutoutContentZones } from "./cutoutContentBox";
 import { photoVisibleBounds } from "./opaqueBounds";
 import { measurePhotoMetrics, photoMetricWarnings, type MeasuredPhoto, type PhotoMetricWarning } from "./photoMetrics";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
@@ -33,6 +34,7 @@ import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { isTextBalanced } from "./textBalance";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
+import { subtleProximityWarnings, type SubtleProximityWarning } from "./proximityWarning";
 import { isDecorativeText } from "./textDecorative";
 import { textExtrusionNodeName } from "./textExtrusion";
 import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
@@ -45,7 +47,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
-  | PhotoMetricWarning | QrCodeWarning
+  | SubtleProximityWarning | PhotoMetricWarning | QrCodeWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -278,15 +280,20 @@ export async function measureDocument(
       if (!item.visible || (item.opacity === 0 && backdropBlurRadius(item) === 0)) continue;
       // Solo las claves guardadas en el archivo seguirán siendo válidas en la próxima llamada del dibujante.
       const clipFrame = item.clipTo ? frames.get(item.clipTo) : undefined;
-      const contentBox = layerContentBounds(item);
-      const rawZones = layerContentZones(item);
+      const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
+      const photoInfo = item.kind === "photo" && item.assetId ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
+      // En recortes con superficie escribible (letrero, hoja, nota o marco instantáneo), proyecta usando el tamaño real y clipTo.
+      const contentBox = item.kind === "photo" && item.style !== "photoPolaroid"
+        ? (cutoutContentBounds(item, photoInfo, item.clipTo ? bounds : null) ?? layerContentBounds(item))
+        : layerContentBounds(item);
+      const rawZones = item.kind === "photo" && item.style !== "photoPolaroid"
+        ? (cutoutContentZones(item, photoInfo, item.clipTo ? bounds : null) ?? layerContentZones(item))
+        : layerContentZones(item);
       const contentZones = rawZones
         ? Object.fromEntries(
           Object.entries(rawZones).map(([zone, zoneBox]) => [zone, roundBox(zoneBox)]),
         ) as Partial<Record<ContentZoneName, Bounds>>
         : null;
-      const bounds = roundBox(item.clipTo ? effectiveLayerBounds(item, frames) : layerBounds(item));
-      const photoInfo = item.kind === "photo" && item.assetId ? photoMetrics.get(photoOpaqueKey(item.assetId, item.maskId)) : undefined;
       const opaqueBounds = photoInfo?.opaqueBounds
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
@@ -392,7 +399,9 @@ export async function measureDocument(
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes));
     }
-    warnings.push(...coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs));
+    const coveredWarnings = coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs);
+    warnings.push(...coveredWarnings);
+    warnings.push(...subtleProximityWarnings(doc, layers, coveredWarnings));
     // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));

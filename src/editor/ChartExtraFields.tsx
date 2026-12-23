@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
 import {
+  chartAffixMaxLength,
   chartAxisTextColor,
   chartFontSizeLimits,
   chartFormatLabels,
   chartFormats,
+  chartRefLabelMaxLength,
   customChartColors,
+  defaultChartRefColor,
   formatChartLabelsInput,
   hasChartTextAnnotations,
   parseChartLabelsInput,
@@ -95,26 +98,89 @@ export function ChartExtraFields({
       {showAnnotations && (
         <>
           {design?.chartShowValues && !isDonutChartStyle(item.style) && (
-            <label>
-              Formato de valores
-              <select
-                aria-label="Formato de valores"
-                value={design?.chartFormat ?? "number"}
-                onChange={(event) => {
-                  const next = event.target.value as ChartFormat;
-                  const { chartFormat: _drop, ...rest } = design ?? {};
-                  if (next === "number") {
-                    change({ design: Object.keys(rest).length ? rest : undefined });
-                    return;
-                  }
-                  change({ design: { ...rest, chartFormat: next } });
-                }}
-              >
-                {chartFormats.map((fmt) => (
-                  <option key={fmt} value={fmt}>{chartFormatLabels[fmt]}</option>
-                ))}
-              </select>
-            </label>
+            <>
+              <label>
+                Formato de valores
+                <select
+                  aria-label="Formato de valores"
+                  value={design?.chartFormat ?? "number"}
+                  onChange={(event) => {
+                    const next = event.target.value as ChartFormat;
+                    const { chartFormat: _drop, ...rest } = design ?? {};
+                    if (next === "number") {
+                      change({ design: Object.keys(rest).length ? rest : undefined });
+                      return;
+                    }
+                    change({ design: { ...rest, chartFormat: next } });
+                  }}
+                >
+                  {chartFormats.map((fmt) => (
+                    <option key={fmt} value={fmt}>{chartFormatLabels[fmt]}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Decimales
+                <select
+                  aria-label="Decimales"
+                  value={design?.chartDecimals === undefined ? "auto" : String(design.chartDecimals)}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    const { chartDecimals: _drop, ...rest } = design ?? {};
+                    if (raw === "auto") {
+                      change({ design: Object.keys(rest).length ? rest : undefined });
+                      return;
+                    }
+                    change({ design: { ...rest, chartDecimals: Number(raw) } });
+                  }}
+                >
+                  <option value="auto">Automático</option>
+                  <option value="0">0 decimales</option>
+                  <option value="1">1 decimal</option>
+                  <option value="2">2 decimales</option>
+                </select>
+              </label>
+              <div className="chart-affix-row">
+                <label>
+                  Prefijo
+                  <input
+                    type="text"
+                    aria-label="Prefijo de valores"
+                    maxLength={chartAffixMaxLength}
+                    value={design?.chartPrefix ?? ""}
+                    placeholder="+ o ~"
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      const { chartPrefix: _drop, ...rest } = design ?? {};
+                      if (!next) {
+                        change({ design: Object.keys(rest).length ? rest : undefined });
+                        return;
+                      }
+                      change({ design: { ...rest, chartPrefix: next } });
+                    }}
+                  />
+                </label>
+                <label>
+                  Sufijo
+                  <input
+                    type="text"
+                    aria-label="Sufijo de valores"
+                    maxLength={chartAffixMaxLength}
+                    value={design?.chartSuffix ?? ""}
+                    placeholder=" °C o pts"
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      const { chartSuffix: _drop, ...rest } = design ?? {};
+                      if (!next) {
+                        change({ design: Object.keys(rest).length ? rest : undefined });
+                        return;
+                      }
+                      change({ design: { ...rest, chartSuffix: next } });
+                    }}
+                  />
+                </label>
+              </div>
+            </>
           )}
           <label className="check">
             <input
@@ -208,6 +274,76 @@ export function ChartExtraFields({
             );
           })}
         </div>
+      )}
+      {!isDonutChartStyle(item.style) && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={design?.chartRefValue !== undefined}
+              onChange={(event) => {
+                const { chartRefValue: _rv, chartRefLabel: _rl, chartRefColor: _rc, ...rest } = design ?? {};
+                if (!event.target.checked) {
+                  change({ design: Object.keys(rest).length ? rest : undefined });
+                  return;
+                }
+                const suggested = Math.max(...values, 1);
+                change({ design: { ...rest, chartRefValue: suggested } });
+              }}
+            />
+            Línea de referencia
+          </label>
+          {design?.chartRefValue !== undefined && (
+            <>
+              <div className="chart-affix-row">
+                <label>
+                  Valor ref.
+                  <input
+                    type="number"
+                    aria-label="Valor de referencia"
+                    min={0}
+                    max={1000000}
+                    step="any"
+                    value={design.chartRefValue}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (!Number.isFinite(next) || next < 0 || next > 1000000) return;
+                      change({ design: { ...design, chartRefValue: next } });
+                    }}
+                  />
+                </label>
+                <label className="color-line">
+                  Color ref.
+                  <input
+                    type="color"
+                    aria-label="Color de referencia"
+                    value={design.chartRefColor ?? defaultChartRefColor}
+                    onChange={(event) => change({ design: { ...design, chartRefColor: event.target.value } })}
+                  />
+                </label>
+              </div>
+              <label>
+                Etiqueta de referencia
+                <input
+                  type="text"
+                  aria-label="Etiqueta de referencia"
+                  maxLength={chartRefLabelMaxLength}
+                  value={design.chartRefLabel ?? ""}
+                  placeholder="Límite +1.5 °C"
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    const { chartRefLabel: _drop, ...rest } = design;
+                    if (!next) {
+                      change({ design: Object.keys(rest).length ? rest : undefined });
+                      return;
+                    }
+                    change({ design: { ...rest, chartRefLabel: next } });
+                  }}
+                />
+              </label>
+            </>
+          )}
+        </>
       )}
     </>
   );

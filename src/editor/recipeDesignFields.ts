@@ -64,7 +64,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartFontSize", "chartFormat", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
+  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartFontSize", "chartFormat", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -207,6 +207,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.chartColors === "string") {
     const parsedColors = parseChartColorsString(design.chartColors);
     if (parsedColors) design.chartColors = parsedColors;
+  }
+  // Normaliza chartDecimals y chartRefValue si llegaron como texto numérico.
+  for (const numKey of ["chartDecimals", "chartRefValue"] as const) {
+    if (typeof design[numKey] === "string") {
+      const parsed = Number((design[numKey] as string).trim());
+      if (Number.isFinite(parsed)) design[numKey] = parsed;
+    }
   }
   // Acepta chartLabels como cadena separada por comas (p. ej. "Ene, Feb, Mar").
   if (typeof design.chartLabels === "string") {

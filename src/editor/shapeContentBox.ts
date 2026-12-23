@@ -1,6 +1,7 @@
 import { shapeBorderGeometry } from "./badgeBorder";
 import { badgeContentBounds, hasBadgeContentBox } from "./badgeLayout";
 import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
+import { cutoutContentBounds, cutoutContentSpecOf, cutoutContentZones } from "./cutoutContentBox";
 import { layerFlipState } from "./layerFlip";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
@@ -145,6 +146,9 @@ export function layerContentZones(
       ...(layout.caption && { caption: localBoxOnLayer(item, layout.caption) }),
     };
   }
+  if (item.kind === "photo" && cutoutContentSpecOf(item.assetId)?.contentZones) {
+    return cutoutContentZones(item as LayerData);
+  }
   if (!hasShapeContentBox(item)) return null;
   const zones = shapeContentZones[item.style as ContentBoxGraphicStyle];
   if (!zones) return null;
@@ -162,7 +166,7 @@ export function layerContentZones(
 export function contentZoneOptionsFor(
   item: Pick<LayerData, "kind" | "style" | "assetId">,
 ): Array<{ id: ContentZoneName; label: string }> {
-  if (item.kind === "photo" && item.style === "photoPolaroid") {
+  if (item.kind === "photo" && (item.style === "photoPolaroid" || cutoutContentSpecOf(item.assetId)?.contentZones)) {
     return [
       { id: "window", label: contentZoneLabels.window },
       { id: "caption", label: contentZoneLabels.caption },
@@ -205,5 +209,6 @@ export function layerContentBounds(
   if (isTextRing(item)) return textRingContentBounds(item);
   if (hasBadgeContentBox(item)) return badgeContentBounds(item);
   if (hasShapeContentBox(item)) return shapeContentBounds(item);
+  if (item.kind === "photo" && cutoutContentSpecOf(item.assetId)) return cutoutContentBounds(item as LayerData);
   return null;
 }

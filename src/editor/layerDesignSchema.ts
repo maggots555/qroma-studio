@@ -4,7 +4,7 @@ import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
-import { chartFontSizeLimits, chartFormats, chartLabelMaxLength } from "./chartExtras";
+import { chartAffixMaxLength, chartDecimalsLimits, chartFontSizeLimits, chartFormats, chartLabelMaxLength, chartRefLabelMaxLength } from "./chartExtras";
 import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
@@ -176,6 +176,24 @@ export const layerDesignSchema = z.strictObject({
     .optional(),
   chartFormat: z.enum(chartFormats)
     .describe("Formato numérico de los valores mostrados en barChart y sparkline: number (defecto), percent (agrega %) o currency (agrega $).")
+    .optional(),
+  chartDecimals: number.int().min(chartDecimalsLimits.min).max(chartDecimalsLimits.max)
+    .describe("Cantidad fija de decimales (0, 1 o 2) al mostrar valores en barChart y sparkline. Si se omite, formatea automáticamente.")
+    .optional(),
+  chartPrefix: z.string().max(chartAffixMaxLength)
+    .describe("Prefijo corto opcional (hasta 8 caracteres, ej. '+' o '~') antes de cada valor mostrado en barChart y sparkline.")
+    .optional(),
+  chartSuffix: z.string().max(chartAffixMaxLength)
+    .describe("Sufijo corto opcional (hasta 8 caracteres, ej. ' °C' o ' pts') después de cada valor mostrado en barChart y sparkline.")
+    .optional(),
+  chartRefValue: number.min(chartLimits.minValue).max(chartLimits.maxValue)
+    .describe("Valor numérico de una línea horizontal de referencia opcional (umbral/meta) en barChart y sparkline.")
+    .optional(),
+  chartRefLabel: z.string().max(chartRefLabelMaxLength)
+    .describe("Etiqueta corta opcional (hasta 32 caracteres, ej. 'Límite +1.5 °C') para la línea de referencia en barChart y sparkline.")
+    .optional(),
+  chartRefColor: hex
+    .describe("Color hexadecimal de la línea de referencia horizontal en barChart y sparkline (defecto #dc2626).")
     .optional(),
   chartShowArea: z.boolean()
     .describe("Muestra relleno de área suave bajo la curva en sparkline (defecto true).").optional(),

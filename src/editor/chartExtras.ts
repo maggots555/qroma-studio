@@ -16,6 +16,46 @@ export const chartLabelMaxLength = 24;
 /** Cantidad máxima de elementos permitidos en series, colores y etiquetas de gráficas. */
 export const chartSeriesMaxItems = 12;
 
+/** Límites permitidos para los decimales fijos mostrados en `barChart` y `sparkline` (`design.chartDecimals`). */
+export const chartDecimalsLimits = { min: 0, max: 2 } as const;
+
+/** Longitud máxima para `design.chartPrefix` y `design.chartSuffix` (ej. `"+"`, `"~"`, `" °C"`, `" pts"`). */
+export const chartAffixMaxLength = 8;
+
+/** Longitud máxima para la etiqueta de la línea de referencia (`design.chartRefLabel`). */
+export const chartRefLabelMaxLength = 32;
+
+/** Color por defecto para la línea horizontal de referencia en `barChart` y `sparkline`. */
+export const defaultChartRefColor = "#dc2626";
+
+/** Lista única de campos `design.chart*` usados para validar y limpiar al cambiar de estilo. */
+export const chartDesignKeys = [
+  "chartValues",
+  "chartColors",
+  "chartLabels",
+  "chartShowValues",
+  "chartLabelColor",
+  "chartFontSize",
+  "chartFormat",
+  "chartDecimals",
+  "chartPrefix",
+  "chartSuffix",
+  "chartRefValue",
+  "chartRefLabel",
+  "chartRefColor",
+  "chartShowArea",
+  "chartShowDots",
+  "chartSmooth",
+  "chartHighlightIndex",
+] as const;
+
+/** Opciones de formato de valores compartidas por `barChartGeometry` y `sparklineGeometry`. */
+export type ChartValueFormatOptions = {
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+};
+
 /** Formatos numéricos disponibles para valores mostrados en `barChart` y `sparkline`. */
 export const chartFormats = ["number", "percent", "currency"] as const;
 export type ChartFormat = (typeof chartFormats)[number];
@@ -89,30 +129,86 @@ export function chartAxisTextColor(item: Pick<LayerData, "design">): string {
   return item.design?.chartLabelColor ?? defaultChartLabelColor;
 }
 
+/** Devuelve el nombre del primer campo `chart*` presente en `design`, o `null` si no hay ninguno. */
+export function firstChartDesignField(design: LayerData["design"]): (typeof chartDesignKeys)[number] | null {
+  if (!design) return null;
+  for (const key of chartDesignKeys) {
+    if (design[key] !== undefined) return key;
+  }
+  return null;
+}
+
+/** Devuelve una copia de `design` sin ningún campo `chart*` (útil al cambiar una gráfica a otra forma). */
+export function stripChartDesignFields(design: LayerData["design"]): NonNullable<LayerData["design"]> {
+  const next: Record<string, unknown> = { ...(design ?? {}) };
+  for (const key of chartDesignKeys) {
+    delete next[key];
+  }
+  return next as NonNullable<LayerData["design"]>;
+}
+
 /**
- * Formatea un número de la serie de forma compacta para mostrarlo sobre una barra o un nodo:
- * enteros exactos hasta 999, sufijo `k` para miles y `M` para millones.
- * Según `format` (`number`, `percent` o `currency`) agrega `%` o `$` conservando el signo negativo delante.
+ * Formatea una cantidad usando decimales fijos opcionales (`0..2`) o el modo compacto automático
+ * cuando `decimals` es `undefined`.
  */
-export function formatChartValue(value: number, format: ChartFormat = "number"): string {
-  if (!Number.isFinite(value)) return format === "percent" ? "0%" : format === "currency" ? "$0" : "0";
-  const sign = value < 0 ? "-" : "";
+function formatNumberBody(abs: number, decimals: number | undefined): string {
+  if (decimals !== undefined) {
+    const safeDecimals = Math.max(chartDecimalsLimits.min, Math.min(chartDecimalsLimits.max, Math.round(decimals)));
+    return abs.toFixed(safeDecimals);
+  }
+  return Number.isInteger(abs) ? String(abs) : Number(abs.toFixed(1)).toString();
+}
+
+/**
+ * Formatea un número de la serie para mostrarlo sobre una barra o un nodo:
+ * enteros exactos hasta 999, sufijo `k` para miles y `M` para millones.
+ * Respeta `format` (`number`, `percent`, `currency`), decimales fijos (`decimals`: `0..2`),
+ * prefijo (`prefix`) y sufijo (`suffix`) opcionales.
+ * Si `value` es negativo y `prefix` es `"+"`, evita producir `"-+"` y muestra solo `"-"`.
+ */
+export function formatChartValue(
+  value: number,
+  format: ChartFormat = "number",
+  options: ChartValueFormatOptions = {},
+): string {
+  const decimals = options.decimals;
+  const prefix = options.prefix ?? "";
+  const suffix = options.suffix ?? "";
+  if (!Number.isFinite(value)) {
+    const zeroBody = decimals !== undefined ? (0).toFixed(Math.max(0, Math.min(2, Math.round(decimals)))) : "0";
+    const core = format === "percent" ? `${zeroBody}%` : format === "currency" ? `$${zeroBody}` : zeroBody;
+    return `${prefix === "+" ? "" : prefix}${core}${suffix}`;
+  }
+  const negative = value < 0;
+  const sign = negative ? "-" : "";
   const abs = Math.abs(value);
   let body: string;
   if (abs >= 1_000_000) {
     const scaled = abs / 1_000_000;
-    body = `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}M`;
+    body = `${formatNumberBody(scaled, decimals)}M`;
   } else if (abs >= 10_000) {
-    body = `${Math.round(abs / 1_000)}k`;
+    body = decimals !== undefined ? `${formatNumberBody(abs / 1_000, decimals)}k` : `${Math.round(abs / 1_000)}k`;
   } else if (abs >= 1_000) {
     const scaled = abs / 1_000;
-    body = `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}k`;
+    body = `${formatNumberBody(scaled, decimals)}k`;
   } else {
-    body = Number.isInteger(abs) ? String(abs) : Number(abs.toFixed(1)).toString();
+    body = formatNumberBody(abs, decimals);
   }
-  if (format === "percent") return `${sign}${body}%`;
-  if (format === "currency") return `${sign}$${body}`;
-  return `${sign}${body}`;
+  // Cuando el prefijo es "+" y el número es negativo (o 0 exacto), se evita "-+" o "+0" engañoso.
+  const effectivePrefix = prefix === "+" ? (value > 0 ? "+" : "") : prefix;
+  const signedPrefix = prefix === "+" ? `${sign}${effectivePrefix}` : `${effectivePrefix}${sign}`;
+  if (format === "percent") return `${signedPrefix}${body}%${suffix}`;
+  if (format === "currency") return `${signedPrefix}$${body}${suffix}`;
+  return `${signedPrefix}${body}${suffix}`;
+}
+
+/** Extrae las opciones de formato numérico (`decimals`, `prefix`, `suffix`) desde `item.design`. */
+export function chartValueFormatOptions(design: LayerData["design"]): ChartValueFormatOptions {
+  return {
+    ...(design?.chartDecimals !== undefined ? { decimals: design.chartDecimals } : {}),
+    ...(design?.chartPrefix ? { prefix: design.chartPrefix } : {}),
+    ...(design?.chartSuffix ? { suffix: design.chartSuffix } : {}),
+  };
 }
 
 /**

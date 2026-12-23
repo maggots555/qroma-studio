@@ -18,3 +18,9 @@
   height: 26px;
   padding: 2px;
 }
+
+.chart-affix-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
