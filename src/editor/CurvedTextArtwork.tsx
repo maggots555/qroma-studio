@@ -4,6 +4,7 @@ import { layoutCurvedText } from "./curvedTextLayout";
 import { gradientAngleOf } from "./designs";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
+import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import {
   createLocalGlyphGradient,
   hasTextGradient,
@@ -34,7 +35,9 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
 
   const hollow = isTextHollow(item);
   const effects = textEffects(item.design, layout.fontSize, item.ink);
-  const layerShadowOpacity = effects.shadowOpacity ?? 0;
+  const extrusion = textExtrusionPlan(item.design, layout.fontSize);
+  const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
+  const layerShadowOpacity = extrusion ? 0 : (effects.shadowOpacity ?? 0);
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const lineHighlight = textHighlightProps(item);
   const gradientActive = !hollow && hasTextGradient(item);
@@ -162,7 +165,7 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
       {lineHighlight && lineRibbons.length > 0 && renderRibbons(lineRibbons, lineHighlight.opacity)}
       {wordRibbons.length > 0 && renderRibbons(wordRibbons, 1)}
       <Shape
-        {...effects}
+        {...frontEffects}
         name={curvedTextNodeName}
         width={item.width}
         height={item.height}
@@ -175,10 +178,38 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
             context.rect(0, 0, item.width, item.height);
             context.clip();
           }
+          const glyphs = layout.lines.flatMap((line) => line.glyphs);
+          if (extrusion) {
+            // Proyecta la extrusión 3D en una misma dirección global (dx, dy) antes de rotar cada glifo en arco o anillo.
+            const pad = Math.ceil((effects.strokeWidth ?? 0) / 2) + Math.ceil(layout.fontSize);
+            paintExtrusionLayer(context, item.width, item.height, extrusion, pad, (ctx, dx, dy) => {
+              ctx.textAlign = "center";
+              ctx.textBaseline = "alphabetic";
+              ctx.lineJoin = "round";
+              (ctx as unknown as { letterSpacing?: string }).letterSpacing = "0px";
+              for (const glyph of glyphs) {
+                if (glyph.shadowColor === "none") continue;
+                const color = glyph.shadowColor ?? extrusion.color;
+                ctx.save();
+                ctx.translate(glyph.x + dx, glyph.y + dy);
+                ctx.rotate(glyph.rotation);
+                ctx.font = canvasFontSpec(layout.family, glyph.bold, glyph.fontSize, glyph.italic);
+                if (effects.strokeWidth && effects.strokeWidth > 0) {
+                  ctx.strokeStyle = color;
+                  ctx.lineWidth = effects.strokeWidth;
+                  ctx.strokeText(glyph.char, 0, 0);
+                }
+                if (!hollow) {
+                  ctx.fillStyle = color;
+                  ctx.fillText(glyph.char, 0, 0);
+                }
+                ctx.restore();
+              }
+            });
+          }
           context.setAttr("textAlign", "center");
           context.setAttr("textBaseline", "alphabetic");
           context.setAttr("letterSpacing", "0px");
-          const glyphs = layout.lines.flatMap((line) => line.glyphs);
           if (hollow) {
             // En modo texto hueco traza solo el contorno de cada glifo en arco, sin rellenar su interior.
             context.setAttr("lineWidth", effects.strokeWidth);

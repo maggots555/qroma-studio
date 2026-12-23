@@ -4,6 +4,7 @@ import { acceptsBubbleTail, bubbleContentBounds } from "./bubbleGeometry";
 import { layerFlipState } from "./layerFlip";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
+import { decorativePhotoLayout } from "./photoDecorativeFrames";
 import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
 import { isTextRing, textRingContentBounds } from "./textRing";
 
@@ -133,6 +134,15 @@ export function shapeContentBounds(
 export function layerContentZones(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design">,
 ): Partial<Record<ContentZoneName, Bounds>> | null {
+  if (item.kind === "photo" && item.style === "photoPolaroid") {
+    // Proyecta la ventana fotográfica y la barbilla inferior del Polaroid para anclar pies de foto o fechas.
+    const layout = decorativePhotoLayout("photoPolaroid", item.width, item.height);
+    const { x, y, width, height } = layout.window;
+    return {
+      window: localBoxOnLayer(item, { x, y, width, height }),
+      ...(layout.caption && { caption: localBoxOnLayer(item, layout.caption) }),
+    };
+  }
   if (!hasShapeContentBox(item)) return null;
   const zones = shapeContentZones[item.style as ContentBoxGraphicStyle];
   if (!zones) return null;
@@ -150,6 +160,12 @@ export function layerContentZones(
 export function contentZoneOptionsFor(
   item: Pick<LayerData, "kind" | "style" | "assetId">,
 ): Array<{ id: ContentZoneName; label: string }> {
+  if (item.kind === "photo" && item.style === "photoPolaroid") {
+    return [
+      { id: "window", label: contentZoneLabels.window },
+      { id: "caption", label: contentZoneLabels.caption },
+    ];
+  }
   if (!hasShapeContentBox(item)) return [];
   const zones = shapeContentZones[item.style as ContentBoxGraphicStyle];
   if (!zones) return [];

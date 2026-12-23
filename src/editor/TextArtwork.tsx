@@ -3,6 +3,8 @@ import Konva from "konva";
 import { Text } from "react-konva";
 import type { LayerData } from "./model";
 import { textEffects } from "./textEffects";
+import { PlainTextExtrusion } from "./PlainTextExtrusion";
+import { textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { balancePlainTextForKonva, isTextBalanced } from "./textBalance";
 import { fitTextSize, textFitSettings } from "./textFit";
 import { hasTextGradient, textFillProps, textGradientBox } from "./textGradient";
@@ -75,6 +77,10 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
       ? textFillProps(item, textGradientBox(lineBoxes, width, height))
       : { fill: ink };
 
+  const effects = textEffects(item.design, fitted, ink);
+  const extrusion = textExtrusionPlan(item.design, fitted);
+  const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
+
   // El contorno y la sombra se aplican después de calcular cómo cabe el contenido en la caja.
   return (
     <>
@@ -87,8 +93,25 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
           highlight={highlight}
         />
       )}
+      {extrusion && displayText.trim() && (
+        <PlainTextExtrusion
+          width={width}
+          height={height}
+          text={displayText}
+          fontSize={fitted}
+          fontFamily={fontFamily}
+          fontStyle={fontStyle}
+          align={align}
+          verticalAlign={resolvedVerticalAlign}
+          lineHeight={lineHeight}
+          letterSpacing={fitted * tracking}
+          strokeWidth={effects.strokeWidth ?? 0}
+          hollow={hollow}
+          extrusion={extrusion}
+        />
+      )}
       <Text
-        {...textEffects(item.design, fitted, ink)}
+        {...frontEffects}
         {...fillProps}
         name={canvasTextNodeName}
         width={width}

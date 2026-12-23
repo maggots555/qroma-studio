@@ -1,4 +1,5 @@
 import { createCanvasBorderGradient } from "./borderGradient";
+import { drawDecorativePhotoFrame, type DecorativePhotoFrameStyle } from "./photoDecorativeFrames";
 import { applyDuotoneToImageData, type PhotoDuotone } from "./photoDuotone";
 import { applyPhotoFadeToContext, type PhotoFadeConfig } from "./photoFade";
 import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay, type PhotoToneAdjustments } from "./photoStyle";
@@ -231,11 +232,14 @@ export function renderFramedPhotoSurface(
     vignette?: PhotoVignetteConfig | null;
     /** Configuración de desvanecimiento suave de bordes hacia transparente. */
     fade?: PhotoFadeConfig | null;
+    /** Marco decorativo con soporte propio (`photoPolaroid` o `photoFilm`) dibujado alrededor de la ventana interior. */
+    decorativeFrame?: DecorativePhotoFrameStyle | null;
   },
 ): HTMLCanvasElement {
   const {
     frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
     flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, vignette = null, fade = null,
+    decorativeFrame = null,
   } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
@@ -256,40 +260,49 @@ export function renderFramedPhotoSurface(
   }
   ctx.clip();
 
-  if (blur > 0) {
-    // Dibuja primero la foto transformada a tamaño del marco, aplica blur con bordes replicados y estampa dentro del clip.
-    const raw = surface(outW, outH);
-    const rCtx = raw.getContext("2d")!;
-    rCtx.scale(scale, scale);
-    if (flipX) {
-      rCtx.translate(safeW, 0);
-      rCtx.scale(-1, 1);
+  /** Pinta la foto transformada (con espejo y blur sellado opcional) dentro de una ventana de `targetW × targetH`. */
+  const paintPhoto = (targetW: number, targetH: number) => {
+    if (blur > 0) {
+      const rawW = Math.max(1, Math.round(targetW * scale));
+      const rawH = Math.max(1, Math.round(targetH * scale));
+      const raw = surface(rawW, rawH);
+      const rCtx = raw.getContext("2d")!;
+      rCtx.scale(scale, scale);
+      if (flipX) {
+        rCtx.translate(targetW, 0);
+        rCtx.scale(-1, 1);
+      }
+      if (flipY) {
+        rCtx.translate(0, targetH);
+        rCtx.scale(1, -1);
+      }
+      rCtx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+      const blurred = blurSurfaceWithEdgeClamp(raw, blur * scale);
+      ctx.drawImage(blurred, 0, 0, targetW, targetH);
+    } else {
+      ctx.save();
+      if (flipX) {
+        ctx.translate(targetW, 0);
+        ctx.scale(-1, 1);
+      }
+      if (flipY) {
+        ctx.translate(0, targetH);
+        ctx.scale(1, -1);
+      }
+      ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+      ctx.restore();
     }
-    if (flipY) {
-      rCtx.translate(0, safeH);
-      rCtx.scale(1, -1);
-    }
-    rCtx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
-    const blurred = blurSurfaceWithEdgeClamp(raw, blur * scale);
-    ctx.drawImage(blurred, 0, 0, safeW, safeH);
-  } else {
-    // Dibuja la imagen aplicando espejo horizontal y vertical exactamente igual que PhotoArtwork.
-    ctx.save();
-    if (flipX) {
-      ctx.translate(safeW, 0);
-      ctx.scale(-1, 1);
-    }
-    if (flipY) {
-      ctx.translate(0, safeH);
-      ctx.scale(1, -1);
-    }
-    ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
-    ctx.restore();
-  }
+  };
 
-  // Aplica el viñeteado radial sobre la foto antes del borde sticker, fade y borde de tarjeta para que los marcos queden limpios.
-  if (vignette) {
-    applyPhotoVignetteToContext(ctx, safeW, safeH, vignette);
+  if (decorativeFrame) {
+    // Los marcos Polaroid y película 35 mm pintan su propio soporte físico y encuadran la foto en su ventana interior.
+    drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette);
+  } else {
+    paintPhoto(safeW, safeH);
+    // Aplica el viñeteado radial sobre la foto antes del borde sticker, fade y borde de tarjeta para que los marcos queden limpios.
+    if (vignette) {
+      applyPhotoVignetteToContext(ctx, safeW, safeH, vignette);
+    }
   }
 
   // Traza el borde sticker interior cuando la foto usa marco geométrico o modo cover sin marco.

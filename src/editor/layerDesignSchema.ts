@@ -49,7 +49,7 @@ export const layerDesignSchema = z.strictObject({
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
     .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
-  trackColor: hex.describe("Color hexadecimal de la pista de fondo de una barra de progreso (style progressBar).").optional(),
+  trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas o de la tarjeta con zona de silencio en qrCode (defecto #ffffff).").optional(),
   middleColor: hex.optional(),
   symbolColor: hex.optional(),
   textOutlineColor: hex.optional(),
@@ -84,11 +84,13 @@ export const layerDesignSchema = z.strictObject({
     .describe("Desplazamiento horizontal en píxeles del anuncio para la sombra del texto, de -80 a 80.").optional(),
   textShadowOffsetY: number.min(textShadowOffsetLimits.min).max(textShadowOffsetLimits.max)
     .describe("Desplazamiento vertical en píxeles del anuncio para la sombra del texto, de -80 a 80.").optional(),
+  textExtrude: z.boolean()
+    .describe("Extrusión / sombra 3D larga continua para capas de texto, distintivos sin imagen o logos tipográficos; recorre el vector (textShadowOffsetX, textShadowOffsetY) con textShadowColor y textShadowOpacity.").optional(),
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de una foto, un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
   shadowStyle: z.enum(shadowStyles)
     .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
-    .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso y distintivos plain.").optional(),
+    .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso, códigos QR (acotado al 30 %) y distintivos plain.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
   reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
     .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),

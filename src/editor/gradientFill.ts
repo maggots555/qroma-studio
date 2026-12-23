@@ -168,14 +168,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     } = { ...item.design, ...design };
     design = rest;
   }
-  // Al pasar una capa de texto/distintivo/logo tipográfico a una variante sin texto, limpia desplazamientos de sombra de texto.
+  // Al pasar una capa de texto/distintivo/logo tipográfico a una variante sin texto, limpia desplazamientos y extrusión 3D.
   if (
-    (item.design?.textShadowOffsetX !== undefined || item.design?.textShadowOffsetY !== undefined)
+    (item.design?.textShadowOffsetX !== undefined || item.design?.textShadowOffsetY !== undefined || item.design?.textExtrude !== undefined)
     && patch.design?.textShadowOffsetX === undefined
     && patch.design?.textShadowOffsetY === undefined
+    && patch.design?.textExtrude === undefined
     && !acceptsTextShadowOffsets(target)
   ) {
-    const { textShadowOffsetX: _tx, textShadowOffsetY: _ty, ...rest } = { ...item.design, ...design };
+    const { textShadowOffsetX: _tx, textShadowOffsetY: _ty, textExtrude: _te, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   return design;

@@ -10,6 +10,7 @@ import type { LayerData, PaletteAgreement } from "./model";
 import {
   defaultProgress, defaultProgressBarCut, defaultProgressSegments, defaultTrackColor, isProgressBarStyle, progressBarLimits,
 } from "./progressBarGeometry";
+import { QrCodeFields } from "./QrCodeFields";
 import { RatingStarsFields } from "./RatingStarsFields";
 
 /**
@@ -62,6 +63,7 @@ export function GraphicFillFields({ item, change, palette }: {
         onChange={(frameCut) => change({ design: { ...design, frameCut } })}
       />
     </>}
+    <QrCodeFields item={item} change={change} palette={palette} />
     <RatingStarsFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>

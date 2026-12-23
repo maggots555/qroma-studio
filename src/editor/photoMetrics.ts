@@ -1,6 +1,7 @@
 import type { LayerData } from "./model";
 import type { NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoCropBox } from "./photoCrop";
+import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import { photoStickerInset } from "./photoStyle";
 
 /**
@@ -87,14 +88,26 @@ export function measurePhotoMetrics(
 ): MeasuredPhoto | null {
   if (item.kind !== "photo" || !(imageSize.width > 0) || !(imageSize.height > 0)) return null;
   const box = photoCropBox(item, imageSize);
+  const decorativeFrame = isDecorativePhotoFrame(item.style) ? item.style : null;
   const stickerPad = photoStickerInset(item);
 
-  // Replica el mismo encuadre que PhotoArtwork cuando el borde sticker reserva margen interno en plain + contain.
+  // Replica exactamente el encuadre que PhotoArtwork aplica en Polaroid/35 mm (ventana interior) o con borde sticker.
+  let frameW = item.width;
+  let frameH = box.height;
   let drawX = box.x;
   let drawY = box.y;
   let drawWidth = box.width;
   let drawHeight = box.imageHeight;
-  if (stickerPad > 0) {
+  if (decorativeFrame) {
+    const { window: win } = decorativePhotoLayout(decorativeFrame, item.width, box.height);
+    const windowBox = photoCropBox({ ...item, width: win.width, height: win.height, reflection: false }, imageSize);
+    frameW = win.width;
+    frameH = win.height;
+    drawX = windowBox.x;
+    drawY = windowBox.y;
+    drawWidth = windowBox.width;
+    drawHeight = windowBox.imageHeight;
+  } else if (stickerPad > 0) {
     const cutoutBox = photoCropBox({
       ...item,
       width: Math.max(1, item.width - stickerPad * 2),
@@ -117,14 +130,14 @@ export function measurePhotoMetrics(
   const subjectHeight = Math.max(0, rawBottom - rawTop);
   const subjectArea = subjectWidth * subjectHeight;
 
-  // Respeta el espejo horizontal/vertical antes de intersectar contra el marco visible [0..width, 0..box.height].
-  const left = item.design?.flip ? item.width - rawRight : rawLeft;
-  const right = item.design?.flip ? item.width - rawLeft : rawRight;
-  const top = item.design?.flipY ? box.height - rawBottom : rawTop;
-  const bottom = item.design?.flipY ? box.height - rawTop : rawBottom;
+  // Respeta el espejo horizontal/vertical antes de intersectar contra el marco visible [0..frameW, 0..frameH].
+  const left = item.design?.flip ? frameW - rawRight : rawLeft;
+  const right = item.design?.flip ? frameW - rawLeft : rawRight;
+  const top = item.design?.flipY ? frameH - rawBottom : rawTop;
+  const bottom = item.design?.flipY ? frameH - rawTop : rawBottom;
 
-  const visibleWidth = Math.max(0, Math.min(item.width, right) - Math.max(0, left));
-  const visibleHeight = Math.max(0, Math.min(box.height, bottom) - Math.max(0, top));
+  const visibleWidth = Math.max(0, Math.min(frameW, right) - Math.max(0, left));
+  const visibleHeight = Math.max(0, Math.min(frameH, bottom) - Math.max(0, top));
   const visibleRatio = subjectArea > 0 ? Math.min(1, Math.max(0, (visibleWidth * visibleHeight) / subjectArea)) : 1;
   const visibleAreaPercent = roundTwo(visibleRatio * 100);
   const croppedPercent = roundTwo(Math.max(0, 100 - visibleAreaPercent));

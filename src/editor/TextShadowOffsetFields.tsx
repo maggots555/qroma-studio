@@ -3,8 +3,8 @@ import type { LayerData } from "./model";
 import { defaultTextShadowOffset, textShadowOffsetLimits } from "./textEffects";
 
 /**
- * Controles del inspector para el desplazamiento horizontal y vertical de la sombra del texto
- * (`design.textShadowOffsetX` y `design.textShadowOffsetY`, en píxeles del anuncio).
+ * Controles del inspector para la extrusión 3D (`design.textExtrude`) y el desplazamiento horizontal
+ * y vertical de la sombra del texto (`design.textShadowOffsetX` y `design.textShadowOffsetY`, en píxeles).
  * Aparecen únicamente cuando la sombra del texto está activa (`textShadowOpacity > 0`).
  */
 export function TextShadowOffsetFields({
@@ -19,9 +19,26 @@ export function TextShadowOffsetFields({
   const defaults = defaultTextShadowOffset(design, item.fontSize);
   const offsetX = design?.textShadowOffsetX ?? Math.round(defaults.x);
   const offsetY = design?.textShadowOffsetY ?? Math.round(defaults.y);
+  const extrude = Boolean(design?.textExtrude);
 
   return (
     <>
+      <label className="check">
+        <input
+          type="checkbox"
+          aria-label="Extrusión 3D"
+          checked={extrude}
+          onChange={(event) => {
+            if (event.target.checked) {
+              change({ design: { ...design, textExtrude: true } });
+            } else {
+              const { textExtrude: _removed, ...rest } = design ?? {};
+              change({ design: Object.keys(rest).length ? rest : undefined });
+            }
+          }}
+        />
+        Extrusión 3D (sombra larga)
+      </label>
       <DesignRange
         label="Desplazamiento X de sombra"
         {...textShadowOffsetLimits}

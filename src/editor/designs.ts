@@ -74,6 +74,8 @@ export const photoFrames = [
   { id: "photoStamp", label: "Estampilla postal" },
   { id: "photoTorn", label: "Papel rasgado" },
   { id: "photoBlob", label: "Mancha orgánica" },
+  { id: "photoPolaroid", label: "Polaroid instantánea" },
+  { id: "photoFilm", label: "Película 35 mm" },
 ] as const;
 
 // La galería y Propiedades comparten los patrones tecnológicos y las tramas editoriales.

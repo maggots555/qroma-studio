@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
+import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
 import { textHighlightProps, wordHighlightPills } from "./textHighlight";
 import { isTextHollow } from "./textHollow";
@@ -19,7 +20,9 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   if (!layout) return null;
   const hollow = isTextHollow(item);
   const effects = textEffects(item.design, layout.fontSize, item.ink);
-  const layerShadowOpacity = effects.shadowOpacity ?? 0;
+  const extrusion = textExtrusionPlan(item.design, layout.fontSize);
+  const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
+  const layerShadowOpacity = extrusion ? 0 : (effects.shadowOpacity ?? 0);
   const layerShadowColor = effects.shadowColor ?? defaultTextShadowColor;
   const highlight = textHighlightProps(item);
   const gradientActive = !hollow && hasTextGradient(item);
@@ -58,7 +61,7 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
         />
       )}
       <Shape
-        {...effects}
+        {...frontEffects}
         name={wordTextNodeName}
         width={item.width}
         height={item.height}
@@ -71,6 +74,34 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
             context.beginPath();
             context.rect(0, 0, item.width, item.height);
             context.clip();
+          }
+          if (extrusion) {
+            // Dibuja primero el bloque extruido 3D para todas las palabras que no apagaron su sombra.
+            const pad = Math.ceil((effects.strokeWidth ?? 0) / 2) + 8;
+            paintExtrusionLayer(context, item.width, item.height, extrusion, pad, (ctx, dx, dy) => {
+              ctx.textAlign = "left";
+              ctx.textBaseline = "alphabetic";
+              ctx.lineJoin = "round";
+              for (const line of layout.lines) {
+                for (const word of line.words) {
+                  if (word.shadowColor === "none") continue;
+                  const color = word.shadowColor ?? extrusion.color;
+                  ctx.font = canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic);
+                  (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${word.fontSize * layout.tracking}px`;
+                  const x = line.x + word.x + dx;
+                  const y = line.baseline + dy;
+                  if (effects.strokeWidth && effects.strokeWidth > 0) {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = effects.strokeWidth;
+                    ctx.strokeText(word.text, x, y);
+                  }
+                  if (!hollow) {
+                    ctx.fillStyle = color;
+                    ctx.fillText(word.text, x, y);
+                  }
+                }
+              }
+            });
           }
           context.setAttr("textAlign", "left");
           context.setAttr("textBaseline", "alphabetic");

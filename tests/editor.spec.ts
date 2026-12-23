@@ -5589,6 +5589,71 @@ test("inspector permite fondo aurora, sello circular textRing y estrellas rating
   expect(savedStars.design?.trackColor).toBe("#334155");
 });
 
+test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm y extrusión 3D en texto", async ({ page }) => {
+  const doc = blank("Bloque 4 mejoras UI", 1000, 1000, "#111827");
+  const qr = layer("graphic", "QR enlace", {
+    style: "qrCode", x: 680, y: 680, width: 240, height: 240, color: "#111827", text: "https://qroma.studio",
+  });
+  const photo = layer("photo", "Foto marco", {
+    x: 80, y: 320, width: 380, height: 460, assetId: null, fit: "cover",
+  });
+  const title = layer("text", "Titular 3D", {
+    x: 80, y: 80, width: 840, height: 150, text: "QROMA 3D", font: "Anton", fontSize: 112, ink: "#fef08a",
+  });
+  doc.layers.push(qr, photo, title);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "bloque-4-mejoras.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Código QR: editar enlace, color de fondo y esquinas redondeadas.
+  await page.getByRole("button", { name: "QR enlace", exact: true }).click();
+  await inspector.getByLabel("Enlace o texto del QR").fill("https://qroma.studio/flores");
+  await inspector.getByLabel("Fondo del QR").fill("#faf7f0");
+  await inspector.getByRole("slider", { name: "Esquinas del QR" }).fill("14");
+
+  // 2. Foto: probar Marco Polaroid instantánea y luego cambiar a Película 35 mm.
+  await page.getByRole("button", { name: "Foto marco", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Marco de imagen" }).selectOption("photoPolaroid");
+  await inspector.getByRole("combobox", { name: "Marco de imagen" }).selectOption("photoFilm");
+
+  // 3. Titular: activar sombra, encender Extrusión 3D y definir desplazamiento diagonal largo.
+  await page.getByRole("button", { name: "Titular 3D", exact: true }).click();
+  await inspector.getByText("Contorno y sombra", { exact: true }).click();
+  await inspector.getByRole("slider", { name: "Intensidad de la sombra" }).fill("100");
+  await inspector.getByRole("checkbox", { name: "Extrusión 3D" }).check();
+  await inspector.getByLabel("Color de la sombra").fill("#e11d48");
+  await inspector.getByRole("slider", { name: "Desplazamiento X de sombra" }).fill("18");
+  await inspector.getByRole("slider", { name: "Desplazamiento Y de sombra" }).fill("14");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedQr = exported.layers.find((entry) => entry.name === "QR enlace")!;
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Foto marco")!;
+  const savedTitle = exported.layers.find((entry) => entry.name === "Titular 3D")!;
+
+  expect(savedQr.style).toBe("qrCode");
+  expect(savedQr.text).toBe("https://qroma.studio/flores");
+  expect(savedQr.design?.trackColor).toBe("#faf7f0");
+  expect(savedQr.design?.frameCut).toBe(14);
+  expect(savedPhoto.style).toBe("photoFilm");
+  expect(savedTitle.design?.textExtrude).toBe(true);
+  expect(savedTitle.design?.textShadowColor).toBe("#e11d48");
+  expect(savedTitle.design?.textShadowOffsetX).toBe(18);
+  expect(savedTitle.design?.textShadowOffsetY).toBe(14);
+});
+
 
 
 

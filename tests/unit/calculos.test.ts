@@ -57,6 +57,11 @@ import { stripReflectionDesign } from "../../src/editor/photoReflection";
 import { designLimits, graphicStylePaint, techDesignOf } from "../../src/editor/designs";
 import { acceptsLayerBlend, layerBlendProps } from "../../src/editor/layerBlend";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "../../src/editor/textEffects";
+import { isTextExtruded, textEffectsWithoutShadow, textExtrusionPlan } from "../../src/editor/textExtrusion";
+import { decorativePhotoLayout, isDecorativePhotoFrame } from "../../src/editor/photoDecorativeFrames";
+import { encodeQrMatrix, QR_MAX_BYTES } from "../../src/editor/qrEncoder";
+import { isQrCodeStyle, qrCodeGeometry } from "../../src/editor/qrCodeGeometry";
+import { measureQrCode } from "../../src/editor/qrCodeWarnings";
 import { paintedColors, paletteFromBrandColors, paletteWarnings, suggestPalette } from "../../src/editor/paletteAgreement";
 import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony";
 import { orphanWordWarnings } from "../../src/editor/orphanWordWarning";
@@ -5145,4 +5150,152 @@ test("bloque 3 mejoras: sello circular textRing, fondo backgroundAurora y estrel
     { index: 2, name: "Tapa real", bounds: { x: 230, y: 20, width: 50, height: 50 } },
   ];
   assert.equal(coveredTextWarnings(overlappingCenter, new Map(), glyphMap).length, 1);
+});
+
+test("bloque 4 mejoras: código QR vectorial nativo, marcos photoPolaroid/photoFilm y extrusión 3D en texto", () => {
+  // 1. Contrato v1 incluye qrCode, photoPolaroid, photoFilm y design.textExtrude.
+  const contract = documentContract();
+  assert.ok(contract.styles.includes("qrCode"));
+  assert.ok(contract.styles.includes("photoPolaroid"));
+  assert.ok(contract.styles.includes("photoFilm"));
+  assert.ok(contract.design.booleans.includes("textExtrude"));
+  assert.equal(isQrCodeStyle("qrCode"), true);
+  assert.equal(isDecorativePhotoFrame("photoPolaroid"), true);
+  assert.equal(isDecorativePhotoFrame("photoFilm"), true);
+  assert.ok(graphics.qrCode);
+  assert.ok(shapeNotes.qrCode);
+
+  // 2. Codificador ISO/IEC 18004 puro: versión 1 (21×21), versión 7+ (45×45), patrones de búsqueda/sincronización y UTF-8.
+  const shortQr = encodeQrMatrix("https://qroma.studio");
+  assert.equal(shortQr.version, 2);
+  assert.equal(shortQr.size, 25);
+  assert.equal(shortQr.truncated, false);
+  // Verifica el patrón de búsqueda 7×7 en la esquina superior izquierda (borde oscuro, anillo claro, núcleo 3×3 oscuro).
+  assert.equal(shortQr.modules[0][0], true);
+  assert.equal(shortQr.modules[1][1], false);
+  assert.equal(shortQr.modules[3][3], true);
+  // Módulo oscuro fijo (size - 8, 8) y separador claro en (7, 0..7).
+  assert.equal(shortQr.modules[shortQr.size - 8][8], true);
+  assert.equal(shortQr.modules[7][0], false);
+  // Patrón de sincronización alternante en fila 6 y columna 6.
+  for (let i = 8; i < shortQr.size - 8; i += 1) {
+    assert.equal(shortQr.modules[6][i], i % 2 === 0);
+    assert.equal(shortQr.modules[i][6], i % 2 === 0);
+  }
+  const tinyQr = encodeQrMatrix("HI");
+  assert.equal(tinyQr.version, 1);
+  assert.equal(tinyQr.size, 21);
+  const longText = "https://qroma.studio/catalogo/" + "a".repeat(120);
+  const v7Qr = encodeQrMatrix(longText);
+  assert.ok(v7Qr.version >= 7 && v7Qr.size >= 45);
+  const utf8Qr = encodeQrMatrix("https://qroma.studio/café-ñ");
+  assert.equal(utf8Qr.truncated, false);
+  // Al superar QR_MAX_BYTES acorta en frontera UTF-8 sin romper y marca truncated: true.
+  const overQr = encodeQrMatrix("é".repeat(150));
+  assert.equal(overQr.truncated, true);
+  assert.ok(overQr.byteLength <= QR_MAX_BYTES);
+
+  // 3. Geometría, capacidades y auditoría de escaneabilidad del QR (`measureQrCode`, paleta, sin flip/backdropBlur).
+  const qrLayer = layer("graphic", "QR contacto", {
+    style: "qrCode",
+    x: 80,
+    y: 80,
+    width: 240,
+    height: 240,
+    color: "#111827",
+    text: "https://qroma.studio/menu",
+    design: { trackColor: "#ffffff", frameCut: 10 },
+  });
+  const qrGeom = qrCodeGeometry(qrLayer);
+  assert.ok(qrGeom.modulePx > 6);
+  assert.equal(acceptsLayerFlip(qrLayer), false);
+  assert.equal(acceptsBadgeBorder(qrLayer), true);
+  assert.equal(acceptsBackdropBlur(qrLayer), false);
+  const okAudit = measureQrCode(qrLayer, 1)!;
+  assert.equal(okAudit.qr.scannable, true);
+  assert.equal(okAudit.warnings.length, 0);
+  assert.ok(okAudit.qr.contrastRatio > 15);
+
+  // Contraste invertido (módulos claros sobre fondo oscuro) y tamaño diminuto disparan avisos claros.
+  const badQr = layer("graphic", "QR malo", {
+    style: "qrCode",
+    width: 40,
+    height: 40,
+    color: "#ffffff",
+    text: "https://qroma.studio/promo-larga-de-prueba",
+    design: { trackColor: "#111827" },
+  });
+  const badAudit = measureQrCode(badQr, 2)!;
+  assert.equal(badAudit.qr.scannable, false);
+  assert.ok(badAudit.warnings.some((w) => w.code === "QR_LOW_CONTRAST" && w.inverted));
+  assert.ok(badAudit.warnings.some((w) => w.code === "QR_TOO_SMALL"));
+
+  // Paleta vigila también design.trackColor del QR.
+  const qrDoc = blank("Paleta QR", 800, 800, "#111827");
+  qrDoc.palette = { colors: ["#111827", "#f59e0b"], fonts: ["Arial"] };
+  qrDoc.layers.push({ ...qrLayer, design: { trackColor: "#dbeafe" } });
+  assert.equal(paletteWarnings(qrDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#dbeafe"), true);
+
+  // 4. Marcos fotográficos photoPolaroid (ventana + barbilla + contentZones) y photoFilm (perforaciones orientables).
+  const polaroidLayout = decorativePhotoLayout("photoPolaroid", 400, 500);
+  assert.ok(polaroidLayout.window.x > 0 && polaroidLayout.window.width < 360);
+  assert.ok(polaroidLayout.caption && polaroidLayout.caption.y > polaroidLayout.window.y + polaroidLayout.window.height);
+  const polaroidLayer = layer("photo", "Recuerdo", {
+    style: "photoPolaroid", x: 100, y: 120, width: 400, height: 500, assetId: "studio-taza-cafe", fit: "cover",
+  });
+  const polaroidZones = layerContentZones(polaroidLayer);
+  assert.ok(polaroidZones?.window && polaroidZones?.caption);
+  assert.ok(polaroidZones.caption.y > polaroidZones.window.y + polaroidZones.window.height);
+  assert.deepEqual(contentZoneOptionsFor(polaroidLayer).map((o) => o.id), ["window", "caption"]);
+  // measurePhotoMetrics usa la ventana interior real del Polaroid (menor que 400 px), no la caja exterior.
+  const polaroidMetrics = measurePhotoMetrics(polaroidLayer, { width: 800, height: 800 })!;
+  assert.equal(
+    polaroidMetrics.renderedWidth,
+    Number(Math.max(polaroidLayout.window.width, polaroidLayout.window.height).toFixed(2)),
+  );
+  assert.ok(polaroidMetrics.renderedWidth < 400);
+
+  const filmPortrait = decorativePhotoLayout("photoFilm", 360, 500);
+  assert.equal(filmPortrait.filmOrientation, "sides");
+  assert.ok((filmPortrait.sprockets?.length ?? 0) >= 8);
+  const filmLandscape = decorativePhotoLayout("photoFilm", 640, 360);
+  assert.equal(filmLandscape.filmOrientation, "edges");
+  assert.ok((filmLandscape.sprockets?.length ?? 0) >= 8);
+
+  // 5. Extrusión 3D larga en texto: plan de pasos, desplazamiento por defecto, limpieza al cambiar logo y normalización.
+  assert.equal(isTextExtruded({ textExtrude: true, textShadowOpacity: 0 }), false);
+  assert.equal(isTextExtruded({ textExtrude: true, textShadowOpacity: 0.9 }), true);
+  const defaultOffset = defaultTextShadowOffset({ textExtrude: true }, 100);
+  assert.equal(defaultOffset.x, 11);
+  assert.equal(defaultOffset.y, 11);
+  const plan = textExtrusionPlan({
+    textExtrude: true, textShadowOpacity: 0.85, textShadowColor: "#e11d48", textShadowOffsetX: 16, textShadowOffsetY: 12,
+  }, 96)!;
+  assert.equal(plan.steps.length, 20);
+  assert.equal(plan.color, "#e11d48");
+  assert.deepEqual(plan.steps[0], { x: 16, y: 12 });
+  assert.ok(Math.abs(plan.steps[plan.steps.length - 1].x - 0.8) < 0.01);
+  const strippedEffects = textEffectsWithoutShadow(textEffects({ textShadowOpacity: 1, textOutlineWidth: 4 }, 80));
+  assert.equal("shadowOpacity" in strippedEffects, false);
+  assert.equal(strippedEffects.strokeWidth, 4);
+
+  // Cambiar logo tipográfico con extrusión a imagen limpia textExtrude.
+  const extrudeLogo = layer("logo", "Logo 3D", {
+    style: "wordmark",
+    design: { textShadowOpacity: 1, textExtrude: true, textShadowOffsetX: 12, textShadowOffsetY: 12 },
+  });
+  const cleanedLogo = patchBadgeDesign(extrudeLogo, { style: "plain", assetId: null });
+  assert.equal(cleanedLogo?.textExtrude, undefined);
+  assert.equal(cleanedLogo?.textShadowOffsetX, undefined);
+
+  // normalizeRecipe pliega textExtrude dentro de design.
+  const normExtrude = normalizeRecipe({
+    name: "Extrusión",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      { op: "add", kind: "text", name: "T", set: { text: "3D", textShadowOpacity: 1, textExtrude: true, textShadowOffsetX: 12 } },
+    ],
+  }) as { changes: Array<{ set: { design?: Record<string, unknown> } }> };
+  assert.equal(normExtrude.changes[0].set.design?.textExtrude, true);
+  assert.equal(normExtrude.changes[0].set.design?.textShadowOffsetX, 12);
 });

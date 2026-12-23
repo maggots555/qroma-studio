@@ -7329,6 +7329,155 @@ test("el MCP expone y dibuja fondo backgroundAurora, sello circular textRing y e
   }
 });
 
+test("el MCP expone, mide y renderiza código QR vectorial, photoPolaroid, photoFilm y extrusión 3D en texto", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1. Catálogo compacto incluye qrCode en Venta y servicio y los dos marcos nuevos en styles.photo.
+    const cat = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "formas", compacto: true },
+    });
+    expect(cat.isError, JSON.stringify(cat.content)).not.toBe(true);
+    const catData = toolData(cat) as {
+      styles: { photo: string[]; graphic: Record<string, string[]> };
+    };
+    expect(catData.styles.photo).toContain("photoPolaroid");
+    expect(catData.styles.photo).toContain("photoFilm");
+    expect(catData.styles.graphic["Venta y servicio"]).toContain("qrCode");
+
+    // 2. Composición con fondo cyan brillante para verificar perforaciones transparentes en photoFilm,
+    //    photoPolaroid con pie anclado a zone: "caption", QR vectorial escaneable y titular con extrusión 3D roja.
+    const receta = {
+      name: "Prueba MCP bloque 4",
+      base: { type: "blank", width: 1000, height: 1000, color: "#06b6d4" },
+      changes: [
+        {
+          op: "add", kind: "text", name: "Titular 3D",
+          set: {
+            text: "QROMA", font: "Anton", fontSize: 130, ink: "#ffffff", align: "center",
+            x: 80, y: 40, width: 840, height: 170,
+            design: {
+              textShadowOpacity: 1, textShadowColor: "#e11d48",
+              textShadowOffsetX: 24, textShadowOffsetY: 22, textExtrude: true,
+            },
+          },
+        },
+        {
+          op: "add", kind: "photo", name: "Foto Polaroid",
+          set: {
+            style: "photoPolaroid", assetId: "studio-taza-cafe", fit: "cover",
+            x: 60, y: 260, width: 340, height: 420,
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Pie Polaroid",
+          set: {
+            text: "EDICIÓN 2026", font: "Courier New", fontSize: 22, bold: true, ink: "#111827", align: "center",
+            x: 60, y: 600, width: 280, height: 40,
+          },
+        },
+        {
+          op: "anchor", layer: "Pie Polaroid", to: "Foto Polaroid", zone: "caption", place: "inside", side: "center",
+        },
+        {
+          op: "add", kind: "photo", name: "Foto 35mm",
+          set: {
+            style: "photoFilm", assetId: "studio-taza-cafe", fit: "cover",
+            x: 440, y: 260, width: 340, height: 420,
+          },
+        },
+        {
+          op: "add", kind: "graphic", name: "QR enlace",
+          set: {
+            style: "qrCode", x: 700, y: 720, width: 240, height: 240,
+            color: "#111827", text: "https://qroma.studio/lote5",
+            design: { trackColor: "#ffffff", frameCut: 8 },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    const layersReport = measuredLayers(report) as Array<{
+      name: string;
+      qr?: { scannable: boolean; version: number; modules: number; modulePx: number; contrastRatio: number };
+      contentZones?: { window?: unknown; caption?: unknown };
+    }>;
+    const qrReport = layersReport.find((entry) => entry.name === "QR enlace")!;
+    expect(qrReport.qr?.scannable).toBe(true);
+    expect(qrReport.qr?.version).toBeGreaterThanOrEqual(2);
+    expect(qrReport.qr?.modulePx).toBeGreaterThan(5);
+    const polaroidReport = layersReport.find((entry) => entry.name === "Foto Polaroid")!;
+    expect(polaroidReport.contentZones?.window).toBeTruthy();
+    expect(polaroidReport.contentZones?.caption).toBeTruthy();
+
+    // Verifica que un QR de bajo contraste dispare QR_LOW_CONTRAST en qroma_medir.
+    const badQrMeasured = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "QR bajo contraste",
+          base: { type: "blank", width: 600, height: 600, color: "#111827" },
+          changes: [{
+            op: "add", kind: "graphic", name: "QR tenue",
+            set: { style: "qrCode", x: 150, y: 150, width: 220, height: 220, color: "#cbd5e1", text: "https://qroma.studio", design: { trackColor: "#ffffff" } },
+          }],
+        },
+      },
+    });
+    const badWarnings = (toolData(badQrMeasured) as { warnings: Array<{ code: string }> }).warnings;
+    expect(badWarnings.some((w) => w.code === "QR_LOW_CONTRAST")).toBe(true);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const b64 = (await readFile(composed.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const stats = await page.evaluate(async (pngB64) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + pngB64;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const countColor = (x: number, y: number, w: number, h: number, pred: (r: number, g: number, b: number) => boolean) => {
+        const d = ctx.getImageData(x, y, w, h).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (pred(d[i], d[i + 1], d[i + 2])) n += 1;
+        return n;
+      };
+      // 1. Extrusión 3D roja (#e11d48) densa alrededor/debajo del titular blanco.
+      const extrudeRed = countColor(160, 40, 680, 200, (r, g, b) => r > 190 && g < 70 && b > 40 && b < 110);
+      // 2. Barbilla crema cálida en la parte inferior del Polaroid (x=60..400, y=600..675).
+      const polaroidCream = countColor(70, 600, 320, 72, (r, g, b) => r > 232 && g > 226 && b > 210);
+      // 3. Tira 35 mm (x=440..780, y=260..680): pista lateral izquierda tiene tanto celuloide oscuro como cian del fondo a través de las perforaciones.
+      const filmDark = countColor(442, 270, 36, 400, (r, g, b) => r < 45 && g < 45 && b < 55);
+      const filmSprocketCyan = countColor(444, 270, 32, 400, (r, g, b) => r < 50 && g > 150 && b > 180);
+      // 4. QR vectorial (x=700..940, y=720..960): mezcla equilibrada de tarjeta blanca y módulos oscuros.
+      const qrWhite = countColor(715, 735, 210, 210, (r, g, b) => r > 240 && g > 240 && b > 240);
+      const qrDark = countColor(715, 735, 210, 210, (r, g, b) => r < 45 && g < 50 && b < 65);
+      return { extrudeRed, polaroidCream, filmDark, filmSprocketCyan, qrWhite, qrDark };
+    }, b64);
+
+    expect(stats.extrudeRed).toBeGreaterThan(2500);
+    expect(stats.polaroidCream).toBeGreaterThan(10000);
+    expect(stats.filmDark).toBeGreaterThan(4000);
+    expect(stats.filmSprocketCyan).toBeGreaterThan(1200);
+    expect(stats.qrWhite).toBeGreaterThan(12000);
+    expect(stats.qrDark).toBeGreaterThan(8000);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

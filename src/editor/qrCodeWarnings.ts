@@ -1,0 +1,98 @@
+import type { LayerData } from "./model";
+import { isQrCodeStyle, qrCodeGeometry, qrMinContrastRatio, qrMinModulePx } from "./qrCodeGeometry";
+
+/**
+ * Resumen técnico de un código QR vectorial incluido en el informe de `qroma_medir`.
+ * Permite a una persona o a la IA verificar si el código será fácil de escanear en pantalla o impresión.
+ */
+export type MeasuredQrCode = {
+  /** Texto o URL codificado en la matriz. */
+  text: string;
+  /** Versión ISO del símbolo (1 a 10). */
+  version: number;
+  /** Número de módulos por lado (21 a 57). */
+  modules: number;
+  /** Tamaño real de cada módulo en píxeles del diseño. */
+  modulePx: number;
+  /** Relación de contraste WCAG entre los módulos oscuros y la tarjeta de fondo. */
+  contrastRatio: number;
+  /** `true` si cumple contraste mínimo, módulos oscuros sobre fondo claro, tamaño suficiente y sin recorte. */
+  scannable: boolean;
+};
+
+/** Avisos emitidos por `qroma_medir` cuando un código QR compromete su lectura óptica. */
+export type QrCodeWarning =
+  | { code: "QR_LOW_CONTRAST"; layer: string; index: number; ratio: number; required: number; inverted: boolean }
+  | { code: "QR_TOO_SMALL"; layer: string; index: number; modulePx: number; minimumPx: number }
+  | { code: "QR_TRUNCATED"; layer: string; index: number; byteLength: number };
+
+/** Convierte un color hexadecimal `#rrggbb` a su luminancia relativa WCAG (0 a 1). */
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  const channel = (start: number) => {
+    const raw = (Number.parseInt(clean.slice(start, start + 2), 16) || 0) / 255;
+    return raw <= 0.03928 ? raw / 12.92 : ((raw + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+}
+
+/**
+ * Mide la geometría, el contraste óptico y la capacidad de una capa `qrCode`,
+ * devolviendo su ficha de medición y cualquier aviso de escaneabilidad para `qroma_medir`.
+ */
+export function measureQrCode(
+  item: LayerData,
+  index: number,
+): { qr: MeasuredQrCode; warnings: QrCodeWarning[] } | null {
+  if (item.kind !== "graphic" || item.assetId || !isQrCodeStyle(item.style)) return null;
+  const geom = qrCodeGeometry(item);
+  const fgLum = relativeLuminance(geom.foreground);
+  const bgLum = relativeLuminance(geom.background);
+  const lighter = Math.max(fgLum, bgLum);
+  const darker = Math.min(fgLum, bgLum);
+  const ratio = Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+  // Los escáneres clásicos esperan módulos más oscuros que el fondo; invertirlos provoca fallos frecuentes.
+  const inverted = fgLum > bgLum;
+  const modulePx = Number(geom.modulePx.toFixed(2));
+  const warnings: QrCodeWarning[] = [];
+
+  if (ratio < qrMinContrastRatio || inverted) {
+    warnings.push({
+      code: "QR_LOW_CONTRAST",
+      layer: item.name,
+      index,
+      ratio,
+      required: qrMinContrastRatio,
+      inverted,
+    });
+  }
+  if (modulePx < qrMinModulePx) {
+    warnings.push({
+      code: "QR_TOO_SMALL",
+      layer: item.name,
+      index,
+      modulePx,
+      minimumPx: qrMinModulePx,
+    });
+  }
+  if (geom.matrix.truncated) {
+    warnings.push({
+      code: "QR_TRUNCATED",
+      layer: item.name,
+      index,
+      byteLength: geom.matrix.byteLength,
+    });
+  }
+
+  return {
+    qr: {
+      text: geom.payload,
+      version: geom.matrix.version,
+      modules: geom.matrix.size,
+      modulePx,
+      contrastRatio: ratio,
+      scannable: warnings.length === 0,
+    },
+    warnings,
+  };
+}

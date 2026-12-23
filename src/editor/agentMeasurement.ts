@@ -33,6 +33,8 @@ import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { isTextBalanced } from "./textBalance";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
 import { isDecorativeText } from "./textDecorative";
+import { textExtrusionNodeName } from "./textExtrusion";
+import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
 import type { WrongPaintFieldWarning } from "./paintFieldWarning";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
@@ -42,7 +44,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
-  | PhotoMetricWarning
+  | PhotoMetricWarning | QrCodeWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -71,6 +73,8 @@ type MeasuredLayer = {
   clipToIndex?: number;
   /** Orientación, grosor real en píxeles y patrón de una línea divisoria (`style: "ruleLine"`). */
   ruleLine?: MeasuredRuleLine;
+  /** Ficha técnica y estado de escaneabilidad de un código QR vectorial (`style: "qrCode"`). */
+  qr?: MeasuredQrCode;
   /** true cuando la capa de texto está marcada como fondo decorativo (`design.decorative`). */
   decorative?: true;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
@@ -283,6 +287,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         : null;
       const photo = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds, photoInfo.dominantColors) : null;
       const ruleLine = measuredRuleLine(item);
+      const qrResult = measureQrCode(item, index);
       const decorative = isDecorativeText(item);
       const layer: MeasuredLayer = {
         index, name: item.name, kind: item.kind, bounds,
@@ -292,11 +297,13 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         ...(photo && { photo }),
         ...(clipFrame && { clipTo: clipFrame.name, clipToIndex: frameIndices.get(clipFrame.id) }),
         ...(ruleLine && { ruleLine }),
+        ...(qrResult && { qr: qrResult.qr }),
         ...(decorative && { decorative: true }),
       };
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);
       if (photo) warnings.push(...photoMetricWarnings(item, index, photo));
+      if (qrResult) warnings.push(...qrResult.warnings);
       const reference = { layer: item.name, index };
       // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
       const layerNode = drawnLayers.get(item.id);
@@ -371,6 +378,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
     if (probes.length) {
       for (const node of [
         ...art.find(`.${canvasTextNodeName}`),
+        ...art.find(`.${textExtrusionNodeName}`),
         ...art.find(`.${wordTextNodeName}`),
         ...art.find(`.${curvedTextNodeName}`),
       ]) node.hide();

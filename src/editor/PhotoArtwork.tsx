@@ -6,6 +6,7 @@ import { borderGradientAngleOf, borderStrokePaintProps } from "./borderGradient"
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { photoCropBox } from "./photoCrop";
+import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import { photoDuotoneProps, type PhotoDuotone } from "./photoDuotone";
 import { photoFadeProps } from "./photoFade";
 import { photoFrameClip } from "./photoFrame";
@@ -43,7 +44,14 @@ export function PhotoArtwork({
   failed?: boolean;
 }) {
   const clipFunc = photoFrameClip(l);
+  const decorativeFrame = l.kind === "photo" && isDecorativePhotoFrame(l.style) ? l.style : null;
   const box = image ? photoCropBox(l, image) : null;
+  // En Polaroid y película 35 mm encuadra la foto sobre su ventana interior para centrar bien el sujeto.
+  const windowBox = useMemo(() => {
+    if (!image || !box || !decorativeFrame) return null;
+    const { window: win } = decorativePhotoLayout(decorativeFrame, l.width, box.height);
+    return photoCropBox({ ...l, width: win.width, height: win.height, reflection: false }, image);
+  }, [image, box?.height, decorativeFrame, l]);
   // El espejo horizontal y vertical solo aplica a capas de foto, nunca a un logo con imagen.
   const flipped = l.kind === "photo" && Boolean(l.design?.flip);
   const flippedY = l.kind === "photo" && Boolean(l.design?.flipY);
@@ -83,8 +91,8 @@ export function PhotoArtwork({
     return Object.keys(props).length ? props : null;
   }, [box?.height, l.kind, l.shapeShadow, l.width, l.design?.shapeShadowColor, l.design?.shadowStyle]);
   const usesFramedShadow = Boolean(photoShadow && photoShadowNeedsFrameBuffer(l));
-  // La sombra corta, el desvanecimiento, el viñeteado y el blur enmarcado comparten el mismo lienzo auxiliar.
-  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || Boolean(photoVignette) || framedBlur > 0;
+  // La sombra corta, el desvanecimiento, el viñeteado, el blur enmarcado y los marcos decorativos comparten el mismo lienzo auxiliar.
+  const usesFramedBuffer = usesFramedShadow || Boolean(cardShadow) || Boolean(photoFade) || Boolean(photoVignette) || framedBlur > 0 || Boolean(decorativeFrame);
 
   // En modo contain sin marco geométrico, reserva el grosor del sticker dentro de la caja para no recortarlo.
   const cutoutFrame = useMemo(() => {
@@ -119,10 +127,11 @@ export function PhotoArtwork({
   const framedCanvas = useMemo(() => {
     if (!image || !box || !usesFramedBuffer) return null;
     const source = stickerSurface?.canvas ?? image;
-    const drawX = cutoutBox ? cutoutBox.x : box.x;
-    const drawY = cutoutBox ? cutoutBox.y : box.y;
-    const drawWidth = cutoutBox && stickerSurface ? cutoutBox.width + stickerSurface.pad * 2 : box.width;
-    const drawHeight = cutoutBox && stickerSurface ? cutoutBox.imageHeight + stickerSurface.pad * 2 : box.imageHeight;
+    const activeBox = windowBox ?? cutoutBox ?? box;
+    const drawX = activeBox.x;
+    const drawY = activeBox.y;
+    const drawWidth = !windowBox && cutoutBox && stickerSurface ? cutoutBox.width + stickerSurface.pad * 2 : activeBox.width;
+    const drawHeight = !windowBox && cutoutBox && stickerSurface ? cutoutBox.imageHeight + stickerSurface.pad * 2 : activeBox.imageHeight;
     return renderFramedPhotoSurface(source, {
       frameWidth: l.width,
       frameHeight: box.height,
@@ -140,32 +149,15 @@ export function PhotoArtwork({
       blur: framedBlur,
       vignette: photoVignette,
       fade: photoFade,
+      decorativeFrame,
     });
   }, [
-    image,
-    stickerSurface,
-    usesFramedBuffer,
-    l.width,
-    l.fit,
-    box?.height,
-    box?.x,
-    box?.y,
-    box?.width,
-    box?.imageHeight,
-    cutoutBox?.x,
-    cutoutBox?.y,
-    cutoutBox?.width,
-    cutoutBox?.imageHeight,
-    flipped,
-    flippedY,
-    clipFunc,
-    sticker?.width,
-    sticker?.color,
-    cardBorderGeom,
-    framedBlur,
-    photoVignette?.strength,
-    photoFade?.side,
-    photoFade?.amount,
+    image, stickerSurface, usesFramedBuffer, decorativeFrame, l.width, l.fit,
+    box?.height, box?.x, box?.y, box?.width, box?.imageHeight,
+    windowBox?.x, windowBox?.y, windowBox?.width, windowBox?.imageHeight,
+    cutoutBox?.x, cutoutBox?.y, cutoutBox?.width, cutoutBox?.imageHeight,
+    flipped, flippedY, clipFunc, sticker?.width, sticker?.color, cardBorderGeom,
+    framedBlur, photoVignette?.strength, photoFade?.side, photoFade?.amount,
   ]);
 
   const reflection = reflectionSettings(l);

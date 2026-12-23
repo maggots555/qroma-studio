@@ -3,6 +3,7 @@ import { isEditorialGraphicStyle } from "./editorialGraphics";
 import { isHandDrawnGraphicStyle } from "./handDrawnGraphics";
 import type { LayerData } from "./model";
 import { isInfographicGraphicStyle } from "./infographicGraphics";
+import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isReactionGraphicStyle } from "./reactionGraphics";
 import { isPlainGraphicRect } from "./rectDesign";
 
@@ -83,13 +84,13 @@ export function isBorderedGraphicStyle(style: LayerData["style"]) {
     || borderedGraphicStyles.has(style);
 }
 
-/** Indica si un distintivo relleno, foto, rectángulo gráfico, globo o forma vectorial rellena admite un borde configurable alrededor. */
+/** Indica si un distintivo relleno, foto, rectángulo gráfico, globo, código QR o forma vectorial rellena admite un borde configurable alrededor. */
 export function acceptsBadgeBorder(item: Pick<LayerData, "kind" | "style" | "assetId">) {
   return item.kind === "photo"
     || (item.kind === "badge" && !item.assetId && !outlineOnlyBadgeStyles.has(item.style))
     || isPlainGraphicRect(item)
     || acceptsBubbleTail(item)
-    || (item.kind === "graphic" && !item.assetId && isBorderedGraphicStyle(item.style));
+    || (item.kind === "graphic" && !item.assetId && (isBorderedGraphicStyle(item.style) || isQrCodeStyle(item.style)));
 }
 
 /** Propiedades de trazo Konva devueltas para un borde configurable de distintivo o forma. */

@@ -19,6 +19,11 @@ export function defaultTextShadowOffset(
   design: LayerData["design"],
   fontSize: number,
 ): { x: number; y: number } {
+  if (design?.textExtrude) {
+    // La extrusión 3D parte de una diagonal más generosa para mostrar profundidad al instante.
+    const depth = Math.min(18, Math.max(4, Math.round(fontSize * 0.11)));
+    return { x: depth, y: depth };
+  }
   if (design?.shadowStyle === "hard") {
     const hardOffset = Math.min(10, Math.max(2, fontSize * 0.06));
     return { x: hardOffset, y: hardOffset };
@@ -90,8 +95,8 @@ export function scaledTextShadowDesign(
 }
 
 /**
- * Valida dentro de `documentSchema` que `textShadowOffsetX` y `textShadowOffsetY` solo se guarden
- * en capas que dibujan texto (texto libre, distintivo sin imagen o logo tipográfico).
+ * Valida dentro de `documentSchema` que `textShadowOffsetX`, `textShadowOffsetY` y `textExtrude`
+ * solo se guarden en capas que dibujan texto (texto libre, distintivo sin imagen o logo tipográfico).
  */
 export function validateTextShadowOffsets(
   item: LayerData,
@@ -99,12 +104,15 @@ export function validateTextShadowOffsets(
   ctx: z.RefinementCtx,
 ) {
   const field = item.design?.textShadowOffsetX !== undefined ? "textShadowOffsetX"
-    : item.design?.textShadowOffsetY !== undefined ? "textShadowOffsetY" : null;
+    : item.design?.textShadowOffsetY !== undefined ? "textShadowOffsetY"
+    : item.design?.textExtrude !== undefined ? "textExtrude" : null;
   if (field && !acceptsTextShadowOffsets(item)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", field],
-      message: "Usa el desplazamiento de sombra de texto solo en una capa de texto, distintivo o logo tipográfico",
+      message: field === "textExtrude"
+        ? "Usa la extrusión 3D solo en una capa de texto, distintivo o logo tipográfico"
+        : "Usa el desplazamiento de sombra de texto solo en una capa de texto, distintivo o logo tipográfico",
     });
   }
 }

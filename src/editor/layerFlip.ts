@@ -7,12 +7,14 @@ import { isGraphicStyle } from "./graphics";
 import type { LayerData } from "./model";
 
 // Estilos gráficos simétricos o con orientación propia que no necesitan espejo horizontal/vertical.
+// El código QR tampoco admite espejo porque invertir la matriz impediría escanearlo.
 const nonFlippableGraphicStyles = new Set<LayerData["style"]>([
   "plain",
   "connector",
   "spotlight",
   "speedLines",
   "ruleLine",
+  "qrCode",
 ]);
 
 /**

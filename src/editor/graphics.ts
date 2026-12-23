@@ -15,7 +15,7 @@ export const graphicStyles = [
   "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "ruleLine", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
-  "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat",
+  "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat", "qrCode",
   "steppedAccentLine",
   ...generalGraphicStyles,
   ...editorialGraphicStyles,
@@ -257,6 +257,11 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   serviceChat: {
     name: "Soporte por chat", group: "Venta y servicio", width: 94, height: 74,
     path: "M12 0H82Q94 0 94 12V46Q94 58 82 58H34L12 74V58Q0 58 0 46V12Q0 0 12 0Z M18 25V33H30V25Z M41 25V33H53V25Z M64 25V33H76V25Z",
+  },
+  qrCode: {
+    name: "Código QR", group: "Venta y servicio", width: 100, height: 100,
+    // Vista previa representativa para la galería: tres patrones de búsqueda y módulos centrales; el lienzo codifica item.text real.
+    path: "M4 4H36V36H4Z M10 10V30H30V10Z M15 15H25V25H15Z M64 4H96V36H64Z M70 10V30H90V10Z M75 15H85V25H75Z M4 64H36V96H4Z M10 70V90H30V70Z M15 75H25V85H15Z M44 4H54V14H44Z M44 22H54V36H44Z M4 44H18V54H4Z M26 44H56V54H26Z M44 64H56V76H44Z M64 44H76V56H64Z M84 44H96V56H84Z M64 64H76V76H64Z M76 76H86V86H76Z M86 64H96V76H86Z M64 86H76V96H64Z M86 86H96V96H86Z M44 84H56V96H44Z",
   },
   highlighter: {
     name: "Resaltador biselado", group: "Pinceladas", width: 144, height: 29,

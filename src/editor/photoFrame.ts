@@ -1,6 +1,7 @@
 import type { Context } from "konva/lib/Context";
 import { photoFrames } from "./designs";
 import type { LayerData } from "./model";
+import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import { tracePhotoBlob, tracePhotoStamp, tracePhotoTorn } from "./photoFrameShapes";
 
 /** Prepara el recorte del marco en píxeles. Se usa para la foto, su reflejo y el marcador de imagen. */
@@ -26,6 +27,9 @@ export function photoFrameClip(item: LayerData) {
       tracePhotoTorn(context, width, height);
     } else if (style === "photoBlob") {
       tracePhotoBlob(context, width, height);
+    } else if (isDecorativePhotoFrame(style)) {
+      const { outerRadius } = decorativePhotoLayout(style, width, height);
+      context.roundRect(0, 0, width, height, outerRadius);
     } else {
       // La esquina usa una proporción del lado corto para que los recortes nunca se crucen.
       const cut = halfSide * 2 * (design?.frameCut ?? 18) / 100;

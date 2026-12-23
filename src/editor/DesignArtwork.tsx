@@ -10,6 +10,8 @@ import type { LayerData } from "./model";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { shapeShadowProps } from "./shapeShadow";
 import { textEffects } from "./textEffects";
+import { PlainTextExtrusion } from "./PlainTextExtrusion";
+import { textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { TechTexture } from "./TechTextures";
 import { EditorialTexture } from "./EditorialTextures";
 import { isEditorialPattern } from "./editorialPatterns";
@@ -165,6 +167,10 @@ export function BrandArtwork({ item, fontsReady }: { item: LayerData; fontsReady
     const top = (height - signHeight) / 2;
     const textStart = signHeight * 1.2;
     const fontSize = signHeight * 0.69;
+    const brandText = fontsReady ? item.text : "";
+    const effects = textEffects(item.design, fontSize);
+    const extrusion = textExtrusionPlan(item.design, fontSize);
+    const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
     return <>
       <Line
         y={top}
@@ -172,9 +178,24 @@ export function BrandArtwork({ item, fontsReady }: { item: LayerData; fontsReady
           signHeight * 0.52, signHeight * 0.18, signHeight * 0.66, signHeight * 0.67, signHeight * 0.8, signHeight * 0.36,
           signHeight * 0.94, signHeight * 0.57]}
         stroke={ink} strokeWidth={signHeight * 0.098} lineJoin="round" lineCap="round" />
+      {extrusion && brandText.trim() && (
+        <PlainTextExtrusion
+          x={textStart}
+          width={width - textStart}
+          height={height}
+          text={brandText}
+          fontSize={fontSize}
+          fontFamily={wordmarkFont()}
+          fontStyle="bold"
+          verticalAlign="middle"
+          letterSpacing={signHeight * 0.08}
+          strokeWidth={effects.strokeWidth ?? 0}
+          extrusion={extrusion}
+        />
+      )}
       <Text name={canvasTextNodeName} x={textStart} width={width - textStart} height={height}
-        {...textEffects(item.design, fontSize)}
-        verticalAlign="middle" text={fontsReady ? item.text : ""} fontFamily={wordmarkFont()}
+        {...frontEffects}
+        verticalAlign="middle" text={brandText} fontFamily={wordmarkFont()}
         fontStyle="bold" letterSpacing={signHeight * 0.08} fontSize={fontSize} fill={ink} />
     </>;
   }
