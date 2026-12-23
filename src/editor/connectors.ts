@@ -23,7 +23,7 @@ const endpointSchema = z.strictObject({
     .describe("Separación exterior en píxeles del anuncio respecto al borde de la capa conectada (0 a 200; solo con layerId)."),
 });
 
-export const connectorCaps = ["none", "dot", "arrow"] as const;
+export const connectorCaps = ["none", "dot", "arrow", "target"] as const;
 export const connectorRoutes = ["straight", "elbow", "chamfer", "curve"] as const;
 export const connectorDashes = ["solid", "dashed", "dotted"] as const;
 export const connectorThickness = { min: 0.25, max: 100 };
@@ -298,18 +298,29 @@ export function connectorStroke(item: LayerData, points: ConnectorPoints) {
   };
 }
 
-/** Mide el trazo completo, incluidos los quiebres, las curvas, los círculos, las puntas y su borde exterior opcional. */
+/** Radio del anillo exterior (sin contorno) y del borde total de un remate `target` en píxeles del anuncio. */
+export function targetCapRadii(dotRadius: number, thickness: number, outlineWidth = 0) {
+  const ringRadius = dotRadius * 1.9;
+  const ringStroke = Math.max(1.5, thickness * 0.55);
+  const outerRadius = ringRadius + ringStroke / 2 + Math.max(0, outlineWidth);
+  return { ringRadius, ringStroke, outerRadius, innerDotRadius: Math.max(1.5, dotRadius * 0.65) };
+}
+
+/** Mide el trazo completo, incluidos los quiebres, las curvas, los círculos, las miras técnicas, las puntas y su borde exterior opcional. */
 export function connectorBounds(item: LayerData, points: ConnectorPoints) {
   const path = connectorPathPoints(item, points);
   const start = path[0];
   const end = path[path.length - 1];
   const { thickness, startCap, endCap, route, outlineWidth, pointerLength, pointerWidth, dotRadius } = connectorStroke(item, points);
   const strokeRadius = thickness / 2 + outlineWidth;
+  // Un remate `target` sobresale más que `dot` porque incluye el anillo exterior y su contorno opcional.
+  const endRadius = (cap: (typeof connectorCaps)[number]) => cap === "target"
+    ? targetCapRadii(dotRadius, thickness, outlineWidth).outerRadius
+    : cap === "dot" ? dotRadius + outlineWidth : strokeRadius;
   // Todos los vértices intermedios aportan el radio del trazo (más el borde exterior) a la caja envolvente.
   const extents: { point: ConnectorPoint; radius: number }[] = path.map((point, index) => ({
     point,
-    radius: index === 0 && startCap === "dot" ? dotRadius + outlineWidth
-      : index === path.length - 1 && endCap === "dot" ? dotRadius + outlineWidth : strokeRadius,
+    radius: index === 0 ? endRadius(startCap) : index === path.length - 1 ? endRadius(endCap) : strokeRadius,
   }));
   const hypotenuse = Math.hypot(1, pointerSlope);
   const tipReach = strokeRadius * hypotenuse / pointerSlope;

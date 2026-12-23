@@ -2,11 +2,12 @@ import { DesignRange } from "./DesignFields";
 import { designLimits, textDesigns } from "./designs";
 import type { LayerData } from "./model";
 import { acceptsTextCurve, textCurveLimits } from "./textCurve";
+import { isTextMarquee } from "./textMarquee";
 import { isTextRing, textRingStartAngle } from "./textRing";
 
 /**
- * Controles del inspector para alternar una capa de texto entre bloque recto/en arco (`plain`)
- * y sello tipográfico circular 360° (`textRing`), exponiendo el ángulo de inicio o la curvatura.
+ * Controles del inspector para alternar una capa de texto entre bloque recto/en arco (`plain`),
+ * sello tipográfico circular 360° (`textRing`) y banda repetida continua (`textMarquee`).
  */
 export function TextRingFields({
   item,
@@ -18,6 +19,8 @@ export function TextRingFields({
   if (!acceptsTextCurve(item)) return null;
   const design = item.design;
   const ring = isTextRing(item);
+  const marquee = isTextMarquee(item);
+  const activeStyle = marquee ? "textMarquee" : ring ? "textRing" : "plain";
 
   return (
     <>
@@ -25,15 +28,15 @@ export function TextRingFields({
         Forma del texto
         <select
           aria-label="Forma del texto"
-          value={ring ? "textRing" : "plain"}
+          value={activeStyle}
           onChange={(event) => {
             const next = textDesigns.find(({ id }) => id === event.target.value)?.id;
             if (!next) return;
-            if (next === "textRing") {
-              // Al pasar a sello circular 360° limpia textCurve para evitar estado residual innecesario.
+            if (next === "textRing" || next === "textMarquee") {
+              // Al pasar a sello circular 360° o banda repetida limpia textCurve para evitar estado residual.
               const { textCurve: _drop, ...rest } = design ?? {};
               change({
-                style: "textRing",
+                style: next,
                 design: Object.keys(rest).length ? rest : undefined,
               });
               return;
@@ -55,6 +58,10 @@ export function TextRingFields({
           unit="°"
           onChange={(angle) => change({ design: { ...design, angle } })}
         />
+      ) : marquee ? (
+        <p className="anchor-note">
+          Repite la frase automáticamente a lo ancho de la caja. Ajusta separación de letras, tamaño o rotación para cintas diagonales.
+        </p>
       ) : (
         <DesignRange
           label="Curvatura del texto"

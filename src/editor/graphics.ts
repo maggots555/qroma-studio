@@ -12,7 +12,7 @@ export const graphicStyles = [
   "plain", "arrow", "connector", "curvedArrow", "chevrons", "ribbon", "seal", "priceTag",
   "ticket", "speechBubble", "thoughtBubble", "shoutBubble", "sparkle", "frame", "ovalFrame", "photoCorners",
   "underline", "marker", "dryBrush", "doubleStroke", "waveStroke",
-  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "ruleLine", "shield",
+  "chalk", "inkSwipe", "paintRoller", "circle", "spotlight", "speedLines", ...arcStyles, "diamond", "divider", "ruleLine", "dimensionLine", "shield",
   "laptopIcon", "monitorIcon", "towerIcon", "keyboardIcon", "mouseIcon", "ssdIcon", "routerIcon",
   "highlighter", "paintSwipe", "offsetStroke", "ramIcon", "usbIcon", "batteryIcon",
   "packageIcon", "shippingIcon", "wrenchIcon", "clockIcon", "pinIcon", "receiptIcon", "checkSeal", "serviceChat", "qrCode",
@@ -174,6 +174,11 @@ export const graphics: Record<GraphicStyle, Graphic> = {
     name: "Línea divisoria", group: "Gráficos", width: 160, height: 16,
     // En la galería muestra una regla horizontal limpia; el lienzo la dibuja en píxeles reales con grosor y trazo editables.
     path: "M0 6H160V10H0Z",
+  },
+  dimensionLine: {
+    name: "Línea de cota", group: "Gráficos", width: 160, height: 32,
+    // Topes verticales, doble flecha y trazo horizontal partido; el lienzo recalcula el hueco según el texto.
+    path: "M2 4V28M158 4V28M2 16L14 11V21ZM158 16L146 11V21ZM10 16H150",
   },
   steppedAccentLine: {
     name: "Línea de acento escalonada", group: "Gráficos", width: 418, height: 18,

@@ -1,7 +1,7 @@
 import { Arrow, Circle, Line, Rect } from "react-konva";
 import type Konva from "konva";
 import {
-  connectorDashArray, connectorPathPoints, connectorSettings, connectorStroke,
+  connectorDashArray, connectorPathPoints, connectorSettings, connectorStroke, targetCapRadii,
   type ConnectorEnd, type ConnectorPoint, type ConnectorPoints,
 } from "./connectors";
 import { pointAlongPathFromEnd, trimPolylineFromEnd } from "./connectorRouting";
@@ -35,6 +35,25 @@ function trimEndpoint(tip: ConnectorPoint, next: ConnectorPoint, amount: number,
   };
 }
 
+/** Dibuja una mira circular concéntrica (`target`) ideal para llamadas técnicas de hardware y blueprint. */
+function TargetCap({ point, dotRadius, thickness, color, outlineWidth = 0, outlineColor }: {
+  point: ConnectorPoint;
+  dotRadius: number;
+  thickness: number;
+  color: string;
+  outlineWidth?: number;
+  outlineColor?: string;
+}) {
+  const { ringRadius, ringStroke, outerRadius, innerDotRadius } = targetCapRadii(dotRadius, thickness, outlineWidth);
+  return <>
+    {outlineWidth > 0 && outlineColor && (
+      <Circle {...point} radius={outerRadius} fill={outlineColor} listening={false} />
+    )}
+    <Circle {...point} radius={ringRadius} stroke={color} strokeWidth={ringStroke} listening={false} />
+    <Circle {...point} radius={innerDotRadius} fill={color} listening={false} />
+  </>;
+}
+
 /** Dibuja el mismo tramo (recto, con codos o curvo), patrón de línea, remates y borde cómic en editor, medición y PNG. */
 export function ConnectorArtwork({ item, points }: { item: LayerData; points: ConnectorPoints }) {
   const { start, end } = points;
@@ -45,8 +64,8 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
   const lineJoin = path.length > 2 ? "round" : "miter";
 
-  // El conector sólido sin borde ni curva conserva el nodo Arrow directo para máxima compatibilidad con diseños previos.
-  if (route !== "curve" && dash === "solid" && !(outlineWidth > 0)) {
+  // El conector sólido sin borde, curva ni mira técnica conserva el nodo Arrow directo para máxima compatibilidad.
+  if (route !== "curve" && dash === "solid" && !(outlineWidth > 0) && startCap !== "target" && endCap !== "target") {
     const flatPoints = path.flatMap((point) => [point.x, point.y]);
     return <>
       <Arrow points={flatPoints}
@@ -60,33 +79,41 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
     </>;
   }
 
-  // En curvas suaves, guiones, puntos o borde cómic dibujamos trazo y puntas aparte para alinear la tangente real sin costuras.
+  // En curvas suaves, guiones, puntos, borde cómic o miras `target` dibujamos trazo y remates aparte para que
+  // las flechas se alineen con la tangente real y la línea se detenga en el anillo exterior de la mira.
   let shaft = path.map((point) => ({ ...point }));
   const maxTrim = shaft.length === 2 ? 0.45 : 0.9;
   const trimDist = pointerLength * 0.65;
-  const arrowCount = Number(startCap === "arrow") + Number(endCap === "arrow");
+  const targetRing = targetCapRadii(dotRadius, thickness, 0).ringRadius;
+  const startTrim = startCap === "arrow" && pointerLength > 0
+    ? trimDist
+    : startCap === "target" ? targetRing : 0;
+  const endTrim = endCap === "arrow" && pointerLength > 0
+    ? trimDist
+    : endCap === "target" ? targetRing : 0;
+  const hasBothTrimmed = startTrim > 0 && endTrim > 0;
   let drawShaft = true;
-  if (route === "curve") {
-    // Acota el recorte en conectores diminutos con doble flecha para evitar que el trazo se invierta o deje un punto suelto.
-    const curveTrim = Math.min(trimDist, arrowCount === 2 ? length * 0.45 : length * 0.85);
-    if (startCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-      shaft = trimPolylineFromEnd(shaft, true, curveTrim);
+  if (route === "curve" || startCap === "target" || endCap === "target") {
+    // Acota el recorte en conectores diminutos para evitar que el trazo se invierta o cruce la mira opuesta.
+    const capBudget = hasBothTrimmed ? length * 0.45 : length * 0.85;
+    if (startTrim > 0 && shaft.length >= 2) {
+      shaft = trimPolylineFromEnd(shaft, true, Math.min(startTrim, capBudget));
     }
-    if (endCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-      shaft = trimPolylineFromEnd(shaft, false, curveTrim);
+    if (endTrim > 0 && shaft.length >= 2) {
+      shaft = trimPolylineFromEnd(shaft, false, Math.min(endTrim, capBudget));
     }
-    // Si las puntas cubrieron casi todo el recorrido, basta pintar los triángulos sin un trazo colapsado.
+    // Si los remates cubrieron casi todo el recorrido, basta pintar los remates sin un trazo colapsado.
     let remainingLen = 0;
     for (let i = 1; i < shaft.length; i += 1) {
       remainingLen += Math.hypot(shaft[i].x - shaft[i - 1].x, shaft[i].y - shaft[i - 1].y);
     }
     drawShaft = remainingLen >= 0.5;
   } else {
-    if (startCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-      shaft[0] = trimEndpoint(path[0], path[1], trimDist, maxTrim);
+    if (startTrim > 0 && shaft.length >= 2) {
+      shaft[0] = trimEndpoint(path[0], path[1], startTrim, maxTrim);
     }
-    if (endCap === "arrow" && pointerLength > 0 && shaft.length >= 2) {
-      shaft[shaft.length - 1] = trimEndpoint(path[path.length - 1], path[path.length - 2], trimDist, maxTrim);
+    if (endTrim > 0 && shaft.length >= 2) {
+      shaft[shaft.length - 1] = trimEndpoint(path[path.length - 1], path[path.length - 2], endTrim, maxTrim);
     }
   }
   const flatShaft = shaft.flatMap((point) => [point.x, point.y]);
@@ -119,6 +146,14 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
       strokeWidth={thickness} lineJoin="round" />}
     {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
     {endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+    {startCap === "target" && (
+      <TargetCap point={start} dotRadius={dotRadius} thickness={thickness} color={item.color}
+        outlineWidth={outlineWidth} outlineColor={outlineColor} />
+    )}
+    {endCap === "target" && (
+      <TargetCap point={end} dotRadius={dotRadius} thickness={thickness} color={item.color}
+        outlineWidth={outlineWidth} outlineColor={outlineColor} />
+    )}
   </>;
 }
 

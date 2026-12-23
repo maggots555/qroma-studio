@@ -15,6 +15,8 @@ import { konvaLineBoxes } from "./textMeasure";
 import { effectiveVerticalAlign, type TextVerticalAlign } from "./textVerticalAlign";
 import { CurvedTextArtwork } from "./CurvedTextArtwork";
 import { hasCurvedText } from "./textCurve";
+import { TextMarqueeArtwork } from "./TextMarqueeArtwork";
+import { isTextMarquee } from "./textMarquee";
 import { WordTextArtwork } from "./WordTextArtwork";
 import { hasWordText } from "./wordTextLayout";
 
@@ -129,8 +131,9 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
   );
 }
 
-/** Elige el dibujo de una capa según si tiene curvatura o estilos guardados en sus palabras. */
+/** Elige el dibujo de una capa según si es banda repetida, texto curvo o palabras estilizadas. */
 export function TextArtwork(props: TextArtworkProps) {
+  if (isTextMarquee(props.item)) return <TextMarqueeArtwork {...props} />;
   if (hasCurvedText(props.item)) return <CurvedTextArtwork {...props} />;
   return hasWordText(props.item) ? <WordTextArtwork {...props} /> : <PlainTextArtwork {...props} />;
 }

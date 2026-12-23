@@ -16,8 +16,66 @@ const seriesSchema = z.strictObject({
   size: z.strictObject({ width: z.number(), height: z.number() }).optional(),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
   shared: z.array(z.unknown()).default([]),
+  /** Capas continuas ubicadas en el lienzo panorámico completo (`0 .. ancho * láminas`). */
+  panoramic: z.array(z.unknown()).default([]),
+  /** Si es true, la hoja de contacto de `qroma_medir` une las láminas borde con borde sin márgenes. */
+  stripPreview: z.boolean().optional(),
   slides: z.array(slideSchema).min(2).max(MAX_SERIES_SLIDES),
 });
+
+/**
+ * Calcula el ancho de una lámina dentro de la serie (`size.width` o `base.width`) para proyectar
+ * capas panorámicas continuas (`panoramic`) desde la tira completa al marco individual de cada lámina.
+ */
+function resolveSeriesSlideWidth(base: Record<string, unknown>, size?: { width: number; height: number }): number | null {
+  if (size && Number.isFinite(size.width) && size.width > 0) return size.width;
+  const raw = base.width;
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+}
+
+/**
+ * Proyecta las capas `panoramic` sobre la lámina `slideIndex` desplazando `x` en `-slideIndex * slideWidth`.
+ * Solo incluye una capa en la lámina cuando su caja horizontal (con holgura si tiene rotación) cruza ese tramo.
+ */
+export function projectPanoramicChanges(
+  panoramic: readonly unknown[],
+  slideIndex: number,
+  slideWidth: number,
+): unknown[] {
+  if (!panoramic.length) return [];
+  const winStart = slideIndex * slideWidth;
+  const winEnd = winStart + slideWidth;
+  const out: unknown[] = [];
+
+  for (const rawChange of panoramic) {
+    if (!rawChange || typeof rawChange !== "object" || Array.isArray(rawChange)) continue;
+    const change = structuredClone(rawChange) as Record<string, unknown>;
+    const set = change.set && typeof change.set === "object" && !Array.isArray(change.set)
+      ? change.set as Record<string, unknown>
+      : null;
+    if (change.op !== "add" || !set || typeof set.x !== "number" || !Number.isFinite(set.x)) {
+      out.push(change);
+      continue;
+    }
+    const width = typeof set.width === "number" && Number.isFinite(set.width) ? Math.max(0, set.width) : 0;
+    const height = typeof set.height === "number" && Number.isFinite(set.height) ? Math.max(0, set.height) : 0;
+    const hasRotation = typeof set.rotation === "number" && Math.abs(set.rotation) > 0.01;
+    // Con rotación reserva un margen igual a la diagonal máxima para no recortar capas que cruzan el borde inclinadas.
+    const margin = hasRotation ? Math.hypot(width, height) : 0;
+    const left = set.x - margin;
+    const right = set.x + width + margin;
+    if (right <= winStart || left >= winEnd) continue;
+    set.x = Number((set.x - winStart).toFixed(4));
+    out.push(change);
+  }
+  return out;
+}
+
+/** Indica si una receta de serie solicita la vista previa en tira panorámica sin márgenes (`stripPreview: true`). */
+export function seriesWantsStripPreview(input: unknown): boolean {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  return (input as Record<string, unknown>).stripPreview === true;
+}
 
 /** Receta individual ya lista para pasar al mismo motor `composeDocument` / `measureComposition`. */
 export type ExpandedSlideRecipe = {
@@ -72,13 +130,25 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     throw error;
   }
 
+  const slideWidth = resolveSeriesSlideWidth(parsed.base, parsed.size);
+  if (parsed.panoramic.length > 0 && slideWidth === null) {
+    throw Error("Serie inválida: las capas panoramic requieren base.width o size.width numérico.");
+  }
+
   return parsed.slides.map((slide, index) => {
     const name = slide.name ?? `Lámina ${String(index + 1).padStart(2, "0")}`;
-    // Se construye una receta estándar concatenando los cambios compartidos antes de los propios de la lámina.
+    const panoramicForSlide = slideWidth !== null
+      ? projectPanoramicChanges(parsed.panoramic, index, slideWidth)
+      : [];
+    // Concatena shared, las capas panorámicas proyectadas a esta lámina y finalmente los cambios propios.
     const combined: Record<string, unknown> = {
       name,
       base: structuredClone(parsed.base),
-      changes: [...structuredClone(parsed.shared), ...structuredClone(slide.changes)],
+      changes: [
+        ...structuredClone(parsed.shared),
+        ...panoramicForSlide,
+        ...structuredClone(slide.changes),
+      ],
     };
     if (parsed.size !== undefined) combined.size = structuredClone(parsed.size);
     // La paleta de la lámina (si viene) prevalece sobre la paleta general de la serie.

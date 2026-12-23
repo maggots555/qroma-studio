@@ -5740,6 +5740,62 @@ test("inspector permite activar fondo de papel en photoStamp, formato y tamaño 
   expect(exported.layers.find((e) => e.name === "Pie UI")?.rotation).toBe(-6);
 });
 
+test("inspector permite usar Caveat, banda textMarquee, dimensionLine y remate target en conectores", async ({ page }) => {
+  const doc = blank("Paquete 2 UI", 1080, 1350, "#0f172a");
+  const title = layer("text", "Nota UI", {
+    x: 80, y: 80, width: 900, height: 120, text: "Hola Caveat", font: "Inter Variable", fontSize: 60, ink: "#fef3c7",
+  });
+  const marquee = layer("text", "Banda UI", {
+    x: 80, y: 240, width: 900, height: 80, text: "★ OFERTA ★", font: "Anton", fontSize: 44, ink: "#facc15",
+  });
+  const dim = layer("graphic", "Cota UI", {
+    style: "dimensionLine", x: 160, y: 420, width: 680, height: 48, color: "#38bdf8", ink: "#f8fafc", text: "",
+  });
+  const conn = layer("graphic", "Mira UI", {
+    style: "connector", x: 160, y: 560, width: 420, height: 160, color: "#38bdf8",
+    connector: { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 }, endCap: "arrow", thickness: 3 },
+  });
+  doc.layers.push(title, marquee, dim, conn);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "paquete-2-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Fuente Caveat.
+  await page.getByRole("button", { name: "Nota UI", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Tipografía" }).selectOption("Caveat");
+
+  // 2. Forma del texto textMarquee.
+  await page.getByRole("button", { name: "Banda UI", exact: true }).click();
+  await inspector.getByLabel("Forma del texto").selectOption("textMarquee");
+
+  // 3. Etiqueta de medida en dimensionLine.
+  await page.getByRole("button", { name: "Cota UI", exact: true }).click();
+  await inspector.getByLabel("Medida o etiqueta").fill("145 mm");
+
+  // 4. Remate target en conector.
+  await page.getByRole("button", { name: "Mira UI", exact: true }).click();
+  await inspector.getByLabel("Remate de final").selectOption("target");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  expect(exported.layers.find((e) => e.name === "Nota UI")?.font).toBe("Caveat");
+  expect(exported.layers.find((e) => e.name === "Banda UI")?.style).toBe("textMarquee");
+  expect(exported.layers.find((e) => e.name === "Cota UI")?.text).toBe("145 mm");
+  expect(exported.layers.find((e) => e.name === "Mira UI")?.connector?.endCap).toBe("target");
+});
+
 
 
 

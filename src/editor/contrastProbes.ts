@@ -79,10 +79,28 @@ export function buildLayerContrastProbes(
   curved: Konva.Shape | undefined,
   styled: Konva.Shape | undefined,
   textNode: Konva.Text | undefined,
+  marqueeNode?: Konva.Text | undefined,
 ): ContrastProbe[] {
   if (!item.text.trim()) return [];
   const hollow = isTextHollow(item);
   const gradientActive = !hollow && hasTextGradient(item);
+  if (marqueeNode) {
+    // La banda repetida ocupa toda la caja visible: muestrea su rectángulo `width × height` contra el fondo real.
+    const box = { x: 0, y: 0, width: item.width, height: item.height };
+    const gradientBox = gradientActive ? box : null;
+    const probe = buildContrastProbe(
+      item,
+      index,
+      marqueeNode,
+      [box],
+      hollow ? textHollowStrokeColor(item) : item.ink,
+      item.fontSize,
+      item.bold,
+      undefined,
+      gradientBox,
+    );
+    return probe ? [probe] : [];
+  }
   if (curved) {
     const transform = curved.getAbsoluteTransform();
     const layout = layoutCurvedText(item);

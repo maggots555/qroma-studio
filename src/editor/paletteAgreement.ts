@@ -1,6 +1,7 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
 import { hasChartTextAnnotations } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
+import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isRatingStarsStyle } from "./ratingStarsGeometry";
 import { matchesPalette } from "./colorHarmony";
@@ -132,6 +133,9 @@ export function paintedColors(item: LayerData): string[] {
     if (isChartStyle(item.style) && hasChartTextAnnotations(item) && item.design?.chartLabelColor) {
       add(item.design.chartLabelColor);
     }
+    if (isDimensionLineStyle(item.style) && item.text.trim()) {
+      add(item.ink);
+    }
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
       add(item.design?.badgeBorderEndColor);
@@ -162,10 +166,12 @@ export function paintedColors(item: LayerData): string[] {
   return colors;
 }
 
-/** Devuelve la fuente solo si la capa dibuja letras. Una forma vacía no gasta una de las dos fuentes. */
+/** Devuelve la fuente solo si la capa dibuja letras (incluye etiquetas de líneas de cota `dimensionLine`). */
 export function paintedFont(item: LayerData) {
   if (!item.visible || !item.text.trim()) return undefined;
-  if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item)) return item.font;
+  if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item) || isDimensionLineStyle(item.style)) {
+    return item.font;
+  }
   return undefined;
 }
 

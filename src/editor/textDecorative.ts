@@ -4,6 +4,7 @@ import { acceptsTextHighlight } from "./textHighlight";
 import { validateTextBalance } from "./textBalance";
 import { validateTextShadowOffsets } from "./textEffects";
 import { validateTextHollow } from "./textHollow";
+import { validateTextMarquee } from "./textMarquee";
 import { validateTextRing } from "./textRing";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
@@ -77,6 +78,7 @@ export function validateTextDesign(
   }
   validateTextBalance(item, index, ctx);
   validateTextHollow(item, index, ctx);
+  validateTextMarquee(item, index, ctx);
   validateTextRing(item, index, ctx);
   validateTextShadowOffsets(item, index, ctx);
 }

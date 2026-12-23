@@ -26,6 +26,7 @@ import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpac
 import { canvasFont } from "./fonts";
 import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
+import { marqueeTextNodeName } from "./TextMarqueeArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
@@ -327,12 +328,13 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         const curved = layerNode.findOne<Konva.Shape>(`.${curvedTextNodeName}`);
         const styled = layerNode.findOne<Konva.Shape>(`.${wordTextNodeName}`);
         const textNode = layerNode.findOne<Konva.Text>(`.${canvasTextNodeName}`);
+        const marqueeNode = layerNode.findOne<Konva.Text>(`.${marqueeTextNodeName}`);
         layer.text = curved
           ? measureCurvedText(curved, item, art, index, curvedWordGlyphs)
           : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
         // El texto decorativo de fondo y el texto usado como máscara rellenada por otra capa omiten contraste de tinta plana.
         if (!decorative && !maskedTextIds.has(item.id)) {
-          probes.push(...buildLayerContrastProbes(item, index, curved, styled, textNode));
+          probes.push(...buildLayerContrastProbes(item, index, curved, styled, textNode, marqueeNode));
         }
       }
       if (layer.text) {
@@ -381,6 +383,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         ...art.find(`.${textExtrusionNodeName}`),
         ...art.find(`.${wordTextNodeName}`),
         ...art.find(`.${curvedTextNodeName}`),
+        ...art.find(`.${marqueeTextNodeName}`),
       ]) node.hide();
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes));

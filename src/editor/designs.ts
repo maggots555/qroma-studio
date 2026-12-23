@@ -57,10 +57,11 @@ export const badgeDesigns = [
   { id: "badgeFold", label: "Esquina doblada" },
 ] as const;
 
-// Los estilos de texto libre permiten elegir entre bloque recto/en arco o sello circular cerrado de 360°.
+// Los estilos de texto libre permiten elegir bloque recto/en arco, sello circular cerrado de 360° o banda repetida.
 export const textDesigns = [
   { id: "plain", label: "Recto o en arco" },
   { id: "textRing", label: "Sello circular 360°" },
+  { id: "textMarquee", label: "Banda repetida" },
 ] as const;
 
 // Los marcos recortan la presentación. La foto original y su máscara de retoque se conservan.

@@ -7,6 +7,7 @@
  */
 
 import { hasBrandArtwork } from "./designs";
+import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import type { LayerData, TemplateDocument } from "./model";
 
 /** Familias WOFF2 de respaldo que Qroma sirve para flechas, viñetas y símbolos editoriales comunes. */
@@ -122,9 +123,11 @@ export function unsupportedGlyphs(text: string): string[] {
   return missing;
 }
 
-/** Indica si una capa dibuja texto visible sujeto a revisión tipográfica. */
+/** Indica si una capa dibuja texto visible sujeto a revisión tipográfica (incluye etiquetas de `dimensionLine`). */
 function isVisibleTextLayer(item: LayerData): boolean {
-  return item.visible && item.text.length > 0 && (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item));
+  return item.visible
+    && item.text.length > 0
+    && (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item) || isDimensionLineStyle(item.style));
 }
 
 /** Aviso estructurado cuando una capa usa caracteres no incluidos en los WOFF2 de Qroma. */

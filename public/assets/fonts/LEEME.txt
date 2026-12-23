@@ -16,6 +16,7 @@ El documento guarda el nombre de siempre. El lienzo dibuja el archivo de esta ca
   IBM Plex Mono              → IBM Plex Mono
   Anton                      → Anton
   Bangers                    → Bangers
+  Caveat                     → Caveat (manuscrita, pesos 400 y 700, @fontsource/caveat 5.2.6)
 
 Cada familia trae peso regular (400) y negrita (700) bajo la licencia SIL Open Font License 1.1, salvo Anton y Bangers que son fuentes display de un solo peso nativo (400) y se reutilizan también al activar negrita. El archivo LICENCIA-<familia>.txt conserva el texto legal correspondiente.
 

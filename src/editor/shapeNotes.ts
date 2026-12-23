@@ -8,7 +8,7 @@ const shoutRatios = bubbleContentRatios("shoutBubble");
 // La primera oración resume el dato esencial para `compacto: true`; las siguientes amplían detalles en `recurso` y modo completo.
 export const shapeNotes: Record<string, string> = {
   arrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
-  connector: "Conector (connect). start/end son 0..1; acepta route (straight, elbow, chamfer, curve), bend (0.1..0.9), curve (-1..1), dash y outlineWidth.",
+  connector: "Conector (connect). start/end 0..1; route, curve, dash, outlineWidth, target.",
   curvedArrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   chevrons: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   ribbon: "Texto aparte.",
@@ -28,6 +28,7 @@ export const shapeNotes: Record<string, string> = {
   arrowThin: "Derecha. Flecha fina ideal para señalizar detalles en carteles e invitaciones.",
   divider: "Separador con rombo (simple: ruleLine). Separador ornamental con rombo central y nodos en los extremos.",
   ruleLine: "Horizontal o vertical; stroke en porcentaje (no píxeles). 100 % = 25 % del lado corto (mín. 2 px, tope el lado corto) y design.lineDash acepta solid, dashed o dotted.",
+  dimensionLine: "Cota (text opcional). Horizontal o vertical; topes y flechas en color, medida en ink.",
   megaphoneIcon: "Derecha; texto aparte.",
   cometIcon: "Cae abajo a la izquierda. Usa design.flip o rotation con pivot center para cambiar su dirección.",
   progressBar: "Progreso. Usa color (y opcionalmente design.gradientFill + design.endColor) para el relleno activo, design.progress (0 a 100 %) para el avance, design.segments (1 a 12, defecto 1 continua) para dividirla en bloques estilo historias, design.trackColor para la pista de fondo y design.frameCut (0 a 50 %, defecto 50 %) para redondear esquinas.",

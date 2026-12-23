@@ -11,6 +11,7 @@ import {
   defaultProgress, defaultProgressBarCut, defaultProgressSegments, defaultTrackColor, isProgressBarStyle, progressBarLimits,
 } from "./progressBarGeometry";
 import { QrCodeFields } from "./QrCodeFields";
+import { DimensionLineFields } from "./DimensionLineFields";
 import { RatingStarsFields } from "./RatingStarsFields";
 
 /**
@@ -64,6 +65,7 @@ export function GraphicFillFields({ item, change, palette }: {
       />
     </>}
     <QrCodeFields item={item} change={change} palette={palette} />
+    <DimensionLineFields item={item} change={change} palette={palette} />
     <RatingStarsFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>

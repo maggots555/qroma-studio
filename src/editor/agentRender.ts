@@ -15,7 +15,7 @@ import {
 } from "./catalogFilters";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
-import { renderContactSheet, renderSeriesContactSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
+import { renderContactSheet, renderSeriesContactSheet, renderSeriesStripSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
@@ -29,7 +29,7 @@ import {
 } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
-import { expandSeriesRecipe, selectSeriesSlides } from "./seriesComposition";
+import { expandSeriesRecipe, selectSeriesSlides, seriesWantsStripPreview } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 export { inspectAgentImages } from "./agentImageInspect";
@@ -366,6 +366,7 @@ export async function measureSeries(
   onlySlides?: readonly number[],
 ) {
   const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
+  const stripPreview = seriesWantsStripPreview(input);
   // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
@@ -418,7 +419,9 @@ export async function measureSeries(
   const preview = includePreview
     ? sheetEntries.length === 1
       ? sheetEntries[0].preview
-      : await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight)
+      : stripPreview
+        ? await renderSeriesStripSheet(sheetEntries, slideWidth, slideHeight)
+        : await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight)
     : undefined;
   return { count: slides.length, totalWarnings, totalIssues, totalInfo, slides, ...(preview ? { preview } : {}) };
 }

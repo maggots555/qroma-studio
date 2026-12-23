@@ -5,6 +5,8 @@ import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { ChartArtwork } from "./ChartArtwork";
 import { isChartStyle } from "./chartGeometry";
+import { DimensionLineArtwork } from "./DimensionLineArtwork";
+import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
@@ -181,6 +183,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
     />;
   }
+  if (isDimensionLineStyle(style)) return <DimensionLineArtwork item={item} />;
   if (isBubbleStyle(style)) {
     // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.
     const rawBorder = badgeBorderProps(item);

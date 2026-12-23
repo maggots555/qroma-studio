@@ -392,3 +392,86 @@ function drawFittedLabelWithSuffix(
   }
   context.fillText(`${label.slice(0, cut)}${ellipsis}${suffix}`, centerX, centerY);
 }
+
+/**
+ * Calcula la distribución de una tira panorámica continua en una sola fila horizontal sin separación
+ * entre láminas (`gap = 0`), pensada para comprobar cruces de borde en carruseles continuos.
+ */
+export function seriesStripSheetLayout(
+  count: number,
+  slideWidth: number,
+  slideHeight: number,
+) {
+  const safeCount = Math.max(1, Math.floor(count));
+  const maxTotalWidth = 2200;
+  const maxImageHeight = 360;
+  const pad = 12;
+  const labelBand = 28;
+  const rawRatio = Math.max(1, slideHeight) / Math.max(1, slideWidth);
+  const targetWidthByTotal = Math.floor((maxTotalWidth - pad * 2) / safeCount);
+  const targetWidthByHeight = Math.floor(maxImageHeight / rawRatio);
+  const imageWidth = Math.max(96, Math.min(340, targetWidthByTotal, targetWidthByHeight));
+  const imageHeight = Math.max(80, Math.round(imageWidth * rawRatio));
+  const width = pad * 2 + safeCount * imageWidth;
+  const height = pad * 2 + imageHeight + labelBand;
+  const cells = Array.from({ length: safeCount }, (_, index) => ({
+    x: pad + index * imageWidth,
+    y: pad,
+    width: imageWidth,
+    height: imageHeight,
+    labelY: pad + imageHeight + labelBand / 2,
+  }));
+  return { width, height, imageWidth, imageHeight, pad, labelBand, cells };
+}
+
+/**
+ * Compone una vista previa PNG (base64 sin prefijo) pegando todas las láminas borde con borde
+ * en una sola tira horizontal con una línea guía punteada sutil sobre cada unión.
+ */
+export async function renderSeriesStripSheet(
+  entries: readonly SeriesContactEntry[],
+  slideWidth: number,
+  slideHeight: number,
+): Promise<string> {
+  if (!entries.length) throw Error("Se necesita al menos una lámina para la tira panorámica.");
+  const layout = seriesStripSheetLayout(entries.length, slideWidth, slideHeight);
+  const images = await Promise.all(entries.map((entry) => decodePreviewImage(entry.preview)));
+  const canvas = surface(layout.width, layout.height);
+  const context = canvas.getContext("2d");
+  if (!context) throw Error("No se pudo preparar la tira panorámica de la serie.");
+
+  context.fillStyle = sheetBg;
+  context.fillRect(0, 0, layout.width, layout.height);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const cell = layout.cells[index];
+    const badge = seriesContactBadge(entry);
+    context.drawImage(images[index], cell.x, cell.y, cell.width, cell.height);
+    if (index > 0) {
+      // Guía punteada tenue en la unión exacta entre láminas para auditar continuidad sin tapar píxeles.
+      context.save();
+      context.strokeStyle = "rgba(15, 23, 42, 0.35)";
+      context.lineWidth = 1;
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.moveTo(cell.x + 0.5, cell.y);
+      context.lineTo(cell.x + 0.5, cell.y + cell.height);
+      context.stroke();
+      context.restore();
+    }
+    context.fillStyle = badge.tone === "warning"
+      ? warningLabelColor
+      : badge.tone === "info"
+        ? infoLabelColor
+        : labelColor;
+    if (badge.suffix) {
+      drawFittedLabelWithSuffix(context, entry.label, badge.suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 8);
+    } else {
+      drawFittedLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 8);
+    }
+  }
+  return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+}

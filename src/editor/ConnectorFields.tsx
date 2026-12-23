@@ -15,7 +15,7 @@ import { NumberField } from "./NumberField";
 import "./ConnectorFields.css";
 
 // Las etiquetas nombran los remates, trazados, patrones y puertos que el lienzo y el MCP guardan en el documento v1.
-const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha" };
+const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha", target: "Mira técnica" };
 const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°", curve: "Curva suave" };
 const dashLabels: Record<ConnectorDash, string> = { solid: "Continua", dashed: "Guiones", dotted: "Punteada" };
 const sideLabels: Record<ConnectorSide, string> = {

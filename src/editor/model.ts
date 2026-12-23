@@ -62,6 +62,7 @@ export const fontNames = [
   "IBM Plex Mono",
   "Anton",
   "Bangers",
+  "Caveat",
 ] as const;
 
 // Los estilos registran posiciones de palabra sobre un texto de referencia. El contenido sigue siendo un solo campo.

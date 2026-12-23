@@ -7771,6 +7771,81 @@ test("el MCP soporta fondo de papel en photoStamp, forma arch, gráficas exactas
   }
 });
 
+test("el MCP soporta fuente Caveat, banda textMarquee, dimensionLine, remate target y serie panorámica continua", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const serie = {
+      name: "Paquete 2 panorámico",
+      base: { type: "blank", width: 1080, height: 1350, color: "#0f172a" },
+      stripPreview: true,
+      panoramic: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Franja continua",
+          set: { style: "plain", x: 760, y: 520, width: 640, height: 70, color: "#ec4899" },
+        },
+      ],
+      slides: [
+        {
+          name: "01-caveat",
+          changes: [
+            {
+              op: "add", kind: "text", name: "Nota Caveat",
+              set: { text: "¡Hecho a mano!", x: 80, y: 120, width: 900, height: 160, font: "Caveat", fontSize: 80, bold: true, ink: "#fef3c7" },
+            },
+            {
+              op: "add", kind: "text", name: "Banda repetida",
+              set: { style: "textMarquee", text: "★ QROMA ★", x: 80, y: 320, width: 900, height: 72, font: "Anton", fontSize: 44, ink: "#facc15" },
+            },
+          ],
+        },
+        {
+          name: "02-cotas-mira",
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Cota horizontal",
+              set: { style: "dimensionLine", x: 160, y: 680, width: 700, height: 46, color: "#38bdf8", ink: "#f8fafc", text: "145 mm", font: "IBM Plex Mono", fontSize: 22 },
+            },
+            {
+              op: "add", kind: "graphic", name: "Conector mira",
+              set: {
+                style: "connector", x: 200, y: 780, width: 420, height: 180, color: "#38bdf8",
+                connector: { start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, endCap: "target", thickness: 3 },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { serie, soloAvisos: true, vistaPrevia: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { count: number; totalIssues: number };
+    expect(measured.count).toBe(2);
+    expect(measured.totalIssues).toBe(0);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { serie } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { directory: string; slides: Array<{ qroma: string }> };
+    dirs.push(composed.directory);
+
+    const doc1 = JSON.parse(strFromU8(unzipSync(await readFile(composed.slides[0].qroma))["template.json"])) as TemplateDocument;
+    const doc2 = JSON.parse(strFromU8(unzipSync(await readFile(composed.slides[1].qroma))["template.json"])) as TemplateDocument;
+    expect(doc1.layers.find((e) => e.name === "Nota Caveat")?.font).toBe("Caveat");
+    expect(doc1.layers.find((e) => e.name === "Banda repetida")?.style).toBe("textMarquee");
+    expect(doc1.layers.find((e) => e.name === "Franja continua")?.x).toBe(760);
+    expect(doc2.layers.find((e) => e.name === "Franja continua")?.x).toBe(-320);
+    expect(doc2.layers.find((e) => e.name === "Cota horizontal")?.style).toBe("dimensionLine");
+    expect(doc2.layers.find((e) => e.name === "Cota horizontal")?.text).toBe("145 mm");
+    expect(doc2.layers.find((e) => e.name === "Conector mira")?.connector?.endCap).toBe("target");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

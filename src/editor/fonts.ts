@@ -30,6 +30,7 @@ const canvasFamilies: Record<LayerData["font"], CanvasFamily> = {
   "IBM Plex Mono": { family: "Qroma IBM Plex Mono", filePrefix: "ibm-plex-mono" },
   Anton: { family: "Qroma Anton", filePrefix: "anton", singleWeight: "400" },
   Bangers: { family: "Qroma Bangers", filePrefix: "bangers", singleWeight: "400" },
+  Caveat: { family: "Qroma Caveat", filePrefix: "caveat" },
 };
 
 /** Traduce el nombre guardado en el anuncio a la familia instalada por Qroma. */
