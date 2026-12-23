@@ -181,6 +181,8 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-garabato-matraz", label: "Garabato con matraz", file: "coleccion/garabato-matraz.webp" },
       { id: "studio-garabato-notas", label: "Garabato con notas", file: "coleccion/garabato-notas.webp" },
       { id: "studio-garabato-telescopio", label: "Garabato con telescopio", file: "coleccion/garabato-telescopio.webp" },
+      { id: "studio-garabato-senalando-derecha", label: "Garabato señalando a la derecha", file: "coleccion/garabato-senalando-derecha.webp" },
+      { id: "studio-garabato-presentando", label: "Garabato presentando", file: "coleccion/garabato-presentando.webp" },
     ],
   },
   // El personaje alto tiene su propia familia para encontrar sus poses junto a las del garabato original.
@@ -202,6 +204,8 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-garabato-alto-estiramiento", label: "Alto estirándose", file: "coleccion/garabato-alto-estiramiento.webp" },
       { id: "studio-garabato-alto-grafica", label: "Alto con gráfica", file: "coleccion/garabato-alto-grafica.webp" },
       { id: "studio-garabato-alto-microscopio", label: "Alto con microscopio", file: "coleccion/garabato-alto-microscopio.webp" },
+      { id: "studio-garabato-alto-senalando-arriba", label: "Alto señalando arriba", file: "coleccion/garabato-alto-senalando-arriba.webp" },
+      { id: "studio-garabato-alto-corazon", label: "Alto ofreciendo un corazón", file: "coleccion/garabato-alto-corazon.webp" },
     ],
   },
   // El moñito rosa identifica al personaje en todas las poses de esta colección.
@@ -223,6 +227,8 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-garabato-monito-plan", label: "Moñito haciendo un plan", file: "coleccion/garabato-monito-plan.webp" },
       { id: "studio-garabato-monito-probeta", label: "Moñito con probeta", file: "coleccion/garabato-monito-probeta.webp" },
       { id: "studio-garabato-monito-temporizador", label: "Moñito con temporizador", file: "coleccion/garabato-monito-temporizador.webp" },
+      { id: "studio-garabato-monito-senalando", label: "Moñito señalando a la derecha", file: "coleccion/garabato-monito-senalando.webp" },
+      { id: "studio-garabato-monito-regalo", label: "Moñito con regalo", file: "coleccion/garabato-monito-regalo.webp" },
     ],
   },
   {
@@ -245,6 +251,11 @@ export const photoSampleGroups: readonly PhotoSampleGroup[] = [
       { id: "studio-marco-instantaneo", label: "Marco de foto instantánea", file: "coleccion/marco-instantaneo.webp" },
       { id: "studio-cinta-adhesiva", label: "Cinta de papel índigo", file: "coleccion/cinta-adhesiva.webp" },
       { id: "studio-confeti", label: "Confeti de papel", file: "coleccion/confeti.webp" },
+      { id: "studio-cinta-kraft", label: "Cinta adhesiva kraft", file: "coleccion/cinta-kraft.webp" },
+      { id: "studio-nota-adhesiva", label: "Nota adhesiva amarilla", file: "coleccion/nota-adhesiva.webp" },
+      { id: "studio-sello-lacre", label: "Sello de lacre rojo", file: "coleccion/sello-lacre.webp" },
+      { id: "studio-clip-metalico", label: "Clip metálico plateado", file: "coleccion/clip-metalico.webp" },
+      { id: "studio-hoja-papel-cuadriculado", label: "Recorte de papel cuadriculado", file: "coleccion/hoja-papel-cuadriculado.webp" },
     ],
   },
   // Recortes fotográficos de estudio con fondo transparente para rubros cotidianos más allá de cómputo y memes.

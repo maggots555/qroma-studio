@@ -583,7 +583,7 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
   await openCurrentEditor(page);
   const tools = page.getByRole("complementary", { name: "Herramientas" });
   const inspector = page.getByRole("complementary", { name: "Propiedades" });
-  const sample = inspector.getByLabel("Imagen de muestra");
+  const sample = inspector.getByRole("combobox", { name: "Imagen de muestra" });
   const image = tools.getByRole("button", { name: "Imagen", exact: true });
   const examples = [
     {
@@ -596,7 +596,7 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
     },
     {
       group: "Garabatos de reacción",
-      count: 40,
+      count: 42,
       files: [
         "garabato-ok", "garabato-llanto", "garabato-amor", "garabato-orgullo", "garabato-flor", "garabato-angelito",
         "garabato-carcajada", "garabato-susto", "garabato-confundido", "garabato-festejo", "garabato-cafecito", "garabato-sueno",
@@ -606,11 +606,12 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
         "garabato-rendicion", "garabato-lectura", "garabato-magia", "garabato-cocina",
         "garabato-agua", "garabato-alcancia", "garabato-calculadora", "garabato-cepillo", "garabato-choque",
         "garabato-equipo", "garabato-lista", "garabato-matraz", "garabato-notas", "garabato-telescopio",
+        "garabato-senalando-derecha", "garabato-presentando",
       ],
     },
     {
       group: "Garabato alto",
-      count: 15,
+      count: 17,
       files: [
         "garabato-alto-letrero", "garabato-alto-megafono", "garabato-alto-asomando",
         "garabato-alto-equilibrio", "garabato-alto-abrazo",
@@ -618,21 +619,29 @@ test("selecciona y comparte recortes de memes, garabatos, comercio y collage", a
         "garabato-alto-linterna", "garabato-alto-baile",
         "garabato-alto-calendario", "garabato-alto-carpeta", "garabato-alto-estiramiento",
         "garabato-alto-grafica", "garabato-alto-microscopio",
+        "garabato-alto-senalando-arriba", "garabato-alto-corazon",
       ],
     },
     {
       group: "Garabato con moñito",
-      count: 15,
+      count: 17,
       files: [
         "garabato-monito-audio", "garabato-monito-chicle", "garabato-monito-avioncito",
         "garabato-monito-rompecabezas", "garabato-monito-pintando", "garabato-monito-plantita",
         "garabato-monito-meditando", "garabato-monito-helado", "garabato-monito-estrellas", "garabato-monito-maleta",
         "garabato-monito-cartera", "garabato-monito-manzana", "garabato-monito-plan",
         "garabato-monito-probeta", "garabato-monito-temporizador",
+        "garabato-monito-senalando", "garabato-monito-regalo",
       ],
     },
     { group: "Comercio y eventos", count: 8, files: ["caja-envio"] },
-    { group: "Detalles para collage", count: 4, files: ["marco-instantaneo"] },
+    {
+      group: "Detalles para collage",
+      count: 9,
+      files: [
+        "marco-instantaneo", "cinta-kraft", "nota-adhesiva", "sello-lacre", "clip-metalico", "hoja-papel-cuadriculado",
+      ],
+    },
     { group: "Gastronomía", count: 4, files: ["hamburguesa-artesanal", "tacos"] },
     { group: "Mascotas", count: 2, files: ["cachorro-feliz"] },
     { group: "Salud, deporte y cultura", count: 6, files: ["estetoscopio", "ramo-flores", "camara-fotografica"] },

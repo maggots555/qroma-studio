@@ -1,5 +1,5 @@
 /**
- * Metadatos semánticos de emoción, tema y orientación visual para los 70 garabatos y los 16 memes del catálogo.
+ * Metadatos semánticos de emoción, tema y orientación visual para los 76 garabatos y los 16 memes del catálogo.
  *
  * Los consumen el filtro de búsqueda (`photoCatalogFilter.ts`), el catálogo compacto y de fichas
  * (`agentComposition.ts`, `agentRender.ts`, `compactCatalog.ts`) y el buscador de imágenes de muestra
@@ -26,11 +26,11 @@ const facingSearchKeywords: Record<PhotoFacing, string> = {
 };
 
 /**
- * Fichas curadas por inspección visual de los 70 garabatos instalados en `photoCatalog.ts`
- * (40 de reacción, 15 de Garabato alto y 15 de Garabato con moñito).
+ * Fichas curadas por inspección visual de los 76 garabatos instalados en `photoCatalog.ts`
+ * (42 de reacción, 17 de Garabato alto y 17 de Garabato con moñito).
  */
 export const garabatoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
-  // Garabatos de reacción (40)
+  // Garabatos de reacción (42)
   "studio-garabato-ok": { facing: "front", tags: ["acuerdo", "aprobacion", "alegria", "positivo", "listo"] },
   "studio-garabato-llanto": { facing: "front", tags: ["tristeza", "decepcion", "llorar", "melancolia", "dolor"] },
   "studio-garabato-amor": { facing: "front", tags: ["amor", "carino", "afecto", "ilusion", "gratitud"] },
@@ -71,8 +71,10 @@ export const garabatoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
   "studio-garabato-matraz": { facing: "front", tags: ["experimento", "ciencia", "prueba", "curiosidad", "descubrimiento"] },
   "studio-garabato-notas": { facing: "front", tags: ["ideas", "organizacion", "estudio", "apuntes", "recordatorio"] },
   "studio-garabato-telescopio": { facing: "right", tags: ["vision", "futuro", "expectativa", "idealizacion", "meta"] },
+  "studio-garabato-senalando-derecha": { facing: "right", tags: ["senalar", "indicacion", "atencion", "guia", "destacar"] },
+  "studio-garabato-presentando": { facing: "right", tags: ["presentacion", "mostrar", "oferta", "bienvenida", "destacar"] },
 
-  // Garabato alto (15)
+  // Garabato alto (17)
   "studio-garabato-alto-letrero": { facing: "front", tags: ["aviso", "mensaje", "anuncio", "presentacion", "titulo"] },
   "studio-garabato-alto-megafono": { facing: "right", tags: ["anuncio", "comunicacion", "alerta", "voz", "difusion"] },
   "studio-garabato-alto-asomando": { facing: "left", tags: ["curiosidad", "timidez", "observacion", "sorpresa", "detalle"] },
@@ -88,8 +90,10 @@ export const garabatoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
   "studio-garabato-alto-estiramiento": { facing: "front", tags: ["alivio", "descanso", "pausa", "energia", "bienestar"] },
   "studio-garabato-alto-grafica": { facing: "front", tags: ["progreso", "datos", "crecimiento", "resultado", "analisis"] },
   "studio-garabato-alto-microscopio": { facing: "left", tags: ["analisis", "detalle", "ciencia", "observacion", "precision"] },
+  "studio-garabato-alto-senalando-arriba": { facing: "front", tags: ["senalar", "arriba", "titulo", "atencion", "destacar"] },
+  "studio-garabato-alto-corazon": { facing: "right", tags: ["amor", "carino", "gratitud", "ofrecer", "detalle"] },
 
-  // Garabato con moñito (15)
+  // Garabato con moñito (17)
   "studio-garabato-monito-audio": { facing: "right", tags: ["comunicacion", "mensaje", "historia", "voz", "charla"] },
   "studio-garabato-monito-chicle": { facing: "front", tags: ["despreocupacion", "calma", "actitud", "pausa", "juego"] },
   "studio-garabato-monito-avioncito": { facing: "right", tags: ["ilusion", "fantasia", "impulso", "envio", "libertad"] },
@@ -105,6 +109,8 @@ export const garabatoMetadata: Readonly<Record<string, PhotoSearchMeta>> = {
   "studio-garabato-monito-plan": { facing: "front", tags: ["plan", "acuerdo", "estrategia", "colaboracion", "proyecto"] },
   "studio-garabato-monito-probeta": { facing: "front", tags: ["experimento", "ciencia", "curiosidad", "prueba", "descubrimiento"] },
   "studio-garabato-monito-temporizador": { facing: "front", tags: ["tiempo", "enfoque", "limite", "productividad", "ritmo"] },
+  "studio-garabato-monito-senalando": { facing: "right", tags: ["senalar", "indicacion", "guia", "atencion", "destacar"] },
+  "studio-garabato-monito-regalo": { facing: "front", tags: ["regalo", "sorpresa", "promocion", "celebracion", "detalle"] },
 };
 
 /**

@@ -2898,7 +2898,7 @@ test("conectores claros, línea divisoria ruleLine y pastillas highlight que res
 
 test("garabatoMetadata cubre el 100 % de los garabatos y potencia la búsqueda por emoción y orientación visual", () => {
   const garabatos = filterCatalogImagesByCategory(photoSamples, "garabatos");
-  assert.equal(garabatos.length, 70);
+  assert.equal(garabatos.length, 76);
 
   // Cobertura total: cada garabato instalado tiene ficha válida y no hay claves huérfanas en garabatoMetadata.
   const installedIds = new Set(photoSamples.map((photo) => photo.id));
@@ -2941,6 +2941,22 @@ test("garabatoMetadata cubre el 100 % de los garabatos y potencia la búsqueda p
   // Conectores de dirección ("mira", "hacia") funcionan junto a otro término sin romper buscar "mira" (mirada) aislado.
   assert.ok(filterCatalogImagesByQuery(garabatos, "hacia izquierda").every((item) => photoMetadataOf(item.id)?.facing === "left"));
   assert.ok(filterCatalogImagesByQuery(photoSamples, "mira").some((item) => item.id === "studio-perrito-mirada-lateral"));
+
+  // Los nuevos garabatos de indicación y presentación aparecen al buscar por intención y dirección.
+  assert.ok(filterCatalogImagesByQuery(garabatos, "senalar derecha").some((item) => item.id === "studio-garabato-senalando-derecha"));
+  assert.ok(filterCatalogImagesByQuery(garabatos, "senalar derecha").some((item) => item.id === "studio-garabato-monito-senalando"));
+  assert.ok(filterCatalogImagesByQuery(garabatos, "arriba frente").some((item) => item.id === "studio-garabato-alto-senalando-arriba"));
+  // Los nuevos recortes de collage están en la categoría `collage` y se encuentran por nombre.
+  const collage = filterCatalogImagesByCategory(photoSamples, "collage");
+  for (const id of [
+    "studio-cinta-kraft",
+    "studio-nota-adhesiva",
+    "studio-sello-lacre",
+    "studio-clip-metalico",
+    "studio-hoja-papel-cuadriculado",
+  ]) {
+    assert.ok(collage.some((item) => item.id === id), `Falta recorte de collage ${id}`);
+  }
 
   // compactCatalogImages conserva facing y tags cuando vienen en la ficha sin inventarlos cuando faltan.
   const compacted = compactCatalogImages([

@@ -4447,14 +4447,14 @@ test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza ca
 test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds en capas giradas", async () => {
   const client = await connectQroma();
   try {
-    // 1. Consulta combinada con los 70 garabatos completos, formas y fuentes en modo compacto cabe bajo 10 KB.
+    // 1. Consulta combinada con los 76 garabatos completos, formas y fuentes en modo compacto cabe bajo 12 KB.
     const combined = await client.callTool({
       name: "qroma_catalogo",
       arguments: { partes: ["fotos", "formas", "fuentes"], categoria: "garabatos", compacto: true },
     });
     expect(combined.isError, JSON.stringify(combined.content)).not.toBe(true);
     const combinedText = (combined.content[0] as { text?: string })?.text ?? "";
-    expect(Buffer.byteLength(combinedText, "utf8")).toBeLessThan(10000);
+    expect(Buffer.byteLength(combinedText, "utf8")).toBeLessThan(12000);
     const combinedData = toolData(combined) as {
       partes: { formas: { styles: { notes: Record<string, { note?: string }> } } };
     };
@@ -5690,14 +5690,14 @@ test("el MCP detecta BUBBLE_OVERLAP y CONNECTOR_CROSSING, iguala tarjetas con fi
 test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos y operaciones en esquema", async () => {
   const client = await connectQroma();
   try {
-    // 1. Consulta combinada de 4 secciones (70 garabatos + formas + fuentes + esquema) queda holgadamente bajo 15 KB.
+    // 1. Consulta combinada de 4 secciones (76 garabatos + formas + fuentes + esquema) queda holgadamente bajo 18 KB.
     const fourParts = await client.callTool({
       name: "qroma_catalogo",
       arguments: { partes: ["fotos", "formas", "fuentes", "esquema"], categoria: "garabatos", compacto: true },
     });
     expect(fourParts.isError, JSON.stringify(fourParts.content)).not.toBe(true);
     const fourBytes = Buffer.byteLength((fourParts.content[0] as { text?: string })?.text ?? "", "utf8");
-    expect(fourBytes).toBeLessThan(15000);
+    expect(fourBytes).toBeLessThan(18000);
 
     // 2. limite en fotos recorta el arreglo e informa total y truncated; omite facing="front" y conserva left/right.
     const limited = await client.callTool({
@@ -5710,7 +5710,7 @@ test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos 
       images: Array<{ id: string; facing?: string; tags?: string[] }>;
     };
     expect(limitedData.images).toHaveLength(12);
-    expect(limitedData.total).toBe(70);
+    expect(limitedData.total).toBe(76);
     expect(limitedData.truncated).toBe(true);
     expect(limitedData.images.every((img) => img.facing !== "front")).toBe(true);
     // Con <= 20 fotos sí conserva tags para ayudar a elegir sin buscar.
