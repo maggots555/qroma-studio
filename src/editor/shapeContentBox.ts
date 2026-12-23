@@ -58,6 +58,8 @@ const shapeContentFractions = {
   blobWave: { x: 0.18, y: 0.22, width: 0.64, height: 0.56 },
   // Círculo editorial a mano: zona central libre dentro del óvalo de marcador para encerrar texto o precios.
   handCircle: { x: 0.14, y: 0.22, width: 0.72, height: 0.56 },
+  // Arco arquitectónico: área útil recta bajo la cúpula semicircular superior.
+  arch: { x: 0.1, y: 0.24, width: 0.8, height: 0.68 },
 } as const satisfies Record<string, NormalizedBox>;
 
 /**

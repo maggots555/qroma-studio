@@ -1105,7 +1105,7 @@ test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en form
   assert.equal(flippedHard.shadowBlur, normalHard.shadowBlur);
 
   // 4. Todas las formas contenedor devuelven una caja segura estrictamente interior que descuenta el borde cómic.
-  assert.equal(contentBoxGraphicStyles.length, 16);
+  assert.equal(contentBoxGraphicStyles.length, 17);
   for (const style of contentBoxGraphicStyles) {
     const shape = layer("graphic", style, {
       style, x: 100, y: 200, width: 200, height: 160,

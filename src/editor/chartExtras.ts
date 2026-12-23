@@ -16,6 +16,20 @@ export const chartLabelMaxLength = 24;
 /** Cantidad máxima de elementos permitidos en series, colores y etiquetas de gráficas. */
 export const chartSeriesMaxItems = 12;
 
+/** Formatos numéricos disponibles para valores mostrados en `barChart` y `sparkline`. */
+export const chartFormats = ["number", "percent", "currency"] as const;
+export type ChartFormat = (typeof chartFormats)[number];
+
+/** Etiquetas en español para el selector de formato numérico en el inspector. */
+export const chartFormatLabels: Record<ChartFormat, string> = {
+  number: "Número (42)",
+  percent: "Porcentaje (42%)",
+  currency: "Moneda ($42)",
+};
+
+/** Límites en píxeles del anuncio para el tamaño manual de etiquetas y valores (`design.chartFontSize`). */
+export const chartFontSizeLimits = { min: 8, max: 64 } as const;
+
 /** Color de texto neutro por defecto para etiquetas y valores fuera de los sectores cuando no se eligió `chartLabelColor`. */
 export const defaultChartLabelColor = "#334155";
 
@@ -78,22 +92,53 @@ export function chartAxisTextColor(item: Pick<LayerData, "design">): string {
 /**
  * Formatea un número de la serie de forma compacta para mostrarlo sobre una barra o un nodo:
  * enteros exactos hasta 999, sufijo `k` para miles y `M` para millones.
+ * Según `format` (`number`, `percent` o `currency`) agrega `%` o `$` conservando el signo negativo delante.
  */
-export function formatChartValue(value: number): string {
-  if (!Number.isFinite(value)) return "0";
+export function formatChartValue(value: number, format: ChartFormat = "number"): string {
+  if (!Number.isFinite(value)) return format === "percent" ? "0%" : format === "currency" ? "$0" : "0";
+  const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
+  let body: string;
   if (abs >= 1_000_000) {
-    const scaled = value / 1_000_000;
-    return `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}M`;
+    const scaled = abs / 1_000_000;
+    body = `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}M`;
+  } else if (abs >= 10_000) {
+    body = `${Math.round(abs / 1_000)}k`;
+  } else if (abs >= 1_000) {
+    const scaled = abs / 1_000;
+    body = `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}k`;
+  } else {
+    body = Number.isInteger(abs) ? String(abs) : Number(abs.toFixed(1)).toString();
   }
-  if (abs >= 10_000) {
-    return `${Math.round(value / 1_000)}k`;
+  if (format === "percent") return `${sign}${body}%`;
+  if (format === "currency") return `${sign}$${body}`;
+  return `${sign}${body}`;
+}
+
+/**
+ * Reparte porcentajes enteros para `donutChart` usando el método de mayor resto (Hamilton),
+ * de modo que los sectores positivos siempre sumen exactamente 100 % sin quedarse en 99 % ni pasar a 101 %.
+ * Los valores en 0 conservan 0 %. En caso de empate exacto se respeta el índice menor para ser determinista.
+ */
+export function largestRemainderPercents(values: readonly number[]): number[] {
+  const safe = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  const total = safe.reduce((sum, v) => sum + v, 0);
+  if (!(total > 0)) return safe.map(() => 0);
+
+  const exact = safe.map((v) => (v / total) * 100);
+  const floors = exact.map((pct) => Math.floor(pct));
+  let remainder = 100 - floors.reduce((sum, pct) => sum + pct, 0);
+
+  // Ordena los índices por su parte fraccionaria descendente para asignar los puntos porcentuales faltantes.
+  const ranked = exact
+    .map((pct, index) => ({ index, frac: pct - floors[index], positive: safe[index] > 0 }))
+    .filter((entry) => entry.positive)
+    .sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : a.index - b.index));
+
+  for (let i = 0; i < remainder && i < ranked.length; i += 1) {
+    floors[ranked[i].index] += 1;
   }
-  if (abs >= 1_000) {
-    const scaled = value / 1_000;
-    return `${Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(1))}k`;
-  }
-  return Number.isInteger(value) ? String(value) : Number(value.toFixed(1)).toString();
+  return floors;
 }
 
 /** Formatea una fracción `0..1` de `donutChart` como porcentaje entero legible (por ejemplo `"44%"`). */

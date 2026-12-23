@@ -38,8 +38,10 @@ export function anchorChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       .describe("Desplazamiento horizontal fino en píxeles del anuncio sumado tras anclar (positivo a la derecha, negativo a la izquierda)."),
     offsetY: z.number().min(-8192).max(8192).optional()
       .describe("Desplazamiento vertical fino en píxeles del anuncio sumado tras anclar (positivo hacia abajo, negativo hacia arriba)."),
+    matchRotation: z.boolean().optional()
+      .describe("Si es true, hereda el ángulo de rotación de la capa de referencia y calcula el anclaje en su marco inclinado (ideal para pies de Polaroid, notas adhesivas y cintas)."),
   })
-    .describe("Ancla a to (outside/inside/edge, word/match/line/zone, fitWidth, gap negativo en outside/edge).")
+    .describe("Ancla a to (outside/inside/edge, word/match/line/zone, fitWidth, matchRotation, gap negativo en outside/edge).")
     .superRefine((change, ctx) => {
       // center solo existe dentro de una referencia y fit solo existe al centrar por dentro.
       if (change.side === "center" && change.place !== "inside") {

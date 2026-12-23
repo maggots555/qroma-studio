@@ -4,7 +4,7 @@ import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
-import { chartLabelMaxLength } from "./chartExtras";
+import { chartFontSizeLimits, chartFormats, chartLabelMaxLength } from "./chartExtras";
 import { chartLimits } from "./chartGeometry";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
@@ -50,7 +50,7 @@ export const layerDesignSchema = z.strictObject({
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
     .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
-  trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas o de la tarjeta con zona de silencio en qrCode (defecto #ffffff).").optional(),
+  trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas, tarjeta con zona de silencio en qrCode (defecto #ffffff) o fondo de papel en marcos fotográficos recortados (no plain, photoPolaroid ni photoFilm).").optional(),
   qrDotStyle: z.enum(qrDotStyles)
     .describe("Estilo visual de los módulos y esquinas (ojos) de un código QR (style qrCode): square (cuadrados clásicos, defecto), rounded (redondeados) o dots (puntos circulares).").optional(),
   qrLogoAssetId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
@@ -170,6 +170,12 @@ export const layerDesignSchema = z.strictObject({
     .optional(),
   chartLabelColor: hex
     .describe("Color hexadecimal para las etiquetas y valores mostrados en una gráfica paramétrica.")
+    .optional(),
+  chartFontSize: number.min(chartFontSizeLimits.min).max(chartFontSizeLimits.max)
+    .describe("Tamaño en píxeles del anuncio (8 a 64) para etiquetas y valores de una gráfica paramétrica. Si se omite, se calcula automáticamente según la caja.")
+    .optional(),
+  chartFormat: z.enum(chartFormats)
+    .describe("Formato numérico de los valores mostrados en barChart y sparkline: number (defecto), percent (agrega %) o currency (agrega $).")
     .optional(),
   chartShowArea: z.boolean()
     .describe("Muestra relleno de área suave bajo la curva en sparkline (defecto true).").optional(),

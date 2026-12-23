@@ -7,6 +7,7 @@ import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
+import { acceptsPhotoFramePaper } from "./photoFramePaper";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isPlainGraphicRect } from "./rectDesign";
 import { acceptsLineDash } from "./ruleLineGeometry";
@@ -141,6 +142,8 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     || item.design?.chartLabels !== undefined
     || item.design?.chartShowValues !== undefined
     || item.design?.chartLabelColor !== undefined
+    || item.design?.chartFontSize !== undefined
+    || item.design?.chartFormat !== undefined
     || item.design?.chartShowArea !== undefined
     || item.design?.chartShowDots !== undefined
     || item.design?.chartSmooth !== undefined
@@ -150,6 +153,8 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     || patch.design?.chartLabels !== undefined
     || patch.design?.chartShowValues !== undefined
     || patch.design?.chartLabelColor !== undefined
+    || patch.design?.chartFontSize !== undefined
+    || patch.design?.chartFormat !== undefined
     || patch.design?.chartShowArea !== undefined
     || patch.design?.chartShowDots !== undefined
     || patch.design?.chartSmooth !== undefined
@@ -161,6 +166,8 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       chartLabels: _cl,
       chartShowValues: _csv,
       chartLabelColor: _clc,
+      chartFontSize: _cfs,
+      chartFormat: _cf,
       chartShowArea: _ca,
       chartShowDots: _cd,
       chartSmooth: _cs,
@@ -178,6 +185,16 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     && !acceptsTextShadowOffsets(target)
   ) {
     const { textShadowOffsetX: _tx, textShadowOffsetY: _ty, textExtrude: _te, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar una foto con fondo de papel a plain, photoPolaroid o photoFilm, limpia trackColor para mantener válido el documento.
+  if (
+    item.kind === "photo"
+    && item.design?.trackColor !== undefined
+    && patch.design?.trackColor === undefined
+    && !acceptsPhotoFramePaper(target)
+  ) {
+    const { trackColor: _paper, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   // Al cambiar un código QR a otro estilo gráfico, limpia sus opciones de puntos y logo central.

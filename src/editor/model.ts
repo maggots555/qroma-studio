@@ -17,6 +17,7 @@ import { validatePhotoStyle } from "./photoStyle";
 import { validateBackdropBlur } from "./backdropBlur";
 import { validateChartDesign } from "./chartGeometry";
 import { validatePhotoFade } from "./photoFade";
+import { validatePhotoFramePaper } from "./photoFramePaper";
 import { validatePhotoShadow } from "./photoShadow";
 import { validatePhotoVignette } from "./photoVignette";
 import { validateShapeBlur } from "./shapeBlur";
@@ -284,6 +285,7 @@ export const documentSchema = z
       validateContainerPadding(item, index, ctx);
       validateRuleLine(item, index, ctx);
       validatePhotoFade(item, index, ctx);
+      validatePhotoFramePaper(item, index, ctx);
       validatePhotoVignette(item, index, ctx);
       validatePhotoShadow(item, index, ctx);
       validateShapeBlur(item, index, ctx);

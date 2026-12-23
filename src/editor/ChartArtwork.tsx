@@ -85,7 +85,8 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           bar.valueText ? (
             <Text
               key={`val-${bar.index}`}
-              x={Math.max(0, Math.min(w - geo.slotWidth, bar.centerX - geo.slotWidth / 2))}
+              // Centra el valor exactamente sobre el eje horizontal de la barra (sin empujar las barras extremas).
+              x={bar.centerX - geo.slotWidth / 2}
               y={Math.max(0, bar.y - geo.valueFontSize * 1.32 - 2)}
               width={geo.slotWidth}
               text={bar.valueText}
@@ -105,7 +106,8 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           bar.label ? (
             <Text
               key={`lbl-${bar.index}`}
-              x={Math.max(0, Math.min(w - geo.slotWidth, bar.centerX - geo.slotWidth / 2))}
+              // Mantiene cada etiqueta centrada con precisión sobre su columna, incluidas la primera y la última.
+              x={bar.centerX - geo.slotWidth / 2}
               y={geo.labelY}
               width={geo.slotWidth}
               text={bar.label}
@@ -150,13 +152,14 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           />
         ))}
         {/* Porcentajes centrados sobre el arco cuando caben dentro del anillo. */}
-        {geo.slices.map((slice) => (
-          slice.insideText ? (
+        {geo.slices.map((slice) => {
+          const insideWidth = Math.max(72, geo.valueFontSize * 4.5);
+          return slice.insideText ? (
             <Text
               key={`donut-in-${slice.index}`}
-              x={slice.insideX - 36}
+              x={slice.insideX - insideWidth / 2}
               y={slice.insideY - geo.valueFontSize * 0.55}
-              width={72}
+              width={insideWidth}
               text={slice.insideText}
               fontFamily={fontFamily}
               fontSize={geo.valueFontSize}
@@ -166,8 +169,8 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               wrap="none"
               listening={false}
             />
-          ) : null
-        ))}
+          ) : null;
+        })}
         {/* Etiquetas radiales externas (permiten envolver en 2 líneas si etiqueta + porcentaje es larga). */}
         {geo.slices.map((slice) => (
           slice.outsideText ? (

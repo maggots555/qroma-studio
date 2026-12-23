@@ -10,6 +10,7 @@ import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorative
 import { photoDuotoneProps, type PhotoDuotone } from "./photoDuotone";
 import { photoFadeProps } from "./photoFade";
 import { photoFrameClip } from "./photoFrame";
+import { photoFramePaperColor } from "./photoFramePaper";
 import { reflectionSettings, renderReflectionSurface } from "./photoReflection";
 import { renderFramedPhotoSurface, renderStickerSurface, type Bitmap } from "./photoRender";
 import { photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps } from "./photoShadow";
@@ -44,6 +45,7 @@ export function PhotoArtwork({
   failed?: boolean;
 }) {
   const clipFunc = photoFrameClip(l);
+  const framePaperColor = photoFramePaperColor(l);
   const decorativeFrame = l.kind === "photo" && isDecorativePhotoFrame(l.style) ? l.style : null;
   const box = image ? photoCropBox(l, image) : null;
   // En Polaroid y película 35 mm encuadra la foto sobre su ventana interior para centrar bien el sujeto.
@@ -150,9 +152,10 @@ export function PhotoArtwork({
       vignette: photoVignette,
       fade: photoFade,
       decorativeFrame,
+      framePaperColor,
     });
   }, [
-    image, stickerSurface, usesFramedBuffer, decorativeFrame, l.width, l.fit,
+    image, stickerSurface, usesFramedBuffer, decorativeFrame, framePaperColor, l.width, l.fit,
     box?.height, box?.x, box?.y, box?.width, box?.imageHeight,
     windowBox?.x, windowBox?.y, windowBox?.width, windowBox?.imageHeight,
     cutoutBox?.x, cutoutBox?.y, cutoutBox?.width, cutoutBox?.imageHeight,
@@ -292,6 +295,15 @@ export function PhotoArtwork({
           clipWidth={openShadowBounds ? undefined : l.width}
           clipHeight={openShadowBounds ? undefined : box.height}
         >
+          {framePaperColor && (
+            // Rellena el marco recortado con color de papel para que la silueta se vea aunque la foto tenga transparencia.
+            <Rect
+              width={l.width}
+              height={box.height}
+              fill={framePaperColor}
+              listening={false}
+            />
+          )}
           {cutoutFrame ? (
             // Alinea la sombra de apoyo con el área interior reservada cuando el borde sticker está activo.
             <Group x={stickerPad} y={stickerPad}>

@@ -13,6 +13,7 @@ import {
   paletteColorLimits, paletteFontLimits, type LayerData, type PaletteAgreement, type TemplateDocument,
 } from "./model";
 import { photoDuotoneProps } from "./photoDuotone";
+import { photoFramePaperColor } from "./photoFramePaper";
 import { photoOverlayProps, photoStickerProps } from "./photoStyle";
 import { defaultTextOutlineColor } from "./textEffects";
 import { hasTextGradient } from "./textGradient";
@@ -68,7 +69,9 @@ export function paintedColors(item: LayerData): string[] {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
   };
   if (item.kind === "photo") {
-    // Una foto por sí sola no entra al acuerdo; si activa duotono, velo, borde, sticker o sombras con color, sí se vigilan.
+    // Una foto por sí sola no entra al acuerdo; si activa fondo de papel, duotono, velo, borde, sticker o sombras con color, sí se vigilan.
+    const paper = photoFramePaperColor(item);
+    if (paper) add(paper);
     const duotone = photoDuotoneProps(item);
     if (duotone) {
       add(duotone.dark);

@@ -9,6 +9,7 @@ import {
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { layerContentBounds, type ContentZoneName } from "./shapeContentBox";
+import { projectRotatedAnchorPatch, unrotatedLocalTarget } from "./anchorRotation";
 import {
   anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox, validateTextSpanSelector,
   type TextSpanSelector,
@@ -226,7 +227,7 @@ export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0 }: {
+  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0, matchRotation = false }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap?: number;
@@ -239,8 +240,9 @@ export function anchorLayerPatch(
     fitWidth?: boolean;
     offsetX?: number;
     offsetY?: number;
+    matchRotation?: boolean;
   },
-): { x: number; y: number; width?: number; height?: number } {
+): { x: number; y: number; width?: number; height?: number; rotation?: number } {
   if (side === "center" && place !== "inside") throw Error("center solo se usa con place inside.");
   if (fit && (place !== "inside" || side !== "center")) {
     throw Error("fit solo se usa con place inside y side center.");
@@ -250,16 +252,20 @@ export function anchorLayerPatch(
   const spanSelector: TextSpanSelector = { word, match, occurrence, line };
   validateTextSpanSelector({ ...spanSelector, zone });
   if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
+  // Con matchRotation activo, resuelve la caja dentro del marco local sin rotar de `target` y al final proyecta el giro.
+  const useLocalRotatedFrame = matchRotation && !isConnector(target);
+  const measureTarget = useLocalRotatedFrame ? unrotatedLocalTarget(target) : target;
+  const measureItem = useLocalRotatedFrame ? { ...item, rotation: 0 } : item;
   const resolved = isConnector(target) && !hasTextSpanSelector(spanSelector) && zone === undefined
     ? { box: layerSelectionBounds([target], layers)! }
-    : referenceSpanBox(target, { ...spanSelector, place, zone });
+    : referenceSpanBox(measureTarget, { ...spanSelector, place, zone });
   const { box, localWidth } = resolved;
   const sizedWidth = fitWidth
-    ? anchorSpanTargetWidth({ item, target, targetBox: box, localSpanWidth: localWidth, place, side, gap })
+    ? anchorSpanTargetWidth({ item: measureItem, target: measureTarget, targetBox: box, localSpanWidth: localWidth, place, side, gap })
     : undefined;
-  const effectiveItem = sizedWidth !== undefined ? { ...item, width: sizedWidth } : item;
+  const effectiveItem = sizedWidth !== undefined ? { ...measureItem, width: sizedWidth } : measureItem;
   const base = fit
-    ? insetBox(item, box, gap)
+    ? insetBox(measureItem, box, gap)
     : place === "inside"
       ? {
         ...insetOrigin(effectiveItem, box, side, gap),
@@ -274,8 +280,12 @@ export function anchorLayerPatch(
           ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
           ...(sizedWidth !== undefined && { width: sizedWidth }),
         };
-  // Suma el desfase fino opcional en píxeles del anuncio sin alterar el tamaño ajustado por fit/fitWidth.
-  return offsetX || offsetY ? { ...base, x: base.x + offsetX, y: base.y + offsetY } : base;
+  // Suma el desfase fino opcional en píxeles antes de rotar (en modo local) o en ejes del anuncio (sin rotación heredada).
+  const shifted = offsetX || offsetY ? { ...base, x: base.x + offsetX, y: base.y + offsetY } : base;
+  if (useLocalRotatedFrame) {
+    return projectRotatedAnchorPatch(target, shifted);
+  }
+  return matchRotation ? { ...shifted, rotation: target.rotation ?? 0 } : shifted;
 }
 
 export type PhraseMeasure = {

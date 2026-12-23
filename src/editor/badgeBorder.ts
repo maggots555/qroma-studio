@@ -73,6 +73,7 @@ export const borderedGraphicStyles = new Set<LayerData["style"]>([
   "hexagon",
   "tapeStrip",
   "quoteMarks",
+  "arch",
 ]);
 
 /** Indica si una forma vectorial del catálogo (reacción, infografía, editorial o geométrica rellena) pinta borde cómic. */

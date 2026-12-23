@@ -140,13 +140,19 @@ export function barChartGeometry(
   const barWidth = Math.max(4, (w - gap * (count - 1)) / count);
   const slotWidth = Math.max(barWidth, barWidth + gap * 0.8);
 
-  // Dimensiona tipografía proporcional a la caja y al ancho de cada columna para evitar desbordes.
+  // Dimensiona tipografía con el tamaño manual si se eligió (`chartFontSize`) o proporcional a la caja y columna.
+  const customFontSize = item.design?.chartFontSize;
   const valueFontSize = showValues
-    ? Math.max(10, Math.min(22, Math.round(Math.min(h * 0.085, slotWidth * 0.36))))
+    ? (customFontSize !== undefined
+      ? Math.round(customFontSize)
+      : Math.max(10, Math.min(22, Math.round(Math.min(h * 0.085, slotWidth * 0.36)))))
     : 0;
   const labelFontSize = hasLabels
-    ? Math.max(10, Math.min(20, Math.round(Math.min(h * 0.08, slotWidth * 0.34))))
+    ? (customFontSize !== undefined
+      ? Math.max(8, Math.round(customFontSize * 0.92))
+      : Math.max(10, Math.min(20, Math.round(Math.min(h * 0.08, slotWidth * 0.34)))))
     : 0;
+  const valueFormat = item.design?.chartFormat ?? "number";
 
   // Reserva bandas superior e inferior solo cuando hay valores o etiquetas activas; si no, conserva las medidas previas.
   const baselineThickness = Math.max(2, Math.min(4, Math.round(h * 0.015)));
@@ -185,7 +191,7 @@ export function barChartGeometry(
       highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labels?.[index]?.trim() ?? "",
-      valueText: showValues ? formatChartValue(value) : "",
+      valueText: showValues ? formatChartValue(value, valueFormat) : "",
       centerX: index * (barWidth + gap) + barWidth / 2,
       trackY: topPad,
       trackHeight: plotHeight,
@@ -279,12 +285,18 @@ export function sparklineGeometry(
   const dotRadius = showDots ? Math.max(3.5, strokeWidth * 1.35) : 0;
 
   const slotWidth = Math.max(24, w / Math.max(1, values.length));
+  const customFontSize = item.design?.chartFontSize;
   const valueFontSize = showValues
-    ? Math.max(10, Math.min(20, Math.round(Math.min(h * 0.085, slotWidth * 0.36))))
+    ? (customFontSize !== undefined
+      ? Math.round(customFontSize)
+      : Math.max(10, Math.min(20, Math.round(Math.min(h * 0.085, slotWidth * 0.36)))))
     : 0;
   const labelFontSize = hasLabels
-    ? Math.max(10, Math.min(18, Math.round(Math.min(h * 0.08, slotWidth * 0.34))))
+    ? (customFontSize !== undefined
+      ? Math.max(8, Math.round(customFontSize * 0.92))
+      : Math.max(10, Math.min(18, Math.round(Math.min(h * 0.08, slotWidth * 0.34)))))
     : 0;
+  const valueFormat = item.design?.chartFormat ?? "number";
   const valueBand = showValues ? Math.round(valueFontSize * 1.45) + Math.ceil(dotRadius * 1.2) + 4 : 0;
   const labelGap = hasLabels ? Math.ceil(dotRadius * 1.5) + 6 : 0;
   const labelBand = hasLabels ? Math.round(labelFontSize * 1.35) + labelGap : 0;
@@ -311,7 +323,7 @@ export function sparklineGeometry(
       highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labels?.[index]?.trim() ?? "",
-      valueText: showValues ? formatChartValue(value) : "",
+      valueText: showValues ? formatChartValue(value, valueFormat) : "",
     };
   });
 
@@ -371,6 +383,8 @@ export function validateChartDesign(
     : design.chartLabels !== undefined ? "chartLabels"
     : design.chartShowValues !== undefined ? "chartShowValues"
     : design.chartLabelColor !== undefined ? "chartLabelColor"
+    : design.chartFontSize !== undefined ? "chartFontSize"
+    : design.chartFormat !== undefined ? "chartFormat"
     : design.chartShowArea !== undefined ? "chartShowArea"
     : design.chartShowDots !== undefined ? "chartShowDots"
     : design.chartSmooth !== undefined ? "chartSmooth"

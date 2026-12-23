@@ -25,6 +25,7 @@ export const generalGraphicStyles = [
   "coffeeIcon",
   "bookIcon",
   "arrowThin",
+  "arch",
 ] as const;
 
 export type GeneralGraphicStyle = (typeof generalGraphicStyles)[number];
@@ -156,5 +157,13 @@ export const generalGraphics: Record<GeneralGraphicStyle, GeneralGraphic> = {
     width: 132,
     height: 36,
     path: "M0 15H118L104 4L109 0L132 18L109 36L104 32L118 21H0Z",
+  },
+  arch: {
+    name: "Arco arquitectónico",
+    group: "Editorial",
+    width: 100,
+    height: 120,
+    // Cúpula semicircular superior y laterales rectos con base plana para marcos de galería y portadas.
+    path: "M0 50A50 50 0 0 1 100 50V120H0Z",
   },
 };

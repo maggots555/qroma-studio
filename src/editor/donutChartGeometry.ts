@@ -5,7 +5,7 @@ import {
   contrastInkOnHex,
   customChartColors,
   effectiveChartLabels,
-  formatDonutPercent,
+  largestRemainderPercents,
 } from "./chartExtras";
 import { defaultChartTrackColor, effectiveChartValues } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
@@ -187,8 +187,17 @@ export function donutChartGeometry(
   const thicknessPct = Math.max(8, Math.min(arcLimits.arcThickness.max, item.design?.arcThickness ?? defaultDonutThickness));
   const innerRadius = Math.max(0, outerRadius * (1 - thicknessPct / 100));
   const ringThickness = Math.max(0, outerRadius - innerRadius);
-  const labelFontSize = hasLabels ? Math.max(11, Math.min(17, Math.round(minSide * 0.045))) : 0;
-  const valueFontSize = showValues ? Math.max(10, Math.min(18, Math.round(Math.min(ringThickness * 0.42, minSide * 0.052)))) : 0;
+  const customFontSize = item.design?.chartFontSize;
+  const labelFontSize = hasLabels
+    ? (customFontSize !== undefined
+      ? Math.round(customFontSize)
+      : Math.max(11, Math.min(17, Math.round(minSide * 0.045))))
+    : 0;
+  const valueFontSize = showValues
+    ? (customFontSize !== undefined
+      ? Math.round(customFontSize)
+      : Math.max(10, Math.min(18, Math.round(Math.min(ringThickness * 0.42, minSide * 0.052)))))
+    : 0;
   const axisTextColor = chartAxisTextColor(item);
 
   const trackColor = item.design?.trackColor ?? defaultChartTrackColor;
@@ -202,6 +211,8 @@ export function donutChartGeometry(
   // 0° arranca arriba (las 12 en punto = -π/2 en Canvas); `design.angle` gira en sentido horario.
   const startOffsetRad = ((item.design?.angle ?? 0) - 90) * (Math.PI / 180);
 
+  // Calcula porcentajes enteros por método de mayor resto para que la suma de sectores positivos sea siempre 100 %.
+  const roundedPercents = showValues ? largestRemainderPercents(values) : [];
   const slices: DonutSlice[] = [];
   if (total > 0) {
     let cursor = startOffsetRad;
@@ -223,7 +234,7 @@ export function donutChartGeometry(
       const path = annularSectorPath(cx, cy, outerRadius, innerRadius, startAngle, endAngle);
       const color = sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted, customColors);
       const label = labels?.[index]?.trim() ?? "";
-      const percentText = showValues ? formatDonutPercent(fraction) : "";
+      const percentText = showValues ? `${roundedPercents[index]}%` : "";
 
       // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, con contraste automático.
       const midRadius = innerRadius + ringThickness * 0.5;

@@ -18,6 +18,7 @@ import { BubbleFields } from "./BubbleFields";
 import { CardFitControl } from "./CardFitControl";
 import { FlipFields } from "./FlipFields";
 import { PhotoBorderFields } from "./PhotoBorderFields";
+import { PhotoFramePaperField } from "./PhotoFramePaperField";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
@@ -158,7 +159,11 @@ function PhotoFrameFields({ item, change, palette }: FieldProps) {
       Marco de imagen
       <select value={style} onChange={(event) => {
         const frame = photoFrames.find(({ id }) => id === event.target.value);
-        if (frame) change({ style: frame.id });
+        if (!frame) return;
+        // Limpia ajustes incompatibles (como trackColor de fondo de papel) al pasar a plain, Polaroid o película.
+        const design = patchBadgeDesign(item, { style: frame.id });
+        const hasDesign = Boolean(design && Object.keys(design).length);
+        change({ style: frame.id, ...(design ? { design: hasDesign ? design : undefined } : {}) });
       }}>
         {photoFrames.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
       </select>
@@ -166,6 +171,7 @@ function PhotoFrameFields({ item, change, palette }: FieldProps) {
     {adjustable && <DesignRange label="Tamaño de las esquinas" {...designLimits.frameCut}
       value={item.design?.frameCut ?? 18} unit=" %"
       onChange={(frameCut) => change({ design: { ...item.design, frameCut } })} />}
+    <PhotoFramePaperField item={item} change={change} palette={palette} />
     <PhotoBorderFields item={item} change={change} palette={palette} />
   </>;
 }

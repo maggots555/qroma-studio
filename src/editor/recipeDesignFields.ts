@@ -64,7 +64,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
+  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartFontSize", "chartFormat", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -409,17 +409,18 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     caption: "caption", pie: "caption", leyenda: "caption", nota: "caption",
   };
   if (hinted === "anchor") {
-    for (const key of ["to", "word", "match", "occurrence", "line", "zone", "side", "gap", "place", "fit", "fitWidth", "offsetX", "offsetY"] as const) {
+    for (const key of ["to", "word", "match", "occurrence", "line", "zone", "side", "gap", "place", "fit", "fitWidth", "offsetX", "offsetY", "matchRotation"] as const) {
       if (next[key] === undefined && set[key] !== undefined) {
         next[key] = set[key];
         delete set[key];
       }
     }
-    // Acepta alias frecuentes en español o inglés para frase, renglón y ajuste de ancho en anchor.
-    const anchorFieldAliases: Array<[string, "match" | "line" | "fitWidth"]> = [
+    // Acepta alias frecuentes en español o inglés para frase, renglón, ajuste de ancho y rotación heredada en anchor.
+    const anchorFieldAliases: Array<[string, "match" | "line" | "fitWidth" | "matchRotation"]> = [
       ["frase", "match"], ["phrase", "match"], ["texto", "match"],
       ["renglon", "line"], ["renglón", "line"], ["linea", "line"], ["línea", "line"],
       ["matchWidth", "fitWidth"], ["ajustarAncho", "fitWidth"], ["igualarAncho", "fitWidth"],
+      ["heredarRotacion", "matchRotation"], ["heredarRotación", "matchRotation"], ["igualarRotacion", "matchRotation"], ["igualarRotación", "matchRotation"],
     ];
     for (const [alias, canonical] of anchorFieldAliases) {
       if (next[canonical] === undefined && next[alias] !== undefined) {

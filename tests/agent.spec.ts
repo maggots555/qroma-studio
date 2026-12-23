@@ -7655,6 +7655,122 @@ test("el MCP dibuja QR personalizado con módulos dots/rounded y logo central en
   }
 });
 
+test("el MCP soporta fondo de papel en photoStamp, forma arch, gráficas exactas al 100 %, anchor matchRotation y contorno legible", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Paquete 3 mejoras MCP",
+      base: { type: "blank", width: 1080, height: 1350, color: "#fff7e6" },
+      changes: [
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular cómic",
+          set: {
+            text: "¡AJUSTE RÁPIDO!",
+            x: 64, y: 72, width: 952, height: 120,
+            font: "Bangers", fontSize: 104, align: "center", ink: "#facc15",
+            design: { textOutlineWidth: 7, textOutlineColor: "#141414" },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Arco editorial",
+          set: {
+            style: "arch", x: 64, y: 220, width: 420, height: 460, color: "#1f1016",
+            design: { gradientFill: true, endColor: "#6d28d9", angle: 90, badgeBorderWidth: 4, badgeBorderColor: "#f3d5a5" },
+          },
+        },
+        {
+          op: "add",
+          kind: "photo",
+          name: "Estampilla papel",
+          set: {
+            assetId: "studio-ramo-flores", style: "photoStamp",
+            x: 114, y: 270, width: 320, height: 360, fit: "contain",
+            design: { trackColor: "#f6f1e7" },
+          },
+        },
+        {
+          op: "add",
+          kind: "photo",
+          name: "Polaroid inclinada",
+          set: {
+            assetId: "studio-taza-cafe", style: "photoPolaroid",
+            x: 560, y: 230, width: 400, height: 450, fit: "contain", rotation: -7, pivot: "center",
+          },
+        },
+        {
+          op: "add",
+          kind: "text",
+          name: "Pie rotado",
+          set: {
+            text: "Café inclinado", x: 0, y: 0, width: 260, height: 42,
+            font: "Lora", fontSize: 22, bold: true, align: "center", ink: "#2c2017",
+          },
+        },
+        {
+          op: "anchor",
+          layer: "Pie rotado",
+          to: "Polaroid inclinada",
+          zone: "caption",
+          place: "inside",
+          side: "center",
+          fit: true,
+          gap: 4,
+          matchRotation: true,
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Barras moneda",
+          set: {
+            style: "barChart", x: 64, y: 740, width: 952, height: 240, color: "#2563eb",
+            design: {
+              chartValues: [76, 58, 15], chartLabels: ["A", "B", "C"],
+              chartShowValues: true, chartFormat: "currency", chartFontSize: 18,
+              chartLabelColor: "#0f172a", trackColor: "#cbd5e1",
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Dona exacta",
+          set: {
+            style: "donutChart", x: 310, y: 1010, width: 460, height: 270, color: "#0d9488",
+            design: { chartValues: [76, 58, 64], chartLabels: ["Dibujos", "Tech", "Otros"], chartShowValues: true, chartFontSize: 16 },
+          },
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { warnings: Array<{ code: string; layer: string }> };
+    // El contorno negro de 7 px a 104 px debe evitar LOW_CONTRAST.
+    expect(measured.warnings.filter((w) => w.code === "LOW_CONTRAST")).toEqual([]);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((e) => e.name === "Arco editorial")?.style).toBe("arch");
+    expect(savedDoc.layers.find((e) => e.name === "Estampilla papel")?.design?.trackColor).toBe("#f6f1e7");
+    expect(savedDoc.layers.find((e) => e.name === "Pie rotado")?.rotation).toBe(-7);
+    expect(savedDoc.layers.find((e) => e.name === "Barras moneda")?.design?.chartFormat).toBe("currency");
+    expect(savedDoc.layers.find((e) => e.name === "Barras moneda")?.design?.chartFontSize).toBe(18);
+    expect(savedDoc.layers.find((e) => e.name === "Dona exacta")?.design?.chartFontSize).toBe(16);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

@@ -27,6 +27,8 @@ export type ContrastFixAdvice = {
   largeTextWithBold?: boolean;
   /** Presente con valor 1 cuando la opacidad menor a 1 causó el fallo y subirla a 1 cumple el mínimo actual. */
   recommendedOpacity?: number;
+  /** Grosor mínimo sugerido (px) cuando el color del contorno sí contrasta pero su trazo quedó muy delgado. */
+  recommendedOutlineWidth?: number;
   /** Pista corta en español que explica el ajuste más directo para resolver el aviso. */
   hint?: string;
 };
@@ -53,6 +55,8 @@ export function contrastFixAdvice({
   bold,
   opacity,
   fullOpacityPasses,
+  outlineFixesContrast,
+  minOutlineWidth,
 }: {
   ratio: number;
   minimum: number;
@@ -60,10 +64,16 @@ export function contrastFixAdvice({
   bold: boolean;
   opacity: number;
   fullOpacityPasses?: boolean;
+  outlineFixesContrast?: boolean;
+  minOutlineWidth?: number;
 }): ContrastFixAdvice {
   const advice: ContrastFixAdvice = {};
   const canFixWithOpacity = opacity < 1 && Boolean(fullOpacityPasses);
   if (canFixWithOpacity) advice.recommendedOpacity = 1;
+  const canFixWithOutline = Boolean(outlineFixesContrast && minOutlineWidth !== undefined);
+  if (canFixWithOutline && minOutlineWidth !== undefined) {
+    advice.recommendedOutlineWidth = Math.ceil(minOutlineWidth);
+  }
 
   // Si el contraste ya alcanza 3:1 pero se exigió 4.5:1 (texto normal), cruzar el umbral de texto grande resuelve el aviso.
   const canPassAsLarge = minimum === contrastMinimums.body && ratio >= contrastMinimums.large;
@@ -72,7 +82,9 @@ export function contrastFixAdvice({
     if (!bold && fontSize >= boldLargeTextPx) advice.largeTextWithBold = true;
   }
 
-  if (canFixWithOpacity && advice.largeTextFontSize !== undefined) {
+  if (canFixWithOutline && advice.recommendedOutlineWidth !== undefined) {
+    advice.hint = `El contorno actual sí contrasta con el fondo: subir textOutlineWidth a ≥${advice.recommendedOutlineWidth} px resuelve el aviso con estos mismos colores.`;
+  } else if (canFixWithOpacity && advice.largeTextFontSize !== undefined) {
     const suffix = bold ? " (en negrita)" : "";
     advice.hint = `Subir la opacidad a 1 resuelve el contraste con los mismos colores; también alcanza 3:1 si sube a texto grande (≥${advice.largeTextFontSize} px${suffix}).`;
   } else if (canFixWithOpacity) {
@@ -92,9 +104,15 @@ export function minimumReadableContrast(fontSize: number, bold: boolean) {
   return large ? contrastMinimums.large : contrastMinimums.body;
 }
 
+/** Grosor mínimo de contorno (px) para que el borde se considere un soporte real de contraste frente al fondo. */
+export function minimumOutlineWidth(fontSize: number) {
+  // 6 % del tamaño de letra (mín. 2 px) rechaza bordes finos en títulos pero reconoce trazos gruesos de cómic o póster.
+  return Math.max(2, fontSize * 0.06);
+}
+
 /** Un contorno fino no salva un relleno que se confunde con el fondo. Solo cuenta si forma un borde visible. */
 export function outlineHelps(width: number, fontSize: number) {
-  return width >= Math.max(2, fontSize * 0.08);
+  return width >= minimumOutlineWidth(fontSize);
 }
 
 /** Reparte puntos por el centro del renglón, donde están las letras y no el aire del interlineado. */
@@ -193,7 +211,9 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     const useOutline = outline !== null && outlineHelps(probe.outlineWidth ?? 0, probe.fontSize);
     const ratios: number[] = [];
     const fullOpacityRatios: number[] = [];
+    const outlineCandidateRatios: number[] = [];
     const checkFullOpacity = probe.opacity < 1;
+    const hasThinOutline = outline !== null && !useOutline && (probe.outlineWidth ?? 0) > 0;
     for (let pointIndex = 0; pointIndex < probe.points.length; pointIndex += 1) {
       const point = probe.points[pointIndex];
       const x = Math.round(point.x);
@@ -209,6 +229,10 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
         : 0;
       // Si el contorno es grueso, basta con que el borde o el relleno se distingan del fondo.
       ratios.push(Math.max(fill, edge));
+      if (hasThinOutline && outline) {
+        const candidateEdge = contrastRatio(blend(outline, background, probe.opacity), background);
+        outlineCandidateRatios.push(Math.max(fill, candidateEdge));
+      }
       if (checkFullOpacity) {
         const fullFill = contrastRatio(pointInk, background);
         const fullEdge = useOutline && outline ? contrastRatio(outline, background) : 0;
@@ -221,6 +245,7 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     const current = worst.get(probe.index);
     if (current && current.ratio <= ratio) continue;
     const fullOpacityPasses = checkFullOpacity && unreadRatio(fullOpacityRatios, minimum, isGradient) === null;
+    const outlineFixesContrast = hasThinOutline && unreadRatio(outlineCandidateRatios, minimum, isGradient) === null;
     const advice = contrastFixAdvice({
       ratio,
       minimum,
@@ -228,6 +253,8 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
       bold: probe.bold,
       opacity: probe.opacity,
       fullOpacityPasses,
+      outlineFixesContrast,
+      minOutlineWidth: outlineFixesContrast ? minimumOutlineWidth(probe.fontSize) : undefined,
     });
     worst.set(probe.index, {
       layer: probe.layer,

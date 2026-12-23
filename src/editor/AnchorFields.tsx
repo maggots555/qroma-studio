@@ -30,7 +30,7 @@ export function AnchorFields({
 }: {
   item: LayerData;
   layers: readonly LayerData[];
-  onMove: (patch: { x: number; y: number; width?: number; height?: number }) => void;
+  onMove: (patch: { x: number; y: number; width?: number; height?: number; rotation?: number }) => void;
 }) {
   const others = layers.filter((layer) => layer.id !== item.id && layer.visible);
   const [targetId, setTargetId] = useState(others[0]?.id ?? "");
@@ -41,6 +41,7 @@ export function AnchorFields({
   const [offsetY, setOffsetY] = useState(0);
   const [fit, setFit] = useState(false);
   const [fitWidth, setFitWidth] = useState(false);
+  const [matchRotation, setMatchRotation] = useState(false);
   // Guarda "" (toda la capa), un índice de palabra ("0", "1"...) o un renglón ("line:0", "line:1"...).
   const [word, setWord] = useState("");
   const [phrase, setPhrase] = useState("");
@@ -106,6 +107,7 @@ export function AnchorFields({
       fitWidth: effectiveFitWidth,
       offsetX,
       offsetY,
+      matchRotation,
     }));
   }
 
@@ -186,6 +188,14 @@ export function AnchorFields({
           Igualar ancho
         </label>
       )}
+      <label className="check" title="Hereda la inclinación de la capa de referencia y calcula la posición dentro de su marco rotado.">
+        <input
+          type="checkbox"
+          checked={matchRotation}
+          onChange={(event) => setMatchRotation(event.target.checked)}
+        />
+        Seguir inclinación
+      </label>
       {words.length > 0 && (
         <>
           <label>

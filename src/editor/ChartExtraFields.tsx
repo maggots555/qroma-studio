@@ -2,13 +2,18 @@ import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
 import {
   chartAxisTextColor,
+  chartFontSizeLimits,
+  chartFormatLabels,
+  chartFormats,
   customChartColors,
   formatChartLabelsInput,
   hasChartTextAnnotations,
   parseChartLabelsInput,
   seedChartColorsForSeries,
+  type ChartFormat,
 } from "./chartExtras";
-import { effectiveChartValues } from "./chartGeometry";
+import { effectiveChartValues, isDonutChartStyle } from "./chartGeometry";
+import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
 import "./ChartExtraFields.css";
@@ -89,6 +94,54 @@ export function ChartExtraFields({
       </label>
       {showAnnotations && (
         <>
+          {design?.chartShowValues && !isDonutChartStyle(item.style) && (
+            <label>
+              Formato de valores
+              <select
+                aria-label="Formato de valores"
+                value={design?.chartFormat ?? "number"}
+                onChange={(event) => {
+                  const next = event.target.value as ChartFormat;
+                  const { chartFormat: _drop, ...rest } = design ?? {};
+                  if (next === "number") {
+                    change({ design: Object.keys(rest).length ? rest : undefined });
+                    return;
+                  }
+                  change({ design: { ...rest, chartFormat: next } });
+                }}
+              >
+                {chartFormats.map((fmt) => (
+                  <option key={fmt} value={fmt}>{chartFormatLabels[fmt]}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={design?.chartFontSize !== undefined}
+              onChange={(event) => {
+                const { chartFontSize: _drop, ...rest } = design ?? {};
+                if (!event.target.checked) {
+                  change({ design: Object.keys(rest).length ? rest : undefined });
+                  return;
+                }
+                change({ design: { ...rest, chartFontSize: 16 } });
+              }}
+            />
+            Tamaño fijo de etiquetas
+          </label>
+          {design?.chartFontSize !== undefined && (
+            <DesignRange
+              label="Tamaño de etiquetas"
+              min={chartFontSizeLimits.min}
+              max={chartFontSizeLimits.max}
+              step={1}
+              value={Math.round(design.chartFontSize)}
+              unit=" px"
+              onChange={(chartFontSize) => change({ design: { ...design, chartFontSize } })}
+            />
+          )}
           <label className="color-line">
             Color de etiquetas
             <input

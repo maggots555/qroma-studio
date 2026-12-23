@@ -5679,6 +5679,67 @@ test("inspector permite configurar QR vectorial, marcos photoPolaroid/photoFilm 
   expect(savedTitle.design?.textShadowOffsetY).toBe(14);
 });
 
+test("inspector permite activar fondo de papel en photoStamp, formato y tamaño en gráficas y seguir inclinación en anchor", async ({ page }) => {
+  const doc = blank("Paquete 3 mejoras UI", 1080, 1350, "#fff7e6");
+  const photo = layer("photo", "Estampilla UI", {
+    style: "photoStamp", x: 100, y: 100, width: 320, height: 360, assetId: null, fit: "contain",
+  });
+  const chart = layer("graphic", "Barras UI", {
+    style: "barChart", x: 100, y: 520, width: 880, height: 260, color: "#2563eb",
+    design: { chartValues: [40, 80, 120], chartShowValues: true },
+  });
+  const tilted = layer("photo", "Polaroid UI", {
+    style: "photoPolaroid", x: 560, y: 120, width: 360, height: 400, rotation: -6, assetId: null,
+  });
+  const caption = layer("text", "Pie UI", {
+    x: 100, y: 900, width: 280, height: 44, text: "Nota", font: "Lora", fontSize: 22, ink: "#1f2937",
+  });
+  doc.layers.push(photo, chart, tilted, caption);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "paquete-3-mejoras.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Activar fondo de papel en el marco photoStamp.
+  await page.getByRole("button", { name: "Estampilla UI", exact: true }).click();
+  await inspector.getByRole("checkbox", { name: "Fondo de papel del marco" }).check();
+  await inspector.getByLabel("Color del papel").fill("#faf3e0");
+
+  // 2. Configurar formato de moneda y tamaño fijo de etiquetas en barChart.
+  await page.getByRole("button", { name: "Barras UI", exact: true }).click();
+  await inspector.getByLabel("Formato de valores").selectOption("currency");
+  await inspector.getByRole("checkbox", { name: "Tamaño fijo de etiquetas" }).check();
+  await inspector.getByRole("slider", { name: "Tamaño de etiquetas" }).fill("20");
+
+  // 3. Anclar pie a la Polaroid inclinada heredando su rotación (-6°).
+  await page.getByRole("button", { name: "Pie UI", exact: true }).click();
+  await inspector.getByText("Transformación", { exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Capa de referencia" }).selectOption(tilted.id);
+  await inspector.getByRole("combobox", { name: "Lugar del anclaje" }).selectOption("inside");
+  await inspector.getByRole("combobox", { name: "Lado del anclaje" }).selectOption("center");
+  await inspector.getByRole("combobox", { name: "Zona interior de referencia" }).selectOption("caption");
+  await inspector.getByRole("checkbox", { name: "Seguir inclinación" }).check();
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  expect(exported.layers.find((e) => e.name === "Estampilla UI")?.design?.trackColor).toBe("#faf3e0");
+  expect(exported.layers.find((e) => e.name === "Barras UI")?.design?.chartFormat).toBe("currency");
+  expect(exported.layers.find((e) => e.name === "Barras UI")?.design?.chartFontSize).toBe(20);
+  expect(exported.layers.find((e) => e.name === "Pie UI")?.rotation).toBe(-6);
+});
+
 
 
 

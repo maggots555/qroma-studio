@@ -234,12 +234,14 @@ export function renderFramedPhotoSurface(
     fade?: PhotoFadeConfig | null;
     /** Marco decorativo con soporte propio (`photoPolaroid` o `photoFilm`) dibujado alrededor de la ventana interior. */
     decorativeFrame?: DecorativePhotoFrameStyle | null;
+    /** Color de papel opcional (`design.trackColor`) pintado detrás de la imagen dentro del marco recortado. */
+    framePaperColor?: string | null;
   },
 ): HTMLCanvasElement {
   const {
     frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
     flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, vignette = null, fade = null,
-    decorativeFrame = null,
+    decorativeFrame = null, framePaperColor = null,
   } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
@@ -298,6 +300,13 @@ export function renderFramedPhotoSurface(
     // Los marcos Polaroid y película 35 mm pintan su propio soporte físico y encuadran la foto en su ventana interior.
     drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette);
   } else {
+    // Si el marco recortado lleva fondo de papel, rellena toda la silueta antes de dibujar la imagen transparente.
+    if (framePaperColor) {
+      ctx.save();
+      ctx.fillStyle = framePaperColor;
+      ctx.fillRect(0, 0, safeW, safeH);
+      ctx.restore();
+    }
     paintPhoto(safeW, safeH);
     // Aplica el viñeteado radial sobre la foto antes del borde sticker, fade y borde de tarjeta para que los marcos queden limpios.
     if (vignette) {
