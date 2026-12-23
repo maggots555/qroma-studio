@@ -9,8 +9,13 @@ import {
   formatChartValue,
   resolveChartItemSolidColor,
 } from "./chartExtras";
-import { placeChartRefPill, sparklineShapeBoxes } from "./chartRefLabel";
+import {
+  buildChartRefLine,
+  measureChartTextWidth,
+  sparklineShapeBoxes,
+} from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
+import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 
 /**
@@ -129,6 +134,8 @@ export type BarChartBar = {
   label: string;
   /** Valor numérico formateado opcional sobre la barra. */
   valueText: string;
+  /** Coordenada Y recomendada para el valor numérico, despejando líneas de referencia cercanas. */
+  valueY: number;
   /** Centro horizontal de la columna para centrar etiquetas y valores. */
   centerX: number;
   trackY: number;
@@ -142,7 +149,7 @@ export type BarChartBar = {
  * colores individuales (`chartColors`) y bandas reservadas para valores y etiquetas (`chartShowValues`, `chartLabels`).
  */
 export function barChartGeometry(
-  item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design">,
+  item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design"> & { font?: LayerData["font"] },
 ) {
   const w = Math.max(1, item.width);
   const h = Math.max(1, item.height);
@@ -213,6 +220,7 @@ export function barChartGeometry(
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labels?.[index]?.trim() ?? "",
       valueText: showValues ? formatChartValue(value, valueFormat, valueFormatOpts) : "",
+      valueY: Math.max(0, y - valueFontSize * 1.32 - 2),
       centerX: index * (barWidth + gap) + barWidth / 2,
       trackY: topPad,
       trackHeight: plotHeight,
@@ -220,31 +228,31 @@ export function barChartGeometry(
   });
 
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
+  const fontFamily = item.font ? canvasFont(item.font) : undefined;
+  const measureWidth = (text: string, size: number) => measureChartTextWidth(text, size, fontFamily, true);
   const refLine: ChartReferenceLine | null = refValue !== undefined
-    ? (() => {
-      const ratio = scaleMax > 0 ? refValue / scaleMax : 0;
-      const y = topPad + plotHeight * (1 - Math.max(0, Math.min(1, ratio)));
-      const label = item.design?.chartRefLabel?.trim() ?? "";
-      const pill = placeChartRefPill({
-        refY: y,
-        label,
-        fontSize: refFontSize,
-        areaX: 0,
-        areaW: w,
-        minY: 0,
-        maxY: baselineY - 2,
-        valueBoxes: showValues
-          ? bars.filter((bar) => bar.valueText).map((bar) => ({
-            x: bar.centerX - slotWidth / 2,
-            y: Math.max(0, bar.y - valueFontSize * 1.32 - 2),
-            width: slotWidth,
-            height: valueFontSize * 1.32,
-          }))
-          : [],
-        shapeBoxes: bars.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width, height: bar.height })),
-      });
-      return { y, value: refValue, label, color: item.design?.chartRefColor ?? defaultChartRefColor, ...pill, fontSize: refFontSize };
-    })()
+    ? buildChartRefLine({
+      refY: topPad + plotHeight * (1 - Math.max(0, Math.min(1, scaleMax > 0 ? refValue / scaleMax : 0))),
+      refValue,
+      label: item.design?.chartRefLabel?.trim() ?? "",
+      color: item.design?.chartRefColor ?? defaultChartRefColor,
+      fontSize: refFontSize,
+      areaX: 0,
+      areaW: w,
+      minY: 0,
+      maxY: baselineY - 2,
+      maxHeight: h,
+      showValues,
+      valHeight: valueFontSize * 1.2,
+      items: bars,
+      valueBoxOf: (bar) => {
+        const textW = Math.min(slotWidth, measureWidth(bar.valueText, valueFontSize) + 4);
+        return { x: bar.centerX - textW / 2, y: bar.valueY, width: textW, height: valueFontSize * 1.2 };
+      },
+      shapeBoxes: bars.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width, height: bar.height })),
+      seamXs: bars.slice(0, -1).map((bar, i) => (bar.x + bar.width + bars[i + 1].x) / 2),
+      measureWidth,
+    })
     : null;
 
   return {
@@ -319,7 +327,7 @@ function smoothSvgPath(points: readonly SparklinePoint[], minY: number, maxY: nu
  * punto destacado y tres guías horizontales sutiles de referencia.
  */
 export function sparklineGeometry(
-  item: Pick<LayerData, "width" | "height" | "style" | "color" | "design">,
+  item: Pick<LayerData, "width" | "height" | "style" | "color" | "design"> & { font?: LayerData["font"] },
 ) {
   const w = Math.max(1, item.width);
   const h = Math.max(1, item.height);
@@ -445,43 +453,31 @@ export function sparklineGeometry(
     : "";
 
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
-  let refLine: ChartReferenceLine | null = null;
-  if (refValue !== undefined) {
-    const ny = span > 0 ? (refValue - scaleMin) / span : 0.5;
-    const refY = padTop + (1 - Math.max(0, Math.min(1, ny))) * plotH;
-    const label = item.design?.chartRefLabel?.trim() ?? "";
-    // Primero despeja cualquier valor numérico atravesado por la propia línea punteada.
-    const valHeight = valueFontSize * 1.2;
-    if (showValues) {
-      for (const pt of points) {
-        if (!pt.valueText) continue;
-        if (refY >= pt.valueY - 2 && refY <= pt.valueY + valHeight + 2) {
-          const aboveY = refY - valHeight - 5;
-          pt.valueY = aboveY >= 0 ? aboveY : Math.min(h - valHeight, refY + 5);
-        }
-      }
-    }
-    // Luego ubica la pastilla en la esquina más libre (izquierda/derecha, arriba/abajo).
-    const pill = placeChartRefPill({
-      refY,
-      label,
+  const fontFamily = item.font ? canvasFont(item.font) : undefined;
+  const measureWidth = (text: string, size: number) => measureChartTextWidth(text, size, fontFamily, true);
+  const refLine: ChartReferenceLine | null = refValue !== undefined
+    ? buildChartRefLine({
+      refY: padTop + (1 - Math.max(0, Math.min(1, span > 0 ? (refValue - scaleMin) / span : 0.5))) * plotH,
+      refValue,
+      label: item.design?.chartRefLabel?.trim() ?? "",
+      color: item.design?.chartRefColor ?? defaultChartRefColor,
       fontSize: refFontSize,
       areaX: padX,
       areaW: plotW,
       minY: 2,
       maxY: bottomY - 2,
-      valueBoxes: showValues
-        ? points.filter((pt) => pt.valueText).map((pt) => ({
-          x: pt.textX,
-          y: pt.valueY,
-          width: pt.textWidth,
-          height: valHeight,
-        }))
-        : [],
+      maxHeight: h,
+      showValues,
+      valHeight: valueFontSize * 1.2,
+      items: points,
+      valueBoxOf: (pt) => {
+        const textW = Math.min(pt.textWidth, measureWidth(pt.valueText, valueFontSize) + 4);
+        return { x: pt.x - textW / 2, y: pt.valueY, width: textW, height: valueFontSize * 1.2 };
+      },
       shapeBoxes: sparklineShapeBoxes(points, strokeWidth, dotRadius),
-    });
-    refLine = { y: refY, value: refValue, label, color: item.design?.chartRefColor ?? defaultChartRefColor, ...pill, fontSize: refFontSize };
-  }
+      measureWidth,
+    })
+    : null;
 
   const gridYs = [padTop, padTop + plotH * 0.5, bottomY];
 

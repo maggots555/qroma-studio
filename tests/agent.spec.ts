@@ -8038,6 +8038,50 @@ test("el MCP expone contentBox en recortes escribibles y dibuja líneas de refer
   }
 });
 
+test("el MCP detecta colisiones internas en gráficas apretadas con CHART_REF_LABEL_OVERLAP y CHART_VALUE_LABEL_OVERLAP", async () => {
+  const client = await connectQroma();
+  try {
+    const receta = {
+      name: "Grafica apretada MCP",
+      base: { type: "blank", width: 1080, height: 1350, color: "#ffffff" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Barras encimadas",
+          set: {
+            style: "barChart",
+            x: 80,
+            y: 120,
+            width: 240,
+            height: 46,
+            color: "#195e7c",
+            ink: "#171c20",
+            design: {
+              chartValues: [120, 120, 120, 120, 120],
+              chartShowValues: true,
+              chartFontSize: 22,
+              chartPrefix: "+",
+              chartSuffix: " °C",
+              chartRefValue: 120,
+              chartRefLabel: "Umbral máximo muy largo",
+            },
+          },
+        },
+      ],
+    };
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as {
+      warnings: Array<{ code: string; layer?: string; severity?: string }>;
+    };
+    expect(measured.warnings.some((w) => w.code === "CHART_REF_LABEL_OVERLAP" && w.layer === "Barras encimadas")).toBe(true);
+    expect(measured.warnings.some((w) => w.code === "CHART_VALUE_LABEL_OVERLAP" && w.layer === "Barras encimadas" && w.severity === "info")).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

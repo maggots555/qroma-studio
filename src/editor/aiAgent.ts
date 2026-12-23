@@ -106,7 +106,7 @@ const agentTools: readonly AgentToolSpec[] = [
   {
     name: "qroma_medir",
     description:
-      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en recortes transparentes y photo con resolución/recorte/dominantColors), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, ORPHAN_WORD, DETACHED_UNIT, UNBALANCED_LINES, WRONG_PAINT_FIELD, MISSING_GLYPH, CONTAINER_EMPTY_SPACE, BUBBLE_OVERLAP, CONNECTOR_CROSSING, CUTOUT_TEXT_PROXIMITY, DECORATION_OVERLAP, PHOTO_HEAVY_CROP, PHOTO_LOW_RES, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
+      "Aplica una receta en memoria y devuelve cajas (incluido opaqueBounds en recortes transparentes y photo con resolución/recorte/dominantColors), renglones, avisos (TEXT_SHRUNK, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, ORPHAN_WORD, DETACHED_UNIT, UNBALANCED_LINES, WRONG_PAINT_FIELD, MISSING_GLYPH, CONTAINER_EMPTY_SPACE, BUBBLE_OVERLAP, CONNECTOR_CROSSING, CUTOUT_TEXT_PROXIMITY, DECORATION_OVERLAP, CHART_REF_LABEL_OVERLAP, CHART_REF_LINE_VALUE_OVERLAP, CHART_VALUE_LABEL_OVERLAP, PHOTO_HEAVY_CROP, PHOTO_LOW_RES, LOW_CONTRAST, TEXT_COVERED, OUTSIDE_SAFE_AREA, LOGO_COVERED, CLEAR_LIGHT_ON_DARK, PALETTE_COLOR, PALETTE_FONT) y opcionalmente una miniatura PNG para revisión visual.",
     parameters: {
       type: "object",
       properties: {

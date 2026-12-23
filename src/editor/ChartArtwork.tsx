@@ -95,15 +95,15 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               <Group x={geo.refLine.labelX} y={geo.refLine.labelY}>
                 <Rect width={geo.refLine.pillWidth} height={geo.refLine.pillHeight} fill={geo.refLine.color} cornerRadius={geo.refLine.pillHeight / 2} />
                 <Text
-                  x={8}
+                  x={6}
                   y={Math.round((geo.refLine.pillHeight - geo.refLine.fontSize) / 2)}
-                  width={Math.max(20, geo.refLine.pillWidth - 16)}
+                  width={Math.max(20, geo.refLine.pillWidth - 12)}
                   text={geo.refLine.label}
                   fontFamily={fontFamily}
                   fontSize={geo.refLine.fontSize}
                   fontStyle="bold"
                   fill={contrastInkOnHex(geo.refLine.color)}
-                  align="left"
+                  align="center"
                   wrap="none"
                   ellipsis
                 />
@@ -118,7 +118,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               key={`val-${bar.index}`}
               // Centra el valor exactamente sobre el eje horizontal de la barra (sin empujar las barras extremas).
               x={bar.centerX - geo.slotWidth / 2}
-              y={Math.max(0, bar.y - geo.valueFontSize * 1.32 - 2)}
+              y={bar.valueY}
               width={geo.slotWidth}
               text={bar.valueText}
               fontFamily={fontFamily}
@@ -308,15 +308,15 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             <Group x={geo.refLine.labelX} y={geo.refLine.labelY}>
               <Rect width={geo.refLine.pillWidth} height={geo.refLine.pillHeight} fill={geo.refLine.color} cornerRadius={geo.refLine.pillHeight / 2} />
               <Text
-                x={8}
+                x={6}
                 y={Math.round((geo.refLine.pillHeight - geo.refLine.fontSize) / 2)}
-                width={Math.max(20, geo.refLine.pillWidth - 16)}
+                width={Math.max(20, geo.refLine.pillWidth - 12)}
                 text={geo.refLine.label}
                 fontFamily={fontFamily}
                 fontSize={geo.refLine.fontSize}
                 fontStyle="bold"
                 fill={contrastInkOnHex(geo.refLine.color)}
-                align="left"
+                align="center"
                 wrap="none"
                 ellipsis
               />

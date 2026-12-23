@@ -8,6 +8,8 @@ import {
   formatChartValue,
 } from "../../src/editor/chartExtras.ts";
 import { barChartGeometry, sparklineGeometry } from "../../src/editor/chartGeometry.ts";
+import { estimateChartTextWidth } from "../../src/editor/chartRefLabel.ts";
+import { chartInternalWarnings } from "../../src/editor/chartWarnings.ts";
 import { compactCatalogSchema } from "../../src/editor/compactCatalog.ts";
 import { isInfoWarning } from "../../src/editor/compactMeasurement.ts";
 import { cutoutContentBounds, cutoutContentSpecOf, cutoutContentZones } from "../../src/editor/cutoutContentBox.ts";
@@ -454,10 +456,78 @@ test("Feedback 5: línea de referencia horizontal (chartRef*) y centrado exacto 
   const pill = ninoGeo.refLine;
   const valHeight = ninoGeo.valueFontSize * 1.2;
   for (const pt of ninoGeo.points) {
-    const xOverlap = Math.min(pill.labelX + pill.pillWidth, pt.textX + pt.textWidth) - Math.max(pill.labelX, pt.textX);
+    const textW = Math.min(pt.textWidth, estimateChartTextWidth(pt.valueText, ninoGeo.valueFontSize, true));
+    const valLeft = pt.x - textW / 2;
+    const valRight = pt.x + textW / 2;
+    const xOverlap = Math.min(pill.labelX + pill.pillWidth, valRight) - Math.max(pill.labelX, valLeft);
     const yOverlap = Math.min(pill.labelY + pill.pillHeight, pt.valueY + valHeight) - Math.max(pill.labelY, pt.valueY);
     assert.ok(xOverlap <= 0 || yOverlap <= 0, `La pastilla no debe tapar el valor "${pt.valueText}"`);
   }
-  assert.ok(pill.labelX > ninoGeo.padX + ninoGeo.plotW * 0.4, "Debe ubicarse a la derecha, lejos de los puntos bajos");
-  assert.ok(pill.labelY >= pill.y, "Debe quedar debajo de la línea de referencia en la zona libre");
+  assert.deepEqual(chartInternalWarnings(makeDoc([ninoSpark])), []);
+});
+
+test("Pulido gráficas: ancho proporcional, despeje de valores en barChart y avisos internos de colisión", () => {
+  // 1. El ancho estimado diferencia letras angostas y anchas en vez de usar un multiplicador fijo.
+  assert.ok(estimateChartTextWidth("i l i .", 16) < estimateChartTextWidth("W M W %", 16));
+
+  // 2. Caso real El Niño L4: `41%` sube sobre la línea del `50 %` y la pastilla elige el espacio libre derecho.
+  const probBars = makeLayer("graphic", "Probabilidades El Niño", {
+    style: "barChart",
+    width: 856,
+    height: 300,
+    design: {
+      chartValues: [100, 100, 100, 99, 85, 41, 16],
+      chartLabels: ["NDJ", "DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ"],
+      chartShowValues: true,
+      chartFormat: "percent",
+      chartRefValue: 50,
+      chartRefLabel: "Umbral 50 %",
+      chartRefColor: "#0f2233",
+    },
+  });
+  const probGeo = barChartGeometry(probBars);
+  assert.ok(probGeo.refLine);
+  const valH = probGeo.valueFontSize * 1.2;
+  assert.ok(probGeo.bars[5].valueY + valH <= probGeo.refLine.y, "41% debe despejar la línea punteada del 50 %");
+  assert.ok(probGeo.refLine.labelX > probBars.width * 0.5, "La pastilla debe aprovechar el hueco derecho sobre AMJ/MJJ");
+  assert.ok(probGeo.refLine.labelY < probGeo.refLine.y, "La pastilla debe flotar sobre la línea en el espacio vacío");
+  assert.deepEqual(chartInternalWarnings(makeDoc([probBars])), []);
+
+  // 3. Clasificación de severidad de los nuevos códigos internos.
+  assert.equal(isInfoWarning({ code: "CHART_REF_LABEL_OVERLAP" }), false);
+  assert.equal(isInfoWarning({ code: "CHART_REF_LINE_VALUE_OVERLAP" }), true);
+  assert.equal(isInfoWarning({ code: "CHART_VALUE_LABEL_OVERLAP" }), true);
+
+  // 4. Gráfica intencionalmente apretada dispara CHART_VALUE_LABEL_OVERLAP; si además no hay altura libre, CHART_REF_LABEL_OVERLAP.
+  const cramped = makeLayer("graphic", "Barras apretadas", {
+    style: "barChart",
+    width: 240,
+    height: 150,
+    design: {
+      chartValues: [120, 120, 120, 120, 120],
+      chartShowValues: true,
+      chartFontSize: 28,
+      chartPrefix: "+",
+      chartSuffix: " °C",
+      chartRefValue: 120,
+      chartRefLabel: "Umbral máximo muy largo",
+    },
+  });
+  const crampedWarns = chartInternalWarnings(makeDoc([cramped]));
+  assert.equal(crampedWarns.some((w) => w.code === "CHART_VALUE_LABEL_OVERLAP" && w.severity === "info"), true);
+
+  const noRoom = makeLayer("graphic", "Sin espacio pastilla", {
+    style: "barChart",
+    width: 240,
+    height: 46,
+    design: {
+      chartValues: [100, 100, 100],
+      chartShowValues: true,
+      chartFontSize: 18,
+      chartRefValue: 100,
+      chartRefLabel: "Umbral máximo",
+    },
+  });
+  const noRoomWarns = chartInternalWarnings(makeDoc([noRoom]));
+  assert.equal(noRoomWarns.some((w) => w.code === "CHART_REF_LABEL_OVERLAP"), true);
 });
