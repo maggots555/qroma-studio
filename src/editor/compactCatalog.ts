@@ -20,7 +20,7 @@ const maxFullCompactNoteLength = 70;
 const paletteSummaryNote = `${paletteColorLimits.min}–${paletteColorLimits.max} hex y ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes (o null).`;
 // Formas cuyo nombre ya describe su función; sus notas detalladas siguen disponibles en `recurso` y modo completo.
 const selfExplanatoryCompactNotes = new Set([
-  "frame", "ovalFrame", "photoCorners", "spotlight", "speedLines", "polaroidFrame", "progressBar", "blobWave",
+  "frame", "ovalFrame", "photoCorners", "spotlight", "speedLines", "polaroidFrame", "progressBar", "ratingStars", "blobWave",
 ]);
 
 type CatalogStyleEntry = {

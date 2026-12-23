@@ -7211,6 +7211,124 @@ test("el MCP pinta borde degradado, los 4 trazos hechos a mano y sombra desplaza
   }
 });
 
+test("el MCP expone y dibuja fondo backgroundAurora, sello circular textRing y estrellas ratingStars", async ({ page }) => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1. El catálogo compacto publica los tres nuevos estilos en sus familias correspondientes.
+    const cat = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "formas", compacto: true },
+    });
+    expect(cat.isError, JSON.stringify(cat.content)).not.toBe(true);
+    const catData = toolData(cat) as {
+      styles: { background: string[]; text: string[]; graphic: Record<string, string[]> };
+    };
+    expect(catData.styles.background).toContain("backgroundAurora");
+    expect(catData.styles.text).toContain("textRing");
+    expect(catData.styles.graphic["Infografía"]).toContain("ratingStars");
+
+    // 2. Composición integral con aurora multicolor, sello 360° con precio anclado en su centro y 4.5/5 estrellas.
+    const receta = {
+      name: "Prueba MCP bloque 3",
+      base: { type: "blank", width: 1000, height: 1000, color: "#0b0918" },
+      changes: [
+        {
+          op: "edit", layer: "Fondo",
+          set: {
+            style: "backgroundAurora", color: "#0b0918",
+            design: { middleColor: "#22d3ee", endColor: "#ec4899", angle: 45, balance: 62 },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Sello 360",
+          set: {
+            style: "textRing",
+            text: "★ HECHO A MANO · EDICIÓN PRIMAVERA ·",
+            font: "Montserrat", fontSize: 28, bold: true, ink: "#fef08a",
+            x: 100, y: 120, width: 340, height: 340, align: "center",
+            design: { angle: 15 },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Centro sello",
+          set: { text: "2.0", font: "Anton", fontSize: 72, ink: "#ffffff", x: 180, y: 220, width: 180, height: 100, align: "center" },
+        },
+        {
+          op: "anchor", layer: "Centro sello", to: "Sello 360", side: "center", place: "inside", fit: true, gap: 8,
+        },
+        {
+          op: "add", kind: "graphic", name: "Estrellas 4.5",
+          set: {
+            style: "ratingStars", x: 140, y: 620, width: 720, height: 120, color: "#fbbf24",
+            design: { segments: 5, progress: 90, trackColor: "#334155" },
+          },
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    const sealMeasured = (measuredLayers(report) as Array<{ name: string; contentBox?: unknown }>)
+      .find((entry) => entry.name === "Sello 360")!;
+    expect(sealMeasured.contentBox).toBeTruthy();
+    const warnings = (report as { warnings?: Array<{ code: string; layer?: string }> }).warnings ?? [];
+    expect(warnings.filter((w) => w.code === "TEXT_COVERED" && w.layer === "Sello 360")).toEqual([]);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { png: string; qroma: string };
+    dirs.push(dirname(composed.qroma));
+
+    const savedDoc = JSON.parse(strFromU8(unzipSync(await readFile(composed.qroma))["template.json"])) as TemplateDocument;
+    expect(savedDoc.layers.find((e) => e.kind === "background")?.style).toBe("backgroundAurora");
+    expect(savedDoc.layers.find((e) => e.name === "Sello 360")?.style).toBe("textRing");
+    expect(savedDoc.layers.find((e) => e.name === "Estrellas 4.5")?.style).toBe("ratingStars");
+
+    const b64 = (await readFile(composed.png)).toString("base64");
+    await page.setContent("<!doctype html><canvas></canvas>");
+    const stats = await page.evaluate(async (pngB64) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + pngB64;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const countColor = (x: number, y: number, w: number, h: number, pred: (r: number, g: number, b: number) => boolean) => {
+        const d = ctx.getImageData(x, y, w, h).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (pred(d[i], d[i + 1], d[i + 2])) n += 1;
+        return n;
+      };
+      // 1. Aurora: halo cian en esquina superior izquierda y halo rosa en zona inferior derecha.
+      const auroraCyan = countColor(20, 20, 220, 220, (r, g, b) => g > 90 && b > 120 && r < 140);
+      const auroraPink = countColor(720, 720, 240, 240, (r, _g, b) => r > 120 && b > 90);
+      // 2. Sello circular 360°: letras amarillas visibles tanto en el arco superior como en el inferior.
+      const ringTopYellow = countColor(120, 120, 300, 90, (r, g, b) => r > 200 && g > 190 && b < 180);
+      const ringBottomYellow = countColor(120, 360, 300, 100, (r, g, b) => r > 200 && g > 190 && b < 180);
+      // 3. Estrellas 4.5 / 5: primera estrella llena amarilla, última estrella (x≈718..838) mitad amarilla y mitad gris pizarra.
+      const firstStarGold = countColor(160, 620, 125, 120, (r, g, b) => r > 210 && g > 160 && b < 110);
+      const fifthStarGold = countColor(715, 620, 65, 120, (r, g, b) => r > 210 && g > 160 && b < 110);
+      const fifthStarEmpty = countColor(778, 620, 68, 120, (r, g, b) => r > 35 && r < 115 && g > 45 && g < 125 && b > 60 && b < 140);
+      return { auroraCyan, auroraPink, ringTopYellow, ringBottomYellow, firstStarGold, fifthStarGold, fifthStarEmpty };
+    }, b64);
+
+    expect(stats.auroraCyan).toBeGreaterThan(2000);
+    expect(stats.auroraPink).toBeGreaterThan(2000);
+    expect(stats.ringTopYellow).toBeGreaterThan(150);
+    expect(stats.ringBottomYellow).toBeGreaterThan(150);
+    expect(stats.firstStarGold).toBeGreaterThan(2000);
+    expect(stats.fifthStarGold).toBeGreaterThan(800);
+    expect(stats.fifthStarEmpty).toBeGreaterThan(500);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

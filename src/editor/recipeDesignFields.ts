@@ -121,7 +121,7 @@ export function foldDesignFields(set: Record<string, unknown>) {
   }
   if (askedForGradient && design.gradientFill === undefined) {
     // Formas con estilo propio (placa, ícono, barra) activan gradientFill; en plain o sin estilo decide el tipo de capa.
-    const backgroundGradStyles = new Set(["gradientLinear", "gradientRadial", "gradientTrio", "spectrum"]);
+    const backgroundGradStyles = new Set(["gradientLinear", "gradientRadial", "gradientTrio", "backgroundAurora", "spectrum"]);
     if (set.style === undefined || set.style === "plain") set.style = "gradientLinear";
     else if (typeof set.style === "string" && !backgroundGradStyles.has(set.style)) design.gradientFill = true;
   }

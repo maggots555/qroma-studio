@@ -144,6 +144,14 @@ import {
   strokeLinearGradientEndpoints,
 } from "../../src/editor/borderGradient";
 import { handDrawnGraphicStyles, isHandDrawnGraphicStyle } from "../../src/editor/handDrawnGraphics";
+import { auroraBackgroundGeometry, defaultAuroraAngle, defaultAuroraBalance, isAuroraStyle } from "../../src/editor/auroraBackground";
+import {
+  isRatingStarsStyle,
+  progressFromRatingValue,
+  ratingStarsGeometry,
+  ratingValueFromProgress,
+} from "../../src/editor/ratingStarsGeometry";
+import { isTextRing, isTextRingStyle, textRingStartAngle } from "../../src/editor/textRing";
 import { defaultTextShadowOffset } from "../../src/editor/textEffects";
 import { photoFrameClip } from "../../src/editor/photoFrame";
 import { acceptsPhotoVignette, photoVignetteProps } from "../../src/editor/photoVignette";
@@ -1513,7 +1521,7 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
 });
 
 test("los 17 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 17);
+  assert.equal(infographicGraphicStyles.length, 18);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
@@ -5029,4 +5037,112 @@ test("bloque 2 mejoras: borde degradado (badgeBorderEndColor), 4 trazos hechos a
   // Si la capa no tenía offsets que limpiar, patchBadgeDesign devuelve undefined sin tocar el diseño previo.
   const untouchedLogo = layer("logo", "Marca simple", { style: "wordmark", design: { textShadowOpacity: 0.5 } });
   assert.equal(patchBadgeDesign(untouchedLogo, { style: "plain", assetId: null }), undefined);
+});
+
+test("bloque 3 mejoras: sello circular textRing, fondo backgroundAurora y estrellas ratingStars", () => {
+  // 1. Contrato v1 incluye los tres nuevos estilos y notas compactas dentro del presupuesto.
+  const contract = documentContract();
+  assert.ok(contract.styles.includes("textRing"));
+  assert.ok(contract.styles.includes("backgroundAurora"));
+  assert.ok(contract.styles.includes("ratingStars"));
+  assert.equal(isTextRingStyle("textRing"), true);
+  assert.equal(isAuroraStyle("backgroundAurora"), true);
+  assert.equal(isRatingStarsStyle("ratingStars"), true);
+  assert.ok(graphics.ratingStars);
+  assert.ok(shapeNotes.ratingStars);
+
+  // 2. Sello tipográfico circular textRing: ángulo inicial, detección curva y contentBox central.
+  const ring = layer("text", "Sello 360", {
+    style: "textRing",
+    x: 100,
+    y: 120,
+    width: 300,
+    height: 300,
+    fontSize: 28,
+    text: "★ HECHO A MANO · EDICIÓN 2026 ·",
+    design: { angle: -30 },
+  });
+  assert.equal(isTextRing(ring), true);
+  assert.equal(hasCurvedText(ring), true);
+  assert.equal(textRingStartAngle(ring.design), 330);
+  const ringContent = layerContentBounds(ring);
+  assert.ok(ringContent && ringContent.width > 120 && ringContent.height > 120);
+  // Centrado dentro de la caja 100..400, 120..420.
+  assert.ok(Math.abs((ringContent.x + ringContent.width / 2) - 250) < 1);
+  assert.ok(Math.abs((ringContent.y + ringContent.height / 2) - 270) < 1);
+
+  // 3. Fondo backgroundAurora: 4 halos deterministas, rotación por angle, difusión por balance y revisión de paleta.
+  const aurora = layer("background", "Fondo aurora", {
+    style: "backgroundAurora",
+    width: 1080,
+    height: 1350,
+    color: "#120c22",
+    design: { middleColor: "#a855f7", endColor: "#f472b6", angle: 90, balance: 70 },
+  });
+  const geoA = auroraBackgroundGeometry(aurora);
+  assert.equal(geoA.halos.length, 4);
+  assert.equal(geoA.angle, 90);
+  assert.equal(geoA.balance, 70);
+  const geoDefault = auroraBackgroundGeometry(layer("background", "Aurora base", { style: "backgroundAurora", width: 800, height: 800, color: "#0f172a" }));
+  assert.equal(geoDefault.angle, defaultAuroraAngle);
+  assert.equal(geoDefault.balance, defaultAuroraBalance);
+  const auroraDoc = blank("Paleta aurora", 800, 600, "#120c22");
+  auroraDoc.palette = { colors: ["#120c22", "#f472b6"], fonts: ["Arial"] };
+  auroraDoc.layers[0] = aurora;
+  assert.equal(
+    paletteWarnings(auroraDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#a855f7"),
+    true,
+  );
+
+  // 4. Estrellas paramétricas ratingStars: fracciones exactas con medias estrellas, conversión bidireccional, paleta y sin backdropBlur.
+  assert.equal(ratingValueFromProgress(90, 5), 4.5);
+  assert.equal(progressFromRatingValue(4.5, 5), 90);
+  assert.equal(progressFromRatingValue(3.5, 5), 70);
+  const stars = layer("graphic", "Reseña", {
+    style: "ratingStars",
+    x: 0,
+    y: 0,
+    width: 340,
+    height: 60,
+    color: "#fbbf24",
+    design: { segments: 5, progress: 70, trackColor: "#334155" },
+  });
+  const starsGeo = ratingStarsGeometry(stars);
+  assert.equal(starsGeo.segments, 5);
+  assert.equal(starsGeo.rating, 3.5);
+  assert.deepEqual(starsGeo.stars.map((s) => Number(s.fraction.toFixed(2))), [1, 1, 1, 0.5, 0]);
+  assert.equal(acceptsBackdropBlur(stars), false);
+  const starsDoc = blank("Paleta estrellas", 800, 600, "#ffffff");
+  starsDoc.palette = { colors: ["#ffffff", "#fbbf24"], fonts: ["Arial"] };
+  starsDoc.layers.push(stars);
+  assert.equal(
+    paletteWarnings(starsDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#334155"),
+    true,
+  );
+
+  // 5. coveredTextWarnings usa las cajas de glifos en palabras curvas para evitar falsos positivos con el centro del anillo.
+  const curvedLayers = [
+    {
+      index: 1,
+      name: "Sello 360",
+      bounds: { x: 0, y: 0, width: 320, height: 320 },
+      text: { words: [{ index: 0, x: 180, y: 20, width: 120, height: 120 }] },
+    },
+    {
+      index: 2,
+      name: "Centro sello",
+      bounds: { x: 110, y: 110, width: 100, height: 100 },
+    },
+  ];
+  const glyphMap = new Map([
+    // Glifos reales sobre el arco exterior (lejos del cuadrado central 110..210).
+    ["1:0", [{ x: 240, y: 24, width: 22, height: 24 }, { x: 274, y: 60, width: 22, height: 24 }]],
+  ]);
+  assert.deepEqual(coveredTextWarnings(curvedLayers, new Map(), glyphMap), []);
+  // Si una capa sí pisa un glifo real del arco, sigue avisando TEXT_COVERED.
+  const overlappingCenter = [
+    curvedLayers[0],
+    { index: 2, name: "Tapa real", bounds: { x: 230, y: 20, width: 50, height: 50 } },
+  ];
+  assert.equal(coveredTextWarnings(overlappingCenter, new Map(), glyphMap).length, 1);
 });

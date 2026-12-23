@@ -41,11 +41,13 @@ export function boxOverlapSize(a: Bounds, b: Bounds) {
 /**
  * Avisa cuando una capa dibujada encima tapa una palabra.
  * Una placa o una retícula que quedó detrás no avisa: el texto se pinta después y se lee.
- * En recortes transparentes compara contra `opaqueBounds` para evitar falsos positivos por aire vacío.
+ * En recortes transparentes compara contra `opaqueBounds` para evitar falsos positivos por aire vacío,
+ * y en palabras curvas (`curvedWordGlyphs`) exige cruce real con al menos un glifo dibujado.
  */
 export function coveredTextWarnings(
   layers: readonly MeasuredTextCoverageLayer[],
   connectors: ReadonlyMap<number, Konva.Node>,
+  curvedWordGlyphs?: ReadonlyMap<string, readonly Bounds[]>,
 ): TextCoveredWarning[] {
   const warnings: TextCoveredWarning[] = [];
   for (const textLayer of layers) {
@@ -55,12 +57,24 @@ export function coveredTextWarnings(
     if (!words?.length) continue;
     for (const word of words) {
       const box = { x: word.x, y: word.y, width: word.width, height: word.height };
+      const glyphBoxes = curvedWordGlyphs?.get(`${textLayer.index}:${word.index}`);
       for (const cover of layers) {
         if (cover.index <= textLayer.index) continue;
         // Una capa recortada dentro de este texto (`clipTo`) actúa como su relleno visual y no lo cubre por error.
         if (cover.clipToIndex === textLayer.index) continue;
-        const overlap = boxOverlapSize(box, cover.opaqueBounds ?? cover.bounds);
+        const coverBox = cover.opaqueBounds ?? cover.bounds;
+        const overlap = boxOverlapSize(box, coverBox);
         if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
+        // En palabras curvas o en anillo 360°, la AABB de la palabra abarca aire interior: exige tocar al menos un glifo real.
+        if (glyphBoxes?.length) {
+          const hitsGlyph = glyphBoxes.some((gbox) => {
+            const gOverlap = boxOverlapSize(gbox, coverBox);
+            const minW = Math.min(coverMinimumPx, gbox.width * 0.5);
+            const minH = Math.min(coverMinimumPx, gbox.height * 0.5);
+            return gOverlap.width >= minW && gOverlap.height >= minH;
+          });
+          if (!hitsGlyph) continue;
+        }
         const connector = connectors.get(cover.index);
         if (connector && !connectorCoversWord(connector, box, coverMinimumPx)) continue;
         warnings.push({

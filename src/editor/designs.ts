@@ -10,6 +10,7 @@ export const backgroundDesigns = [
   { id: "gradientTrio", label: "Degradado de tres colores" },
   { id: "backgroundSplit", label: "Corte bicolor" },
   { id: "backgroundHalo", label: "Halo lateral" },
+  { id: "backgroundAurora", label: "Aurora multicolor" },
 ] as const;
 
 // Cada paleta trae el color inicial, el intermedio y el final que puede usar un fondo.
@@ -54,6 +55,12 @@ export const badgeDesigns = [
   { id: "badgePennant", label: "Banderín" },
   { id: "badgeStamp", label: "Sello dentado" },
   { id: "badgeFold", label: "Esquina doblada" },
+] as const;
+
+// Los estilos de texto libre permiten elegir entre bloque recto/en arco o sello circular cerrado de 360°.
+export const textDesigns = [
+  { id: "plain", label: "Recto o en arco" },
+  { id: "textRing", label: "Sello circular 360°" },
 ] as const;
 
 // Los marcos recortan la presentación. La foto original y su máscara de retoque se conservan.
@@ -162,9 +169,10 @@ export function isRadialStyle(style: LayerData["style"]) {
   return style === "gradientRadial" || style === "backgroundHalo";
 }
 
-/** Devuelve la dirección del degradado en grados. Espectro parte de la diagonal de su caja. */
+/** Devuelve la dirección del degradado en grados. Espectro parte de la diagonal de su caja y Aurora de 45°. */
 export function gradientAngleOf(item: LayerData) {
   if (item.design?.angle !== undefined) return item.design.angle;
+  if (item.style === "backgroundAurora") return 45;
   return item.style === "spectrum" ? 360 - Math.atan2(item.height, item.width) * 180 / Math.PI : 315;
 }
 

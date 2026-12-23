@@ -181,9 +181,21 @@ function measureWordText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
 }
 
 /** Devuelve las medidas reales de una capa de texto curvo, con la caja de cada palabra y el arco completo. */
-function measureCurvedText(node: Konva.Shape, item: LayerData, art: Konva.Group) {
+function measureCurvedText(
+  node: Konva.Shape,
+  item: LayerData,
+  art: Konva.Group,
+  layerIndex: number,
+  curvedWordGlyphs: Map<string, Bounds[]>,
+) {
   const layout = layoutCurvedText(item);
   const lineBoxes = layout.lines.map((line) => line.bounds).filter((box) => box.width > 0);
+  for (const word of layout.words) {
+    curvedWordGlyphs.set(
+      `${layerIndex}:${word.index}`,
+      word.glyphBoxes.map((gbox) => documentWordBox(node, art, gbox)),
+    );
+  }
   return {
     fontFamily: layout.family,
     ...(item.italic && { italic: true }),
@@ -247,6 +259,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         .map((entry) => entry.clipTo!),
     );
     const connectorNodes = new Map<number, Konva.Node>();
+    const curvedWordGlyphs = new Map<string, Bounds[]>();
     const warnings: MeasurementWarning[] = [];
     const probes: ContrastProbe[] = [];
 
@@ -308,7 +321,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
         const styled = layerNode.findOne<Konva.Shape>(`.${wordTextNodeName}`);
         const textNode = layerNode.findOne<Konva.Text>(`.${canvasTextNodeName}`);
         layer.text = curved
-          ? measureCurvedText(curved, item, art)
+          ? measureCurvedText(curved, item, art, index, curvedWordGlyphs)
           : styled ? measureWordText(styled, item, art) : textNode && measureText(textNode, item, art);
         // El texto decorativo de fondo y el texto usado como máscara rellenada por otra capa omiten contraste de tinta plana.
         if (!decorative && !maskedTextIds.has(item.id)) {
@@ -364,7 +377,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes));
     }
-    warnings.push(...coveredTextWarnings(layers, connectorNodes));
+    warnings.push(...coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs));
     // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));

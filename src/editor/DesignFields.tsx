@@ -13,6 +13,7 @@ import type { LayerData, PaletteAgreement } from "./model";
 import { defaultTextOutlineColor, defaultTextShadowColor } from "./textEffects";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { GraphicFillFields } from "./GraphicFillFields";
+import { defaultAuroraBalance } from "./auroraBackground";
 import { BubbleFields } from "./BubbleFields";
 import { CardFitControl } from "./CardFitControl";
 import { FlipFields } from "./FlipFields";
@@ -20,9 +21,9 @@ import { PhotoBorderFields } from "./PhotoBorderFields";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
-import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { TextHighlightFields } from "./TextHighlightFields";
 import { TextHollowField } from "./TextHollowField";
+import { TextRingFields } from "./TextRingFields";
 import { TextShadowOffsetFields } from "./TextShadowOffsetFields";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
@@ -121,12 +122,12 @@ function BackgroundFields({ item, change, palette }: FieldProps) {
     </label>
     <BrandColorChoices value={color} palette={palette} onPick={(hex) => change({ color: hex, assetId: null, maskId: null })} />
     {gradient && <>
-      {style === "gradientTrio" && <label className="color-line">
+      {(style === "gradientTrio" || style === "backgroundAurora") && <label className="color-line">
         Color intermedio
         <input type="color" value={design?.middleColor ?? defaultGradientMiddle}
           onChange={(event) => change({ design: { ...design, middleColor: event.target.value } })} />
       </label>}
-      {style === "gradientTrio" && <BrandColorChoices value={design?.middleColor ?? defaultGradientMiddle} palette={palette}
+      {(style === "gradientTrio" || style === "backgroundAurora") && <BrandColorChoices value={design?.middleColor ?? defaultGradientMiddle} palette={palette}
         onPick={(hex) => change({ design: { ...design, middleColor: hex } })} />}
       <label className="color-line">
         Color final
@@ -135,12 +136,14 @@ function BackgroundFields({ item, change, palette }: FieldProps) {
       </label>
       <BrandColorChoices value={design?.endColor ?? (style === "spectrum" ? spectrumGradientEnd : defaultGradientEnd)} palette={palette}
         onPick={(hex) => change({ design: { ...design, endColor: hex } })} />
-      {!isRadialStyle(style) && <DesignRange label="Ángulo del degradado" {...designLimits.angle}
+      {!isRadialStyle(style) && <DesignRange
+        label={style === "backgroundAurora" ? "Ángulo de la aurora" : "Ángulo del degradado"}
+        {...designLimits.angle}
         value={Math.round(gradientAngleOf(item))} unit="°"
         onChange={(angle) => change({ design: { ...design, angle } })} />}
-      {(style === "gradientTrio" || style === "backgroundSplit") && <DesignRange
-        label={style === "backgroundSplit" ? "Posición del corte" : "Posición del color intermedio"}
-        {...designLimits.balance} value={design?.balance ?? 50} unit=" %"
+      {(style === "gradientTrio" || style === "backgroundSplit" || style === "backgroundAurora") && <DesignRange
+        label={style === "backgroundSplit" ? "Posición del corte" : style === "backgroundAurora" ? "Difusión de la aurora" : "Posición del color intermedio"}
+        {...designLimits.balance} value={design?.balance ?? (style === "backgroundAurora" ? defaultAuroraBalance : 50)} unit=" %"
         onChange={(balance) => change({ design: { ...design, balance } })} />}
     </>}
   </>;
@@ -379,20 +382,7 @@ export function TextDesignFields({ item, change }: FieldProps) {
       onChange={(tracking) => change({ design: { ...design, tracking } })} />
     <DesignRange label="Interlineado" {...designLimits.leading} step={0.01} value={design?.leading ?? defaultLineHeight} unit="×"
       onChange={(leading) => change({ design: { ...design, leading } })} />
-    {acceptsTextCurve(item) && (
-      <DesignRange
-        label="Curvatura del texto"
-        min={textCurveLimits.min}
-        max={textCurveLimits.max}
-        step={1}
-        value={design?.textCurve ?? 0}
-        unit=" %"
-        onChange={(textCurve) => {
-          const { textCurve: _removed, ...rest } = design ?? {};
-          change({ design: textCurve !== 0 ? { ...rest, textCurve } : Object.keys(rest).length ? rest : undefined });
-        }}
-      />
-    )}
+    <TextRingFields item={item} change={change} />
   </>;
 }
 

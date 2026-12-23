@@ -1,6 +1,7 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
 import { hasChartTextAnnotations } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
+import { isRatingStarsStyle } from "./ratingStarsGeometry";
 import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
 import {
@@ -89,7 +90,9 @@ export function paintedColors(item: LayerData): string[] {
     // El degradado pinta el segundo color aunque no se haya guardado. Espectro mezcla paradas fijas que no son una elección.
     if (isGradientStyle(item.style) && item.style !== "spectrum") {
       add(item.design?.endColor ?? defaultGradientEnd);
-      if (item.style === "gradientTrio") add(item.design?.middleColor ?? defaultGradientMiddle);
+      if (item.style === "gradientTrio" || item.style === "backgroundAurora") {
+        add(item.design?.middleColor ?? defaultGradientMiddle);
+      }
     }
   } else if (item.kind === "text" || hasBrandArtwork(item)) {
     // Sin letras no hay tinta que vigilar. Una capa vacía no debe avisar.
@@ -113,7 +116,9 @@ export function paintedColors(item: LayerData): string[] {
     // Las tramas y patrones tecnológicos pintan con tinta (`ink`); íconos, formas y diagonales pintan con relleno (`color`).
     add(graphicStylePaint(item.style) === "ink" ? item.ink : item.color);
     if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
-    if ((item.style === "progressBar" || isChartStyle(item.style)) && item.design?.trackColor) add(item.design.trackColor);
+    if ((item.style === "progressBar" || isRatingStarsStyle(item.style) || isChartStyle(item.style)) && item.design?.trackColor) {
+      add(item.design.trackColor);
+    }
     if (isChartStyle(item.style) && item.design?.chartHighlightIndex !== undefined && !item.design?.chartColors?.length) {
       add(item.design.endColor ?? defaultGradientEnd);
     }

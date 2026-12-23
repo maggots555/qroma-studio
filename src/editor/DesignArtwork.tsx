@@ -1,4 +1,6 @@
 import { Circle, Ellipse, Group, Line, Path, Rect, Shape, Text } from "react-konva";
+import { AuroraBackground } from "./AuroraBackground";
+import { isAuroraStyle } from "./auroraBackground";
 import {
   defaultGradientEnd, defaultGradientMiddle, gradientAngleOf, isRadialStyle, patternDensity,
   spectrumGradientEnd, type TechStyle,
@@ -20,6 +22,7 @@ import { badgeCornerRadius, badgeTextBox } from "./badgeLayout";
 /** Dibuja el degradado en la caja de la capa. Los fondos Espectro anteriores conservan su paleta original. */
 export function GradientArtwork({ item }: { item: LayerData }) {
   const { width, height, color, style, design } = item;
+  if (isAuroraStyle(style)) return <AuroraBackground item={item} />;
   const endColor = design?.endColor ?? defaultGradientEnd;
   if (isRadialStyle(style)) {
     const halo = style === "backgroundHalo";

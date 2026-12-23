@@ -10,6 +10,7 @@ import type { LayerData, PaletteAgreement } from "./model";
 import {
   defaultProgress, defaultProgressBarCut, defaultProgressSegments, defaultTrackColor, isProgressBarStyle, progressBarLimits,
 } from "./progressBarGeometry";
+import { RatingStarsFields } from "./RatingStarsFields";
 
 /**
  * Controles del inspector para relleno degradado, borde sólido/discontinuo y ajustes de barra de progreso
@@ -61,6 +62,7 @@ export function GraphicFillFields({ item, change, palette }: {
         onChange={(frameCut) => change({ design: { ...design, frameCut } })}
       />
     </>}
+    <RatingStarsFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>
       <label>

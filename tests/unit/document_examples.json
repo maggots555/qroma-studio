@@ -5524,6 +5524,168 @@
           }
         ]
       }
+    },
+    {
+      "name": "Acepta fondo aurora multicolor, sello tipográfico circular textRing y calificación ratingStars",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "aurora-textring-ratingstars-valido",
+        "revision": 0,
+        "name": "Bloque 3 mejoras válido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "bg1",
+            "name": "Fondo aurora",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1080,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#110d1f",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "backgroundAurora",
+            "design": {
+              "middleColor": "#a855f7",
+              "endColor": "#f472b6",
+              "angle": 60,
+              "balance": 65
+            }
+          },
+          {
+            "id": "t1",
+            "name": "Sello circular",
+            "kind": "text",
+            "x": 100,
+            "y": 100,
+            "width": 320,
+            "height": 320,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#faf6f0",
+            "text": "★ HECHO A MANO · EDICIÓN 2026 ·",
+            "fontSize": 26,
+            "font": "Montserrat",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "textRing",
+            "design": {
+              "angle": 15
+            }
+          },
+          {
+            "id": "g1",
+            "name": "Estrellas reseña",
+            "kind": "graphic",
+            "x": 120,
+            "y": 500,
+            "width": 320,
+            "height": 58,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fbbf24",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "ratingStars",
+            "design": {
+              "segments": 5,
+              "progress": 90,
+              "trackColor": "#334155"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza style textRing en una capa de foto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "textring-en-foto-invalido",
+        "revision": 0,
+        "name": "Sello circular en foto inválido",
+        "width": 800,
+        "height": 800,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "p1",
+            "name": "Foto inválida",
+            "kind": "photo",
+            "x": 80,
+            "y": 80,
+            "width": 300,
+            "height": 300,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#111111",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-taza-cafe",
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "textRing"
+          }
+        ]
+      }
     }
   ]
 }

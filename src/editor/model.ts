@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { diagonalBandStyles } from "./diagonals";
-import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFrames, techDesigns } from "./designs";
+import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFrames, techDesigns, textDesigns } from "./designs";
 import { graphicStyles } from "./graphics";
 import { acceptsWordStyles, textWords } from "./wordStyles";
 import { validateContainerPadding } from "./badgeLayout";
@@ -137,7 +137,7 @@ export const layerSchema = z.object({
     ...graphicStyles, ...diagonalBandStyles,
     ...backgroundDesigns.map(({ id }) => id), ...brandDesigns.map(({ id }) => id),
     ...badgeDesigns.map(({ id }) => id), ...techDesigns.map(({ id }) => id),
-    ...photoFrames.map(({ id }) => id),
+    ...photoFrames.map(({ id }) => id), ...textDesigns.map(({ id }) => id),
   ]),
   // Los ajustes son opcionales para abrir documentos v1 que ya tenían estos estilos.
   design: layerDesignSchema.optional(),

@@ -1,5 +1,6 @@
 import type { Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
+import { isTextRing } from "./textRing";
 
 /**
  * Límites del control de curvatura del texto, expresados en porcentaje (-100 % a +100 %).
@@ -20,9 +21,9 @@ export function effectiveTextCurve(item: Pick<LayerData, "kind" | "assetId" | "d
   return Math.max(textCurveLimits.min, Math.min(textCurveLimits.max, raw));
 }
 
-/** Indica si la capa debe dibujarse y medirse con el motor de texto curvo. */
-export function hasCurvedText(item: Pick<LayerData, "kind" | "assetId" | "design">): boolean {
-  return Math.abs(effectiveTextCurve(item)) >= 0.5;
+/** Indica si la capa debe dibujarse y medirse con el motor de texto curvo (arco o sello circular 360°). */
+export function hasCurvedText(item: Pick<LayerData, "kind" | "assetId" | "design"> & { style?: LayerData["style"] }): boolean {
+  return isTextRing(item) || Math.abs(effectiveTextCurve(item)) >= 0.5;
 }
 
 /**

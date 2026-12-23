@@ -5,6 +5,8 @@ import type { LayerData } from "./model";
 import {
   curveBaseRadius, curvePointAtAngle, effectiveTextCurve, rotatedGlyphBounds, unionBounds,
 } from "./textCurve";
+import { isTextRing } from "./textRing";
+import { layoutTextRing } from "./textRingLayout";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
 import { resolveWordStyles } from "./wordStyles";
@@ -46,6 +48,8 @@ export type CurvedWord = {
   bandHeight: number;
   centerX: number;
   centerY: number;
+  /** Cajas individuales de cada glifo rotado para evitar falsos positivos de cobertura por AABB diagonal. */
+  glyphBoxes: Bounds[];
   samplePoints: Array<{ x: number; y: number }>;
 };
 
@@ -132,6 +136,7 @@ function splitExplicitLines(runs: readonly Run[]): Run[][] {
  * proporcional para que el arco quepa dentro de `item.width × item.height`.
  */
 export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLayout {
+  if (isTextRing(item)) return layoutTextRing(item, fitToBox);
   const family = canvasFont(item.font);
   const tracking = (item.design?.tracking ?? 0) / 100;
   const leading = item.design?.leading ?? defaultLineHeight;
@@ -290,6 +295,7 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
           bandHeight: Math.max(piece.fontSize, wordAscent + wordDescent),
           centerX: 0,
           centerY: 0,
+          glyphBoxes: wordBoxes,
           samplePoints,
         });
       }
@@ -351,6 +357,7 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
       centerX: shiftX,
       centerY: shiftY,
       bounds: shiftBox(word.bounds),
+      glyphBoxes: word.glyphBoxes.map(shiftBox),
       samplePoints: word.samplePoints.map((pt) => ({ x: pt.x + shiftX, y: pt.y + shiftY })),
     })),
   }));

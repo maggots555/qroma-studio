@@ -6,6 +6,7 @@ import { isChartStyle } from "./chartGeometry";
 import { clipFramePath } from "./layerClipDraw";
 import type { LayerData } from "./model";
 import { isProgressBarStyle } from "./progressBarGeometry";
+import { isRatingStarsStyle } from "./ratingStarsGeometry";
 import { isPlainGraphicRect } from "./rectDesign";
 
 /**
@@ -33,7 +34,7 @@ export function acceptsBackdropBlur(
   if (item.assetId) return false;
   if (item.kind === "badge") return item.style === "plain" || item.style === "badgeSquare";
   if (item.kind !== "graphic") return false;
-  if (isProgressBarStyle(item.style) || isChartStyle(item.style)) return false;
+  if (isProgressBarStyle(item.style) || isRatingStarsStyle(item.style) || isChartStyle(item.style)) return false;
   return isPlainGraphicRect(item) || acceptsBubbleTail(item) || isBorderedGraphicStyle(item.style);
 }
 

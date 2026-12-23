@@ -5532,6 +5532,63 @@ test("inspector permite borde degradado, trazos hechos a mano y sombra desplazad
   expect(savedTitle.design?.textShadowOffsetY).toBe(16);
 });
 
+test("inspector permite fondo aurora, sello circular textRing y estrellas ratingStars", async ({ page }) => {
+  const doc = blank("Bloque 3 mejoras UI", 1000, 1000, "#120c22");
+  const seal = layer("text", "Sello 360", {
+    x: 120, y: 120, width: 320, height: 320, text: "★ HECHO A MANO · EDICIÓN 2026 ·", font: "Montserrat", fontSize: 28, bold: true, ink: "#faf6f0",
+  });
+  const stars = layer("graphic", "Reseña estrellas", {
+    style: "ratingStars", x: 120, y: 540, width: 340, height: 64, color: "#fbbf24",
+  });
+  doc.layers.push(seal, stars);
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "bloque-3-mejoras.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Fondo: cambiar a Aurora multicolor y ajustar color intermedio, ángulo y difusión.
+  await page.getByRole("button", { name: "Fondo", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("backgroundAurora");
+  await inspector.getByRole("slider", { name: "Ángulo de la aurora" }).fill("120");
+  await inspector.getByRole("slider", { name: "Difusión de la aurora" }).fill("72");
+
+  // 2. Sello tipográfico: pasar a Sello circular 360° y fijar ángulo inicial.
+  await page.getByRole("button", { name: "Sello 360", exact: true }).click();
+  await inspector.getByLabel("Forma del texto").selectOption("textRing");
+  await inspector.getByRole("slider", { name: "Ángulo inicial del sello" }).fill("30");
+
+  // 3. Estrellas: ajustar a 3.5 / 5 y cambiar color de estrellas vacías.
+  await page.getByRole("button", { name: "Reseña estrellas", exact: true }).click();
+  await inspector.getByRole("slider", { name: "Calificación" }).fill("3.5");
+  await inspector.getByLabel("Color de estrellas vacías").fill("#334155");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedBg = exported.layers.find((entry) => entry.kind === "background")!;
+  const savedSeal = exported.layers.find((entry) => entry.name === "Sello 360")!;
+  const savedStars = exported.layers.find((entry) => entry.name === "Reseña estrellas")!;
+
+  expect(savedBg.style).toBe("backgroundAurora");
+  expect(savedBg.design?.angle).toBe(120);
+  expect(savedBg.design?.balance).toBe(72);
+  expect(savedSeal.style).toBe("textRing");
+  expect(savedSeal.design?.angle).toBe(30);
+  expect(savedStars.style).toBe("ratingStars");
+  expect(savedStars.design?.progress).toBe(70);
+  expect(savedStars.design?.trackColor).toBe("#334155");
+});
+
 
 
 

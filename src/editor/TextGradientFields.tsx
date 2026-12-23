@@ -3,6 +3,7 @@ import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
 import { acceptsTextGradient, hasTextGradient } from "./textGradient";
+import { isTextRing } from "./textRing";
 
 /**
  * Controles del inspector para elegir relleno sólido o degradado lineal en una capa de texto libre.
@@ -52,13 +53,16 @@ export function TextGradientFields({
             palette={palette}
             onPick={(nextEnd) => change({ design: { ...design, endColor: nextEnd } })}
           />
-          <DesignRange
-            label="Ángulo del degradado"
-            {...designLimits.angle}
-            value={Math.round(gradientAngleOf(item))}
-            unit="°"
-            onChange={(angle) => change({ design: { ...design, angle } })}
-          />
+          {/* En sello circular 360°, TextRingFields ya expone `design.angle` ("Ángulo inicial del sello"). */}
+          {!isTextRing(item) && (
+            <DesignRange
+              label="Ángulo del degradado"
+              {...designLimits.angle}
+              value={Math.round(gradientAngleOf(item))}
+              unit="°"
+              onChange={(angle) => change({ design: { ...design, angle } })}
+            />
+          )}
         </>
       )}
     </>

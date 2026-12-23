@@ -20,6 +20,7 @@ export const infographicGraphicStyles = [
   "barChartIcon",
   "trendUpIcon",
   "progressBar",
+  "ratingStars",
   "barChart",
   "sparkline",
   "donutChart",
@@ -135,6 +136,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 28,
     // Vista previa representativa para la galería: cápsula exterior con relleno parcial al 68 %.
     path: "M14 0H106A14 14 0 0 1 106 28H14A14 14 0 0 1 14 0Z M76 5H106A9 9 0 0 1 106 23H76Z",
+  },
+  ratingStars: {
+    name: "Calificación con estrellas",
+    group: "Infografía",
+    width: 140,
+    height: 28,
+    // Vista previa representativa para la galería: cinco estrellas de cinco puntas en fila equilibrada.
+    path: "M14 2L17.6 9.8L26 11L19.9 16.9L21.3 25.2L14 21.2L6.7 25.2L8.1 16.9L2 11L10.4 9.8Z M42 2L45.6 9.8L54 11L47.9 16.9L49.3 25.2L42 21.2L34.7 25.2L36.1 16.9L30 11L38.4 9.8Z M70 2L73.6 9.8L82 11L75.9 16.9L77.3 25.2L70 21.2L62.7 25.2L64.1 16.9L58 11L66.4 9.8Z M98 2L101.6 9.8L110 11L103.9 16.9L105.3 25.2L98 21.2L90.7 25.2L92.1 16.9L86 11L94.4 9.8Z M126 2L129.6 9.8L138 11L131.9 16.9L133.3 25.2L126 21.2L118.7 25.2L120.1 16.9L114 11L122.4 9.8Z",
   },
   barChart: {
     name: "Gráfica de barras (datos)",

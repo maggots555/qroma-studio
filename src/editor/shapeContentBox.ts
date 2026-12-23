@@ -5,6 +5,7 @@ import { layerFlipState } from "./layerFlip";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect, rectContentBounds } from "./rectDesign";
+import { isTextRing, textRingContentBounds } from "./textRing";
 
 type NormalizedBox = { x: number; y: number; width: number; height: number };
 
@@ -163,7 +164,7 @@ export function contentZoneOptionsFor(
  * valida que la capa ofrezca esa zona y devuelve su caja proyectada.
  */
 export function layerContentBounds(
-  item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design">,
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "ink" | "design"> & { fontSize?: number },
   zone?: ContentZoneName,
 ): Bounds | null {
   if (zone !== undefined) {
@@ -183,6 +184,7 @@ export function layerContentBounds(
   if (isPlainGraphicRect(item) && ((item.design?.badgeBorderWidth ?? 0) > 0 || (item.design?.padding ?? 0) > 0)) {
     return rectContentBounds(item);
   }
+  if (isTextRing(item)) return textRingContentBounds(item);
   if (hasBadgeContentBox(item)) return badgeContentBounds(item);
   if (hasShapeContentBox(item)) return shapeContentBounds(item);
   return null;

@@ -6,7 +6,7 @@ import { connectChangeSchema, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
 import {
   backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames,
-  techDesigns, techDesignOf, techPlacement, textPresets,
+  techDesigns, techDesignOf, techPlacement, textDesigns, textPresets,
 } from "./designs";
 import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
@@ -153,7 +153,7 @@ export function compositionCatalog(id?: string) {
     italicFonts: italicFontNames,
     styles: {
       background: backgroundDesigns, photo: photoFrames, badge: badgeDesigns, logo: brandDesigns,
-      text: [{ id: "plain", label: "Texto" }],
+      text: textDesigns,
       graphic: [
         ...Object.entries(graphics).map(([id, { name, group }]) => ({
           id, label: name, group, paint: "color" as const,

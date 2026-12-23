@@ -11,6 +11,8 @@ import { graphics, type GraphicStyle } from "./graphics";
 import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
+import { RatingStarsArtwork } from "./RatingStarsArtwork";
+import { isRatingStarsStyle } from "./ratingStarsGeometry";
 import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
@@ -152,6 +154,7 @@ export function GraphicArtwork({ item }: { item: LayerData & { style: GraphicSty
     </Group>;
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
+  if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.

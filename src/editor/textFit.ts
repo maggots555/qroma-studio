@@ -5,6 +5,7 @@ import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { hasCurvedText } from "./textCurve";
+import { isTextRing } from "./textRing";
 import { fontFamilyStack, konvaFontStyle } from "./typography";
 import { acceptsWordStyles } from "./wordStyles";
 import { hasWordText, layoutWordText } from "./wordTextLayout";
@@ -252,9 +253,21 @@ function diagnoseStyledText(item: LayerData, drawnLines: number): InnerShrinkPla
   return { cause: "height", requestedLines, recommendedBox, recommendedSameLinesBox: null };
 }
 
-/** Diagnostica un texto curvo en arco a escala completa sin encogerse. */
+/** Diagnostica un texto curvo en arco o sello circular 360° a escala completa sin encogerse. */
 function diagnoseCurvedText(item: LayerData, drawnLines: number): InnerShrinkPlan {
   let full = layoutCurvedText(item, false);
+  if (isTextRing(item)) {
+    const lineLen = full.lines[0]?.width ?? 0;
+    const minDiameter = Math.ceil(lineLen / (0.96 * Math.PI) + item.fontSize * 2.2) + 4;
+    const width = Math.max(item.width, minDiameter);
+    const height = Math.max(item.height, minDiameter);
+    return {
+      cause: width > item.width ? "width" : "height",
+      requestedLines: 1,
+      recommendedBox: { width, height },
+      recommendedSameLinesBox: null,
+    };
+  }
   const width = Math.max(item.width, Math.ceil(full.bounds.width) + 2);
   // Al ensanchar la caja cambia el radio del arco; recalculamos la altura exacta para ese nuevo ancho.
   if (width !== item.width) full = layoutCurvedText({ ...item, width }, false);
