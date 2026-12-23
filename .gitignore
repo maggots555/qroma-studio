@@ -10,6 +10,7 @@ dist/
 # Archivos de diseño y exportaciones locales.
 /entregas/
 /salida/
+/salidas/
 
 # Caché de Astro (tipos y compilación local).
 .astro/
