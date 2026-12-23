@@ -127,14 +127,18 @@ export function AnchorFields({
         <select aria-label="Lugar del anclaje" value={place} onChange={(event) => {
           const next = event.target.value as AnchorPlace;
           setPlace(next);
-          // Centro no existe por fuera. Al salir, vuelve al lado derecho y apaga el ajuste interior.
-          if (next === "outside" && side === "center") setSide("right");
+          // Centro solo existe por dentro. Al cambiar a borde o fuera, pasa a un lado válido y limpia fit/zona.
+          if (next !== "inside" && side === "center") setSide(next === "edge" ? "top" : "right");
           if (next !== "inside") {
             setFit(false);
             setZone("");
           }
+          // Al elegir «Sobre el borde» empieza en 0 px (centrado exacto); al entrar a «Por dentro» impide margen negativo.
+          if (next === "edge" && place !== "edge") setGap(0);
+          if (next === "inside" && gap < 0) setGap(0);
         }}>
           <option value="outside">Por fuera</option>
+          <option value="edge">Sobre el borde</option>
           <option value="inside">Por dentro</option>
         </select>
       </label>
@@ -228,7 +232,13 @@ export function AnchorFields({
         </>
       )}
       {(side !== "center" || effectiveFit || effectiveFitWidth) && (
-        <NumberField label={margin ? "Margen" : "Separación"} value={gap} min={0} max={8192} onChange={setGap} />
+        <NumberField
+          label={margin ? "Margen" : place === "edge" ? "Ajuste del borde" : "Separación"}
+          value={gap}
+          min={place === "inside" ? 0 : -8192}
+          max={8192}
+          onChange={setGap}
+        />
       )}
       <NumberField label="Desfase X" value={offsetX} min={-8192} max={8192} onChange={setOffsetX} />
       <NumberField label="Desfase Y" value={offsetY} min={-8192} max={8192} onChange={setOffsetY} />
@@ -238,7 +248,9 @@ export function AnchorFields({
           ? "Usa la zona útil interior de esta forma (sin borde, relleno ni picos). Si la mueves, ancla de nuevo."
           : place === "inside"
             ? "Escribe la posición dentro de la referencia. Si la mueves, ancla de nuevo."
-            : "Escribe la posición. Si mueves la referencia, ancla de nuevo."}
+            : place === "edge"
+              ? "Centra la capa justo sobre el borde elegido (ideal para cintas o sellos). Si mueves la referencia, ancla de nuevo."
+              : "Escribe la posición (separación negativa acerca o traslapa). Si mueves la referencia, ancla de nuevo."}
       </p>
     </div>
   );

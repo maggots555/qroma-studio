@@ -5352,6 +5352,61 @@ test("inspector sugiere paleta desde fotos, escala/gira selección sin agrupar y
   expect(undone.layers.find((entry) => entry.name === "Subtítulo largo")?.rotation).toBe(0);
 });
 
+test("el inspector permite anclar sobre el borde (edge) y con separación negativa por fuera", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  const doc = blank("Ancla borde UI", 900, 900, "#faf4ec");
+  const marco = layer("graphic", "Marco foto", {
+    style: "polaroidFrame", x: 250, y: 260, width: 400, height: 480, color: "#fffdf9",
+  });
+  const cinta = layer("graphic", "Cinta arriba", {
+    style: "tapeStrip", x: 40, y: 40, width: 140, height: 40, color: "#d98a4e",
+  });
+  const subrayado = layer("graphic", "Trazo base", {
+    style: "underline", x: 40, y: 120, width: 180, height: 20, color: "#c94a56",
+  });
+  doc.layers.push(marco, cinta, subrayado);
+
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "ancla-borde-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Anclar «Cinta arriba» sobre el borde superior de «Marco foto» -> x = 380, y = 240.
+  await layers.getByRole("button", { name: "Cinta arriba", exact: true }).click();
+  if (!(await inspector.getByLabel("Capa de referencia").isVisible())) {
+    await inspector.getByText("Transformación", { exact: true }).click();
+  }
+  await inspector.getByLabel("Capa de referencia").selectOption(marco.id);
+  await inspector.getByLabel("Lugar del anclaje").selectOption("edge");
+  await inspector.getByLabel("Lado del anclaje").selectOption("top");
+  await expect(inspector.getByLabel("Ajuste del borde", { exact: true })).toHaveValue("0");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  await expect.poll(() => inspector.getByLabel("X", { exact: true }).inputValue()).toBe("380");
+  await expect.poll(() => inspector.getByLabel("Y", { exact: true }).inputValue()).toBe("240");
+
+  // 2. Anclar «Trazo base» debajo de «Marco foto» con separación negativa (-6) -> y = 260 + 480 - 6 = 734.
+  await layers.getByRole("button", { name: "Trazo base", exact: true }).click();
+  await inspector.getByLabel("Capa de referencia").selectOption(marco.id);
+  await inspector.getByLabel("Lugar del anclaje").selectOption("outside");
+  await inspector.getByLabel("Lado del anclaje").selectOption("bottom");
+  const gapInput = inspector.getByLabel("Separación", { exact: true });
+  await gapInput.fill("-6");
+  await gapInput.press("Enter");
+  await inspector.getByRole("button", { name: "Anclar", exact: true }).click();
+
+  await expect.poll(() => inspector.getByLabel("Y", { exact: true }).inputValue()).toBe("734");
+});
+
 
 
 

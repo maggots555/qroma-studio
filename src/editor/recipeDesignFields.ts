@@ -266,8 +266,10 @@ const spatialSideAliases: Record<string, string> = {
   izquierda: "left", derecha: "right", arriba: "top", abajo: "bottom", centro: "center",
   auto: "auto", automatico: "auto",
 };
+// Alias en inglés y español para el modo de colocación de `anchor` (`outside`, `inside`, `edge`).
 const anchorPlaceAliases: Record<string, string> = {
-  outside: "outside", inside: "inside", fuera: "outside", dentro: "inside",
+  outside: "outside", inside: "inside", edge: "edge",
+  fuera: "outside", dentro: "inside", borde: "edge", orilla: "edge", sobre: "edge",
 };
 const fitContainerAxisAliases: Record<string, "height" | "both"> = {
   height: "height", alto: "height", altura: "height", vertical: "height", y: "height",

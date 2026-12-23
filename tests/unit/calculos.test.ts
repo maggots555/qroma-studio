@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { parseCliImageEntries } from "../../scripts/qroma-local-images.mjs";
 import { readRecipeFile } from "../../scripts/qroma-recipe-file.mjs";
 import { sourceFingerprint } from "../../scripts/qroma-source-stamp.mjs";
 import { documentContract } from "../../src/editor/documentContract";
@@ -46,7 +47,8 @@ import { acceptsDecorativeText, decorativeTextPatch, isDecorativeText } from "..
 import { anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox } from "../../src/editor/textAnchorSpan";
 import { coveredTextWarnings } from "../../src/editor/textCoverageWarning";
 import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument, transformLayerGroup } from "../../src/editor/layerGroups";
-import { insetBox } from "../../src/editor/layerLayout";
+import { anchorOrigin, edgeOrigin, insetBox } from "../../src/editor/layerLayout";
+import { buildLocalImageInfo, imageOrientation } from "../../src/editor/localImageInfo";
 import { speedLinesPath, speedLinesSettings } from "../../src/editor/speedLinesGeometry";
 import { patchBadgeDesign } from "../../src/editor/gradientFill";
 import { framePath, frameThickness, isFrameStrokeStyle } from "../../src/editor/frameGeometry";
@@ -4651,4 +4653,78 @@ test("paquete 1: paleta OKLab desde fotos, transform-layers sin agrupar y equili
     true,
   );
   assert.equal(combinedBalanced.some((w) => w.code === "UNBALANCED_LINES"), false);
+});
+
+test("anchor con place edge, gap negativo en outside/edge e inspección previa de imágenes locales", () => {
+  // 1. edgeOrigin centra la capa sobre cada borde de target, acepta gap positivo/negativo y respeta rotación.
+  const target = { x: 200, y: 300, width: 400, height: 500 };
+  const tape = { x: 10, y: 10, width: 120, height: 40, rotation: 0 };
+  // Borde superior con gap 0: centro horizontal 200 + (400 - 120)/2 = 340, centro vertical en y = 300 -> top = 280.
+  assert.deepEqual(edgeOrigin(tape, target, "top", 0), { x: 340, y: 280 });
+  // Borde inferior con gap +10 (hacia afuera): y = 300 + 500 - 20 + 10 = 790.
+  assert.deepEqual(edgeOrigin(tape, target, "bottom", 10), { x: 340, y: 790 });
+  // Borde izquierdo con gap -6 (hacia adentro): x = 200 - 60 - (-6) = 146; centro Y = 300 + (500 - 40)/2 = 530.
+  assert.deepEqual(edgeOrigin(tape, target, "left", -6), { x: 146, y: 530 });
+  // Borde derecho con gap 0: x = 200 + 400 - 60 = 540.
+  assert.deepEqual(edgeOrigin(tape, target, "right", 0), { x: 540, y: 530 });
+
+  // 2. anchorOrigin en outside con gap negativo acerca/traslapa la capa hacia la referencia.
+  const underline = { x: 0, y: 0, width: 200, height: 16, rotation: 0 };
+  // Debajo de target (y=800) con gap -4 -> y = 796.
+  assert.deepEqual(anchorOrigin(underline, target, "bottom", -4), { x: 300, y: 796 });
+  // Arriba de target (y=300) con gap -6 -> y = 300 - (-6) - 16 = 290.
+  assert.deepEqual(anchorOrigin(underline, target, "top", -6), { x: 300, y: 290 });
+
+  // 3. anchorChangeSchema y normalizeRecipe aceptan place edge (con alias en español), gap opcional y gap negativo en outside/edge,
+  //    pero rechazan gap negativo en inside y center/fit/zone en edge.
+  const schema = anchorChangeSchema(layerSchema.shape.name.min(1));
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Cinta", to: "Foto", place: "edge", side: "top" }).success, true);
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Subrayado", to: "Titulo", side: "bottom", gap: -4, fitWidth: true }).success, true);
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Cinta", to: "Foto", place: "edge", side: "top", gap: -3 }).success, true);
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Texto", to: "Tarjeta", place: "inside", side: "left", gap: -4 }).success, false);
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Cinta", to: "Foto", place: "edge", side: "center" }).success, false);
+  assert.equal(schema.safeParse({ op: "anchor", layer: "Cinta", to: "Foto", place: "edge", side: "top", zone: "window" }).success, false);
+
+  const normalized = normalizeRecipe({
+    name: "Ancla borde",
+    base: { type: "blank", width: 800, height: 800 },
+    changes: [
+      { op: "anchor", layer: "Cinta", set: { to: "Marco", place: "borde", side: "arriba" } },
+      { op: "anchor", layer: "Subrayado", set: { to: "Titular", side: "abajo", gap: -4, igualarAncho: true } },
+    ],
+  }) as { changes: Array<Record<string, unknown>> };
+  assert.equal(normalized.changes[0].place, "edge");
+  assert.equal(normalized.changes[0].side, "top");
+  assert.equal(normalized.changes[1].gap, -4);
+  assert.equal(normalized.changes[1].fitWidth, true);
+
+  // 4. imageOrientation y buildLocalImageInfo clasifican orientación y conservan métricas y colores dominantes.
+  assert.equal(imageOrientation(576, 1024), "portrait");
+  assert.equal(imageOrientation(1024, 768), "landscape");
+  assert.equal(imageOrientation(1000, 1020), "square");
+  const info = buildLocalImageInfo("foto_playa", 1024, 768, {
+    background: "mixed",
+    note: "El borde no tiene un solo color.",
+    crop: { focusX: 0.5, focusY: 0.45, photoZoom: 1 },
+    dominantColors: ["#24588a", "#f4d3a1"],
+  });
+  assert.deepEqual(info, {
+    id: "foto_playa",
+    width: 1024,
+    height: 768,
+    aspectRatio: 1.33,
+    orientation: "landscape",
+    background: "mixed",
+    note: "El borde no tiene un solo color.",
+    crop: { focusX: 0.5, focusY: 0.45, photoZoom: 1 },
+    dominantColors: ["#24588a", "#f4d3a1"],
+  });
+
+  // 5. parseCliImageEntries interpreta pares id=ruta y rechaza formatos o identificadores inválidos.
+  assert.deepEqual(parseCliImageEntries(["foto_1=/tmp/uno.jpg", "foto-2=dos.png"]), [
+    { id: "foto_1", ruta: "/tmp/uno.jpg" },
+    { id: "foto-2", ruta: "dos.png" },
+  ]);
+  assert.throws(() => parseCliImageEntries(["sin-igual.jpg"]), /id=ruta/);
+  assert.throws(() => parseCliImageEntries(["clave inválida=/tmp/a.jpg"]), /inválido/);
 });

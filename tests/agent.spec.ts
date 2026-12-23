@@ -6805,6 +6805,122 @@ test("el MCP expone dominantColors en fotos, transforma selecciones sin agrupar 
   }
 });
 
+test("el MCP inspecciona imágenes locales en qroma_medir y ancla con place edge y gap negativo", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  let dir: string | undefined;
+  try {
+    const taza = join(process.cwd(), "public/assets/coleccion/taza-cafe.webp");
+    const cintaArchivo = join(process.cwd(), "public/assets/coleccion/cinta-adhesiva.webp");
+
+    // 1. qroma_medir con solo `imagenes` y `vistaPrevia: true` devuelve dimensiones, orientación, colores dominantes y hoja de contacto.
+    const inspected = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        imagenes: [
+          { id: "local_taza", ruta: taza },
+          { id: "local_cinta", ruta: cintaArchivo },
+        ],
+        vistaPrevia: true,
+      },
+    });
+    expect(inspected.isError, JSON.stringify(inspected.content)).not.toBe(true);
+    const inspectedData = toolData(inspected) as {
+      count: number;
+      images: Array<{
+        id: string;
+        width: number;
+        height: number;
+        aspectRatio: number;
+        orientation: "portrait" | "landscape" | "square";
+        background: string;
+        opaqueBounds?: { left: number; top: number; right: number; bottom: number };
+        dominantColors?: string[];
+      }>;
+    };
+    expect(inspectedData.count).toBe(2);
+    expect(inspectedData.images.map((item) => item.id)).toEqual(["local_taza", "local_cinta"]);
+    for (const item of inspectedData.images) {
+      expect(item.width).toBeGreaterThan(0);
+      expect(item.height).toBeGreaterThan(0);
+      expect(item.aspectRatio).toBeGreaterThan(0);
+      expect(["portrait", "landscape", "square"]).toContain(item.orientation);
+      expect(item.dominantColors?.length).toBeGreaterThanOrEqual(1);
+    }
+    expect(inspectedData.images[1].orientation).toBe("landscape");
+    expect(inspectedData.images[1].background).toBe("transparent");
+    expect(inspectedData.images[1].opaqueBounds).toBeTruthy();
+    const previewBlock = (inspected.content as Array<{ type: string; data?: string }>).find((item) => item.type === "image");
+    expect(previewBlock?.data).toBeTruthy();
+
+    // Rechaza banderas de receta/serie cuando solo se inspeccionan imágenes locales.
+    const badInspect = await client.callTool({
+      name: "qroma_medir",
+      arguments: { imagenes: [{ id: "local_taza", ruta: taza }], soloAvisos: true },
+    });
+    expect(badInspect.isError).toBe(true);
+    expect(JSON.stringify(badInspect.content)).toContain("Usa soloAvisos solo con receta, serie o archivo.");
+
+    // 2. anchor con place: "edge" (sin gap) monta una cinta justo sobre el borde superior del marco polaroid,
+    //    y anchor con place: "outside" + gap negativo (-4) acerca un subrayado hacia el titular.
+    const recipe = {
+      name: "Ancla borde y gap negativo",
+      base: { type: "blank", width: 900, height: 900, color: "#faf4ec" },
+      changes: [
+        {
+          op: "add", kind: "text", name: "Titular",
+          set: { x: 100, y: 80, width: 700, height: 80, text: "Momento bonito", font: "Fraunces", fontSize: 52, bold: true, ink: "#251b1e" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Subrayado", before: "Titular",
+          set: { style: "underline", x: 100, y: 170, width: 200, height: 18, color: "#e7b9c0" },
+        },
+        {
+          op: "anchor", layer: "Subrayado", to: "Titular", match: "bonito", side: "bottom", gap: -4, fitWidth: true,
+        },
+        {
+          op: "add", kind: "graphic", name: "Marco",
+          set: { style: "polaroidFrame", x: 250, y: 260, width: 400, height: 480, color: "#fffdf9" },
+        },
+        {
+          op: "add", kind: "graphic", name: "Cinta",
+          set: { style: "tapeStrip", x: 0, y: 0, width: 140, height: 40, color: "#d98a4e" },
+        },
+        {
+          op: "anchor", layer: "Cinta", to: "Marco", place: "edge", side: "top",
+        },
+      ],
+    };
+
+    const measured = await client.callTool({ name: "qroma_medir", arguments: { receta: recipe } });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured);
+    const layers = measuredLayers(report);
+    const cinta = layers.find((entry) => entry.name === "Cinta")!;
+    // Marco está en x=250..650, y=260. Cinta de 140×40 montada en borde superior -> x = 250 + (400-140)/2 = 380, y = 260 - 20 = 240.
+    expect(cinta.bounds.x).toBeCloseTo(380, 1);
+    expect(cinta.bounds.y).toBeCloseTo(240, 1);
+
+    const titular = layers.find((entry) => entry.name === "Titular")!;
+    const bonito = titular.text!.words.find((word) => word.text === "bonito")!;
+    const subrayado = layers.find((entry) => entry.name === "Subrayado")!;
+    expect(subrayado.bounds.width).toBeCloseTo(bonito.width, 1);
+    expect(subrayado.bounds.y).toBeCloseTo(bonito.y + bonito.height - 4, 1);
+
+    const composed = await client.callTool({ name: "qroma_componer", arguments: { receta: recipe } });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const composedData = toolData(composed);
+    if (typeof composedData.qroma !== "string" || typeof composedData.png !== "string") {
+      throw Error("Faltaron los archivos exportados de la prueba de anchor edge.");
+    }
+    dir = dirname(composedData.qroma);
+    expect((await readFile(composedData.png)).readUInt32BE(16)).toBe(900);
+  } finally {
+    await client.close();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

@@ -75,7 +75,7 @@ async function compileRenderer() {
 }
 
 /** Abre un navegador aislado, sirve los recursos de la llamada y lo cierra al terminar o al cancelar. */
-async function withRenderer(action, { archive, revision, images = [] } = {}) {
+export async function withRenderer(action, { archive, revision, images = [] } = {}) {
   const signal = requestSignal();
   // Cada URL solo identifica bytes de esta llamada. Chromium nunca recibe las rutas de disco.
   const localImages = new Map(images.map((image, index) => [`/imagen-local/${index}`, image]));

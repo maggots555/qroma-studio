@@ -9,9 +9,15 @@ export type LayerLayoutAction =
   | { kind: "align"; axis: "x" | "y"; fraction: 0 | 0.5 | 1 }
   | { kind: "distribute"; axis: "x" | "y"; gap?: number };
 export type AnchorSide = "left" | "right" | "top" | "bottom";
-/** Centro solo tiene sentido dentro de la referencia. Por fuera se usan los cuatro lados. */
+/** Centro solo tiene sentido dentro de la referencia. Por fuera y sobre el borde se usan los cuatro lados. */
 export type InsetSide = AnchorSide | "center";
-export type AnchorPlace = "outside" | "inside";
+/**
+ * Modo de colocación para `anchor`:
+ * - `outside`: fuera de la referencia (admite `gap` negativo para traslapar o acercar subrayados).
+ * - `inside`: dentro de la referencia con margen `gap >= 0`.
+ * - `edge`: centra la capa justo sobre el borde elegido (ideal para cintas adhesivas, sellos o insignias).
+ */
+export type AnchorPlace = "outside" | "inside" | "edge";
 
 /** Calcula la caja exterior de un rectángulo girado en píxeles del documento. */
 export function layerBounds(layer: RotatedBounds): Bounds {
@@ -49,8 +55,8 @@ export function localBoxOnLayer(layer: RotatedBounds, local: Bounds): Bounds {
 
 /**
  * Calcula el nuevo origen de una capa para dejarla a un lado de otra caja.
- * El lado elegido separa los bordes. El otro eje centra las dos cajas,
- * para que un adorno quede a la altura de la palabra y no pegado arriba.
+ * El lado elegido separa los bordes (`gap` en píxeles; negativo traslapa hacia adentro). El otro eje centra
+ * las dos cajas, para que un adorno quede a la altura de la palabra y no pegado arriba.
  * No guarda la relación: el resultado son los x e y que se escriben en la capa.
  */
 export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap: number) {
@@ -61,6 +67,28 @@ export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorS
   if (side === "left") nextX = target.x - gap - box.width;
   if (side === "bottom") nextY = target.y + target.height + gap;
   if (side === "top") nextY = target.y - gap - box.height;
+  return {
+    x: layer.x + (nextX - box.x),
+    y: layer.y + (nextY - box.y),
+  };
+}
+
+/**
+ * Calcula el nuevo origen de una capa para centrarla justo sobre el borde elegido de otra caja
+ * (por ejemplo una cinta adhesiva montada en el borde superior de una foto o una insignia sobre una tarjeta).
+ * Con `gap = 0` el centro del eje elegido coincide exactamente con la línea del borde; positivo desplaza
+ * hacia afuera y negativo hacia adentro, conservando la misma convención que `anchorOrigin`.
+ * El eje perpendicular queda centrado y respeta la rotación actual de `layer`.
+ */
+export function edgeOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap = 0) {
+  const box = layerBounds(layer);
+  let nextX = target.x + (target.width - box.width) / 2;
+  let nextY = target.y + (target.height - box.height) / 2;
+  // Monta el centro de la caja exterior de `layer` sobre la línea del borde elegido de `target`.
+  if (side === "right") nextX = target.x + target.width - box.width / 2 + gap;
+  if (side === "left") nextX = target.x - box.width / 2 - gap;
+  if (side === "bottom") nextY = target.y + target.height - box.height / 2 + gap;
+  if (side === "top") nextY = target.y - box.height / 2 - gap;
   return {
     x: layer.x + (nextX - box.x),
     y: layer.y + (nextY - box.y),

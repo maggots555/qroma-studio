@@ -3,6 +3,8 @@ import { maxArchiveContents, maxImageBytes } from "../src/editor/assetLimits.ts"
 import { inPhase } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 
+const imageIdPattern = /^[a-zA-Z0-9_-]{1,100}$/;
+
 /** Identifica el tipo por la firma del archivo. El editor después comprueba que se pueda decodificar. */
 function rasterMime(bytes) {
   if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
@@ -43,4 +45,24 @@ export async function readLocalImages(entries = []) {
     images.push(image);
   }
   return images;
+}
+
+/**
+ * Convierte pares de consola `id=ruta` (de `--imagen` o `--imagenes`) al mismo formato `{ id, ruta }`
+ * que recibe el servidor MCP. Valida la clave antes de abrir archivos en disco.
+ */
+export function parseCliImageEntries(entries = []) {
+  return entries.map((raw) => {
+    const separator = raw.indexOf("=");
+    if (separator <= 0 || separator === raw.length - 1) {
+      throw Error(`Usa el formato id=ruta en --imagen (recibido: «${raw}»).`);
+    }
+    const id = raw.slice(0, separator).trim();
+    const ruta = raw.slice(separator + 1).trim();
+    if (!imageIdPattern.test(id)) {
+      throw Error(`Identificador de imagen inválido («${id}»). Usa solo letras, números, guiones o guion bajo.`);
+    }
+    if (!ruta) throw Error(`Indica una ruta local para la imagen «${id}».`);
+    return { id, ruta };
+  });
 }

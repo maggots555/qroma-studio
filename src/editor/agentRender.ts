@@ -32,6 +32,7 @@ import { formatSeriesSlideError } from "./recipeErrorContext";
 import { expandSeriesRecipe, selectSeriesSlides } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
+export { inspectAgentImages } from "./agentImageInspect";
 
 /**
  * Aplica el nivel de detalle solicitado al informe de medición, garantizando que `warnings` vaya primero

@@ -4,7 +4,7 @@ import { isConnector } from "./connectors";
 import { defaultLineHeight } from "./designs";
 import { canvasFont, loadCanvasFonts } from "./fonts";
 import {
-  anchorOrigin, insetBox, insetOrigin, layerBounds, layerSelectionBounds, localBoxOnLayer, unionBounds,
+  anchorOrigin, edgeOrigin, insetBox, insetOrigin, layerBounds, layerSelectionBounds, localBoxOnLayer, unionBounds,
   type AnchorPlace, type Bounds, type InsetSide,
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
@@ -215,6 +215,8 @@ export function referenceBox(
 /**
  * Calcula el parche de posición (y de tamaño cuando `fit` o `fitWidth` está activo) para anclar `item` respecto a `target`,
  * sumando al final un desplazamiento fino opcional (`offsetX`, `offsetY`) en píxeles del anuncio.
+ * Admite tres modos en `place`: `outside` (por fuera, con `gap` negativo permitido para traslapar), `edge` (centrado
+ * sobre el borde elegido, ideal para cintas o sellos) e `inside` (dentro con margen `gap >= 0`).
  * Admite palabra (`word`), frase consecutiva (`match` + `occurrence`), renglón (`line`) o subzona (`zone`).
  * Con `fitWidth: true`, iguala `width` al ancho exacto de la referencia conservando la altura de la capa
  * (ideal para subrayados `underline` o resaltadores `highlighter`).
@@ -224,10 +226,10 @@ export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0 }: {
+  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0 }: {
     side: InsetSide;
     place?: AnchorPlace;
-    gap: number;
+    gap?: number;
     word?: number;
     match?: string;
     occurrence?: number;
@@ -244,6 +246,7 @@ export function anchorLayerPatch(
     throw Error("fit solo se usa con place inside y side center.");
   }
   if (fit && fitWidth) throw Error("No combines fit con fitWidth: fit ya ajusta ancho y alto.");
+  if (place === "inside" && gap < 0) throw Error("El margen interior (gap) con place inside debe ser mayor o igual a 0.");
   const spanSelector: TextSpanSelector = { word, match, occurrence, line };
   validateTextSpanSelector({ ...spanSelector, zone });
   if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
@@ -262,10 +265,15 @@ export function anchorLayerPatch(
         ...insetOrigin(effectiveItem, box, side, gap),
         ...(sizedWidth !== undefined && { width: sizedWidth }),
       }
-      : {
-        ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
-        ...(sizedWidth !== undefined && { width: sizedWidth }),
-      };
+      : place === "edge"
+        ? {
+          ...edgeOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
+          ...(sizedWidth !== undefined && { width: sizedWidth }),
+        }
+        : {
+          ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
+          ...(sizedWidth !== undefined && { width: sizedWidth }),
+        };
   // Suma el desfase fino opcional en píxeles del anuncio sin alterar el tamaño ajustado por fit/fitWidth.
   return offsetX || offsetY ? { ...base, x: base.x + offsetX, y: base.y + offsetY } : base;
 }
