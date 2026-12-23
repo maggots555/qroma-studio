@@ -7,6 +7,7 @@ import {
 } from "./connectors";
 import { trimPolylineFromEnd } from "./connectorRouting";
 import { techDesignOf } from "./designs";
+import { dimensionLineLabelBounds, isDimensionLine } from "./dimensionLineGeometry";
 import { layerBounds, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import { isDecorativeText } from "./textDecorative";
@@ -256,7 +257,9 @@ export function buildConnectorObstacles(
   const checkEndSelf = Boolean(endId && isBorderEndpoint(settings.end));
   const canvasArea = Math.max(1, canvasWidth * canvasHeight);
 
-  const boxOf = (item: LayerData): Bounds => {
+  const boxOf = (item: LayerData): Bounds | null => {
+    // Una línea de cota solo protege la legibilidad de su etiqueta; sin texto es una guía técnica libre.
+    if (isDimensionLine(item)) return dimensionLineLabelBounds(item);
     const snap = measuredById?.get(item.id);
     if (snap) {
       if (snap.kind === "photo" && snap.opaqueBounds) return snap.opaqueBounds;
@@ -275,13 +278,15 @@ export function buildConnectorObstacles(
   for (const [index, entry] of layers.entries()) {
     if (entry.id === connector.id || !entry.visible || entry.opacity === 0) continue;
     if (entry.kind === "background" || isConnector(entry)) continue;
-    const box = boxOf(entry);
-    if (!(box.width > 0 && box.height > 0)) continue;
-    if (box.width * box.height > canvasArea * maxObstacleCanvasAreaRatio) continue;
-
     const isStartHost = entry.id === startId;
     const isEndHost = entry.id === endId;
     const isEndpoint = isStartHost || isEndHost;
+    // Si una cota actúa como extremo propio del conector, conserva su caja completa; como obstáculo usa solo su texto.
+    const box = isEndpoint && isDimensionLine(entry)
+      ? (measuredById?.get(entry.id)?.bounds ?? layerBounds(entry))
+      : boxOf(entry);
+    if (!box || !(box.width > 0 && box.height > 0)) continue;
+    if (box.width * box.height > canvasArea * maxObstacleCanvasAreaRatio) continue;
     if (!isEndpoint) {
       // Las tramas, miras técnicas (techScope, techGrid, rings), halos y textos decorativos son fondo, no obstáculos sólidos.
       if (isTransparentBackdropGraphic(entry) || isDecorativeText(entry)) continue;

@@ -4,13 +4,15 @@ import path from "node:path";
 import test from "node:test";
 import { documentSchema, fontNames, type LayerData, type TemplateDocument } from "../../src/editor/model.ts";
 import { connectorBounds, connectorCaps, connectorPoints, targetCapRadii } from "../../src/editor/connectors.ts";
+import { connectorCrossingWarnings } from "../../src/editor/connectorClearance.ts";
+import { buildConnectorObstacles } from "../../src/editor/connectorGeometryCheck.ts";
 import { seriesStripSheetLayout } from "../../src/editor/contactSheet.ts";
-import { dimensionLineGeometry, isDimensionLine } from "../../src/editor/dimensionLineGeometry.ts";
+import { dimensionLineGeometry, dimensionLineLabelBounds, isDimensionLine } from "../../src/editor/dimensionLineGeometry.ts";
 import { canvasFont } from "../../src/editor/fonts.ts";
 import { missingGlyphWarnings } from "../../src/editor/glyphSupport.ts";
 import { graphics } from "../../src/editor/graphics.ts";
-import { paintedColors, paintedFont } from "../../src/editor/paletteAgreement.ts";
-import { expandSeriesRecipe, projectPanoramicChanges, seriesWantsStripPreview } from "../../src/editor/seriesComposition.ts";
+import { paintedColors, paintedFont, paletteWarnings } from "../../src/editor/paletteAgreement.ts";
+import { expandSeriesRecipe, projectPanoramicChanges, resolveSeriesPanoramicPalettes, seriesWantsStripPreview } from "../../src/editor/seriesComposition.ts";
 import { isTextMarquee, marqueeRepeatCount, normalizeMarqueeUnit } from "../../src/editor/textMarquee.ts";
 
 /** Construye una capa mínima válida para validar cálculos y esquema v1. */
@@ -221,4 +223,168 @@ test("Paquete 2 · Serie panorámica continua (panoramic) y tira sin márgenes (
   const strip = seriesStripSheetLayout(3, 1080, 1350);
   assert.equal(strip.cells[1].x, strip.cells[0].x + strip.cells[0].width);
   assert.equal(strip.cells[2].x, strip.cells[1].x + strip.cells[1].width);
+});
+
+test("Paquete 2 · Cotas dimensionLine solo protegen su etiqueta en CONNECTOR_CROSSING", () => {
+  const cotaVacia = makeLayer("graphic", "Cota vacía", {
+    style: "dimensionLine",
+    x: 200,
+    y: 400,
+    width: 500,
+    height: 40,
+    text: "",
+  });
+  assert.equal(dimensionLineLabelBounds(cotaVacia), null);
+
+  const cotaConTexto = makeLayer("graphic", "Cota 620 mm", {
+    style: "dimensionLine",
+    x: 200,
+    y: 400,
+    width: 500,
+    height: 40,
+    text: "620 mm",
+    font: "IBM Plex Mono",
+    fontSize: 18,
+  });
+  const labelBox = dimensionLineLabelBounds(cotaConTexto);
+  assert.ok(labelBox);
+  assert.ok(labelBox.width < 160, "La caja de obstáculo debe limitarse al texto, no a los 500 px de la cota");
+
+  // Un conector que cruza solo el hilo fino izquierdo (x=280) no dispara aviso.
+  const connPorHilo = makeLayer("graphic", "Conector por hilo", {
+    style: "connector",
+    x: 280,
+    y: 260,
+    width: 40,
+    height: 300,
+    connector: { start: { x: 0.5, y: 0 }, end: { x: 0.5, y: 1 }, thickness: 3, startCap: "none", endCap: "target" },
+  });
+  const docHilo = makeDoc([cotaVacia, cotaConTexto, connPorHilo]);
+  assert.equal(
+    buildConnectorObstacles(connPorHilo, docHilo.layers, docHilo.width, docHilo.height).some((o) => o.name === "Cota vacía"),
+    false,
+  );
+  const measuredHilo = docHilo.layers.map((item, index) => ({
+    index,
+    name: item.name,
+    kind: item.kind,
+    bounds: { x: item.x, y: item.y, width: item.width, height: item.height },
+  }));
+  assert.equal(connectorCrossingWarnings(docHilo, measuredHilo).length, 0);
+
+  // Un conector que cruza justo por el centro sobre la etiqueta "620 mm" sí dispara CONNECTOR_CROSSING.
+  const connPorTexto = makeLayer("graphic", "Conector sobre texto", {
+    style: "connector",
+    x: 430,
+    y: 260,
+    width: 40,
+    height: 300,
+    connector: { start: { x: 0.5, y: 0 }, end: { x: 0.5, y: 1 }, thickness: 3, startCap: "none", endCap: "target" },
+  });
+  const docTexto = makeDoc([cotaConTexto, connPorTexto]);
+  const measuredTexto = docTexto.layers.map((item, index) => ({
+    index,
+    name: item.name,
+    kind: item.kind,
+    bounds: { x: item.x, y: item.y, width: item.width, height: item.height },
+  }));
+  const warnings = connectorCrossingWarnings(docTexto, measuredTexto);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].crossed, "Cota 620 mm");
+
+  // En vertical girada, el eje largo de la etiqueta se intercambia al alto.
+  const cotaVert = makeLayer("graphic", "Cota vertical", {
+    style: "dimensionLine",
+    x: 800,
+    y: 300,
+    width: 40,
+    height: 400,
+    text: "400 mm",
+    fontSize: 18,
+  });
+  const vLabel = dimensionLineLabelBounds(cotaVert);
+  assert.ok(vLabel && vLabel.height > vLabel.width);
+});
+
+test("Paquete 2 · Paletas puente para capas panoramic que cruzan láminas distintas", () => {
+  const series = {
+    name: "Serie puente",
+    base: { type: "blank", width: 1080, height: 1350, color: "#0b1020" },
+    panoramic: [
+      {
+        op: "add",
+        kind: "graphic",
+        name: "Estrella puente",
+        set: {
+          style: "star4",
+          x: 1034,
+          y: 150,
+          width: 92,
+          height: 92,
+          color: "#ec4899",
+          design: { gradientFill: true, endColor: "#f59e0b", angle: 45 },
+        },
+      },
+      {
+        op: "add",
+        kind: "graphic",
+        name: "Acento solo L3",
+        set: { style: "plain", x: 2400, y: 200, width: 120, height: 80, color: "#f59e0b" },
+      },
+    ],
+    slides: [
+      { name: "Aurora", palette: { colors: ["#0b1020", "#ec4899"], fonts: ["Oxanium"] }, changes: [] },
+      { name: "Póster", palette: { colors: ["#ffd60a", "#f59e0b"], fonts: ["Anton"] }, changes: [] },
+      { name: "Cierre", palette: { colors: ["#1f1016", "#f3d5a5"], fonts: ["Fraunces"] }, changes: [] },
+    ],
+  };
+
+  const overrides = resolveSeriesPanoramicPalettes(series);
+  // La estrella puente cruza 0 y 1: su override une ambas paletas en ambos índices.
+  assert.ok(overrides.get(0)?.get("Estrella puente"));
+  assert.ok(overrides.get(1)?.get("Estrella puente"));
+  assert.equal(overrides.get(2)?.has("Estrella puente") ?? false, false);
+  // La capa que solo aparece en la lámina 3 conserva la paleta estricta de la lámina 3.
+  assert.equal(overrides.get(2)?.has("Acento solo L3") ?? false, false);
+
+  const bridgeLayer = makeLayer("graphic", "Estrella puente", {
+    style: "star4",
+    color: "#ec4899",
+    design: { gradientFill: true, endColor: "#f59e0b", angle: 45 },
+  });
+  const docSlide1: TemplateDocument = {
+    ...makeDoc([bridgeLayer]),
+    palette: { colors: ["#0b1020", "#ec4899"], fonts: ["Oxanium"] },
+  };
+  assert.equal(paletteWarnings(docSlide1).length, 1, "Sin override sí avisa sobre #f59e0b");
+  assert.equal(
+    paletteWarnings(docSlide1, { layerPaletteOverrides: overrides.get(0) }).length,
+    0,
+    "Con paleta puente acepta los colores de ambas láminas cruzadas",
+  );
+
+  // Un color ajeno a AMBAS láminas sigue disparando PALETTE_COLOR aunque la capa sea panorámica.
+  const rogueBridge = makeLayer("graphic", "Estrella puente", {
+    style: "star4",
+    color: "#22c55e",
+  });
+  const rogueWarns = paletteWarnings(
+    { ...docSlide1, layers: [rogueBridge] },
+    { layerPaletteOverrides: overrides.get(0) },
+  );
+  assert.equal(rogueWarns.length, 1);
+  assert.equal(rogueWarns[0].value, "#22c55e");
+
+  // Si una de las dos láminas cruzadas no tiene paleta (`null`), el puente no se restringe.
+  const openSeries = {
+    ...series,
+    slides: [
+      { name: "Aurora", palette: { colors: ["#0b1020", "#ec4899"], fonts: ["Oxanium"] }, changes: [] },
+      { name: "Libre", palette: null, changes: [] },
+      { name: "Cierre", palette: { colors: ["#1f1016", "#f3d5a5"], fonts: ["Fraunces"] }, changes: [] },
+    ],
+  };
+  const openOverrides = resolveSeriesPanoramicPalettes(openSeries);
+  assert.equal(openOverrides.get(0)?.get("Estrella puente"), null);
+  assert.equal(paletteWarnings(docSlide1, { layerPaletteOverrides: openOverrides.get(0) }).length, 0);
 });

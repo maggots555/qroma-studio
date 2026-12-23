@@ -19,7 +19,7 @@ import { artworkNodeName, withRenderedScene } from "./Scene";
 import { contrastWarnings, type ContrastProbe, type ContrastWarning } from "./readability";
 import { backdropBlurRadius } from "./backdropBlur";
 import { buildLayerContrastProbes } from "./contrastProbes";
-import { paletteWarnings, type PaletteWarning } from "./paletteAgreement";
+import { paletteWarnings, type PaletteWarning, type PaletteWarningOptions } from "./paletteAgreement";
 import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
 import { measuredCardInnerMargins, type ContainerInnerMargins } from "./containerFit";
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
@@ -236,7 +236,11 @@ function clearanceOf(bounds: Bounds, safe: Bounds): Clearance {
  * Reúne las medidas en píxeles e identifica las capas cuya clave ya existía antes de la receta.
  * También revisa el contraste, los logos cubiertos y qué caja conservaría el tamaño del texto.
  */
-export async function measureDocument(doc: TemplateDocument, originalLayerIds?: ReadonlySet<string>) {
+export async function measureDocument(
+  doc: TemplateDocument,
+  originalLayerIds?: ReadonlySet<string>,
+  paletteOptions?: PaletteWarningOptions,
+) {
   const { name, width, height } = doc;
   const safeArea = safeAreaForDocument(doc) ?? null;
   // Precarga las cajas opacas de los recortes transparentes (incluidas fotos retocadas con maskId).
@@ -393,7 +397,7 @@ export async function measureDocument(doc: TemplateDocument, originalLayerIds?: 
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));
     warnings.push(...connectorCrossingWarnings(doc, layers));
-    warnings.push(...paletteWarnings(doc));
+    warnings.push(...paletteWarnings(doc, paletteOptions));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));
     for (const [cardIndex, margins] of measuredCardInnerMargins(doc, layers)) {

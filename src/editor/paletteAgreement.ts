@@ -30,6 +30,21 @@ export type PaletteWarning = {
 };
 
 /**
+ * Paleta de evaluación para una capa individual (por ejemplo, la unión de paletas de las láminas
+ * que cruza una capa panorámica puente). No modifica `doc.palette` ni el tope de 8 colores / 2 fuentes.
+ */
+export type PaletteCheckAgreement = {
+  colors: readonly string[];
+  fonts: readonly string[];
+};
+
+/** Opciones de evaluación del acuerdo visual (sin alterar el contrato del documento v1). */
+export type PaletteWarningOptions = {
+  /** Overrides por nombre de capa; `null` omite la revisión cuando una lámina puenteada no tiene paleta. */
+  layerPaletteOverrides?: ReadonlyMap<string, PaletteCheckAgreement | null>;
+};
+
+/**
  * Deja el acuerdo en el documento o lo quita.
  * null borra el campo para que un archivo viejo y uno sin acuerdo se vean igual.
  */
@@ -223,19 +238,26 @@ export function suggestPalette(doc: TemplateDocument): PaletteAgreement {
  * Avisa qué capa se salió del acuerdo.
  * Acepta coincidencias exactas y tintes o sombras cercanos de la misma familia perceptual (OKLab).
  * Sin acuerdo no hay aviso: los documentos anteriores siguen siendo válidos y no se regañan.
+ * Cuando `options.layerPaletteOverrides` incluye el nombre de una capa puente panorámica, evalúa
+ * esa capa contra la unión de paletas de las láminas que cruza (sin relajar el acuerdo de las demás).
  */
-export function paletteWarnings(doc: TemplateDocument): PaletteWarning[] {
+export function paletteWarnings(doc: TemplateDocument, options?: PaletteWarningOptions): PaletteWarning[] {
   const palette = doc.palette;
   if (!palette) return [];
+  const overrides = options?.layerPaletteOverrides;
   const warnings: PaletteWarning[] = [];
   doc.layers.forEach((item, index) => {
+    const hasOverride = overrides?.has(item.name) ?? false;
+    const effective = hasOverride ? overrides!.get(item.name) : palette;
+    // Si una lámina puenteada no define paleta (`null`), esa capa de transición no se marca como fuera de acuerdo.
+    if (!effective) return;
     for (const color of paintedColors(item)) {
-      if (!matchesPalette(color, palette.colors)) {
+      if (!matchesPalette(color, [...effective.colors])) {
         warnings.push({ code: "PALETTE_COLOR", severity: "info", layer: item.name, index, value: color });
       }
     }
     const font = paintedFont(item);
-    if (font && !palette.fonts.includes(font)) {
+    if (font && !effective.fonts.includes(font)) {
       warnings.push({ code: "PALETTE_FONT", severity: "info", layer: item.name, index, value: font });
     }
   });

@@ -1,4 +1,5 @@
 import { z, ZodError } from "zod";
+import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
 
@@ -168,6 +169,89 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
       recipe: normalized,
     };
   });
+}
+
+/** Extrae listas válidas de colores hex y fuentes desde una paleta cruda de receta o serie. */
+function readRawPalette(raw: unknown): PaletteCheckAgreement | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.colors) || !Array.isArray(record.fonts)) return null;
+  const colors = record.colors.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+  const fonts = record.fonts.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+  if (!colors.length || !fonts.length) return null;
+  return { colors, fonts };
+}
+
+/**
+ * Calcula, para cada índice de lámina (`0..n-1`), la unión de paletas permitida en cada capa
+ * `panoramic` que cruza dos o más láminas distintas.
+ *
+ * Reutiliza `projectPanoramicChanges` como fuente única del cruce geométrico:
+ * - Si la capa aparece en una sola lámina, no crea override (sigue su propia paleta).
+ * - Si cruza 2+ láminas y todas tienen paleta, une sus colores y fuentes (un color ajeno a
+ *   ambas láminas sigue disparando `PALETTE_COLOR`).
+ * - Si alguna lámina cruzada no define paleta (`null`), el override es `null` (sin restricción).
+ */
+export function resolveSeriesPanoramicPalettes(
+  input: unknown,
+): Map<number, Map<string, PaletteCheckAgreement | null>> {
+  const result = new Map<number, Map<string, PaletteCheckAgreement | null>>();
+  const parsed = seriesSchema.safeParse(input);
+  if (!parsed.success || !parsed.data.panoramic.length) return result;
+  const slideWidth = resolveSeriesSlideWidth(parsed.data.base, parsed.data.size);
+  if (slideWidth === null) return result;
+
+  const slidePalettes = parsed.data.slides.map((slide) => {
+    const raw = slide.palette !== undefined ? slide.palette : parsed.data.palette;
+    return raw ? readRawPalette(raw) : null;
+  });
+
+  for (const rawChange of parsed.data.panoramic) {
+    if (!rawChange || typeof rawChange !== "object" || Array.isArray(rawChange)) continue;
+    const name = (rawChange as Record<string, unknown>).name;
+    if (typeof name !== "string" || !name.trim()) continue;
+    // Detecta todas las láminas que esta capa panorámica realmente cruza usando el mismo recorte de proyección.
+    const spanned: number[] = [];
+    for (let idx = 0; idx < parsed.data.slides.length; idx += 1) {
+      if (projectPanoramicChanges([rawChange], idx, slideWidth).length > 0) spanned.push(idx);
+    }
+    if (spanned.length < 2) continue;
+
+    let override: PaletteCheckAgreement | null = null;
+    if (spanned.every((idx) => slidePalettes[idx] !== null)) {
+      const colors: string[] = [];
+      const colorSet = new Set<string>();
+      const fonts: string[] = [];
+      const fontSet = new Set<string>();
+      for (const idx of spanned) {
+        const pal = slidePalettes[idx]!;
+        for (const color of pal.colors) {
+          const normalized = color.trim().toLowerCase();
+          if (!colorSet.has(normalized)) {
+            colorSet.add(normalized);
+            colors.push(color);
+          }
+        }
+        for (const font of pal.fonts) {
+          if (!fontSet.has(font)) {
+            fontSet.add(font);
+            fonts.push(font);
+          }
+        }
+      }
+      override = { colors, fonts };
+    }
+
+    for (const idx of spanned) {
+      let byName = result.get(idx);
+      if (!byName) {
+        byName = new Map();
+        result.set(idx, byName);
+      }
+      byName.set(name, override);
+    }
+  }
+  return result;
 }
 
 /**

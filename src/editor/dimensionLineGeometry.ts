@@ -1,3 +1,4 @@
+import type { Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 
 /**
@@ -170,5 +171,40 @@ export function dimensionLineGeometry(
       [crossMid, yEnd, crossMid - arrowWidth / 2, yEnd - arrowLength, crossMid + arrowWidth / 2, yEnd - arrowLength],
     ],
     labelCenter: { x: crossMid, y: mid, rotation: -90 },
+  };
+}
+
+/**
+ * Calcula la caja envolvente de la etiqueta de medida de una `dimensionLine` en coordenadas
+ * globales del anuncio (incluyendo la rotación de la capa y el giro `-90°` en cotas verticales).
+ * Devuelve `null` cuando la cota no tiene texto, para que `CONNECTOR_CROSSING` solo proteja
+ * la lectura de la cifra y no bloquee cruces inocuos sobre el aire o el hilo fino de guía.
+ */
+export function dimensionLineLabelBounds(
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "x" | "y" | "width" | "height" | "rotation" | "text" | "fontSize" | "design">,
+  override?: DimensionLabelOverride,
+): Bounds | null {
+  if (!isDimensionLine(item)) return null;
+  const geo = dimensionLineGeometry(item, override);
+  if (!geo.label) return null;
+  const labelW = Math.max(12, geo.maxGap > 0 ? Math.min(geo.maxGap, geo.labelGap) : geo.labelGap);
+  const labelH = Math.max(10, geo.fontSize * 1.25);
+  // Qroma gira la capa alrededor de su esquina superior izquierda `(item.x, item.y)`.
+  const layerRad = (item.rotation * Math.PI) / 180;
+  const cosL = Math.cos(layerRad);
+  const sinL = Math.sin(layerRad);
+  const worldCx = item.x + geo.labelCenter.x * cosL - geo.labelCenter.y * sinL;
+  const worldCy = item.y + geo.labelCenter.x * sinL + geo.labelCenter.y * cosL;
+  // Suma el giro propio de la etiqueta (-90° en cotas verticales) para hallar sus ejes reales.
+  const totalRad = ((item.rotation + geo.labelCenter.rotation) * Math.PI) / 180;
+  const cosT = Math.abs(Math.cos(totalRad));
+  const sinT = Math.abs(Math.sin(totalRad));
+  const boxW = labelW * cosT + labelH * sinT;
+  const boxH = labelW * sinT + labelH * cosT;
+  return {
+    x: worldCx - boxW / 2,
+    y: worldCy - boxH / 2,
+    width: boxW,
+    height: boxH,
   };
 }
