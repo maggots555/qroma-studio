@@ -26,6 +26,7 @@ export function styleWordChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       highlight: wordStyleSchema.shape.highlight.nullable().describe("Color hex de la pastilla detrás de esta palabra, o null para quitarla."),
       shadowColor: wordStyleSchema.shape.shadowColor.nullable().describe("Color hex de sombra para esta palabra, \"none\" para apagarla sobre una pastilla, o null para heredar la de la capa."),
       underline: wordStyleSchema.shape.underline.nullable().describe("Subrayado de esta palabra: solid, wavy, marker o null para quitarlo."),
+      underlineColor: wordStyleSchema.shape.underlineColor.nullable().describe("Color hex independiente del subrayado o marcador, o null para volver al color automático."),
       strike: wordStyleSchema.shape.strike.nullable().describe("true tacha esta palabra; false o null quita el tachado."),
     }).nullable().describe("Ajustes aplicados a las palabras elegidas. Usa null para restaurar todo el tramo o una propiedad."),
   })

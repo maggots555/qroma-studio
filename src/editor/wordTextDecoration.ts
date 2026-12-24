@@ -1,4 +1,22 @@
+import { contrastInkOnHex } from "./chartExtras";
 import type { WordUnderlineStyle } from "./wordStyles";
+
+/** Color de marcador por defecto de alto contraste cuando la palabra no define `underlineColor`. */
+export const defaultWordMarkerColor = "#facc15";
+
+/** Resuelve el color efectivo de un subrayado `solid`, `wavy` o `marker`. */
+export function resolveWordUnderlineColor(
+  style: WordUnderlineStyle,
+  ink: string,
+  underlineColor?: string,
+): string {
+  if (underlineColor) return underlineColor;
+  if (style === "marker") {
+    // Sobre tintas oscuras/saturadas (que prefieren texto claro encima), usa amarillo resaltador cálido.
+    return contrastInkOnHex(ink) === "#ffffff" ? defaultWordMarkerColor : ink;
+  }
+  return ink;
+}
 
 /**
  * Geometría pura para los trazos decorativos por palabra (`underline`: `"solid" | "wavy" | "marker"`
@@ -15,6 +33,7 @@ export type DecoratedWord = {
   fontSize: number;
   ink: string;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
 };
 
@@ -83,7 +102,7 @@ export function wordUnderlineSegments(line: DecoratedLine): WordUnderlineSegment
         style: "wavy",
         color: active.color,
         x: active.startX,
-        y: line.baseline + size * 0.15,
+        y: line.baseline + size * 0.19,
         width,
         thickness: Math.max(1.5, size * 0.06),
         amplitude: Math.max(1.6, size * 0.045),
@@ -94,7 +113,7 @@ export function wordUnderlineSegments(line: DecoratedLine): WordUnderlineSegment
         style: "solid",
         color: active.color,
         x: active.startX,
-        y: line.baseline + size * 0.13,
+        y: line.baseline + size * 0.17,
         width,
         thickness: Math.max(1.5, size * 0.068),
         amplitude: 0,
@@ -111,12 +130,13 @@ export function wordUnderlineSegments(line: DecoratedLine): WordUnderlineSegment
     }
     const wordLeft = line.x + word.x;
     const wordRight = wordLeft + word.width;
-    if (active && active.style === word.underline && active.color.toLowerCase() === word.ink.toLowerCase()) {
+    const effectiveColor = resolveWordUnderlineColor(word.underline, word.ink, word.underlineColor);
+    if (active && active.style === word.underline && active.color.toLowerCase() === effectiveColor.toLowerCase()) {
       active.endX = Math.max(active.endX, wordRight);
       active.fontSize = Math.max(active.fontSize, word.fontSize);
     } else {
       flush();
-      active = { style: word.underline, color: word.ink, startX: wordLeft, endX: wordRight, fontSize: word.fontSize };
+      active = { style: word.underline, color: effectiveColor, startX: wordLeft, endX: wordRight, fontSize: word.fontSize };
     }
   }
   flush();

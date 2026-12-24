@@ -94,6 +94,32 @@
   font-size: 13px;
 }
 
+/* Variante enlazable de la píldora: lleva a la galería «Siete mundos». */
+.landing-pill-link {
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.landing-pill-link strong {
+  color: var(--landing-text);
+  font-weight: 650;
+}
+
+.landing-pill-link svg {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-pill-link:hover,
+.landing-pill-link:focus-visible {
+  border-color: var(--landing-cyan);
+  color: var(--landing-text);
+}
+
+.landing-pill-link:hover svg,
+.landing-pill-link:focus-visible svg {
+  transform: translateX(3px);
+}
+
 .landing-pill-dot {
   width: 7px;
   height: 7px;

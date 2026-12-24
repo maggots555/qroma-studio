@@ -190,6 +190,7 @@ export function paintedColors(item: LayerData): string[] {
   for (const word of item.wordStyles?.words ?? []) {
     add(word.ink);
     add(word.highlight);
+    add(word.underlineColor);
     if (hasTextShadow && word.shadowColor && word.shadowColor !== "none") add(word.shadowColor);
   }
   if (hasTextShadow) add(item.design?.textShadowColor);

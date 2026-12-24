@@ -245,14 +245,16 @@ export function styleWord(
     const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
     const shadowColor = patch?.shadowColor === undefined ? current?.shadowColor : patch.shadowColor;
     const underline = patch?.underline === undefined ? current?.underline : patch.underline;
+    const underlineColor = patch?.underlineColor === undefined ? current?.underlineColor : patch.underlineColor;
     const strike = patch?.strike === undefined ? current?.strike : patch.strike;
     // Solo se guardan las propiedades que la palabra define por su cuenta.
-    if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null || underline != null || strike != null)) {
+    if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null || underline != null || underlineColor != null || strike != null)) {
       styles.set(index, {
         ...(ink != null && { ink }), ...(bold != null && { bold }),
         ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
         ...(highlight != null && { highlight }), ...(shadowColor != null && { shadowColor }),
-        ...(underline != null && { underline }), ...(strike != null && { strike }),
+        ...(underline != null && { underline }), ...(underlineColor != null && { underlineColor }),
+        ...(strike != null && { strike }),
       });
     } else {
       styles.delete(index);

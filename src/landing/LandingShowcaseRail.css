@@ -1,0 +1,170 @@
+/* Galería «Siete mundos»: tira de miniaturas y modo panorámica (hermano de LandingShowcase.css). */
+
+/* Tira de miniaturas y botón de panorámica. */
+.mundos-rail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 56px 0 16px;
+}
+
+.mundos-rail-head p {
+  margin: 0;
+  color: var(--landing-muted);
+  font-size: 14px;
+}
+
+.mundos-pano-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 999px;
+  background: var(--landing-field);
+  color: var(--landing-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.mundos-pano-toggle:hover {
+  border-color: var(--landing-cyan);
+}
+
+.mundos-pano-toggle[aria-pressed="true"] {
+  border-color: var(--mundo-a);
+  background: color-mix(in srgb, var(--mundo-a) 18%, var(--landing-field));
+}
+
+.mundos-rail {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+  transition: gap 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mundos-thumb {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--landing-field);
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 1080 / 1350;
+  opacity: 0.62;
+  transform: translateY(0);
+  transition:
+    opacity 200ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mundos-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Marco interior para la miniatura activa (no ocupa espacio, así la panorámica no se rompe). */
+.mundos-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 200ms ease;
+}
+
+.mundos-thumb:hover,
+.mundos-thumb:focus-visible {
+  opacity: 0.9;
+  transform: translateY(-3px);
+}
+
+.mundos-thumb[aria-current="true"] {
+  opacity: 1;
+}
+
+.mundos-thumb[aria-current="true"]::after {
+  box-shadow: inset 0 0 0 2px var(--mundo-a);
+}
+
+.mundos-thumb-num {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(18, 19, 22, 0.78);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 300ms ease;
+}
+
+/* Panorámica: sin espacios ni esquinas, todas a plena opacidad para leer la tira continua. */
+.mundos-rail[data-pano="on"] {
+  gap: 0;
+}
+
+.mundos-rail[data-pano="on"] .mundos-thumb {
+  border-radius: 0;
+  opacity: 1;
+  transform: none;
+}
+
+.mundos-rail[data-pano="on"] .mundos-thumb:first-child {
+  border-radius: 12px 0 0 12px;
+}
+
+.mundos-rail[data-pano="on"] .mundos-thumb:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+.mundos-rail[data-pano="on"] .mundos-thumb-num {
+  opacity: 0;
+}
+
+.mundos-rail[data-pano="on"] .mundos-thumb[aria-current="true"]::after {
+  box-shadow: inset 0 -4px 0 var(--mundo-a);
+}
+
+/* Teléfono: la tira se desliza de lado para que las miniaturas no queden diminutas. */
+@media (max-width: 600px) {
+  .mundos-rail-head {
+    margin-top: 40px;
+  }
+
+  .mundos-rail {
+    grid-template-columns: repeat(7, 31%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+
+  .mundos-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mundos-thumb {
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mundos-thumb,
+  .mundos-rail {
+    transition: none !important;
+  }
+}

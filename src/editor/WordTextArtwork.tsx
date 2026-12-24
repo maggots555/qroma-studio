@@ -77,7 +77,7 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
             context.rect(0, 0, item.width, item.height);
             context.clip();
             // Pinta el subrayado tipo marcador con opacidad suave detrás de las letras.
-            context.setAttr("globalAlpha", 0.36);
+            context.setAttr("globalAlpha", 0.46);
             context.setAttr("lineCap", "round");
             for (const seg of markerUnderlines) {
               context.beginPath();

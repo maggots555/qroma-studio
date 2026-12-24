@@ -42,6 +42,7 @@ export type CurvedWord = {
   highlight?: string;
   shadowColor?: string;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
   bounds: Bounds;
   startPhi: number;
@@ -93,6 +94,7 @@ type Run = {
   highlight?: string;
   shadowColor?: string;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
 };
 
@@ -120,6 +122,7 @@ function styledRuns(item: LayerData): Run[] {
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
       ...(format?.underline && { underline: format.underline }),
+      ...(format?.underlineColor && { underlineColor: format.underlineColor }),
       ...(format?.strike && { strike: true }),
     };
   });
@@ -297,6 +300,7 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
           ...(piece.run.highlight && { highlight: piece.run.highlight }),
           ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
           ...(piece.run.underline && { underline: piece.run.underline }),
+          ...(piece.run.underlineColor && { underlineColor: piece.run.underlineColor }),
           ...(piece.run.strike && { strike: true }),
           bounds: unionBounds(wordBoxes),
           startPhi: wordStartPhi,

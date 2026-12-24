@@ -25,9 +25,10 @@ export function halftoneShadowLayout(
   if (!(strength > 0) || !(width > 0) || !(height > 0)) return null;
   const short = Math.min(width, height);
   const offset = Math.min(20, Math.max(6, Math.round(short * 0.08)));
-  const step = Math.min(12, Math.max(7, Math.round(short * 0.048)));
+  // Curva sublineal: mantiene paso equilibrado entre chips pequeños (40 px) y tarjetas grandes (420 px).
+  const step = Math.min(10, Math.max(7, Math.round(6 + Math.sqrt(short) * 0.22)));
   const clamped = Math.min(1, Math.max(0.05, strength));
-  const dotRadius = Math.max(1.2, step * (0.24 + clamped * 0.14));
+  const dotRadius = Math.max(1.25, step * (0.22 + clamped * 0.12));
   return {
     offsetX: offset,
     offsetY: offset,

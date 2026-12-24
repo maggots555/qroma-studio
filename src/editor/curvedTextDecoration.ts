@@ -1,3 +1,4 @@
+import { resolveWordUnderlineColor } from "./wordTextDecoration";
 import type { WordUnderlineStyle } from "./wordStyles";
 
 /**
@@ -19,6 +20,7 @@ export type CurvedDecoratedWord = {
   baselineRadius: number;
   inverted?: boolean;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
 };
 
@@ -109,7 +111,7 @@ export function curvedWordDecorationArcs(
           color: active.color,
           cx: active.cx,
           cy: active.cy,
-          radius: Math.max(2, baseR + belowSign * size * 0.15),
+          radius: Math.max(2, baseR + belowSign * size * 0.19),
           startPhi: active.startPhi,
           endPhi: active.endPhi,
           thickness: Math.max(1.5, size * 0.06),
@@ -122,7 +124,7 @@ export function curvedWordDecorationArcs(
           color: active.color,
           cx: active.cx,
           cy: active.cy,
-          radius: Math.max(2, baseR + belowSign * size * 0.13),
+          radius: Math.max(2, baseR + belowSign * size * 0.17),
           startPhi: active.startPhi,
           endPhi: active.endPhi,
           thickness: Math.max(1.5, size * 0.068),
@@ -157,11 +159,14 @@ export function curvedWordDecorationArcs(
         continue;
       }
       const inverted = Boolean(word.inverted);
+      const effectiveColor = mode === "underline"
+        ? resolveWordUnderlineColor(kind as WordUnderlineStyle, word.ink, word.underlineColor)
+        : word.ink;
       if (
         active
         && active.kind === kind
         && active.inverted === inverted
-        && active.color.toLowerCase() === word.ink.toLowerCase()
+        && active.color.toLowerCase() === effectiveColor.toLowerCase()
       ) {
         active.endPhi = Math.max(active.endPhi, word.endPhi);
         active.fontSize = Math.max(active.fontSize, word.fontSize);
@@ -171,7 +176,7 @@ export function curvedWordDecorationArcs(
         flush();
         active = {
           kind,
-          color: word.ink,
+          color: effectiveColor,
           cx: word.centerX,
           cy: word.centerY,
           startPhi: word.startPhi,

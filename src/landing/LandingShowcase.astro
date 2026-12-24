@@ -1,0 +1,184 @@
+---
+/**
+ * Galería «Siete mundos, un solo lienzo» de la portada.
+ *
+ * Muestra las láminas de ejemplo hechas con el motor de Qroma en un escenario grande
+ * (con cambio automático, flechas, teclado y deslizamiento), una ficha con lo que demuestra
+ * cada lámina y descargas del PNG y del `.qroma` editable. Abajo, una tira de miniaturas que
+ * puede «unirse en panorámica» para revelar que las láminas comparten adornos en sus bordes.
+ *
+ * No usa React: el HTML sale completo del servidor y `showcase.ts` solo le añade movimiento.
+ */
+import { publicUrl } from "../editor/publicUrl";
+import { showcaseWorlds } from "./showcaseWorlds";
+import "./LandingShowcase.css";
+import "./LandingShowcaseRail.css";
+
+/** Carpeta pública donde viven las láminas y sus paquetes `.qroma`. */
+const folder = "/assets/landing/mundos";
+/** Total de láminas, usado en los contadores «01 / 07». */
+const total = showcaseWorlds.length;
+const first = showcaseWorlds[0];
+
+/**
+ * Convierte la posición (0, 1, 2…) en el número con dos cifras que usan las láminas («01», «02»…).
+ *
+ * @param index Posición de la lámina empezando en cero.
+ * @returns Texto de dos dígitos empezando en «01».
+ */
+function twoDigits(index: number): string {
+  return String(index + 1).padStart(2, "0");
+}
+---
+
+<section
+  id="mundos"
+  class="landing-section mundos"
+  data-mundos
+  style={`--mundo-a: ${first.glowA}; --mundo-b: ${first.glowB};`}
+>
+  <div class="mundos-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="landing-section-head mundos-head">
+      <span class="mundos-eyebrow">
+        <span class="mundos-eyebrow-dot" aria-hidden="true"></span>
+        Galería · hecho 100 % en Qroma
+      </span>
+      <h2>Siete mundos, <span class="mundos-gradient-text">un solo lienzo</span></h2>
+      <p>
+        Del vidrio esmerilado al cómic, del collage al plano técnico. Cada lámina salió del mismo motor, sin fotos retocadas aparte: es un documento por capas que puedes descargar y seguir editando.
+      </p>
+    </div>
+
+    <div class="mundos-layout">
+      {/* Escenario: todas las láminas apiladas; solo la activa es visible. */}
+      <div class="mundos-stage-col">
+        <div
+          class="mundos-stage"
+          data-mundos-stage
+          tabindex="0"
+          role="region"
+          aria-roledescription="carrusel"
+          aria-label="Láminas de ejemplo. Usa las flechas del teclado para cambiar."
+        >
+          {showcaseWorlds.map((world, index) => (
+            <figure
+              class="mundos-slide"
+              data-mundos-slide
+              data-glow-a={world.glowA}
+              data-glow-b={world.glowB}
+              data-active={index === 0 ? "true" : "false"}
+              aria-hidden={index === 0 ? "false" : "true"}
+            >
+              <img
+                src={publicUrl(`${folder}/${world.slug}.webp`)}
+                alt={world.alt}
+                width="1080"
+                height="1350"
+                loading={index === 0 ? "eager" : "lazy"}
+                decoding="async"
+                draggable="false"
+              />
+            </figure>
+          ))}
+          <span class="mundos-glare" aria-hidden="true"></span>
+          <button type="button" class="mundos-arrow mundos-arrow-prev" data-mundos-prev aria-label="Lámina anterior">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
+          <button type="button" class="mundos-arrow mundos-arrow-next" data-mundos-next aria-label="Lámina siguiente">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+          </button>
+        </div>
+
+        {/* Barra segmentada como la de las propias láminas: la activa se llena con el tiempo. */}
+        <div class="mundos-timeline">
+          <button type="button" class="mundos-play" data-mundos-play aria-pressed="true" aria-label="Pausar el cambio automático">
+            <svg class="mundos-icon-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            <svg class="mundos-icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z" /></svg>
+          </button>
+          <div class="mundos-progress" aria-hidden="true">
+            {showcaseWorlds.map((_, index) => (
+              <span class="mundos-progress-seg" data-mundos-seg data-state={index === 0 ? "active" : "next"}><i></i></span>
+            ))}
+          </div>
+          <span class="mundos-counter" data-mundos-counter>01 / {twoDigits(total - 1)}</span>
+        </div>
+      </div>
+
+      {/* Ficha de la lámina activa: qué estilo es, qué demuestra y sus descargas. */}
+      <div class="mundos-info" data-mundos-info aria-live="off">
+        {showcaseWorlds.map((world, index) => (
+          <article class="mundos-detail" data-mundos-detail hidden={index !== 0}>
+            <span class="mundos-kicker">
+              <strong>{twoDigits(index)}</strong> / {twoDigits(total - 1)} · {world.style}
+            </span>
+            <h3>{world.title}</h3>
+            <p>{world.summary}</p>
+            <ul class="mundos-chips" aria-label="Capacidades del motor en esta lámina">
+              {world.techniques.map((technique) => <li>{technique}</li>)}
+            </ul>
+            <div class="mundos-actions">
+              <a class="landing-btn landing-btn-primary" href={publicUrl(`${folder}/${world.slug}.qroma`)} download>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                Descargar .qroma
+              </a>
+              <a class="landing-btn landing-btn-secondary" href={publicUrl(`${folder}/${world.slug}.webp`)} target="_blank" rel="noopener">
+                Ver a tamaño completo
+              </a>
+            </div>
+          </article>
+        ))}
+        <p class="mundos-howto">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+          <span>
+            Abre el estudio, elige <strong>Importar .qroma</strong> y la lámina llega con todas sus capas: mueve piezas, cambia textos o reemplaza fotos.
+          </span>
+        </p>
+      </div>
+    </div>
+
+    {/* Tira de miniaturas: navega entre láminas y, unida, muestra la panorámica completa. */}
+    <div class="mundos-rail-head">
+      <p>Las láminas comparten adornos en sus bordes. Únelas y verás la tira continua del carrusel.</p>
+      <button type="button" class="mundos-pano-toggle" data-mundos-pano aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M8 6v12" /><path d="M16 6v12" /></svg>
+        Unir en panorámica
+      </button>
+    </div>
+    <div class="mundos-rail" data-mundos-rail data-pano="off">
+      {showcaseWorlds.map((world, index) => (
+        <button
+          type="button"
+          class="mundos-thumb"
+          data-mundos-thumb
+          aria-label={`Ver lámina ${index + 1}: ${world.style}`}
+          aria-current={index === 0 ? "true" : "false"}
+        >
+          <img
+            src={publicUrl(`${folder}/${world.slug}-mini.webp`)}
+            alt=""
+            width="360"
+            height="450"
+            loading="lazy"
+            decoding="async"
+            draggable="false"
+          />
+          <span class="mundos-thumb-num" aria-hidden="true">{twoDigits(index)}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initShowcase } from "./showcase";
+
+  /** Arranca la galería en cuanto el HTML existe; respeta la preferencia de menos movimiento. */
+  const root = document.querySelector<HTMLElement>("[data-mundos]");
+  if (root) {
+    initShowcase(root, {
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      finePointer: window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+    });
+  }
+</script>

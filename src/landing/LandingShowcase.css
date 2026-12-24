@@ -1,0 +1,427 @@
+/* Galería «Siete mundos»: escenario grande, ficha, barra segmentada y tira panorámica. */
+
+/* Colores animables: registrarlos como <color> permite que el brillo cambie suave entre láminas. */
+@property --mundo-a {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #db2777;
+}
+
+@property --mundo-b {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4f46e5;
+}
+
+.mundos {
+  /* Duración de cada lámina en el cambio automático; el JS avanza cuando termina esta animación. */
+  --mundos-ms: 6500ms;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 84px 0 72px;
+  transition: --mundo-a 900ms ease, --mundo-b 900ms ease;
+}
+
+/* Brillo ambiental teñido con los colores de la lámina activa. */
+.mundos-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 42% 48% at 22% 46%, color-mix(in srgb, var(--mundo-a) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 38% 42% at 78% 62%, color-mix(in srgb, var(--mundo-b) 22%, transparent), transparent 72%);
+  filter: blur(8px);
+}
+
+.mundos-head {
+  max-width: 720px;
+}
+
+.mundos-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 5px 11px;
+  border: 1px solid color-mix(in srgb, var(--mundo-a) 45%, var(--landing-border-strong));
+  border-radius: 999px;
+  background: rgba(24, 26, 31, 0.8);
+  color: var(--landing-text);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.mundos-eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mundo-a);
+  box-shadow: 0 0 10px var(--mundo-a);
+}
+
+.mundos-head h2 {
+  font-size: clamp(1.9rem, 4.2vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+.mundos-gradient-text {
+  background: linear-gradient(100deg, var(--mundo-a), var(--mundo-b));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Escenario a la izquierda y ficha a la derecha. */
+.mundos-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 72px);
+  margin-top: 12px;
+}
+
+.mundos-stage-col {
+  display: grid;
+  gap: 16px;
+  perspective: 1400px;
+}
+
+.mundos-stage {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --glare-x: 50%;
+  --glare-y: 30%;
+  position: relative;
+  aspect-ratio: 1080 / 1350;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--landing-field);
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 900ms ease;
+  box-shadow:
+    0 40px 90px -30px color-mix(in srgb, var(--mundo-a) 55%, transparent),
+    0 18px 40px -18px rgba(0, 0, 0, 0.7);
+}
+
+.mundos-stage:focus-visible {
+  outline: 2px solid var(--landing-cyan);
+  outline-offset: 4px;
+}
+
+/* Láminas apiladas: la activa entra con un leve zoom y las demás se desvanecen. */
+.mundos-slide {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  transform: translateX(5%) scale(0.97);
+  transition: opacity 520ms ease, transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mundos-stage[data-direction="back"] .mundos-slide:not([data-active="true"]) {
+  transform: translateX(-5%) scale(0.97);
+}
+
+.mundos-slide[data-active="true"] {
+  opacity: 1;
+  transform: none;
+  z-index: 1;
+}
+
+.mundos-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Reflejo de luz que sigue al ratón, como el brillo de una lámina impresa. */
+.mundos-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--glare-x) var(--glare-y), rgba(255, 255, 255, 0.16), transparent 45%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.mundos-stage:hover .mundos-glare {
+  opacity: 1;
+}
+
+.mundos-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-top: -20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background: rgba(18, 19, 22, 0.62);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 180ms ease, transform 180ms ease, background 150ms ease;
+}
+
+.mundos-arrow-prev {
+  left: 12px;
+}
+
+.mundos-arrow-next {
+  right: 12px;
+}
+
+.mundos-stage:hover .mundos-arrow,
+.mundos-stage:focus-within .mundos-arrow {
+  opacity: 1;
+}
+
+.mundos-arrow:hover {
+  background: rgba(18, 19, 22, 0.85);
+  transform: scale(1.06);
+}
+
+/* En pantallas táctiles no hay «hover»: las flechas se ven siempre. */
+@media (hover: none) {
+  .mundos-arrow {
+    opacity: 1;
+  }
+}
+
+/* Barra segmentada con botón de pausa y contador. */
+.mundos-timeline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mundos-play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 50%;
+  background: var(--landing-field);
+  color: var(--landing-text);
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+
+.mundos-play:hover {
+  border-color: var(--landing-cyan);
+}
+
+.mundos-play .mundos-icon-play,
+.mundos-play[aria-pressed="true"] .mundos-icon-pause {
+  display: block;
+}
+
+.mundos-play .mundos-icon-pause,
+.mundos-play[aria-pressed="true"] .mundos-icon-play {
+  display: none;
+}
+
+.mundos-progress {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mundos-progress-seg {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.mundos-progress-seg i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--mundo-a), var(--mundo-b));
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.mundos-progress-seg[data-state="done"] i {
+  transform: scaleX(1);
+}
+
+/* El segmento activo se llena en --mundos-ms; al terminar, el JS cambia de lámina. */
+[data-autoplay="on"] .mundos-progress-seg[data-state="active"] i {
+  animation: mundos-fill var(--mundos-ms) linear forwards;
+}
+
+[data-autoplay="on"][data-hold="true"] .mundos-progress-seg[data-state="active"] i {
+  animation-play-state: paused;
+}
+
+/* Sin cambio automático el segmento activo se ve lleno, como «estás aquí». */
+[data-autoplay="off"] .mundos-progress-seg[data-state="active"] i {
+  transform: scaleX(1);
+}
+
+.mundos-counter {
+  flex: none;
+  min-width: 52px;
+  color: var(--landing-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Ficha de la lámina activa. */
+.mundos-info {
+  display: grid;
+  gap: 22px;
+}
+
+.mundos-detail {
+  animation: landing-panel-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mundos-detail[hidden] {
+  display: none;
+}
+
+.mundos-kicker {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--landing-muted);
+  font-size: 13px;
+  font-weight: 560;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mundos-kicker strong {
+  color: var(--landing-text);
+  font-size: 15px;
+}
+
+.mundos-detail h3 {
+  margin: 0 0 12px;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  font-weight: 720;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.mundos-detail p {
+  margin: 0 0 18px;
+  max-width: 52ch;
+  color: var(--landing-muted);
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+
+.mundos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.mundos-chips li {
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--mundo-a) 40%, var(--landing-border-strong));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mundo-a) 10%, rgba(24, 26, 31, 0.85));
+  color: var(--landing-text);
+  font-size: 13px;
+}
+
+.mundos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mundos-howto {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--landing-border-strong);
+  border-radius: 12px;
+  background: rgba(24, 26, 31, 0.6);
+  color: var(--landing-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.mundos-howto svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--landing-cyan);
+}
+
+.mundos-howto strong {
+  color: var(--landing-text);
+}
+
+@keyframes mundos-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Tableta: el escenario arriba, la ficha debajo. */
+@media (max-width: 860px) {
+  .mundos-layout {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .mundos-stage-col {
+    width: min(440px, 100%);
+  }
+
+  .mundos-info {
+    width: min(560px, 100%);
+  }
+}
+
+/* Teléfono: menos aire arriba y botones de la ficha a todo lo ancho. */
+@media (max-width: 600px) {
+  .mundos {
+    padding: 56px 0 52px;
+  }
+
+  .mundos-actions .landing-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mundos,
+  .mundos-stage,
+  .mundos-slide,
+  .mundos-detail {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .mundos-stage {
+    transform: none !important;
+  }
+}

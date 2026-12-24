@@ -133,7 +133,7 @@ const symbolFallbackFaces = [
   { family: "Qroma Symbols 2", weight: "400", style: "normal", file: "qroma-symbols-2-400.woff2" },
   { family: "Qroma Symbols 2", weight: "700", style: "normal", file: "qroma-symbols-2-400.woff2" },
   { family: "Qroma Math", weight: "400", style: "normal", file: "qroma-math-400.woff2" },
-  { family: "Qroma Math", weight: "700", style: "normal", file: "qroma-math-400.woff2" },
+  { family: "Qroma Math", weight: "700", style: "normal", file: "qroma-math-700.woff2" },
 ] as const;
 
 /** Registra una cara WOFF2 arbitraria en `document.fonts` con caché y reintentos breves. */

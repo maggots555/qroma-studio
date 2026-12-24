@@ -18,6 +18,7 @@ type Run = {
   highlight?: string;
   shadowColor?: string;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
 };
 type DrawnWord = Run & { x: number; width: number; fontSize: number };
@@ -49,6 +50,7 @@ function styledRuns(item: LayerData): Run[] {
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
       ...(format?.underline && { underline: format.underline }),
+      ...(format?.underlineColor && { underlineColor: format.underlineColor }),
       ...(format?.strike && { strike: true }),
     };
   });

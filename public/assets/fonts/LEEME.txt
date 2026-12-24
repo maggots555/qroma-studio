@@ -40,4 +40,5 @@ Respaldo tipográfico de símbolos (Qroma Symbols, Qroma Symbols 2 y Qroma Math)
   qroma-symbols-700.woff2   → subconjunto de flechas de Noto Sans Symbols (peso 700)
   qroma-symbols-2-400.woff2 → subconjunto de símbolos editoriales (✦, ★, ✓, ✕, ➔, •, ♥, ⚡, ⚠) de Noto Sans Symbols 2
   qroma-math-400.woff2      → subconjunto de operadores matemáticos (−, ≈, ≠, ≤, ≥, ∞, √, ≅) de Noto Sans Math (peso 400)
+  qroma-math-700.woff2      → subconjunto de operadores matemáticos (−, ≈, ≠, ≤, ≥, ∞, √, ≅) de Noto Sans Mono Bold (peso 700)
   LICENCIA-noto-sans-symbols.txt → licencia Apache 2.0 de Google Noto Fonts.

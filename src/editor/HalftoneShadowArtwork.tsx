@@ -3,7 +3,7 @@ import { halftoneShadowDots, halftoneShadowLayout } from "./halftoneShadow";
 
 /**
  * Dibuja una sombra de semitono cómic (trama de puntos en tresbolillo desplazada abajo-derecha)
- * recortada al mismo rectángulo redondeado de la tarjeta o distintivo.
+ * recortada al mismo rectángulo redondeado o contorno orgánico `handDrawn` (`pathData`) de la placa.
  */
 export function HalftoneRectShadow({
   x = 0,
@@ -11,6 +11,7 @@ export function HalftoneRectShadow({
   width,
   height,
   cornerRadius = 0,
+  pathData,
   strength,
   color,
 }: {
@@ -19,6 +20,8 @@ export function HalftoneRectShadow({
   width: number;
   height: number;
   cornerRadius?: number;
+  /** Trazo SVG opcional (ej. `handDrawnRectPath`) para que la sombra siga exactamente la forma orgánica. */
+  pathData?: string;
   strength: number;
   color?: string;
 }) {
@@ -35,9 +38,14 @@ export function HalftoneRectShadow({
       listening={false}
       sceneFunc={(context) => {
         context.save();
-        context.beginPath();
-        context.roundRect(0, 0, width, height, safeRadius);
-        context.clip();
+        if (pathData && typeof Path2D !== "undefined") {
+          // Usa el contexto 2D nativo para recortar con la misma curva SVG Path2D de la tarjeta.
+          context._context.clip(new Path2D(pathData));
+        } else {
+          context.beginPath();
+          context.roundRect(0, 0, width, height, safeRadius);
+          context.clip();
+        }
         context.beginPath();
         for (const dot of halftoneShadowDots(width, height, layout)) {
           context.moveTo(dot.x + layout.dotRadius, dot.y);

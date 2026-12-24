@@ -16,7 +16,7 @@ import { expandSeriesRecipe, resolveSeriesSlideExtendedColors } from "../../src/
 import { styleWordChangeSchema } from "../../src/editor/styleWordChange.ts";
 import { changeLayerFont } from "../../src/editor/typography.ts";
 import { styleWord } from "../../src/editor/wordStyles.ts";
-import { wavyUnderlinePoints, wordStrikeSegments, wordUnderlineSegments } from "../../src/editor/wordTextDecoration.ts";
+import { defaultWordMarkerColor, resolveWordUnderlineColor, wavyUnderlinePoints, wordStrikeSegments, wordUnderlineSegments } from "../../src/editor/wordTextDecoration.ts";
 
 /** Crea un documento mínimo válido para probar el contrato v1 y las revisiones de paleta. */
 function baseDoc() {
@@ -25,8 +25,11 @@ function baseDoc() {
 
 test("Paquete 1 · Qroma Math cubre operadores matemáticos reales y rechaza glifos fuera del WOFF2", () => {
   const fontPath = path.resolve("public/assets/fonts/qroma-math-400.woff2");
+  const boldFontPath = path.resolve("public/assets/fonts/qroma-math-700.woff2");
   assert.equal(fs.existsSync(fontPath), true, "Debe existir public/assets/fonts/qroma-math-400.woff2");
-  assert.ok(fs.statSync(fontPath).size > 500, "El archivo WOFF2 debe contener datos reales");
+  assert.equal(fs.existsSync(boldFontPath), true, "Debe existir public/assets/fonts/qroma-math-700.woff2");
+  assert.ok(fs.statSync(fontPath).size > 500, "El archivo WOFF2 400 debe contener datos reales");
+  assert.ok(fs.statSync(boldFontPath).size > 500, "El archivo WOFF2 700 debe contener datos reales");
 
   // Operadores ahora cubiertos por fuentes latinas, Latin-1 y Qroma Math.
   assert.deepEqual(unsupportedGlyphs("± × ÷ ° − ≈ ≠ ≤ ≥ ∞ √ ≅"), []);
@@ -163,8 +166,30 @@ test("Paquete 1 · underline y strike en style-word validan contrato v1, se limp
   const underlines = wordUnderlineSegments(line);
   assert.equal(underlines.length, 2);
   assert.equal(underlines[0]?.style, "marker");
+  assert.equal(underlines[0]?.color, defaultWordMarkerColor, "marker en tinta oscura debe usar amarillo resaltador por defecto");
   assert.ok(underlines[0]!.width > 182, "Debe fusionar las dos primeras palabras");
   assert.equal(underlines[1]?.style, "wavy");
+  assert.equal(underlines[1]?.y, 100 + 40 * 0.19, "wavy debe tener despeje óptico bajo descendentes");
+  assert.equal(resolveWordUnderlineColor("marker", "#141413", "#56d4c4"), "#56d4c4");
+  assert.equal(resolveWordUnderlineColor("marker", "#faf4e8"), "#faf4e8");
+  assert.equal(resolveWordUnderlineColor("solid", "#141413"), "#141413");
+
+  // paletteWarnings vigila underlineColor cuando se define explícitamente en wordStyles.
+  const colorTitle = layer("text", "Color underline", { text: "Hola mundo", ink: "#141413" });
+  colorTitle.wordStyles = styleWord(colorTitle, { match: "Hola" }, { underline: "marker", underlineColor: "#ff00aa" });
+  const ulDoc = {
+    ...baseDoc(),
+    palette: { colors: ["#faf4e8", "#141413"], fonts: ["Arial" as const] },
+    layers: [baseDoc().layers[0]!, colorTitle],
+  };
+  assert.ok(paletteWarnings(ulDoc).some((w) => w.code === "PALETTE_COLOR" && w.value === "#ff00aa"));
+
+  // Despeje óptico de solid.
+  const solidSegs = wordUnderlineSegments({
+    x: 0, baseline: 100,
+    words: [{ x: 0, width: 60, fontSize: 40, ink: "#141413", underline: "solid" }],
+  });
+  assert.equal(solidSegs[0]?.y, 100 + 40 * 0.17);
   const wavePts = wavyUnderlinePoints(underlines[1]!);
   assert.ok(wavePts.length >= 8);
   assert.ok(wavePts.some((pt) => pt.y !== underlines[1]!.y), "La onda debe oscilar verticalmente");

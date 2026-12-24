@@ -8,6 +8,7 @@ import {
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultTextShadowColor } from "./textEffects";
 import { defaultTextHighlightColor } from "./textHighlight";
+import { resolveWordUnderlineColor } from "./wordTextDecoration";
 import { acceptsItalic } from "./typography";
 
 type WordStyleScope = "word" | "range" | "line";
@@ -67,6 +68,10 @@ export function WordStyleFields({ item, change, palette }: {
   const sharedHighlight = sharedWordValue(selectedStyles, "highlight");
   const anyHighlight = selectedStyles.some((entry) => Boolean(entry?.highlight));
   const sharedUnderline = sharedWordValue(selectedStyles, "underline");
+  const sharedUnderlineColor = sharedWordValue(selectedStyles, "underlineColor");
+  const effectiveUnderlineColor = sharedUnderline
+    ? resolveWordUnderlineColor(sharedUnderline, sharedInk ?? item.ink, sharedUnderlineColor)
+    : (sharedUnderlineColor ?? sharedInk ?? item.ink);
   const sharedStrike = sharedWordValue(selectedStyles, "strike");
   const sharedShadow = sharedWordValue(selectedStyles, "shadowColor");
   const hasLayerShadow = (item.design?.textShadowOpacity ?? 0) > 0;
@@ -181,7 +186,7 @@ export function WordStyleFields({ item, change, palette }: {
         value={sharedUnderline ?? ""}
         onChange={(event) => {
           const next = event.target.value;
-          apply({ underline: next === "" ? null : next as WordUnderlineStyle });
+          apply(next === "" ? { underline: null, underlineColor: null } : { underline: next as WordUnderlineStyle });
         }}
       >
         <option value="">Sin subrayado</option>
@@ -190,6 +195,20 @@ export function WordStyleFields({ item, change, palette }: {
         ))}
       </select>
     </label>
+    {(sharedUnderline || selectedStyles.some((entry) => Boolean(entry?.underline))) && (
+      <>
+        <label className="color-line">
+          Color del subrayado
+          <input
+            type="color"
+            aria-label="Color del subrayado"
+            value={effectiveUnderlineColor}
+            onChange={(event) => apply({ underlineColor: event.target.value })}
+          />
+        </label>
+        <BrandColorChoices value={effectiveUnderlineColor} palette={palette} onPick={(underlineColor) => apply({ underlineColor })} />
+      </>
+    )}
     <label className="check">
       <input
         type="checkbox"

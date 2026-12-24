@@ -118,10 +118,10 @@
   font-size: 12px;
 }
 
-/* Cuadrícula de 4 capacidades clave */
+/* Cuadrícula de 6 capacidades clave: 3 columnas en escritorio, 2 en tableta y 1 en teléfono. */
 .landing-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -198,6 +198,12 @@
   border: 1px solid var(--landing-border);
   color: var(--landing-text);
   font-size: 12.5px;
+}
+
+@media (max-width: 1000px) {
+  .landing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 860px) {

@@ -77,6 +77,7 @@ export const wordStyleSchema = z.strictObject({
   highlight: hex.optional().describe("Color hexadecimal de la pastilla de resaltado detrás de esta palabra."),
   shadowColor: z.string().regex(/^(#[0-9a-f]{6}|none)$/).optional().describe("Color hex de la sombra de esta palabra, o \"none\" para apagar la sombra de la capa solo en esta palabra."),
   underline: z.enum(wordUnderlineStyles).optional().describe("Estilo de subrayado de esta palabra: solid (línea recta), wavy (ondulado) o marker (trazo de marcador detrás)."),
+  underlineColor: hex.optional().describe("Color hex opcional del subrayado o marcador de esta palabra (si se omite, solid/wavy heredan la tinta y marker usa #facc15 en tintas oscuras/saturadas)."),
   strike: z.boolean().optional().describe("true tacha esta palabra con una línea horizontal central."),
 });
 /** Comprueba cada formato contra la posición de su palabra en el texto de referencia. */
@@ -91,7 +92,7 @@ const wordStylesSchema = z.strictObject({
     if (word.index <= last || word.index >= count ||
         (word.ink === undefined && word.bold === undefined && word.italic === undefined &&
          word.fontSize === undefined && word.highlight === undefined && word.shadowColor === undefined &&
-         word.underline === undefined && word.strike === undefined)) {
+         word.underline === undefined && word.underlineColor === undefined && word.strike === undefined)) {
       ctx.addIssue({ code: "custom", path: ["words", position], message: "Estilo por palabra repetido, vacío o fuera del texto" });
     }
     last = word.index;

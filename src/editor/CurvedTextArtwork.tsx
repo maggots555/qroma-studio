@@ -210,7 +210,7 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
     <>
       {lineHighlight && lineRibbons.length > 0 && renderRibbons(lineRibbons, lineHighlight.opacity)}
       {wordRibbons.length > 0 && renderRibbons(wordRibbons, 1)}
-      {markerArcs.length > 0 && renderDecorations(markerArcs, 0.36)}
+      {markerArcs.length > 0 && renderDecorations(markerArcs, 0.46)}
       <Shape
         {...frontEffects}
         name={curvedTextNodeName}

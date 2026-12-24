@@ -47,6 +47,12 @@ test("Paquete 2 · sombra halftone está en contrato, hace fallback a dura fuera
   // Verifica que todos los puntos sean deterministas y con coordenadas finitas.
   assert.deepEqual(dots, halftoneShadowDots(300, 120, layout));
   assert.ok(dots.every((dot) => Number.isFinite(dot.x) && Number.isFinite(dot.y)));
+
+  // Densidad equilibrada entre chips pequeños (40 px) y tarjetas grandes (420 px).
+  const chip = halftoneShadowLayout(0.6, 114, 40);
+  const bigCard = halftoneShadowLayout(0.6, 968, 420);
+  assert.ok(chip && bigCard);
+  assert.ok(bigCard.step - chip.step <= 3, "La escala halftone debe ser armónica entre chips y tarjetas grandes");
 });
 
 test("Paquete 2 · borde handDrawn solo aplica a rectángulos/distintivos y es determinista por id", () => {

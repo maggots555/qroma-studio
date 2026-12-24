@@ -19,6 +19,7 @@ type RingRun = {
   highlight?: string;
   shadowColor?: string;
   underline?: WordUnderlineStyle;
+  underlineColor?: string;
   strike?: boolean;
 };
 
@@ -51,6 +52,7 @@ function ringRuns(item: LayerData): RingRun[] {
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
       ...(format?.underline && { underline: format.underline }),
+      ...(format?.underlineColor && { underlineColor: format.underlineColor }),
       ...(format?.strike && { strike: true }),
     };
   });
@@ -319,6 +321,7 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
         ...(piece.run.highlight && { highlight: piece.run.highlight }),
         ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
         ...(piece.run.underline && { underline: piece.run.underline }),
+        ...(piece.run.underlineColor && { underlineColor: piece.run.underlineColor }),
         ...(piece.run.strike && { strike: true }),
         bounds: unionBounds(wordBoxes),
         startPhi: wordStartPhi,

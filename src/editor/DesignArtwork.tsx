@@ -295,11 +295,14 @@ function BadgePlate({ item }: { item: LayerData }) {
   const halftone = item.design?.shadowStyle === "halftone" && (item.shapeShadow ?? 0) > 0;
   // Si montamos HalftoneRectShadow como nodo hermano, omitimos la sombra nativa en la placa principal.
   const plateShadow = halftone ? {} : shadow;
-  const mainShape = item.design?.handDrawn
+  const handPath = item.design?.handDrawn
+    ? handDrawnRectPath(rectW, rectH, radius, item.id || item.name)
+    : undefined;
+  const mainShape = handPath
     ? <Path
       x={inset}
       y={inset}
-      data={handDrawnRectPath(rectW, rectH, radius, item.id || item.name)}
+      data={handPath}
       {...badgeFillProps(item)}
       {...border}
       {...plateShadow}
@@ -322,6 +325,7 @@ function BadgePlate({ item }: { item: LayerData }) {
       width={rectW}
       height={rectH}
       cornerRadius={radius}
+      pathData={handPath}
       strength={item.shapeShadow ?? 0}
       color={item.design?.shapeShadowColor}
     />

@@ -95,11 +95,14 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
         ...(dash ? { dash, lineCap: "round" as const } : {}),
       }
       : {};
-    const mainShape = item.design?.handDrawn
+    const handPath = item.design?.handDrawn
+      ? handDrawnRectPath(rectW, rectH, radius, item.id || item.name)
+      : undefined;
+    const mainShape = handPath
       ? <Path
         x={inset}
         y={inset}
-        data={handDrawnRectPath(rectW, rectH, radius, item.id || item.name)}
+        data={handPath}
         {...shapeFillProps(item, rectW, rectH)}
         {...borderProps}
         {...shadow}
@@ -122,6 +125,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
         width={rectW}
         height={rectH}
         cornerRadius={radius}
+        pathData={handPath}
         strength={item.shapeShadow ?? 0}
         color={item.design?.shapeShadowColor}
       />
