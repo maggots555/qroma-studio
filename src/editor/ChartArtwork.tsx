@@ -282,6 +282,35 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             )}
           </Group>
         )}
+        {/* Leyenda horizontal automática bajo el anillo cuando `chartShowLegend` está activo. */}
+        {geo.legendItems.length > 0 && (
+          <Group listening={false}>
+            {geo.legendItems.map((entry) => (
+              <Group key={`donut-leg-${entry.index}`} x={entry.x} y={entry.y}>
+                <Rect
+                  x={0}
+                  y={Math.max(0, (entry.fontSize * 1.15 - entry.swatchSize) / 2)}
+                  width={entry.swatchSize}
+                  height={entry.swatchSize}
+                  cornerRadius={Math.max(2, entry.swatchSize * 0.25)}
+                  fill={entry.color}
+                />
+                <Text
+                  x={entry.swatchSize + 6}
+                  y={0}
+                  width={entry.textWidth}
+                  text={entry.text}
+                  fontFamily={fontFamily}
+                  fontSize={entry.fontSize}
+                  fill={geo.textColor}
+                  align="left"
+                  wrap="none"
+                  ellipsis
+                />
+              </Group>
+            ))}
+          </Group>
+        )}
       </Group>
     );
   }

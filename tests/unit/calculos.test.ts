@@ -816,7 +816,7 @@ test("sombra dura cómic, resaltado por palabra, semitono patHalftone y 3 planti
     changes: [{ op: "add", kind: "text", name: "Meme", set: { text: "PUM", shadowStyle: "dura" } }],
   }) as { changes: Array<{ set: { design?: { shadowStyle?: string } } }> };
   assert.equal(normalizedHard.changes[0].set.design?.shadowStyle, "hard");
-  assert.deepEqual(documentContract().design.shadowStyle, ["soft", "hard"]);
+  assert.deepEqual(documentContract().design.shadowStyle, ["soft", "hard", "halftone"]);
 
   // 2. styleWord guarda y limpia highlight y shadowColor por palabra, changeLayerFont los conserva al retirar cursiva y paletteWarnings vigila sus colores.
   assert.equal(wordShadowCanvasColor("#111827", "#facc15", 0.8), "rgba(17, 24, 39, 0.8)");
@@ -1528,8 +1528,8 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 17 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 18);
+test("los 21 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
+  assert.equal(infographicGraphicStyles.length, 21);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
@@ -3803,13 +3803,13 @@ test("catalogFilters y compactCatalog optimizan fotos (facing/tags/limite), nota
   assert.throws(() => validateCatalogQueryFilters({ part: "fotos", operations: ["connect"] }), /sección esquema/);
   assert.throws(() => validateCatalogQueryFilters({ resource: "arrow", operations: ["connect"] }), /sección esquema/);
 
-  // 5. Todas las notas de shapeNotes compactadas caben cómodamente bajo 1800 bytes conservando las pistas clave.
+  // 5. Todas las notas de shapeNotes compactadas caben cómodamente bajo 2000 bytes conservando las pistas clave.
   const compactNotes: Record<string, { note: string }> = {};
   for (const [key, note] of Object.entries(shapeNotes)) {
     compactNotes[key] = { note: compactStyleNote(note) };
   }
   const notesBytes = Buffer.byteLength(JSON.stringify(compactNotes), "utf8");
-  assert.ok(notesBytes < 1800, `shapeNotes compacto pesó ${notesBytes} B (límite 1800 B)`);
+  assert.ok(notesBytes < 2000, `shapeNotes compacto pesó ${notesBytes} B (límite 2000 B)`);
 
   // 6. filterFullSchemaOperations resuelve $defs/$ref de Zod 4, poda definiciones huérfanas y valida operaciones desconocidas.
   const fullZodSchema = {

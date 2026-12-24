@@ -139,7 +139,7 @@ function objectShape(schema: Readable, label: string) {
 function designContract(shape: Record<string, Readable>) {
   const colors: string[] = [];
   const intervals: Record<string, [number, number]> = {};
-  const arrays: Record<string, { value: [number, number] } | { string: { maxLength?: number } }> = {};
+  const arrays: Record<string, { value: [number, number] } | { string: { maxLength?: number } } | { object: Record<string, string> }> = {};
   let density: [number, number] | null = null;
   let arcArrowheads: string[] | null = null;
   let bubbleTailSide: string[] | null = null;
@@ -154,6 +154,8 @@ function designContract(shape: Record<string, Readable>) {
   let qrLogoFit: string[] | null = null;
   let chartFormat: string[] | null = null;
   let chartOrientation: string[] | null = null;
+  let pictogramShape: string[] | null = null;
+  let timelineOrientation: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -173,20 +175,24 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "qrLogoFit") qrLogoFit = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "chartFormat") chartFormat = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "chartOrientation") chartOrientation = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "pictogramShape") pictogramShape = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "timelineOrientation") timelineOrientation = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else if (inner.type === "array" && inner.element) {
       const elem = open(inner.element);
       if (elem.type === "number") arrays[key] = { value: bounds(inner.element, `design.${key}[]`) };
       else if (elem.type === "string") arrays[key] = { string: elem.maxLength != null ? { maxLength: elem.maxLength } : {} };
-      else throw Error(`Elemento de arreglo sin clasificar en design.${key}[] (${elem.type}).`);
+      else if (elem.type === "object" && elem.shape) {
+        arrays[key] = { object: Object.fromEntries(Object.entries(elem.shape).map(([k, v]) => [k, open(v).type])) };
+      } else throw Error(`Elemento de arreglo sin clasificar en design.${key}[] (${elem.type}).`);
     }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato o la orientación de gráfica.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !pictogramShape || !timelineOrientation || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato, la orientación, la figura del pictograma o la orientación de la línea de tiempo.");
   }
   return {
-    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, booleans,
+    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, pictogramShape, timelineOrientation, booleans,
     fields: Object.keys(shape),
   };
 }

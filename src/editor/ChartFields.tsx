@@ -19,6 +19,15 @@ import { defaultGradientEnd, designLimits } from "./designs";
 import { defaultDonutThickness } from "./donutChartGeometry";
 import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
 import type { LayerData, PaletteAgreement } from "./model";
+import {
+  defaultPictogramCount,
+  isPictogramChartStyle,
+  pictogramShapeLabels,
+  pictogramShapes,
+  type PictogramShape,
+} from "./pictogramChartGeometry";
+import { parseSparklineXValuesInput } from "./sparklineScale";
+import { defaultStackedBarCut, isStackedBarStyle } from "./stackedBarGeometry";
 
 /**
  * Controles del inspector para las gráficas paramétricas con datos reales (`barChart` y `sparkline`).
@@ -38,13 +47,21 @@ export function ChartFields({
   const design = item.design;
   const values = effectiveChartValues(item);
   const formatted = formatChartValuesInput(values);
+  const formattedXs = item.design?.chartXValues?.length ? formatChartValuesInput(item.design.chartXValues) : "";
   const [draft, setDraft] = useState(formatted);
   const [error, setError] = useState<string | null>(null);
+  const [xDraft, setXDraft] = useState(formattedXs);
+  const [xError, setXError] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(formatted);
     setError(null);
   }, [item.id, formatted]);
+
+  useEffect(() => {
+    setXDraft(formattedXs);
+    setXError(null);
+  }, [item.id, formattedXs]);
 
   const trackColor = design?.trackColor ?? defaultChartTrackColor;
   const highlightIndex = design?.chartHighlightIndex;
@@ -52,7 +69,15 @@ export function ChartFields({
   const isBar = isBarChartStyle(item.style);
   const isSpark = isSparklineStyle(item.style);
   const isDonut = isDonutChartStyle(item.style);
-  const trackLabel = isBar ? "Color de pistas y base" : isDonut ? "Color de pista" : "Color de guías";
+  const isStacked = isStackedBarStyle(item.style);
+  const isPictogram = isPictogramChartStyle(item.style);
+  const trackLabel = isBar
+    ? "Color de pistas y base"
+    : isDonut
+      ? "Color de pista"
+      : isPictogram
+        ? "Color secundario"
+        : "Color de guías";
 
   return (
     <>
@@ -122,20 +147,80 @@ export function ChartFields({
           />
         </>
       )}
-      <label className="color-line">
-        {trackLabel}
-        <input
-          type="color"
-          aria-label={trackLabel}
-          value={trackColor}
-          onChange={(event) => change({ design: { ...design, trackColor: event.target.value } })}
-        />
-      </label>
-      <BrandColorChoices
-        value={trackColor}
-        palette={palette}
-        onPick={(nextTrack) => change({ design: { ...design, trackColor: nextTrack } })}
-      />
+      {!isStacked && (
+        <>
+          <label className="color-line">
+            {trackLabel}
+            <input
+              type="color"
+              aria-label={trackLabel}
+              value={trackColor}
+              onChange={(event) => change({ design: { ...design, trackColor: event.target.value } })}
+            />
+          </label>
+          <BrandColorChoices
+            value={trackColor}
+            palette={palette}
+            onPick={(nextTrack) => change({ design: { ...design, trackColor: nextTrack } })}
+          />
+        </>
+      )}
+      {isStacked && (
+        <>
+          <label>
+            Orientación
+            <select
+              aria-label="Orientación de la barra apilada"
+              value={design?.chartOrientation ?? "horizontal"}
+              onChange={(event) => {
+                const next = event.target.value as ChartOrientation;
+                const { chartOrientation: _drop, ...rest } = design ?? {};
+                change({
+                  design: next === "horizontal"
+                    ? (Object.keys(rest).length ? rest : undefined)
+                    : { ...rest, chartOrientation: next },
+                });
+              }}
+            >
+              {chartOrientations.map((opt) => (
+                <option key={opt} value={opt}>{chartOrientationLabels[opt]}</option>
+              ))}
+            </select>
+          </label>
+          <DesignRange
+            label="Esquinas redondeadas"
+            min={0}
+            max={designLimits.frameCut.max}
+            value={design?.frameCut ?? defaultStackedBarCut}
+            unit=" %"
+            onChange={(frameCut) => change({ design: { ...design, frameCut } })}
+          />
+        </>
+      )}
+      {isPictogram && (
+        <>
+          <label>
+            Figura del pictograma
+            <select
+              aria-label="Figura del pictograma"
+              value={design?.pictogramShape ?? "person"}
+              onChange={(event) => change({ design: { ...design, pictogramShape: event.target.value as PictogramShape } })}
+            >
+              {pictogramShapes.map((shape) => (
+                <option key={shape} value={shape}>{pictogramShapeLabels[shape]}</option>
+              ))}
+            </select>
+          </label>
+          <DesignRange
+            label="Cantidad de íconos"
+            min={4}
+            max={50}
+            step={1}
+            value={Math.round(design?.density ?? defaultPictogramCount)}
+            onChange={(density) => change({ design: { ...design, density } })}
+          />
+        </>
+      )}
       {isBar && (
         <>
           <label>
@@ -240,10 +325,51 @@ export function ChartFields({
             unit="°"
             onChange={(angle) => change({ design: { ...design, angle } })}
           />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.chartShowLegend)}
+              onChange={(event) => {
+                const { chartShowLegend: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, chartShowLegend: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Mostrar leyenda
+          </label>
         </>
       )}
       {isSpark && (
         <>
+          <label>
+            Valores eje X (proporcional)
+            <input
+              type="text"
+              aria-label="Valores eje X"
+              value={xDraft}
+              placeholder="2004, 2012, 2026"
+              onChange={(event) => {
+                const next = event.target.value;
+                setXDraft(next);
+                const parsed = parseSparklineXValuesInput(next, values.length);
+                if ("error" in parsed) {
+                  setXError(parsed.error);
+                  return;
+                }
+                setXError(null);
+                const { chartXValues: _drop, ...rest } = design ?? {};
+                change({
+                  design: parsed.xValues.length
+                    ? { ...rest, chartXValues: parsed.xValues }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+          </label>
+          {xError && <small role="alert">{xError}</small>}
           <DesignRange
             label="Grosor de línea"
             {...designLimits.stroke}

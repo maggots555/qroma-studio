@@ -19,6 +19,7 @@ import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { sparklinePeakBand } from "./sparklinePeaks";
+import { hasValidSparklineXValues, sparklineNormalizedXs } from "./sparklineScale";
 
 /**
  * Geometría pura y validación para las gráficas paramétricas de datos (`barChart` y `sparkline`).
@@ -63,18 +64,18 @@ export function isDonutChartStyle(style: string): style is "donutChart" {
   return style === "donutChart";
 }
 
-/** Comprueba si el estilo es una de las gráficas paramétricas con datos reales. */
-export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" {
-  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style);
+/** Comprueba si el estilo es una gráfica paramétrica con datos reales. */
+export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" {
+  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart";
 }
 
 /** Devuelve los valores efectivos de la gráfica, recurriendo al ejemplo por defecto si aún no se fijaron. */
-export function effectiveChartValues(
-  item: Pick<LayerData, "style" | "design">,
-): readonly number[] {
+export function effectiveChartValues(item: Pick<LayerData, "style" | "design">): readonly number[] {
   const custom = item.design?.chartValues;
   if (custom && custom.length >= chartLimits.minItems) return custom;
   if (isDonutChartStyle(item.style)) return [42, 28, 18, 12];
+  if (item.style === "stackedBar") return [42, 33, 25];
+  if (item.style === "pictogramChart") return [40, 60];
   return isSparklineStyle(item.style) ? defaultSparklineValues : defaultBarChartValues;
 }
 
@@ -258,16 +259,7 @@ export function barChartGeometry(
     : null;
 
   return {
-    bars,
-    baselineY,
-    baselineThickness,
-    slotWidth,
-    showValues,
-    hasLabels,
-    valueFontSize,
-    labelFontSize,
-    labelY,
-    refLine,
+    bars, baselineY, baselineThickness, slotWidth, showValues, hasLabels, valueFontSize, labelFontSize, labelY, refLine,
     textColor: chartAxisTextColor(item),
     trackColor: item.design?.trackColor ?? defaultChartTrackColor,
     highlightColor: item.design?.endColor ?? defaultGradientEnd,
@@ -397,8 +389,9 @@ export function sparklineGeometry(
   const labelY = bottomY + labelGap + peakBand;
   const highlightIndex = item.design?.chartHighlightIndex;
 
+  const normalizedXs = sparklineNormalizedXs(values, item.design?.chartXValues);
   const points: SparklinePoint[] = values.map((value, index) => {
-    const nx = values.length > 1 ? index / (values.length - 1) : 0.5;
+    const nx = normalizedXs[index];
     const ny = span > 0 ? (value - scaleMin) / span : 0.5;
     const highlighted = highlightIndex === index;
     const x = padX + nx * plotW;
@@ -407,11 +400,7 @@ export function sparklineGeometry(
     // Centra exactamente la caja de etiqueta en `x` incluso en los puntos extremos sin desplazarla hacia adentro.
     const textWidth = Math.max(24, Math.min(slotWidth, Math.min(x, w - x) * 2));
     return {
-      index,
-      value,
-      x,
-      y,
-      highlighted,
+      index, value, x, y, highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labelTexts[index] ?? "",
       valueText: formattedValues[index] ?? "",
@@ -421,22 +410,22 @@ export function sparklineGeometry(
     };
   });
 
-  // Ajusta `valueY` en pendientes pronunciadas para que el texto intermedio nunca roce la diagonal hacia un vecino más alto.
+  // Ajusta `valueY` en pendientes pronunciadas usando la distancia real entre puntos vecinos (compatible con `chartXValues`).
   if (showValues && points.length > 1) {
-    const stepX = plotW / (points.length - 1);
     for (let i = 0; i < points.length; i += 1) {
       const pt = points[i];
       const textHalfW = Math.min(slotWidth * 0.5, pt.valueText.length * valueFontSize * 0.3);
-      const frac = Math.min(0.45, Math.max(0.15, textHalfW / Math.max(1, stepX)));
       const baseClearance = pt.highlighted ? dotRadius * 2.15 : dotRadius * 1.1;
       let highestCurveY = pt.y;
       if (i > 0 && points[i - 1].y < pt.y) {
-        const yLeft = pt.y + (points[i - 1].y - pt.y) * frac;
-        highestCurveY = Math.min(highestCurveY, yLeft);
+        const dx = Math.max(1, pt.x - points[i - 1].x);
+        const frac = Math.min(0.45, Math.max(0.15, textHalfW / dx));
+        highestCurveY = Math.min(highestCurveY, pt.y + (points[i - 1].y - pt.y) * frac);
       }
       if (i < points.length - 1 && points[i + 1].y < pt.y) {
-        const yRight = pt.y + (points[i + 1].y - pt.y) * frac;
-        highestCurveY = Math.min(highestCurveY, yRight);
+        const dx = Math.max(1, points[i + 1].x - pt.x);
+        const frac = Math.min(0.45, Math.max(0.15, textHalfW / dx));
+        highestCurveY = Math.min(highestCurveY, pt.y + (points[i + 1].y - pt.y) * frac);
       }
       if (highestCurveY < pt.y) {
         const clearance = Math.max(baseClearance, strokeWidth + 6);
@@ -485,28 +474,9 @@ export function sparklineGeometry(
   const gridYs = [padTop, padTop + plotH * 0.5, bottomY];
 
   return {
-    points,
-    linePath,
-    areaPath,
-    strokeWidth,
-    dotRadius,
-    showDots,
-    showArea,
-    smooth,
-    showValues,
-    hasLabels,
-    slotWidth,
-    valueFontSize,
-    labelFontSize,
-    labelY,
-    refLine,
+    points, linePath, areaPath, strokeWidth, dotRadius, showDots, showArea, smooth, showValues, hasLabels,
+    slotWidth, valueFontSize, labelFontSize, labelY, refLine, gridYs, padX, plotW, plotH, padTop, bottomY,
     textColor: chartAxisTextColor(item),
-    gridYs,
-    padX,
-    plotW,
-    plotH,
-    padTop,
-    bottomY,
     trackColor: item.design?.trackColor ?? defaultChartTrackColor,
     highlightColor: item.design?.endColor ?? defaultGradientEnd,
   };
@@ -517,20 +487,26 @@ export function sparklineGeometry(
  * `chartShowValues`, `chartLabelColor`, `chartShowArea`, `chartShowDots`, `chartSmooth`, `chartHighlightIndex`)
  * solo se guarden en gráficas `barChart`, `sparkline` o `donutChart` y que el índice destacado exista dentro de la serie.
  */
-export function validateChartDesign(
-  item: LayerData,
-  index: number,
-  ctx: z.RefinementCtx,
-) {
+export function validateChartDesign(item: LayerData, index: number, ctx: z.RefinementCtx) {
   const design = item.design;
   if (!design) return;
   const chartField = firstChartDesignField(design);
   if (!chartField) return;
+  // `timeline` reutiliza únicamente `chartFontSize` y `chartLabelColor` (y `trackColor`, fuera de `chartDesignKeys`).
+  if (item.kind === "graphic" && !item.assetId && item.style === "timeline") {
+    if (chartField === "chartFontSize" || chartField === "chartLabelColor") {
+      const otherChartField = Object.entries(design).find(
+        ([k, v]) => v !== undefined && k.startsWith("chart") && k !== "chartFontSize" && k !== "chartLabelColor",
+      );
+      if (!otherChartField) return;
+      ctx.addIssue({ code: "custom", path: ["layers", index, "design", otherChartField[0]], message: "timeline solo admite chartFontSize, chartLabelColor y trackColor" });
+      return;
+    }
+  }
   if (item.kind !== "graphic" || item.assetId || !isChartStyle(item.style)) {
     ctx.addIssue({
-      code: "custom",
-      path: ["layers", index, "design", chartField],
-      message: "Usa los ajustes de datos de gráfica solo en estilos barChart, sparkline o donutChart sin imagen",
+      code: "custom", path: ["layers", index, "design", chartField],
+      message: "Usa los ajustes de datos de gráfica solo en barChart, sparkline, donutChart, stackedBar o pictogramChart sin imagen",
     });
     return;
   }
@@ -539,12 +515,21 @@ export function validateChartDesign(
     ctx.addIssue({ code: "custom", path: ["layers", index, "design", extendedError.field], message: extendedError.message });
     return;
   }
+  if (design.chartXValues !== undefined) {
+    const values = effectiveChartValues(item);
+    if (!hasValidSparklineXValues(values, design.chartXValues)) {
+      ctx.addIssue({
+        code: "custom", path: ["layers", index, "design", "chartXValues"],
+        message: `chartXValues debe tener ${values.length} números estrictamente crecientes (uno por cada valor de la serie)`,
+      });
+      return;
+    }
+  }
   if (design.chartHighlightIndex !== undefined) {
     const values = effectiveChartValues(item);
     if (design.chartHighlightIndex >= values.length) {
       ctx.addIssue({
-        code: "custom",
-        path: ["layers", index, "design", "chartHighlightIndex"],
+        code: "custom", path: ["layers", index, "design", "chartHighlightIndex"],
         message: `El índice destacado (${design.chartHighlightIndex}) supera los ${values.length} valores de la gráfica`,
       });
     }

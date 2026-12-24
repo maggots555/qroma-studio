@@ -24,6 +24,9 @@ export const infographicGraphicStyles = [
   "barChart",
   "sparkline",
   "donutChart",
+  "stackedBar",
+  "pictogramChart",
+  "timeline",
   "blobSoft",
   "blobPebble",
   "blobWave",
@@ -168,6 +171,30 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 100,
     // Vista previa representativa para la galería: anillo dividido en tres sectores proporcionales con separación limpia.
     path: "M52 4A46 46 0 0 1 95.8 48H74A24 24 0 0 0 52 26Z M95.8 52A46 46 0 0 1 20 84.8L34.5 68.5A24 24 0 0 0 74 52Z M16.6 81.6A46 46 0 0 1 48 4V26A24 24 0 0 0 31.6 65.5Z",
+  },
+  stackedBar: {
+    name: "Barra apilada (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 44,
+    // Vista previa para la galería: barra horizontal dividida en tres tramos proporcionales.
+    path: "M6 8H48V36H6Q0 36 0 30V14Q0 8 6 8Z M52 8H84V36H52Z M88 8H114Q120 8 120 14V30Q120 36 114 36H88Z",
+  },
+  pictogramChart: {
+    name: "Gráfica pictórica (datos)",
+    group: "Infografía",
+    width: 112,
+    height: 64,
+    // Vista previa para la galería: matriz de puntos/figuras en dos filas.
+    path: "M12 6A10 10 0 1 1 12 26A10 10 0 1 1 12 6Z M42 6A10 10 0 1 1 42 26A10 10 0 1 1 42 6Z M72 6A10 10 0 1 1 72 26A10 10 0 1 1 72 6Z M102 6A10 10 0 1 1 102 26A10 10 0 1 1 102 6Z M12 38A10 10 0 1 1 12 58A10 10 0 1 1 12 38Z M42 38A10 10 0 1 1 42 58A10 10 0 1 1 42 38Z M72 38A10 10 0 1 1 72 58A10 10 0 1 1 72 38Z M102 38A10 10 0 1 1 102 58A10 10 0 1 1 102 38Z",
+  },
+  timeline: {
+    name: "Línea de tiempo",
+    group: "Infografía",
+    width: 120,
+    height: 52,
+    // Vista previa para la galería: eje horizontal con tres nodos circulares y marcas inferiores.
+    path: "M10 22H110V26H10Z M16 14A10 10 0 1 1 16 34A10 10 0 1 1 16 14Z M60 14A10 10 0 1 1 60 34A10 10 0 1 1 60 14Z M104 14A10 10 0 1 1 104 34A10 10 0 1 1 104 14Z M6 42H26V48H6Z M50 42H70V48H50Z M94 42H114V48H94Z",
   },
   blobSoft: {
     name: "Mancha suave",

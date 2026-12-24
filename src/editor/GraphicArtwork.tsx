@@ -10,9 +10,13 @@ import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
+import { HalftoneRectShadow } from "./HalftoneShadowArtwork";
+import { handDrawnRectPath } from "./handDrawnBorder";
 import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
+import { PictogramChartArtwork } from "./PictogramChartArtwork";
+import { isPictogramChartStyle } from "./pictogramChartGeometry";
 import type { Bitmap } from "./photoRender";
 import { QrCodeArtwork } from "./QrCodeArtwork";
 import { isQrCodeStyle } from "./qrCodeGeometry";
@@ -22,7 +26,11 @@ import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
+import { StackedBarArtwork } from "./StackedBarArtwork";
+import { isStackedBarStyle } from "./stackedBarGeometry";
 import { isTicketStyle, ticketBaseSize, ticketOuterSvgPath, ticketPerforationGeometry } from "./ticketGeometry";
+import { TimelineArtwork } from "./TimelineArtwork";
+import { isTimelineStyle } from "./timelineGeometry";
 
 /** Convierte un color hexadecimal #rrggbb y una opacidad de 0 a 1 en una cadena rgba para Konva. */
 function hexToRgba(hex: string, alpha: number) {
@@ -68,26 +76,57 @@ function SpotlightArtwork({ item }: { item: LayerData }) {
 export function GraphicArtwork({ item, image }: { item: LayerData & { style: GraphicStyle }; image?: Bitmap }) {
   const { width: w, height: h, style } = item;
   if (style === "plain") {
-    // El rectángulo básico admite degradado, esquinas redondeadas proporcionales (frameCut), borde sólido/discontinuo y sombra.
+    // El rectángulo básico admite degradado, esquinas redondeadas proporcionales (frameCut), borde sólido/discontinuo,
+    // contorno hecho a mano (handDrawn) y sombra suave, dura o de semitono cómic (halftone).
     const { strokeWidth, inset, stroke, dash } = rectBorderGeometry(item);
     const radius = rectCornerRadius(item);
     const rectW = Math.max(1, w - inset * 2);
     const rectH = Math.max(1, h - inset * 2);
-    return <Rect
-      x={inset}
-      y={inset}
-      width={rectW}
-      height={rectH}
-      {...shapeFillProps(item, rectW, rectH)}
-      cornerRadius={radius}
-      {...(strokeWidth > 0 && {
+    const halftone = item.design?.shadowStyle === "halftone" && (item.shapeShadow ?? 0) > 0;
+    // Si montamos HalftoneRectShadow como nodo hermano, omitimos la sombra nativa en la placa principal.
+    const shadow = halftone
+      ? {}
+      : shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle);
+    const borderProps = strokeWidth > 0
+      ? {
         ...borderStrokePaintProps(item, rectW, rectH, stroke),
         strokeWidth,
         lineJoin: "round" as const,
         ...(dash ? { dash, lineCap: "round" as const } : {}),
-      })}
-      {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
-    />;
+      }
+      : {};
+    const mainShape = item.design?.handDrawn
+      ? <Path
+        x={inset}
+        y={inset}
+        data={handDrawnRectPath(rectW, rectH, radius, item.id || item.name)}
+        {...shapeFillProps(item, rectW, rectH)}
+        {...borderProps}
+        {...shadow}
+      />
+      : <Rect
+        x={inset}
+        y={inset}
+        width={rectW}
+        height={rectH}
+        {...shapeFillProps(item, rectW, rectH)}
+        cornerRadius={radius}
+        {...borderProps}
+        {...shadow}
+      />;
+    if (!halftone) return mainShape;
+    return <Group>
+      <HalftoneRectShadow
+        x={inset}
+        y={inset}
+        width={rectW}
+        height={rectH}
+        cornerRadius={radius}
+        strength={item.shapeShadow ?? 0}
+        color={item.design?.shapeShadowColor}
+      />
+      {mainShape}
+    </Group>;
   }
   if (isProgressBarStyle(style)) {
     // La barra de progreso dibuja pista de fondo, relleno activo (sólido o degradado) y contorno opcional por encima.
@@ -164,6 +203,9 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
   if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} logoImage={image} />;
   if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
+  if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
+  if (isStackedBarStyle(style)) return <StackedBarArtwork item={item} />;
+  if (isPictogramChartStyle(style)) return <PictogramChartArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.

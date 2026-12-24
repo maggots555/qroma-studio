@@ -11,6 +11,7 @@ export const editorialPatterns = [
   { id: "patWaves", label: "Ondas suaves", ratio: 2, ink: "#0f766e", group: "Tramas" as const },
   { id: "patCrosses", label: "Trama de cruces", ratio: 1.5, ink: "#7c3aed", group: "Tramas" as const },
   { id: "patGrain", label: "Grano de papel", ratio: 1.4, ink: "#78716c", group: "Tramas" as const },
+  { id: "patPaperFiber", label: "Fibra de papel", ratio: 1.4, ink: "#78716c", group: "Tramas" as const },
 ] as const;
 
 export type EditorialPatternStyle = (typeof editorialPatterns)[number]["id"];

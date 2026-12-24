@@ -4,6 +4,7 @@ import { isChartStyle } from "./chartGeometry";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isRatingStarsStyle } from "./ratingStarsGeometry";
+import { isTimelineStyle } from "./timelineGeometry";
 import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
 import {
@@ -80,8 +81,8 @@ function sameColor(left: string, right: string) {
 export function paintedColors(item: LayerData): string[] {
   if (!item.visible || item.opacity === 0) return [];
   if (item.kind === "logo" && item.assetId) return [];
-  // El grano de papel sutil (opacidad <= 0.25) actúa como textura atmosférica sobre el fondo, no como un color nuevo del acuerdo.
-  if (item.kind === "graphic" && item.style === "patGrain" && item.opacity <= 0.25) return [];
+  // El grano y la fibra de papel sutiles (opacidad <= 0.25) actúan como textura atmosférica, no como un color nuevo del acuerdo.
+  if (item.kind === "graphic" && (item.style === "patGrain" || item.style === "patPaperFiber") && item.opacity <= 0.25) return [];
   const colors: string[] = [];
   const add = (value?: string) => {
     if (value && !colors.some((color) => sameColor(color, value))) colors.push(value.toLowerCase());
@@ -152,6 +153,13 @@ export function paintedColors(item: LayerData): string[] {
     }
     if (isChartStyle(item.style) && hasChartTextAnnotations(item) && item.design?.chartLabelColor) {
       add(item.design.chartLabelColor);
+    }
+    if (isTimelineStyle(item.style)) {
+      if (item.design?.trackColor) add(item.design.trackColor);
+      if (item.design?.chartLabelColor) add(item.design.chartLabelColor);
+      for (const entry of item.design?.timelineItems ?? []) {
+        if (entry.color) add(entry.color);
+      }
     }
     if (isDimensionLineStyle(item.style) && item.text.trim()) {
       add(item.ink);

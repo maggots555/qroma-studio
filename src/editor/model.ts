@@ -28,6 +28,8 @@ import { remapClipTarget, validateLayerClip } from "./layerClip";
 import { validateLayerFlip } from "./layerFlip";
 import { validateRuleLine } from "./ruleLineGeometry";
 import { validateQrDesign } from "./qrCodeGeometry";
+import { validateTimelineDesign } from "./timelineGeometry";
+import { validateHandDrawnDesign } from "./handDrawnBorder";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -295,6 +297,8 @@ export const documentSchema = z
       validateShapeBlur(item, index, ctx);
       validateBackdropBlur(item, index, ctx);
       validateChartDesign(item, index, ctx);
+      validateTimelineDesign(item, index, ctx);
+      validateHandDrawnDesign(item, index, ctx);
       validateQrDesign(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.

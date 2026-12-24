@@ -6,6 +6,7 @@ import { DesignRange } from "./DesignFields";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
+import { acceptsHandDrawn } from "./handDrawnBorder";
 import type { LayerData, PaletteAgreement } from "./model";
 import {
   defaultProgress, defaultProgressBarCut, defaultProgressSegments, defaultTrackColor, isProgressBarStyle, progressBarLimits,
@@ -13,6 +14,7 @@ import {
 import { QrCodeFields } from "./QrCodeFields";
 import { DimensionLineFields } from "./DimensionLineFields";
 import { RatingStarsFields } from "./RatingStarsFields";
+import { TimelineFields } from "./TimelineFields";
 
 /**
  * Controles del inspector para relleno degradado, borde sólido/discontinuo y ajustes de barra de progreso
@@ -104,6 +106,7 @@ export function GraphicFillFields({ item, change, palette }: {
     <QrCodeFields item={item} change={change} palette={palette} />
     <DimensionLineFields item={item} change={change} palette={palette} />
     <RatingStarsFields item={item} change={change} palette={palette} />
+    <TimelineFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>
       <label>
@@ -131,6 +134,23 @@ export function GraphicFillFields({ item, change, palette }: {
         />
       </>}
     </>}
+    {acceptsHandDrawn(item) && (
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(design?.handDrawn)}
+          onChange={(event) => {
+            const { handDrawn: _drop, ...rest } = design ?? {};
+            change({
+              design: event.target.checked
+                ? { ...rest, handDrawn: true }
+                : (Object.keys(rest).length ? rest : undefined),
+            });
+          }}
+        />
+        Borde hecho a mano
+      </label>
+    )}
     {borderAvailable && <>
       <DesignRange
         label="Grosor del borde"

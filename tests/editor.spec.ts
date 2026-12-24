@@ -5946,6 +5946,108 @@ test("Paquete 1 guarda subrayado/tachado por palabra, segmento activo de progres
   expect(savedChart?.design?.chartPercentSpace).toBe(true);
 });
 
+test("Paquete 2 guarda handDrawn, halftone, leyenda de dona, eje X de sparkline, timeline, stackedBar y pictogramChart", async ({ page }) => {
+  const doc = blank("Paquete 2 UI", 1080, 1350, "#faf4e8");
+  doc.layers.push(
+    layer("graphic", "Tarjeta mano", {
+      style: "plain",
+      x: 64,
+      y: 64,
+      width: 420,
+      height: 160,
+      color: "#fffcf5",
+      shapeShadow: 0.8,
+      design: { frameCut: 16, badgeBorderWidth: 3, badgeBorderColor: "#141413" },
+    }),
+    layer("graphic", "Dona leyenda", {
+      style: "donutChart",
+      x: 64,
+      y: 260,
+      width: 360,
+      height: 360,
+      color: "#1b8a7e",
+      design: { chartValues: [50, 30, 20], chartLabels: ["A", "B", "C"], chartShowValues: true },
+    }),
+    layer("graphic", "Curva X", {
+      style: "sparkline",
+      x: 520,
+      y: 260,
+      width: 480,
+      height: 240,
+      color: "#e8453c",
+      design: { chartValues: [10, 40, 90], chartShowValues: true },
+    }),
+    layer("graphic", "Cronologia", {
+      style: "timeline",
+      x: 64,
+      y: 660,
+      width: 940,
+      height: 240,
+      color: "#1b8a7e",
+      design: {
+        timelineOrientation: "horizontal",
+        timelineItems: [
+          { date: "2024", title: "Idea" },
+          { date: "2025", title: "Piloto" },
+          { date: "2026", title: "Lanzamiento" },
+        ],
+      },
+    }),
+    layer("graphic", "Pictograma", {
+      style: "pictogramChart",
+      x: 64,
+      y: 940,
+      width: 440,
+      height: 240,
+      color: "#e8453c",
+      design: { chartValues: [70, 30], chartLabels: ["Sí", "No"], chartShowValues: true, density: 10 },
+    }),
+  );
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "paquete-2.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  await page.getByRole("button", { name: "Tarjeta mano", exact: true }).click();
+  await inspector.getByLabel("Borde hecho a mano").check();
+  await inspector.getByLabel("Estilo de sombra").selectOption("halftone");
+
+  await page.getByRole("button", { name: "Dona leyenda", exact: true }).click();
+  await inspector.getByLabel("Mostrar leyenda").check();
+
+  await page.getByRole("button", { name: "Curva X", exact: true }).click();
+  await inspector.getByLabel("Valores eje X").fill("2004, 2012, 2026");
+
+  await page.getByRole("button", { name: "Cronologia", exact: true }).click();
+  await inspector.getByLabel("Orientación de línea de tiempo").selectOption("vertical");
+  await inspector.getByRole("button", { name: "Agregar hito" }).click();
+
+  await page.getByRole("button", { name: "Pictograma", exact: true }).click();
+  await inspector.getByLabel("Figura del pictograma").selectOption("star");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const card = exported.layers.find((e) => e.name === "Tarjeta mano");
+  expect(card?.design?.handDrawn).toBe(true);
+  expect(card?.design?.shadowStyle).toBe("halftone");
+  expect(exported.layers.find((e) => e.name === "Dona leyenda")?.design?.chartShowLegend).toBe(true);
+  expect(exported.layers.find((e) => e.name === "Curva X")?.design?.chartXValues).toEqual([2004, 2012, 2026]);
+  const tl = exported.layers.find((e) => e.name === "Cronologia");
+  expect(tl?.design?.timelineOrientation).toBe("vertical");
+  expect(tl?.design?.timelineItems).toHaveLength(4);
+  expect(exported.layers.find((e) => e.name === "Pictograma")?.design?.pictogramShape).toBe("star");
+});
+
 
 
 

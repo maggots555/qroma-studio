@@ -183,6 +183,7 @@ export function gradientAngleOf(item: LayerData) {
 export function patternDensity(style: TechStyle) {
   if (style === "wave") return 46;
   if (style === "patGrain") return 24;
+  if (style === "patPaperFiber") return 20;
   if (style === "rings") return 16;
   return 12;
 }

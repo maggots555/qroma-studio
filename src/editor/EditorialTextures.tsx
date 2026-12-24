@@ -196,6 +196,61 @@ export function EditorialTexture({ item, style, count, stroke }: {
     );
   }
 
+  if (style === "patPaperFiber") {
+    // Fibras orgánicas cortas (curvas cuadráticas) y motas finas de papel algodón, 100 % deterministas.
+    const fibers = Math.min(480, Math.max(24, Math.round(count * 8.5)));
+    const specks = Math.min(900, Math.max(40, Math.round(count * 16)));
+    const baseLen = Math.max(10, Math.min(46, (Math.min(width, height) / 42) * (0.75 + weight * 0.25)));
+    return (
+      <Group clipWidth={width} clipHeight={height}>
+        <Shape
+          width={width}
+          height={height}
+          stroke={ink}
+          strokeWidth={Math.max(0.6, Math.min(2.6, stroke * 0.45))}
+          lineCap="round"
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            for (let i = 0; i < fibers; i++) {
+              const x = grainUnit(i * 5 + 11) * width;
+              const y = grainUnit(i * 5 + 12) * height;
+              const angle = grainUnit(i * 5 + 13) * Math.PI * 2;
+              const len = baseLen * (0.45 + grainUnit(i * 5 + 14) * 0.9);
+              const bend = (grainUnit(i * 5 + 15) - 0.5) * len * 0.45;
+              const ex = x + Math.cos(angle) * len;
+              const ey = y + Math.sin(angle) * len;
+              const cx = (x + ex) / 2 - Math.sin(angle) * bend;
+              const cy = (y + ey) / 2 + Math.cos(angle) * bend;
+              context.moveTo(x, y);
+              context.quadraticCurveTo(cx, cy, ex, ey);
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+        <Shape
+          width={width}
+          height={height}
+          fill={ink}
+          opacity={0.65}
+          listening={false}
+          sceneFunc={(context, shape) => {
+            context.beginPath();
+            const baseR = Math.max(0.5, Math.min(2.4, (Math.min(width, height) / 760) * 1.1 * weight));
+            for (let i = 0; i < specks; i++) {
+              const x = grainUnit(i * 3 + 901) * width;
+              const y = grainUnit(i * 3 + 902) * height;
+              const r = baseR * (0.5 + grainUnit(i * 3 + 903) * 0.85);
+              context.moveTo(x + r, y);
+              context.arc(x, y, r, 0, Math.PI * 2, false);
+            }
+            context.fillStrokeShape(shape);
+          }}
+        />
+      </Group>
+    );
+  }
+
   // Trama de cruces minimalistas (+), ideal para carteles modernos y programas de evento.
   const arm = Math.min(cellWidth, cellHeight) * Math.min(0.32, 0.18 * weight);
   return (

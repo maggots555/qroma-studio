@@ -8181,6 +8181,166 @@ test("Paquete 1 por MCP: Qroma Math, underline/strike recto y curvo, anchor con 
   }
 });
 
+test("Paquete 2 por MCP: patPaperFiber, halftone, handDrawn, timeline (y TIMELINE_TIGHT), stackedBar, pictogramChart, leyenda en dona y eje X en sparkline", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "paquete-2-mcp",
+      base: { type: "blank", width: 1080, height: 1350, color: "#faf4e8" },
+      palette: { colors: ["#faf4e8", "#fffcf5", "#141413", "#1b8a7e", "#f4b92e", "#e8453c"], fonts: ["Anton", "Bricolage Grotesque"] },
+      changes: [
+        { op: "add", kind: "graphic", name: "Fibra", set: { style: "patPaperFiber", x: 0, y: 0, width: 1080, height: 1350, ink: "#141413", opacity: 0.14 } },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tarjeta cómic",
+          set: {
+            style: "plain", x: 64, y: 64, width: 460, height: 150, color: "#fffcf5", shapeShadow: 0.85,
+            design: { frameCut: 16, badgeBorderWidth: 3, badgeBorderColor: "#141413", shapeShadowColor: "#141413", shadowStyle: "halftone", handDrawn: true },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Dona",
+          set: {
+            style: "donutChart", x: 64, y: 260, width: 360, height: 340, color: "#1b8a7e",
+            design: { chartValues: [50, 30, 20], chartLabels: ["A", "B", "C"], chartShowValues: true, chartShowLegend: true, chartPercentSpace: true },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Spark X",
+          set: {
+            style: "sparkline", x: 480, y: 260, width: 520, height: 260, color: "#e8453c",
+            design: { chartValues: [10, 42, 88], chartXValues: [2004, 2012, 2026], chartLabels: ["2004", "2012", "2026"], chartShowValues: true },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Apilada",
+          set: {
+            style: "stackedBar", x: 64, y: 640, width: 940, height: 110, color: "#1b8a7e",
+            design: { chartValues: [45, 35, 20], chartLabels: ["Video", "Social", "Mensajes"], chartShowValues: true, chartPercentSpace: true, chartColors: ["#1b8a7e", "#f4b92e", "#e8453c"] },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Pictograma",
+          set: {
+            style: "pictogramChart", x: 64, y: 790, width: 460, height: 250, color: "#e8453c",
+            design: { chartValues: [70, 30], chartLabels: ["Sí", "No"], chartShowValues: true, density: 20, pictogramShape: "person", trackColor: "#dcd2be" },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Timeline apretada",
+          set: {
+            style: "timeline", x: 560, y: 790, width: 320, height: 220, color: "#1b8a7e",
+            design: {
+              timelineOrientation: "horizontal",
+              timelineItems: [
+                { date: "2023", title: "Uno" },
+                { date: "2024", title: "Dos" },
+                { date: "2025", title: "Tres" },
+                { date: "2026", title: "Cuatro" },
+              ],
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Timeline amplia",
+          set: {
+            style: "timeline", x: 64, y: 1080, width: 940, height: 200, color: "#1b8a7e",
+            design: {
+              timelineOrientation: "horizontal",
+              trackColor: "#141413",
+              timelineItems: [
+                { date: "2023", title: "Consulta", color: "#1b8a7e" },
+                { date: "2025", title: "Regulación", color: "#f4b92e" },
+                { date: "2026", title: "Adopción", color: "#e8453c" },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { warnings: Array<{ code: string; layer?: string }> };
+    expect(measured.warnings.some((w) => w.code === "TIMELINE_TIGHT" && w.layer === "Timeline apretada")).toBe(true);
+    expect(measured.warnings.some((w) => w.code === "TIMELINE_TIGHT" && w.layer === "Timeline amplia")).toBe(false);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { qroma: string; png: string };
+    dirs.push(dirname(composed.qroma));
+
+    const openedRes = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } });
+    expect(openedRes.isError).not.toBe(true);
+    const opened = toolData(openedRes) as { layers: Array<{ name: string; style?: string; design?: Record<string, unknown> }> };
+    expect(opened.layers.find((l) => l.name === "Fibra")?.style).toBe("patPaperFiber");
+    expect(opened.layers.find((l) => l.name === "Tarjeta cómic")?.design?.shadowStyle).toBe("halftone");
+    expect(opened.layers.find((l) => l.name === "Tarjeta cómic")?.design?.handDrawn).toBe(true);
+    expect(opened.layers.find((l) => l.name === "Dona")?.design?.chartShowLegend).toBe(true);
+    expect(opened.layers.find((l) => l.name === "Spark X")?.design?.chartXValues).toEqual([2004, 2012, 2026]);
+    expect(opened.layers.find((l) => l.name === "Apilada")?.style).toBe("stackedBar");
+    expect(opened.layers.find((l) => l.name === "Pictograma")?.design?.pictogramShape).toBe("person");
+    expect(opened.layers.find((l) => l.name === "Timeline amplia")?.style).toBe("timeline");
+
+    // Validaciones negativas de robustez: chartXValues desordenado, handDrawn no compatible y timelineItems < 2 en español.
+    const badXRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Bad X",
+          base: { type: "blank", width: 600, height: 600 },
+          changes: [{ op: "add", kind: "graphic", name: "S", set: { style: "sparkline", x: 0, y: 0, width: 400, height: 200, design: { chartValues: [10, 20, 30], chartXValues: [2026, 2012, 2004] } } }],
+        },
+      },
+    });
+    expect(badXRes.isError).toBe(true);
+    expect(JSON.stringify(badXRes.content)).toContain("estrictamente crecientes");
+
+    const badHandRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Bad Hand",
+          base: { type: "blank", width: 600, height: 600 },
+          changes: [{ op: "add", kind: "graphic", name: "C", set: { style: "circle", x: 0, y: 0, width: 200, height: 200, design: { handDrawn: true } } }],
+        },
+      },
+    });
+    expect(badHandRes.isError).toBe(true);
+    expect(JSON.stringify(badHandRes.content)).toContain("handDrawn");
+
+    const badTlRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Bad TL",
+          base: { type: "blank", width: 600, height: 600 },
+          changes: [{ op: "add", kind: "graphic", name: "T", set: { style: "timeline", x: 0, y: 0, width: 400, height: 200, design: { timelineItems: [{ date: "2024", title: "Uno" }] } } }],
+        },
+      },
+    });
+    expect(badTlRes.isError).toBe(true);
+    expect(JSON.stringify(badTlRes.content)).toContain("Indica al menos 2 hitos");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

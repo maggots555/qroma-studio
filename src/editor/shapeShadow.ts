@@ -8,14 +8,15 @@ export const shapeShadowLimits = { min: 0, max: 1 } as const;
 // Si la capa no guardó color, la sombra corta sigue negra para no cambiar las placas que ya existían.
 export const defaultShapeShadowColor = "#000000";
 
-/** Estilos de sombra disponibles: suave (difuminada clásica) o dura (bloque sólido desplazado estilo cómic). */
-export const shadowStyles = ["soft", "hard"] as const;
+/** Estilos de sombra disponibles: suave (difuminada), dura (bloque sólido cómic) o semitono (trama de puntos cómic). */
+export const shadowStyles = ["soft", "hard", "halftone"] as const;
 export type ShadowStyle = (typeof shadowStyles)[number];
 
 /** Etiquetas visibles para el selector de estilo de sombra en el inspector. */
 export const shadowStyleLabels: Record<ShadowStyle, string> = {
   soft: "Suave",
   hard: "Dura (cómic)",
+  halftone: "Semitono (cómic)",
 };
 
 type ShadowLayer = Pick<LayerData, "kind" | "style">;
@@ -57,7 +58,9 @@ export function shapeShadowProps(
   const signedY = scale.y < 0 ? -scaleY : scaleY;
   // Un color vacío no debe apagar la sombra: se vuelve al negro de siempre.
   const shadowColor = color || defaultShapeShadowColor;
-  if (shadowStyle === "hard") {
+  if (shadowStyle === "hard" || shadowStyle === "halftone") {
+    // Las placas rectangulares montan HalftoneRectShadow y omiten esta sombra;
+    // cualquier otra capa con "halftone" cae a sombra dura cómic en lugar de perder su sombra en silencio.
     const hardOffset = Math.min(14, Math.max(3, short * 0.05));
     return {
       shadowColor,

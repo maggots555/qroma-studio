@@ -8,6 +8,7 @@ import {
   largestRemainderPercents,
 } from "./chartExtras";
 import { defaultChartTrackColor, effectiveChartValues } from "./chartGeometry";
+import { chartLegendLayout } from "./chartLegendRows";
 import { measureChartTextWidth } from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
@@ -181,7 +182,6 @@ export function donutChartGeometry(
   const values = effectiveChartValues(item);
   const total = values.reduce((sum, v) => sum + Math.max(0, v), 0);
   const cx = w / 2;
-  const cy = h / 2;
   const minSide = Math.min(w, h);
   const highlightIndex = item.design?.chartHighlightIndex;
   const hasHighlight = highlightIndex !== undefined && highlightIndex >= 0 && highlightIndex < values.length;
@@ -189,13 +189,32 @@ export function donutChartGeometry(
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
+  const showLegend = Boolean(item.design?.chartShowLegend && (hasLabels || showValues));
+  // Cuando la leyenda va abajo, reserva una franja limpia y omite etiquetas radiales externas duplicadas.
+  const useExternalRadial = hasLabels && !showLegend;
+  const legendFontSize = showLegend
+    ? (item.design?.chartFontSize !== undefined
+      ? Math.max(10, Math.min(22, Math.round(item.design.chartFontSize * 0.9)))
+      : Math.max(11, Math.min(18, Math.round(minSide * 0.048))))
+    : 0;
+  const legendPreviewTexts = showLegend
+    ? values.map((v, i) => {
+      if (v <= 0) return "";
+      const label = labels?.[i]?.trim() ?? "";
+      return label ? (showValues ? `${label} (100 %)` : label) : "100 %";
+    }).filter(Boolean)
+    : [];
+  const legendMeta = showLegend ? chartLegendLayout(legendPreviewTexts, w, legendFontSize, 14) : null;
+  const legendBand = legendMeta ? legendMeta.bandHeight : 0;
+  const chartAreaH = Math.max(24, h - legendBand);
+  const effectiveCy = chartAreaH / 2;
 
   const rawBorder = item.design?.badgeBorderWidth ?? 0;
-  const strokeWidth = rawBorder > 0 ? Math.min(rawBorder, minSide * 0.08) : 0;
-  // Si hay etiquetas radiales externas (`chartLabels`), reserva un margen generoso para alojarlas sin truncar.
-  const labelMarginX = hasLabels ? Math.max(58, Math.min(138, w * (showValues ? 0.28 : 0.25))) : 0;
-  const labelMarginY = hasLabels ? Math.max(26, Math.min(58, h * 0.14)) : 0;
-  const availableSide = Math.max(16, Math.min(w - labelMarginX * 2, h - labelMarginY * 2));
+  const strokeWidth = rawBorder > 0 ? Math.min(rawBorder, Math.min(w, chartAreaH) * 0.08) : 0;
+  // Si hay etiquetas radiales externas (`chartLabels` sin leyenda), reserva margen generoso para alojarlas.
+  const labelMarginX = useExternalRadial ? Math.max(58, Math.min(138, w * (showValues ? 0.28 : 0.25))) : 0;
+  const labelMarginY = useExternalRadial ? Math.max(26, Math.min(58, chartAreaH * 0.14)) : 0;
+  const availableSide = Math.max(16, Math.min(w - labelMarginX * 2, chartAreaH - labelMarginY * 2));
   // Reserva margen radial cuando hay un sector destacado para que su empuje nunca toque el borde ni las etiquetas.
   const explodePad = hasHighlight ? Math.max(4, availableSide * 0.045) : 0;
   const outerRadius = Math.max(4, availableSide / 2 - strokeWidth / 2 - explodePad - 1);
@@ -218,7 +237,7 @@ export function donutChartGeometry(
   const trackColor = item.design?.trackColor ?? defaultChartTrackColor;
   const endColor = item.design?.endColor ?? defaultGradientEnd;
   const gradientFill = Boolean(item.design?.gradientFill);
-  const trackPath = annularSectorPath(cx, cy, outerRadius, innerRadius, -Math.PI / 2, Math.PI * 1.5);
+  const trackPath = annularSectorPath(cx, effectiveCy, outerRadius, innerRadius, -Math.PI / 2, Math.PI * 1.5);
 
   const positiveCount = values.filter((v) => v > 0).length;
   // Separación angular limpia solo cuando hay dos o más sectores visibles con valor positivo.
@@ -246,7 +265,7 @@ export function donutChartGeometry(
       const shift = highlighted ? explodePad : 0;
       const offsetX = shift ? Math.cos(midAngle) * shift : 0;
       const offsetY = shift ? Math.sin(midAngle) * shift : 0;
-      const path = annularSectorPath(cx, cy, outerRadius, innerRadius, startAngle, endAngle);
+      const path = annularSectorPath(cx, effectiveCy, outerRadius, innerRadius, startAngle, endAngle);
       const color = sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted, customColors);
       const label = labels?.[index]?.trim() ?? "";
       const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
@@ -254,20 +273,20 @@ export function donutChartGeometry(
 
       // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, con contraste automático.
       const midRadius = innerRadius + ringThickness * 0.5;
-      const fitsInside = showValues && !hasLabels && rawSweep >= 0.34 && ringThickness >= 18;
+      const fitsInside = showValues && (!useExternalRadial) && rawSweep >= 0.34 && ringThickness >= 18;
       const insideX = cx + Math.cos(midAngle) * midRadius + offsetX;
-      const insideY = cy + Math.sin(midAngle) * midRadius + offsetY;
+      const insideY = effectiveCy + Math.sin(midAngle) * midRadius + offsetY;
       const insideColor = item.design?.chartLabelColor ?? contrastInkOnHex(color);
 
-      // Si hay etiquetas externas (o si el sector era muy estrecho para porcentaje interior), coloca la anotación fuera del anillo.
-      const outsideText = hasLabels
+      // Con leyenda activa se omiten etiquetas externas radiales para evitar duplicar datos.
+      const outsideText = useExternalRadial
         ? (label ? (showValues ? `${label} ${percentText}` : label) : percentText)
-        : (!fitsInside && showValues ? percentText : "");
+        : (!showLegend && !fitsInside && showValues ? percentText : "");
       const cosM = Math.cos(midAngle);
       const sinM = Math.sin(midAngle);
       const outsideR = outerRadius + explodePad + Math.max(8, minSide * 0.032);
       const anchorX = cx + cosM * outsideR;
-      const anchorY = cy + sinM * outsideR;
+      const anchorY = effectiveCy + sinM * outsideR;
       const outsideAlign: "left" | "center" | "right" = Math.abs(cosM) < 0.22
         ? "center"
         : cosM > 0 ? "left" : "right";
@@ -282,7 +301,7 @@ export function donutChartGeometry(
           ? anchorX
           : Math.max(4, anchorX - outsideWidth);
       const outsideFont = hasLabels ? labelFontSize : valueFontSize;
-      const outsideY = Math.max(2, Math.min(h - outsideFont * 1.3 - 2, anchorY - outsideFont * 0.6));
+      const outsideY = Math.max(2, Math.min(chartAreaH - outsideFont * 1.3 - 2, anchorY - outsideFont * 0.6));
 
       slices.push({
         index,
@@ -334,7 +353,7 @@ export function donutChartGeometry(
     }
     const gap = rawCenter && rawSub ? Math.max(2, Math.round(subSize * 0.28)) : 0;
     const totalH = (rawCenter ? mainSize * 1.08 : 0) + gap + (rawSub ? subSize * 1.15 : 0);
-    const topY = cy - totalH / 2;
+    const topY = effectiveCy - totalH / 2;
     centerText = {
       text: rawCenter,
       subtext: rawSub,
@@ -348,14 +367,40 @@ export function donutChartGeometry(
     };
   }
 
+  // Distribuye los elementos de leyenda horizontal en 1 o 2 filas bajo la dona cuando chartShowLegend está activo.
+  const legendItems = legendMeta
+    ? (() => {
+      const colW = w / legendMeta.perRow;
+      const startY = chartAreaH + 10;
+      return slices.map((slice, i) => {
+        const row = Math.floor(i / legendMeta.perRow);
+        const col = i % legendMeta.perRow;
+        const text = slice.label
+          ? (showValues ? `${slice.label} (${slice.percentText})` : slice.label)
+          : (slice.percentText || `#${slice.index + 1}`);
+        return {
+          index: slice.index,
+          color: slice.color,
+          text,
+          x: col * colW + 4,
+          y: startY + row * legendMeta.rowHeight,
+          swatchSize: legendMeta.swatchSize,
+          textWidth: Math.max(24, colW - legendMeta.swatchSize - 14),
+          fontSize: legendMeta.fontSize,
+        };
+      });
+    })()
+    : [];
+
   return {
     cx,
-    cy,
+    cy: effectiveCy,
     outerRadius,
     innerRadius,
     total,
     slices,
     centerText,
+    legendItems,
     trackPath,
     trackColor,
     highlightColor: endColor,

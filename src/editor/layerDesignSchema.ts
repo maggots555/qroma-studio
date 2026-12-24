@@ -30,6 +30,7 @@ import { photoShadowLimits } from "./photoShadow";
 import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflection";
 import { progressBarLimits } from "./progressBarGeometry";
 import { qrDotStyles, qrLogoFits, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
+import { pictogramShapes } from "./pictogramChartGeometry";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
@@ -37,6 +38,7 @@ import { textCurveLimits } from "./textCurve";
 import { textShadowOffsetLimits } from "./textEffects";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
+import { timelineItemSchema, timelineLimits, timelineOrientations } from "./timelineGeometry";
 
 const number = z.number();
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -113,7 +115,9 @@ export const layerDesignSchema = z.strictObject({
     .describe("Extrusión / sombra 3D larga continua para capas de texto, distintivos sin imagen o logos tipográficos; recorre el vector (textShadowOffsetX, textShadowOffsetY) con textShadowColor y textShadowOpacity.").optional(),
   shapeShadowColor: hex.describe("Color hexadecimal de la sombra corta de una foto, un distintivo o una forma. Si se omite, la sombra queda negra.").optional(),
   shadowStyle: z.enum(shadowStyles)
-    .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto) o hard (dura estilo cómic sin difuminado).").optional(),
+    .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto), hard (dura cómic) o halftone (semitono de puntos cómic en placas rectangulares).").optional(),
+  handDrawn: z.boolean()
+    .describe("Activa un contorno orgánico hecho a mano (determinista por capa) en rectángulos plain y distintivos plain/badgeSquare sin imagen.").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
     .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso, códigos QR (acotado al 30 %) y distintivos plain.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
@@ -229,6 +233,20 @@ export const layerDesignSchema = z.strictObject({
     .describe("En barChart (vertical u horizontal), superpone un rayado diagonal sutil sobre la barra destacada (o toda la serie si no hay chartHighlightIndex).").optional(),
   chartHighlightIndex: number.int().min(0).max(chartLimits.maxItems - 1)
     .describe("Índice base cero (0 a 11) de la barra, punto o sector destacado con design.endColor en barChart, sparkline o donutChart.").optional(),
+  chartShowLegend: z.boolean()
+    .describe("En donutChart, muestra una leyenda horizontal compacta debajo del anillo (oculta etiquetas radiales externas para evitar duplicados).").optional(),
+  chartXValues: z.array(number)
+    .min(chartLimits.minItems)
+    .max(chartLimits.maxItems)
+    .describe("Valores numéricos estrictamente crecientes para el eje X proporcional en sparkline (ej. [2004, 2012, 2026]).").optional(),
+  pictogramShape: z.enum(pictogramShapes)
+    .describe("Figura repetida en pictogramChart: person (defecto), circle, square o star.").optional(),
+  timelineItems: z.array(timelineItemSchema)
+    .min(timelineLimits.minItems, `Indica al menos ${timelineLimits.minItems} hitos en timelineItems.`)
+    .max(timelineLimits.maxItems, `Usa como máximo ${timelineLimits.maxItems} hitos en timelineItems.`)
+    .describe("Lista de 2 a 6 hitos ({ date, title, detail?, color? }) para la forma timeline.").optional(),
+  timelineOrientation: z.enum(timelineOrientations)
+    .describe("Orientación de una línea de tiempo timeline: horizontal (defecto) o vertical.").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
   bubbleTailSide: z.enum(bubbleTailSides)
     .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),

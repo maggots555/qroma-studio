@@ -8,7 +8,8 @@ import {
 import { wordmarkFont } from "./fonts";
 import type { LayerData } from "./model";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
-import { shapeShadowProps } from "./shapeShadow";
+import { HalftoneRectShadow } from "./HalftoneShadowArtwork";
+import { handDrawnRectPath } from "./handDrawnBorder";
 import { textEffects } from "./textEffects";
 import { PlainTextExtrusion } from "./PlainTextExtrusion";
 import { textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
@@ -16,6 +17,7 @@ import { TechTexture } from "./TechTextures";
 import { EditorialTexture } from "./EditorialTextures";
 import { isEditorialPattern } from "./editorialPatterns";
 import { badgeFillProps, linearGradientProps } from "./gradientFill";
+import { shapeShadowProps } from "./shapeShadow";
 import { backdropBlurRadius } from "./backdropBlur";
 import { badgeBorderProps } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
@@ -286,10 +288,45 @@ function BadgePlate({ item }: { item: LayerData }) {
       <Line points={[width - fold, inset, width - inset, fold, width - fold, fold]} closed fill="#000000" opacity={0.2} />
     </>;
   }
-  // La misma figura contiene tanto el relleno sólido como el degradado, el borde, las esquinas y la sombra.
-  return <Rect x={inset} y={inset} width={Math.max(1, width - inset * 2)} height={Math.max(1, height - inset * 2)}
-    {...badgeFillProps(item)} {...border} {...shadow}
-    cornerRadius={badgeCornerRadius(item)} />;
+  // La misma figura contiene tanto el relleno sólido como el degradado, el borde, las esquinas, handDrawn y la sombra.
+  const rectW = Math.max(1, width - inset * 2);
+  const rectH = Math.max(1, height - inset * 2);
+  const radius = badgeCornerRadius(item);
+  const halftone = item.design?.shadowStyle === "halftone" && (item.shapeShadow ?? 0) > 0;
+  // Si montamos HalftoneRectShadow como nodo hermano, omitimos la sombra nativa en la placa principal.
+  const plateShadow = halftone ? {} : shadow;
+  const mainShape = item.design?.handDrawn
+    ? <Path
+      x={inset}
+      y={inset}
+      data={handDrawnRectPath(rectW, rectH, radius, item.id || item.name)}
+      {...badgeFillProps(item)}
+      {...border}
+      {...plateShadow}
+    />
+    : <Rect
+      x={inset}
+      y={inset}
+      width={rectW}
+      height={rectH}
+      {...badgeFillProps(item)}
+      {...border}
+      {...plateShadow}
+      cornerRadius={radius}
+    />;
+  if (!halftone) return mainShape;
+  return <Group>
+    <HalftoneRectShadow
+      x={inset}
+      y={inset}
+      width={rectW}
+      height={rectH}
+      cornerRadius={radius}
+      strength={item.shapeShadow ?? 0}
+      color={item.design?.shapeShadowColor}
+    />
+    {mainShape}
+  </Group>;
 }
 
 /** Ajusta el texto dentro de la placa respetando recortes estructurales, borde y relleno interior `design.padding`. */

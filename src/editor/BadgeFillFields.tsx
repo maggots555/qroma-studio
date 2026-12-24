@@ -3,6 +3,7 @@ import { BorderGradientField } from "./BorderGradientField";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
+import { acceptsHandDrawn } from "./handDrawnBorder";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -70,6 +71,23 @@ export function BadgeFillFields({ item, change, palette }: {
       <DesignRange label="Ángulo del degradado" {...designLimits.angle} value={Math.round(gradientAngleOf(item))} unit="°"
         onChange={(angle) => change({ design: { ...design, angle } })} />
     </>}
+    {acceptsHandDrawn(item) && (
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(design?.handDrawn)}
+          onChange={(event) => {
+            const { handDrawn: _drop, ...rest } = design ?? {};
+            change({
+              design: event.target.checked
+                ? { ...rest, handDrawn: true }
+                : (Object.keys(rest).length ? rest : undefined),
+            });
+          }}
+        />
+        Borde hecho a mano
+      </label>
+    )}
     {borderAvailable && <>
       <DesignRange label="Grosor del borde" {...badgeBorderLimits} step={0.5} value={borderWidth} unit=" px"
         onChange={(badgeBorderWidth) => change({ design: { ...design, badgeBorderWidth } })} />

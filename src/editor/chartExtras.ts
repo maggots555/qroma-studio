@@ -57,6 +57,9 @@ export const chartDesignKeys = [
   "chartOrientation",
   "chartCenterText",
   "chartCenterSubtext",
+  "chartShowLegend",
+  "chartXValues",
+  "pictogramShape",
   "patternFill",
   "chartHighlightIndex",
 ] as const;
@@ -153,17 +156,26 @@ export function extendedChartFieldError(
   const refField = design.chartRefValue !== undefined ? "chartRefValue"
     : design.chartRefLabel !== undefined ? "chartRefLabel"
     : design.chartRefColor !== undefined ? "chartRefColor" : null;
-  if (refField && style === "donutChart") {
+  if (refField && style !== "barChart" && style !== "sparkline") {
     return { field: refField, message: "La línea de referencia horizontal solo se admite en barChart y sparkline" };
   }
-  if (design.chartOrientation !== undefined && style !== "barChart") {
-    return { field: "chartOrientation", message: "La orientación solo se admite en gráficas de barras (barChart)" };
+  if (design.chartOrientation !== undefined && style !== "barChart" && style !== "stackedBar") {
+    return { field: "chartOrientation", message: "La orientación solo se admite en barChart y stackedBar" };
   }
   if (design.patternFill !== undefined && style !== "barChart") {
     return { field: "patternFill", message: "patternFill solo se admite en gráficas de barras (barChart)" };
   }
   if (design.chartShowPeaks !== undefined && style !== "sparkline") {
     return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };
+  }
+  if (design.chartXValues !== undefined && style !== "sparkline") {
+    return { field: "chartXValues", message: "chartXValues solo se admite en gráficas de tendencia (sparkline)" };
+  }
+  if (design.chartShowLegend !== undefined && style !== "donutChart") {
+    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en gráficas de dona (donutChart)" };
+  }
+  if (design.pictogramShape !== undefined && style !== "pictogramChart") {
+    return { field: "pictogramShape", message: "pictogramShape solo se admite en gráficas pictóricas (pictogramChart)" };
   }
   if (design.chartCenterText !== undefined && style !== "donutChart") {
     return { field: "chartCenterText", message: "chartCenterText solo se admite en gráficas de dona (donutChart)" };

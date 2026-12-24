@@ -15,7 +15,7 @@ import {
   seedChartColorsForSeries,
   type ChartFormat,
 } from "./chartExtras";
-import { effectiveChartValues, isDonutChartStyle } from "./chartGeometry";
+import { effectiveChartValues, isBarChartStyle, isSparklineStyle } from "./chartGeometry";
 import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -50,6 +50,7 @@ export function ChartExtraFields({
   const usesCustomColors = seriesColors !== null;
   const showAnnotations = hasChartTextAnnotations(item);
   const labelColor = chartAxisTextColor(item);
+  const isAxisChart = isBarChartStyle(item.style) || isSparklineStyle(item.style);
 
   return (
     <>
@@ -97,7 +98,7 @@ export function ChartExtraFields({
       </label>
       {showAnnotations && (
         <>
-          {design?.chartShowValues && isDonutChartStyle(item.style) && (
+          {design?.chartShowValues && !isAxisChart && (
             <label className="check">
               <input
                 type="checkbox"
@@ -114,7 +115,7 @@ export function ChartExtraFields({
               Espacio antes de % (40 %)
             </label>
           )}
-          {design?.chartShowValues && !isDonutChartStyle(item.style) && (
+          {design?.chartShowValues && isAxisChart && (
             <>
               <label>
                 Formato de valores
@@ -309,7 +310,7 @@ export function ChartExtraFields({
           })}
         </div>
       )}
-      {!isDonutChartStyle(item.style) && (
+      {isAxisChart && (
         <>
           <label className="check">
             <input
