@@ -4,6 +4,7 @@ import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFr
 import { graphicStyles } from "./graphics";
 import { acceptsWordStyles, textWords, wordUnderlineStyles } from "./wordStyles";
 import { validateContainerPadding } from "./badgeLayout";
+import { validateCornerRadius } from "./cornerRadius";
 import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaledConnector } from "./connectors";
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
 import { acceptsItalic } from "./typography";
@@ -31,6 +32,7 @@ import { validateQrDesign } from "./qrCodeGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
 import { documentSeriesSchema } from "./documentSeries";
+import { speakerNotesSchema } from "./speakerNotes";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -198,6 +200,7 @@ export const documentSchema = z
     // Los documentos anteriores no lo traen. Si falta, no hay acuerdo que vigilar.
     palette: paletteSchema.optional(),
     series: documentSeriesSchema.optional(),
+    notes: speakerNotesSchema.optional(),
     layers: z.array(layerSchema).max(200),
     groups: z.array(layerGroupSchema).max(100).optional(),
   })
@@ -292,6 +295,7 @@ export const documentSchema = z
       validateLayerClip(item, index, layers, ctx);
       validateLayerFlip(item, index, ctx);
       validateContainerPadding(item, index, ctx);
+      validateCornerRadius(item, index, ctx);
       validateRuleLine(item, index, ctx);
       validatePhotoFade(item, index, ctx);
       validatePhotoFramePaper(item, index, ctx);
@@ -395,12 +399,7 @@ export function layer(
   };
 }
 /** Crea una plantilla en revisión cero con un fondo editable del tamaño solicitado en píxeles y color opcional. */
-export function blank(
-  name: string,
-  width: number,
-  height: number,
-  color = "#ffffff",
-): TemplateDocument {
+export function blank(name: string, width: number, height: number, color = "#ffffff"): TemplateDocument {
   return {
     schemaVersion: 1,
     id: uid(),

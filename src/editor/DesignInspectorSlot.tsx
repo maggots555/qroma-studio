@@ -2,6 +2,7 @@ import { GroupInspector } from "./GroupPanels";
 import { Inspector } from "./Inspector";
 import type { LayerData, LayerGroup, TemplateDocument } from "./model";
 import { documentWithPalette } from "./paletteAgreement";
+import { documentWithNotes } from "./speakerNotes";
 import type { PaletteAgreement } from "./model";
 import type { GroupPlacement } from "./layerGroups";
 import type { Bounds, LayerLayoutAction } from "./layerLayout";
@@ -40,6 +41,7 @@ export function DesignInspectorSlot({
       layers={doc.layers}
       document={doc}
       onPalette={(palette: PaletteAgreement | null) => edit(documentWithPalette(doc, palette))}
+      onNotes={(notes: string | null) => edit(documentWithNotes(doc, notes))}
       group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection, selectedLayers } : undefined}
       savedGroup={savedGroup && groupBounds ? {
         id: savedGroup.id,

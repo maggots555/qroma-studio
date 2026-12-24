@@ -4,6 +4,7 @@ import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
 import { mergeSeriesTokens, resolveSeriesTokens, seriesThemes } from "./seriesTokens";
+import { speakerNotesLimit } from "./speakerNotes";
 
 const MAX_SERIES_SLIDES = 12;
 
@@ -18,6 +19,8 @@ const slideSchema = z.strictObject({
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
   /** Colores hex adicionales (1 a 4) permitidos en esta lámina sin duplicar la paleta completa de la serie. */
   paletteExtend: z.array(z.string().trim().min(1).max(64)).min(1).max(4).optional(),
+  /** Notas del orador de esta lámina (hasta 4000 caracteres); se guardan en su `.qroma` y se exportan al `.pptx`. */
+  notes: z.string().max(speakerNotesLimit).nullable().optional(),
 });
 
 const seriesSchema = z.strictObject({
@@ -186,6 +189,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     // La paleta de la lámina (si viene) prevalece sobre la paleta general de la serie.
     const palette = slide.palette !== undefined ? slide.palette : parsed.palette;
     if (palette !== undefined) rawCombined.palette = structuredClone(palette);
+    if (slide.notes !== undefined) rawCombined.notes = slide.notes;
     let combined: Record<string, unknown>;
     try {
       combined = resolveSeriesTokens(rawCombined, tokens, name);

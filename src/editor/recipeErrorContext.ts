@@ -102,7 +102,8 @@ const misplacedPhotoKeys = new Set(["crop", "focusX", "focusY", "photoZoom", "co
 
 /**
  * Devuelve una pista breve en español cuando un rechazo de Zod coincide con un tropiezo común al redactar recetas:
- * propiedades de foto fuera de `set`, `kind` en una operación `edit` o coordenadas en píxeles dentro de `set.connector`.
+ * propiedades de foto fuera de `set`, `kind` en una operación `edit`, `connector` dentro de `set.design`
+ * o coordenadas en píxeles dentro de `set.connector`.
  */
 export function recipeValidationHint(issues: readonly ValidationIssueLike[]): string {
   const misplacedPhotoFields = issues.some((issue) => issue.code === "unrecognized_keys"
@@ -115,6 +116,13 @@ export function recipeValidationHint(issues: readonly ValidationIssueLike[]): st
     && (issue.keys?.includes("kind") ?? false));
   if (kindOnChange) {
     return " kind solo va en add, junto con name. En edit quítalo: la capa ya existe.";
+  }
+  // Si se colocó `connector` dentro de `set.design`, indica que vive directamente en `set.connector`.
+  const connectorInsideDesign = issues.some((issue) => issue.code === "unrecognized_keys"
+    && issue.path.includes("design")
+    && (issue.keys?.includes("connector") ?? false));
+  if (connectorInsideDesign) {
+    return " connector va directamente en set.connector (junto a style: \"connector\"), no dentro de set.design.";
   }
   // Si el modelo envió píxeles (> 1 o < 0) dentro de set.connector.start/end, explica la diferencia frente a `connect`.
   const connectorOutOfUnitRange = issues.some((issue) => {

@@ -3,6 +3,7 @@ import { arcArrowheads, arcLimits } from "./arcGeometry";
 import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
+import { cornerRadiusLimits } from "./cornerRadius";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
 import {
   chartAffixMaxLength,
@@ -120,6 +121,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Activa un contorno orgánico hecho a mano (determinista por capa) en rectángulos plain y distintivos plain/badgeSquare sin imagen.").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
     .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso, códigos QR (acotado al 30 %) y distintivos plain.").optional(),
+  cornerRadius: number.min(cornerRadiusLimits.min).max(cornerRadiusLimits.max)
+    .describe("Radio fijo de esquina en píxeles del diseño (0 a 400 px, acotado a la mitad del lado más corto) para rectángulos plain, distintivos plain sin imagen y fotos con marco photoRounded. Cuando se indica, manda sobre frameCut.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
   reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
     .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),

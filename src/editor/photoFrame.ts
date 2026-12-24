@@ -1,4 +1,5 @@
 import type { Context } from "konva/lib/Context";
+import { resolveCornerRadiusPx } from "./cornerRadius";
 import { photoFrames } from "./designs";
 import type { LayerData } from "./model";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
@@ -40,10 +41,10 @@ export function photoFrameClip(item: LayerData) {
       const { outerRadius } = decorativePhotoLayout(style, width, height);
       context.roundRect(0, 0, width, height, outerRadius);
     } else {
-      // La esquina usa una proporción del lado corto para que los recortes nunca se crucen.
+      // En photoRounded, cornerRadius (px fijos) manda si se definió; si no, usa el porcentaje del lado corto.
       const cut = halfSide * 2 * (design?.frameCut ?? 18) / 100;
       if (style === "photoRounded") {
-        context.roundRect(0, 0, width, height, cut);
+        context.roundRect(0, 0, width, height, resolveCornerRadiusPx(item, cut));
       } else {
         context.moveTo(cut, 0);
         context.lineTo(width - cut, 0);

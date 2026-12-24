@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { DesignFields, TextEffectFields } from "./DesignFields";
 import { PaletteFields } from "./PaletteFields";
+import { SpeakerNotesFields } from "./SpeakerNotesFields";
 import type { PaletteAgreement, TemplateDocument } from "./model";
 import { BlendField } from "./BlendField";
 import { ClipFields } from "./ClipFields";
@@ -189,10 +190,12 @@ export function Inspector({
   retouch,
   document,
   onPalette,
+  onNotes,
 }: {
   item?: LayerData;
   document?: TemplateDocument;
   onPalette?: (palette: PaletteAgreement | null) => void;
+  onNotes?: (notes: string | null) => void;
   fontsReady: boolean;
   layers?: readonly LayerData[];
   group?: { count: number; arrange: (action: LayerLayoutAction) => void; selectedLayers?: readonly LayerData[] };
@@ -226,6 +229,7 @@ export function Inspector({
         <SlidersHorizontal size={16} />
       </div>
       {document && onPalette && <PaletteFields doc={document} onChange={onPalette} />}
+      {document && onNotes && <SpeakerNotesFields doc={document} onChange={onNotes} />}
       {savedGroup ? savedGroup.content : group ? (
         <SelectionLayout
           count={group.count}

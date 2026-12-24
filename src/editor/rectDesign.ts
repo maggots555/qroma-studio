@@ -1,4 +1,5 @@
 import { borderDashPattern } from "./badgeBorder";
+import { resolveCornerRadiusPx } from "./cornerRadius";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 
@@ -11,14 +12,15 @@ export function isPlainGraphicRect(item: Pick<LayerData, "kind" | "style" | "ass
 }
 
 /**
- * Calcula el radio de esquinas redondeadas en píxeles del anuncio a partir de `design.frameCut` (0 a 50 %
- * del lado más corto). Devuelve 0 cuando el campo no está definido para no alterar diseños anteriores.
+ * Calcula el radio de esquinas redondeadas en píxeles del anuncio a partir de `design.cornerRadius`
+ * (cuando está fijado en px) o `design.frameCut` (0 a 50 % del lado más corto).
+ * Devuelve 0 cuando ninguno está definido para no alterar diseños anteriores.
  */
 export function rectCornerRadius(item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "design">) {
   if (!isPlainGraphicRect(item)) return 0;
   const cut = item.design?.frameCut ?? 0;
-  if (!(cut > 0)) return 0;
-  return Math.min(item.width, item.height) * (Math.min(50, cut) / 100);
+  const proportional = cut > 0 ? Math.min(item.width, item.height) * (Math.min(50, cut) / 100) : 0;
+  return resolveCornerRadiusPx(item, proportional);
 }
 
 /**

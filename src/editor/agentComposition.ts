@@ -4,10 +4,7 @@ import { arcSettings } from "./arcGeometry";
 import { connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences } from "./connectors";
 import { connectChangeSchema, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
-import {
-  backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames,
-  techDesigns, techDesignOf, techPlacement, textDesigns, textPresets,
-} from "./designs";
+import { backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames, techDesigns, techDesignOf, techPlacement, textDesigns, textPresets } from "./designs";
 import { diagonalDesigns } from "./diagonals";
 import { graphics, graphicPlacement, isGraphicStyle } from "./graphics";
 import { ensureDocumentFonts } from "./fonts";
@@ -32,6 +29,7 @@ import { photoSamples } from "./photoCatalog";
 import { bundled, presets } from "./presets";
 import { missingLayerError } from "./missingLayer";
 import { rememberPalette } from "./paletteAgreement";
+import { rememberNotes, speakerNotesSchema } from "./speakerNotes";
 import { normalizeRecipe } from "./recipeShape";
 import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
@@ -118,6 +116,7 @@ const compositionSchema = z.strictObject({
   ])).max(400),
   palette: paletteSchema.nullable().optional()
     .describe("Acuerdo de 2 a 8 colores y 1 a 3 fuentes. null lo quita. Si se omite, se conserva."),
+  notes: speakerNotesSchema.nullable().optional(),
 });
 
 type Change = z.infer<typeof compositionSchema>["changes"][number];
@@ -476,6 +475,7 @@ export async function compose(
   if (size) doc = resizeCanvas(doc, size.width, size.height);
   doc.name = name.trim();
   rememberPalette(doc, parsed.palette);
+  rememberNotes(doc, parsed.notes);
   // El retoque y la revisión final comprueban las mismas claves para todas las imágenes disponibles.
   const imageIds = new Set<string>([
     ...archive?.embeddedIds ?? [],

@@ -154,6 +154,7 @@ export async function exportDeckFromQromaFiles({
                   width: item.width,
                   height: item.height,
                   name: item.name,
+                  ...(item.notes ? { notes: item.notes } : {}),
                 })),
                 fmt,
                 finalTitle,

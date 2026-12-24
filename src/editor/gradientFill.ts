@@ -3,6 +3,7 @@ import { defaultGradientEnd, gradientAngleOf } from "./designs";
 import { acceptsBackdropBlur } from "./backdropBlur";
 import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
 import { acceptsContainerPadding } from "./badgeLayout";
+import { acceptsCornerRadius } from "./cornerRadius";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { firstChartDesignField, stripChartDesignFields } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
@@ -208,6 +209,11 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       }
     }
     if (changed) design = base;
+  }
+  // Al cambiar de plain/photoRounded a un estilo que no admite radio fijo en píxeles, limpia cornerRadius.
+  if (item.design?.cornerRadius !== undefined && patch.design?.cornerRadius === undefined && !acceptsCornerRadius(target)) {
+    const { cornerRadius: _corner, ...rest } = { ...item.design, ...design };
+    design = rest;
   }
   return design;
 }

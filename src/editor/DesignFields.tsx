@@ -16,6 +16,7 @@ import { GraphicFillFields } from "./GraphicFillFields";
 import { defaultAuroraBalance } from "./auroraBackground";
 import { BubbleFields } from "./BubbleFields";
 import { CardFitControl } from "./CardFitControl";
+import { CornerRadiusFields } from "./CornerRadiusFields";
 import { FlipFields } from "./FlipFields";
 import { PhotoBorderFields } from "./PhotoBorderFields";
 import { PhotoFramePaperField } from "./PhotoFramePaperField";
@@ -170,9 +171,11 @@ function PhotoFrameFields({ item, change, palette }: FieldProps) {
         {photoFrames.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
       </select>
     </label>
-    {adjustable && <DesignRange label="Tamaño de las esquinas" {...designLimits.frameCut}
-      value={item.design?.frameCut ?? 18} unit=" %"
-      onChange={(frameCut) => change({ design: { ...item.design, frameCut } })} />}
+    {style === "photoRounded"
+      ? <CornerRadiusFields item={item} change={change} defaultCut={18} minCut={designLimits.frameCut.min} />
+      : adjustable && <DesignRange label="Tamaño de las esquinas" {...designLimits.frameCut}
+          value={item.design?.frameCut ?? 18} unit=" %"
+          onChange={(frameCut) => change({ design: { ...item.design, frameCut } })} />}
     <PhotoFramePaperField item={item} change={change} palette={palette} />
     <PhotoBorderFields item={item} change={change} palette={palette} />
   </>;
@@ -263,17 +266,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
     }} />
     {item.style === "plain" && (
       <>
-        <DesignRange
-          label="Esquinas redondeadas"
-          min={0}
-          max={designLimits.frameCut.max}
-          value={item.design?.frameCut ?? 0}
-          unit=" %"
-          onChange={(value) => {
-            const { frameCut: _removed, ...rest } = item.design ?? {};
-            change({ design: value > 0 ? { ...rest, frameCut: value } : Object.keys(rest).length ? rest : undefined });
-          }}
-        />
+        <CornerRadiusFields item={item} change={change} defaultCut={0} minCut={0} />
         <DesignRange
           label="Relleno interior"
           {...containerPaddingLimits}

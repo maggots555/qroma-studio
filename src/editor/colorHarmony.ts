@@ -1,9 +1,10 @@
 /**
  * Compara colores en el espacio perceptual OKLab para el acuerdo visual de Qroma.
- * Permite que tintes pastel muy claros, tintes y sombras cercanos de la misma familia
- * (por ejemplo tarjetas suaves, texto secundario o la pista de una barra de progreso)
- * acompañen a la paleta sin llenar el informe de avisos, mientras sigue marcando colores
- * ajenos, tonos con otro matiz o pasteles cromáticos frente a una paleta neutra.
+ * Permite que tintes pastel muy claros, sombras oscuras semánticas y tintes/sombras cercanos
+ * de la misma familia (por ejemplo tarjetas suaves, texto secundario, distintivos oscuros
+ * de alto contraste o la pista de una barra de progreso) acompañen a la paleta sin llenar
+ * el informe de avisos, mientras sigue marcando colores ajenos, tonos con otro matiz o
+ * tintes/sombras cromáticos frente a una paleta neutra.
  */
 
 type OkLab = { L: number; a: number; b: number };
@@ -31,6 +32,19 @@ const maxPastelCandidateChroma = 0.08;
 const maxPastelChromaRatio = 0.7;
 // Ángulo máximo de matiz para pasteles claros: absorbe el leve desplazamiento en ámbar/naranja sRGB sin mezclar familias vecinas.
 const maxPastelHueAngleDeg = 28;
+// Rango de luminosidad (0..1) para sombras oscuras semánticas (p. ej. fondos de distintivo #065f46, #92400e, #991b1b).
+const minDarkShadeLightness = 0.22;
+const maxDarkShadeLightness = 0.56;
+// Caída mínima de luminosidad frente al color base para confirmar que se trata realmente de una sombra más oscura.
+const minDarkShadeLightnessDrop = 0.14;
+// Croma mínimo del color base: exige un color cromático real e impide que blanco, negro o gris habiliten sombras de color.
+const minDarkShadeReferenceChroma = 0.06;
+// Croma mínimo del candidato: descarta grises carbón neutros y exige matiz visible de la misma familia.
+const minDarkShadeCandidateChroma = 0.03;
+// Fracción máxima de croma frente al color base: oscurecer hacia negro siempre contiene la saturación.
+const maxDarkShadeChromaRatio = 0.9;
+// Ángulo máximo de matiz para sombras oscuras: cubre el giro perceptual de ámbar→café oscuro (24°) sin cruzar a rojo (46°).
+const maxDarkShadeHueAngleDeg = 26;
 
 /** Convierte un canal sRGB (0 a 255) a luz lineal (0 a 1). */
 function linearChannel(channel: number): number {
@@ -83,8 +97,27 @@ function isLightPastelTint(
 }
 
 /**
- * Indica si `color` coincide con `allowed` de forma exacta, como tinte/sombra cercano
- * o como tinte pastel claro derivado de la misma familia perceptual.
+ * Indica si `candidate` es una sombra oscura semántica derivada de un color cromático `reference`
+ * (baja luminosidad hacia negro para lograr alto contraste WCAG, croma contenido y mismo sector de matiz OKLab).
+ * Rechaza sombras cruzadas de otra familia, grises carbón neutros, negros puros y tonos más saturados que el base.
+ */
+function isDarkShadeTint(
+  candidate: OkLab,
+  reference: OkLab,
+  candidateChroma: number,
+  referenceChroma: number,
+): boolean {
+  if (candidate.L < minDarkShadeLightness || candidate.L > maxDarkShadeLightness) return false;
+  if (candidate.L > reference.L - minDarkShadeLightnessDrop) return false;
+  if (referenceChroma < minDarkShadeReferenceChroma) return false;
+  if (candidateChroma < minDarkShadeCandidateChroma) return false;
+  if (candidateChroma > referenceChroma * maxDarkShadeChromaRatio) return false;
+  return hueAngleDegrees(candidate, reference, candidateChroma, referenceChroma) <= maxDarkShadeHueAngleDeg;
+}
+
+/**
+ * Indica si `color` coincide con `allowed` de forma exacta, como tinte/sombra cercano,
+ * como tinte pastel claro o como sombra oscura semántica derivada de la misma familia perceptual.
  * Ambos parámetros son cadenas hexadecimales `#rrggbb`.
  */
 export function matchesPaletteColor(color: string, allowed: string): boolean {
@@ -99,6 +132,9 @@ export function matchesPaletteColor(color: string, allowed: string): boolean {
 
   // Acepta tintes pastel muy claros (p. ej. fondos #dbeafe, #ffe4e6, #fef3c7) cuando su color base vive en la paleta.
   if (isLightPastelTint(candidate, reference, candidateChroma, referenceChroma)) return true;
+
+  // Acepta sombras oscuras semánticas (p. ej. insignias #0f3d2e, #065f46, #92400e, #991b1b) derivadas del color base.
+  if (isDarkShadeTint(candidate, reference, candidateChroma, referenceChroma)) return true;
 
   // Rechaza saltos grandes de claridad en tonos no pastel (p. ej. café oscuro frente a crema, o marino frente a blanco).
   if (Math.abs(candidate.L - reference.L) > maxTintLightnessDiff) return false;

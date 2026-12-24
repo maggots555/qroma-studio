@@ -1,4 +1,5 @@
 import { DesignRange } from "./DesignFields";
+import { CornerRadiusFields } from "./CornerRadiusFields";
 import { BorderGradientField } from "./BorderGradientField";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
@@ -49,13 +50,7 @@ export function BadgeFillFields({ item, change, palette }: {
       }}
     />
     {item.style === "plain" && (
-      <DesignRange
-        label="Esquinas redondeadas"
-        {...designLimits.frameCut}
-        value={design?.frameCut ?? defaultCut}
-        unit=" %"
-        onChange={(frameCut) => change({ design: { ...design, frameCut } })}
-      />
+      <CornerRadiusFields item={item} change={change} defaultCut={defaultCut} minCut={designLimits.frameCut.min} />
     )}
     <label className="color-line">
       {colorLabel}

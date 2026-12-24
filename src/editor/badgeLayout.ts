@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { acceptsBadgeBorder } from "./badgeBorder";
+import { resolveCornerRadiusPx } from "./cornerRadius";
 import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import { isPlainGraphicRect } from "./rectDesign";
@@ -33,18 +34,18 @@ export function validateContainerPadding(item: LayerData, index: number, ctx: z.
 
 /**
  * Calcula el radio de esquinas redondeadas en píxeles del anuncio para una placa `badge` rectangular o cápsula.
- * En `badgeSquare` siempre es 0. En `plain`, si se indicó `design.frameCut` (1 a 50 % del lado más corto),
- * usa ese redondeo proporcional para poder formar tarjetas; si se omite, conserva la cápsula clásica.
+ * En `badgeSquare` siempre es 0. En `plain`, `design.cornerRadius` (px fijos) manda si se definió;
+ * si no, `design.frameCut` (1 a 50 % del lado más corto) aplica redondeo proporcional o cápsula clásica.
  */
 export function badgeCornerRadius(
-  item: Pick<LayerData, "kind" | "style" | "width" | "height" | "design">,
+  item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "design">,
 ): number {
   if (item.style === "badgeSquare") return 0;
   const cut = item.design?.frameCut;
-  if (item.style === "plain" && cut !== undefined && cut > 0) {
-    return Math.min(item.width, item.height) * (Math.min(50, cut) / 100);
-  }
-  return Math.min(item.height / 2, 35);
+  const fallback = item.style === "plain" && cut !== undefined && cut > 0
+    ? Math.min(item.width, item.height) * (Math.min(50, cut) / 100)
+    : Math.min(item.height / 2, 35);
+  return resolveCornerRadiusPx(item, fallback);
 }
 
 /**

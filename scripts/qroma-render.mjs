@@ -487,6 +487,7 @@ export async function writeSeriesComposition(
             width: design.width,
             height: design.height,
             name: design.name,
+            ...(design.notes ? { notes: design.notes } : {}),
           });
         }
         slides.push({

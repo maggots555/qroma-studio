@@ -196,8 +196,28 @@ const seriesTargetImageWidth = 320;
 // Permite series panorámicas (como banners 1200×450) sin inflar espacio vacío vertical.
 const seriesMinImageHeight = 80;
 const seriesMaxImageHeight = 440;
+// Anchos y topes verticales adaptativos cuando la hoja muestra pocas láminas (p. ej. al revisar `laminas: [7, 9, 12]`).
+const seriesSmallBatchWidth = 640;
+const seriesSmallBatchMaxHeight = 680;
+const seriesMediumBatchWidth = 540;
+const seriesMediumBatchMaxHeight = 620;
 const warningLabelColor = "#b91c1c";
 const infoLabelColor = "#b45309";
+
+/**
+ * Elige el ancho objetivo y el alto máximo de cada miniatura según cuántas láminas se muestran.
+ * En tandas cortas (1 a 4 láminas) aumenta la nitidez para inspeccionar acentos, bordes y recortes
+ * finos; de 5 a 12 láminas conserva el formato compacto original para mantener ligera la hoja.
+ */
+function seriesTargetDimensions(count: number): { targetWidth: number; maxHeight: number } {
+  if (count <= 2) {
+    return { targetWidth: seriesSmallBatchWidth, maxHeight: seriesSmallBatchMaxHeight };
+  }
+  if (count <= 4) {
+    return { targetWidth: seriesMediumBatchWidth, maxHeight: seriesMediumBatchMaxHeight };
+  }
+  return { targetWidth: seriesTargetImageWidth, maxHeight: seriesMaxImageHeight };
+}
 
 /**
  * Calcula el tono visual (`warning`, `info` u `ok`) y el sufijo de la etiqueta de cada lámina en la hoja de contacto.
@@ -236,12 +256,13 @@ export function seriesContactSheetLayout(
   const columns = safeCount <= 3 ? safeCount : safeCount === 4 ? 2 : safeCount <= 6 ? 3 : 4;
   const rows = Math.ceil(safeCount / columns);
   const ratio = Math.max(1, slideHeight) / Math.max(1, slideWidth);
-  const rawImageHeight = Math.round(seriesTargetImageWidth * ratio);
-  const imageHeight = Math.max(seriesMinImageHeight, Math.min(seriesMaxImageHeight, rawImageHeight));
+  const { targetWidth, maxHeight } = seriesTargetDimensions(safeCount);
+  const rawImageHeight = Math.round(targetWidth * ratio);
+  const imageHeight = Math.max(seriesMinImageHeight, Math.min(maxHeight, rawImageHeight));
   // Si el formato es muy alto (como 9:16), ajusta el ancho para conservar la proporción dentro del tope vertical.
-  const imageWidth = rawImageHeight > seriesMaxImageHeight
-    ? Math.max(160, Math.round(seriesMaxImageHeight / ratio))
-    : seriesTargetImageWidth;
+  const imageWidth = rawImageHeight > maxHeight
+    ? Math.max(160, Math.round(maxHeight / ratio))
+    : targetWidth;
   const cardWidth = imageWidth + seriesImagePadding * 2;
   const cardHeight = imageHeight + seriesImagePadding * 2 + seriesLabelHeight;
   const width = seriesSheetPadding * 2 + columns * cardWidth + (columns - 1) * seriesCellGap;

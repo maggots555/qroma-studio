@@ -336,7 +336,7 @@ export async function renderComposition(
     blobToBase64(png),
     jpeg ? blobToBase64(jpeg) : Promise.resolve(undefined),
   ]);
-  return { name: doc.name, width: doc.width, height: doc.height, preview, qromaBase64, pngBase64, jpegBase64 };
+  return { name: doc.name, width: doc.width, height: doc.height, ...(doc.notes && { notes: doc.notes }), preview, qromaBase64, pngBase64, jpegBase64 };
 }
 
 /** Decodifica base64 a `Uint8Array` dentro del navegador para empaquetar PDF o PPTX sin re-renderizar. */
@@ -387,6 +387,7 @@ export async function renderArchiveDeckSlide(
       height: doc.height,
       createdAt: doc.createdAt,
       series: doc.series,
+      ...(doc.notes && { notes: doc.notes }),
       jpegBase64,
       pngBase64,
     };
@@ -409,6 +410,7 @@ export async function packSeriesDeck(
     width: number;
     height: number;
     name?: string;
+    notes?: string;
   }[],
   format: "pdf" | "pptx",
   title: string,
@@ -434,6 +436,7 @@ export async function packSeriesDeck(
             width: s.width,
             height: s.height,
             name: s.name,
+            ...(s.notes && { notes: s.notes }),
           };
         }),
         title,

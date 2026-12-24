@@ -61,6 +61,7 @@ export async function exportDocumentsToPptx(
       width: doc.width,
       height: doc.height,
       name: doc.name,
+      ...(doc.notes && { notes: doc.notes }),
     });
     options.onProgress?.(i + 1, docs.length);
   }

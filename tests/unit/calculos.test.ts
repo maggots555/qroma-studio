@@ -1677,12 +1677,12 @@ test("expandSeriesRecipe combina base, palette y shared con cada lámina y gener
   assert.equal(tallSlides.cells[0].imageBox.height, 440);
   assert.ok(tallSlides.cells[0].imageBox.width < 320);
 
-  // Series panorámicas (como banners 1200×450) conservan su proporción sin inflar un alto mínimo excesivo.
+  // Series panorámicas (como banners 1200×450) conservan su proporción y aprovechan mayor nitidez en tandas cortas (≤ 4 láminas).
   const wideSlides = seriesContactSheetLayout(3, 1200, 450);
   assert.equal(wideSlides.columns, 3);
   assert.equal(wideSlides.rows, 1);
-  assert.equal(wideSlides.cells[0].imageBox.width, 320);
-  assert.equal(wideSlides.cells[0].imageBox.height, 120);
+  assert.equal(wideSlides.cells[0].imageBox.width, 540);
+  assert.equal(wideSlides.cells[0].imageBox.height, 203);
 });
 
 test("slideFileSlug evita duplicar prefijos numéricos que coinciden con el índice de la lámina", () => {

@@ -1,4 +1,6 @@
 import { strToU8, zipSync } from "fflate";
+import { notesMasterRelsXml, notesMasterXml, notesSlideRelsXml, notesSlideXml } from "./exportPptxNotes";
+import { normalizeSpeakerNotes } from "./speakerNotes";
 
 /** Formato de imagen incrustada dentro de cada diapositiva `.pptx`. */
 export type PptxImageFormat = "png" | "jpeg";
@@ -15,6 +17,8 @@ export type PptxSlideInput = {
   height: number;
   /** Nombre legible de la diapositiva (usado en la descripción XML). */
   name?: string;
+  /** Notas del orador opcionales incrustadas como `notesSlide` en PowerPoint. */
+  notes?: string;
 };
 
 // 1 pulgada = 914400 EMU; a 96 DPI, 1 px = 9525 EMU exactos.
@@ -104,8 +108,13 @@ function fitSlideRectEmu(
   };
 }
 
-/** Construye el XML de `[Content_Types].xml` registrando formatos de imagen y todas las diapositivas. */
-function contentTypesXml(slideCount: number, hasPng: boolean, hasJpeg: boolean): string {
+/** Construye el XML de `[Content_Types].xml` registrando formatos de imagen, diapositivas y notas opcionales. */
+function contentTypesXml(
+  slideCount: number,
+  hasPng: boolean,
+  hasJpeg: boolean,
+  noteSlideIndexes: readonly number[],
+): string {
   const defaults = [
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`,
     `<Default Extension="xml" ContentType="application/xml"/>`,
@@ -115,6 +124,14 @@ function contentTypesXml(slideCount: number, hasPng: boolean, hasJpeg: boolean):
   const slideOverrides = Array.from({ length: slideCount }, (_, i) =>
     `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
   );
+  const notesOverrides = noteSlideIndexes.length
+    ? [
+        `<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>`,
+        ...noteSlideIndexes.map((index) =>
+          `<Override PartName="/ppt/notesSlides/notesSlide${index}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`,
+        ),
+      ]
+    : [];
   return [
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
     `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`,
@@ -129,6 +146,7 @@ function contentTypesXml(slideCount: number, hasPng: boolean, hasJpeg: boolean):
     `<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`,
     `<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`,
     ...slideOverrides,
+    ...notesOverrides,
     `</Types>`,
   ].join("");
 }
@@ -200,11 +218,15 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
   const { cx, cy } = pptxSlideSizeEmu(slides[0].width, slides[0].height);
   const hasPng = slides.some((slide) => slide.format === "png");
   const hasJpeg = slides.some((slide) => slide.format === "jpeg");
+  const normalizedNotes = slides.map((slide) => normalizeSpeakerNotes(slide.notes));
+  const noteSlideIndexes = normalizedNotes
+    .map((text, idx) => (text !== undefined ? idx + 1 : 0))
+    .filter((index) => index > 0);
   const nowIso = new Date().toISOString();
   const safeTitle = escapeXml(title.trim() || "Presentación Qroma");
 
   const files: Record<string, Uint8Array> = {
-    "[Content_Types].xml": strToU8(contentTypesXml(slides.length, hasPng, hasJpeg)),
+    "[Content_Types].xml": strToU8(contentTypesXml(slides.length, hasPng, hasJpeg, noteSlideIndexes)),
     "_rels/.rels": strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -293,6 +315,15 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
   ];
   const slideIds: string[] = [];
 
+  const notesMasterRelId = noteSlideIndexes.length ? `rId${6 + slides.length}` : undefined;
+  if (notesMasterRelId) {
+    presentationRels.push(
+      `<Relationship Id="${notesMasterRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="notesMasters/notesMaster1.xml"/>`,
+    );
+    files["ppt/notesMasters/notesMaster1.xml"] = strToU8(notesMasterXml());
+    files["ppt/notesMasters/_rels/notesMaster1.xml.rels"] = strToU8(notesMasterRelsXml());
+  }
+
   for (let i = 0; i < slides.length; i += 1) {
     const slide = slides[i];
     const index = i + 1;
@@ -301,6 +332,7 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
     const slideTarget = `slides/slide${index}.xml`;
     const mediaName = `image${index}.${ext}`;
     const rect = fitSlideRectEmu(slide.width, slide.height, cx, cy);
+    const notesText = normalizedNotes[i];
 
     presentationRels.push(
       `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="${slideTarget}"/>`,
@@ -311,13 +343,21 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
     files[`ppt/slides/slide${index}.xml`] = strToU8(
       slideXml("rId2", slide.name ?? `Lámina ${index}`, rect),
     );
+    const noteRel = notesText !== undefined
+      ? `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${index}.xml"/>`
+      : "";
     files[`ppt/slides/_rels/slide${index}.xml.rels`] = strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
       `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>` +
       `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${mediaName}"/>` +
+      noteRel +
       `</Relationships>`,
     );
+    if (notesText !== undefined) {
+      files[`ppt/notesSlides/notesSlide${index}.xml`] = strToU8(notesSlideXml(notesText));
+      files[`ppt/notesSlides/_rels/notesSlide${index}.xml.rels`] = strToU8(notesSlideRelsXml(index));
+    }
   }
 
   files["ppt/_rels/presentation.xml.rels"] = strToU8(
@@ -326,12 +366,16 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
     presentationRels.join("") +
     `</Relationships>`,
   );
+  const notesMasterIdLst = notesMasterRelId
+    ? `<p:notesMasterIdLst><p:notesMasterId r:id="${notesMasterRelId}"/></p:notesMasterIdLst>`
+    : "";
   files["ppt/presentation.xml"] = strToU8(
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
     `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
     `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">` +
     `<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>` +
+    notesMasterIdLst +
     `<p:sldIdLst>${slideIds.join("")}</p:sldIdLst>` +
     `<p:sldSz cx="${cx}" cy="${cy}" type="custom"/>` +
     `<p:notesSz cx="6858000" cy="9144000"/>` +

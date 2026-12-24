@@ -31,6 +31,7 @@ export function BackdropBlurArtwork({ item }: { item: LayerData }) {
     item.width,
     item.height,
     item.design?.frameCut,
+    item.design?.cornerRadius,
     item.design?.badgeBorderWidth,
     item.design?.bubbleTailSide,
     item.design?.bubbleTailOffset,

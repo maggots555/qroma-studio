@@ -1,6 +1,7 @@
 import { scaledBackdropBlurDesign } from "./backdropBlur";
 import { badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
+import { scaledCornerRadiusDesign } from "./cornerRadius";
 import { designLimits } from "./designs";
 import type { LayerData } from "./model";
 import { scaledPhotoShadowDesign } from "./photoShadow";
@@ -32,10 +33,12 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
   const textShadowScaled = scaledTextShadowDesign(design, scale);
   const blurScaled = scaledShapeBlurDesign(design, scale);
   const backdropScaled = scaledBackdropBlurDesign(design, scale);
+  const cornerScaled = scaledCornerRadiusDesign(design, scale);
   const hasExtra = Object.keys(shadowScaled).length > 0
     || Object.keys(textShadowScaled).length > 0
     || Object.keys(blurScaled).length > 0
-    || Object.keys(backdropScaled).length > 0;
+    || Object.keys(backdropScaled).length > 0
+    || Object.keys(cornerScaled).length > 0;
   if (!hasOutline && !hasBorder && !hasSticker && !hasPadding && !hasExtra) return design;
   // Los contornos, bordes, rellenos, sombras y desenfoques están en píxeles del anuncio: al escalar conservan su proporción.
   return {
@@ -72,5 +75,6 @@ export function scaledLayerDesign(design: LayerData["design"], scale: number): L
     ...textShadowScaled,
     ...blurScaled,
     ...backdropScaled,
+    ...cornerScaled,
   };
 }
