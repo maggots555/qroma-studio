@@ -8480,6 +8480,131 @@ test("qroma_presentar une varias tandas de .qroma en un solo PDF y PPTX (JPEG o 
   }
 });
 
+test("MCP valida pista de connector, sombras oscuras, cornerRadius fijo y notas del orador en .pptx", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1. Pista clara cuando connector se coloca por error dentro de set.design.
+    const badConn = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "BadConn",
+          base: { type: "blank", width: 800, height: 600, color: "#f4f6f9" },
+          changes: [{ op: "add", kind: "graphic", name: "C", set: { x: 80, y: 80, width: 200, height: 20, style: "connector", color: "#0ea5e9", design: { connector: { route: "straight", thickness: 4 } } } }],
+        },
+      },
+    });
+    expect(badConn.isError).toBe(true);
+    expect(JSON.stringify(badConn.content)).toContain("set.connector");
+    expect(JSON.stringify(badConn.content)).toContain("set.design");
+
+    // 2. Sombras oscuras semánticas no disparan PALETTE_COLOR; colores ajenos sí.
+    const paletteCheck = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          name: "SombrasOscuras",
+          base: { type: "blank", width: 1000, height: 600, color: "#f4f6f9" },
+          palette: { colors: ["#0c192c", "#f4f6f9", "#10b981", "#f59e0b", "#ef4444", "#ffffff"], fonts: ["Inter Variable"] },
+          changes: [
+            { op: "add", kind: "badge", name: "OkVerde", set: { x: 80, y: 80, width: 180, height: 44, style: "plain", color: "#065f46", ink: "#ffffff", text: "OK", font: "Inter Variable", fontSize: 16, bold: true } },
+            { op: "add", kind: "badge", name: "BadMorado", set: { x: 300, y: 80, width: 180, height: 44, style: "plain", color: "#4c1d95", ink: "#ffffff", text: "BAD", font: "Inter Variable", fontSize: 16, bold: true } },
+          ],
+        },
+      },
+    });
+    expect(paletteCheck.isError).not.toBe(true);
+    const paletteReport = toolData(paletteCheck) as { warnings: Array<{ code: string; layer: string }> };
+    expect(paletteReport.warnings.map((w) => w.layer)).toEqual(["BadMorado"]);
+
+    // 3. Serie con cornerRadius fijo, paletteExtend y notas solo en la lámina 1.
+    const serie = {
+      name: "Serie Notas B2",
+      base: { type: "blank", width: 1280, height: 720, color: "#0c192c" },
+      palette: { colors: ["#0c192c", "#f4f6f9", "#0ea5e9", "#10b981", "#ffffff"], fonts: ["Inter Variable"] },
+      slides: [
+        {
+          name: "01-con-notas",
+          paletteExtend: ["#7dd3fc"],
+          notes: "Explicar <flujo> & \"márgenes\".\nSegunda línea.",
+          changes: [
+            { op: "add", kind: "graphic", name: "Card", set: { x: 100, y: 120, width: 400, height: 96, style: "plain", color: "#142640", design: { cornerRadius: 18 } } },
+            { op: "add", kind: "text", name: "T", set: { x: 140, y: 148, width: 320, height: 44, text: "Radio 18 px", font: "Inter Variable", fontSize: 32, bold: true, ink: "#7dd3fc" } },
+          ],
+        },
+        {
+          name: "02-sin-notas",
+          changes: [
+            { op: "add", kind: "badge", name: "B", set: { x: 100, y: 100, width: 280, height: 56, style: "plain", color: "#065f46", ink: "#ffffff", text: "SIN NOTAS", font: "Inter Variable", fontSize: 20, bold: true, design: { cornerRadius: 14 } } },
+          ],
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { serie, soloAvisos: true, vistaPrevia: true },
+    });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { totalWarnings: number };
+    expect(measured.totalWarnings, JSON.stringify(measured)).toBe(0);
+    // Verifica que la hoja de contacto de 2 láminas usa mayor nitidez (640 px por miniatura → > 1200 px totales).
+    const previewImg = (measuredRes.content as Array<{ type: string; data?: string }>).find((c) => c.type === "image");
+    expect(previewImg?.data).toBeTruthy();
+    const pngBytes = Buffer.from(previewImg!.data!, "base64");
+    expect(pngBytes.readUInt32BE(16)).toBeGreaterThan(1200);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { serie } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { directory: string; slides: Array<{ qroma: string }> };
+    dirs.push(composed.directory);
+
+    // 4. qroma_abrir devuelve las notas del .qroma 1.
+    const openedRes = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.slides[0]!.qroma, vistaPrevia: false } });
+    expect(openedRes.isError).not.toBe(true);
+    const opened = toolData(openedRes) as { notes?: string };
+    expect(opened.notes).toBe("Explicar <flujo> & \"márgenes\".\nSegunda línea.");
+
+    // 5. qroma_presentar empaqueta notesSlide1.xml (escapado) y omite notesSlide2.xml.
+    const deckRes = await client.callTool({ name: "qroma_presentar", arguments: { directorio: composed.directory, formato: "pptx" } });
+    expect(deckRes.isError, JSON.stringify(deckRes.content)).not.toBe(true);
+    const deck = toolData(deckRes) as { pptx: string };
+    const pptxZip = unzipSync(await readFile(deck.pptx));
+    expect(pptxZip["ppt/notesMasters/notesMaster1.xml"]).toBeTruthy();
+    expect(pptxZip["ppt/notesSlides/notesSlide1.xml"]).toBeTruthy();
+    expect(pptxZip["ppt/notesSlides/notesSlide2.xml"]).toBeUndefined();
+    const notes1Xml = Buffer.from(pptxZip["ppt/notesSlides/notesSlide1.xml"]!).toString("utf-8");
+    expect(notes1Xml).toContain("Explicar &lt;flujo&gt; &amp; &quot;márgenes&quot;.");
+    expect(notes1Xml).toContain("Segunda línea.");
+
+    // 6. Round-trip desde .qroma conserva notas al omitirlas y las borra con notes: null.
+    const keepRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: { name: "Keep", base: { type: "qroma", path: composed.slides[0]!.qroma }, changes: [] } },
+    });
+    expect(keepRes.isError).not.toBe(true);
+    const keepData = toolData(keepRes) as { qroma: string; notes?: string };
+    dirs.push(keepData.qroma.replace(/\/[^/]+$/, ""));
+    expect(keepData.notes).toBe("Explicar <flujo> & \"márgenes\".\nSegunda línea.");
+
+    const clearRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta: { name: "Clear", base: { type: "qroma", path: composed.slides[0]!.qroma }, notes: null, changes: [] } },
+    });
+    expect(clearRes.isError).not.toBe(true);
+    const clearData = toolData(clearRes) as { qroma: string; notes?: string };
+    dirs.push(clearData.qroma.replace(/\/[^/]+$/, ""));
+    expect(clearData.notes).toBeUndefined();
+    const clearDoc = JSON.parse(Buffer.from(unzipSync(await readFile(clearData.qroma))["template.json"]!).toString("utf-8")) as { notes?: string };
+    expect("notes" in clearDoc).toBe(false);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

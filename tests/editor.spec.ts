@@ -6229,6 +6229,76 @@ test("duplicar una plantilla guardada sin serie agrupa ambas láminas automátic
   await expect(group).toContainText("2 láminas");
 });
 
+test("el inspector permite ajustar radio fijo en px (cornerRadius) y notas del orador persistidas en IndexedDB", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Demo Esquinas y Notas", 1280, 720, "#0c192c"),
+    id: "bloque-2-editor-test",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 1280, height: 720, color: "#0c192c" }),
+      layer("graphic", "Tarjeta", { x: 100, y: 100, width: 420, height: 220, style: "plain", color: "#142640" }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Esquinas y Notas" }).click();
+  await page.getByRole("dialog", { name: "Demo Esquinas y Notas" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Demo Esquinas y Notas");
+
+  // Selecciona la tarjeta rectangular y cambia de porcentaje proporcional a radio fijo en px.
+  await page.getByRole("button", { name: "Tarjeta", exact: true }).click();
+  const modeSelect = page.getByLabel("Modo de esquinas");
+  await expect(modeSelect).toHaveValue("percent");
+  await modeSelect.selectOption("px");
+  const radiusRange = page.getByLabel("Radio de esquina");
+  await expect(radiusRange).toBeVisible();
+  await radiusRange.fill("18");
+  await expect(radiusRange).toHaveValue("18");
+
+  // Abre Notas del orador, captura un guion multilínea y guarda la plantilla.
+  const notesDetails = page.locator("details.section", { hasText: "Notas del orador" });
+  await notesDetails.locator("summary").click();
+  const notesArea = notesDetails.getByLabel("Notas del orador");
+  const scriptText = "Abrir con el contexto.\nDestacar 5 módulos.";
+  await notesArea.fill(scriptText);
+  await expect(notesDetails.locator("summary")).toContainText("caract.");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // Recarga, reabre y confirma que tanto cornerRadius como notes persistieron en el documento.
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Esquinas y Notas" }).click();
+  await page.getByRole("dialog", { name: "Demo Esquinas y Notas" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Tarjeta", exact: true }).click();
+  await expect(page.getByLabel("Modo de esquinas")).toHaveValue("px");
+  await expect(page.getByLabel("Radio de esquina")).toHaveValue("18");
+  await expect(page.locator("details.section", { hasText: "Notas del orador" }).getByLabel("Notas del orador")).toHaveValue(scriptText);
+
+  // Abre el panel tras recargar, limpia las notas y verifica que el resumen vuelve a "Sin notas".
+  const reloadedNotes = page.locator("details.section", { hasText: "Notas del orador" });
+  await reloadedNotes.locator("summary").click();
+  await reloadedNotes.getByRole("button", { name: "Limpiar notas" }).click();
+  await expect(reloadedNotes.locator("summary")).toContainText("Sin notas");
+});
+
 
 
 
