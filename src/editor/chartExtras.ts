@@ -25,6 +25,12 @@ export const chartAffixMaxLength = 8;
 /** Longitud máxima para la etiqueta de la línea de referencia (`design.chartRefLabel`). */
 export const chartRefLabelMaxLength = 32;
 
+/** Longitud máxima del texto central principal dentro del agujero de `donutChart`. */
+export const donutCenterTextMaxLength = 24;
+
+/** Longitud máxima del subtítulo central secundario dentro del agujero de `donutChart`. */
+export const donutCenterSubtextMaxLength = 32;
+
 /** Color por defecto para la línea horizontal de referencia en `barChart` y `sparkline`. */
 export const defaultChartRefColor = "#dc2626";
 
@@ -46,6 +52,11 @@ export const chartDesignKeys = [
   "chartShowArea",
   "chartShowDots",
   "chartSmooth",
+  "chartShowPeaks",
+  "chartOrientation",
+  "chartCenterText",
+  "chartCenterSubtext",
+  "patternFill",
   "chartHighlightIndex",
 ] as const;
 
@@ -117,11 +128,48 @@ export function effectiveChartLabels(
   return labels.some((entry) => entry.trim().length > 0) ? labels : null;
 }
 
-/** Indica si la gráfica debe dibujar al menos una etiqueta o un valor numérico dentro de su caja. */
+/** Indica si la gráfica debe dibujar al menos una etiqueta, valor o texto central dentro de su caja. */
 export function hasChartTextAnnotations(
   item: Pick<LayerData, "design">,
 ): boolean {
-  return Boolean(item.design?.chartShowValues) || effectiveChartLabels(item) !== null;
+  return Boolean(item.design?.chartShowValues)
+    || Boolean(item.design?.chartShowPeaks)
+    || Boolean(item.design?.chartCenterText?.trim())
+    || Boolean(item.design?.chartCenterSubtext?.trim())
+    || effectiveChartLabels(item) !== null;
+}
+
+/**
+ * Valida que los campos exclusivos de un tipo de gráfica (`chartOrientation`, `chartShowPeaks`,
+ * `chartCenterText`, `chartCenterSubtext`) solo se guarden en el estilo que los dibuja.
+ * Devuelve un `{ field, message }` en español cuando hay incompatibilidad, o `null` si todo está correcto.
+ */
+export function extendedChartFieldError(
+  style: string,
+  design: NonNullable<LayerData["design"]>,
+): { field: string; message: string } | null {
+  const refField = design.chartRefValue !== undefined ? "chartRefValue"
+    : design.chartRefLabel !== undefined ? "chartRefLabel"
+    : design.chartRefColor !== undefined ? "chartRefColor" : null;
+  if (refField && style === "donutChart") {
+    return { field: refField, message: "La línea de referencia horizontal solo se admite en barChart y sparkline" };
+  }
+  if (design.chartOrientation !== undefined && style !== "barChart") {
+    return { field: "chartOrientation", message: "La orientación solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.patternFill !== undefined && style !== "barChart") {
+    return { field: "patternFill", message: "patternFill solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.chartShowPeaks !== undefined && style !== "sparkline") {
+    return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };
+  }
+  if (design.chartCenterText !== undefined && style !== "donutChart") {
+    return { field: "chartCenterText", message: "chartCenterText solo se admite en gráficas de dona (donutChart)" };
+  }
+  if (design.chartCenterSubtext !== undefined && style !== "donutChart") {
+    return { field: "chartCenterSubtext", message: "chartCenterSubtext solo se admite en gráficas de dona (donutChart)" };
+  }
+  return null;
 }
 
 /** Devuelve el color efectivo para etiquetas y valores de ejes en `barChart` y `sparkline`. */

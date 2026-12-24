@@ -4,8 +4,18 @@ import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
 import { containerPaddingLimits } from "./badgeLayout";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
-import { chartAffixMaxLength, chartDecimalsLimits, chartFontSizeLimits, chartFormats, chartLabelMaxLength, chartRefLabelMaxLength } from "./chartExtras";
+import {
+  chartAffixMaxLength,
+  chartDecimalsLimits,
+  chartFontSizeLimits,
+  chartFormats,
+  chartLabelMaxLength,
+  chartRefLabelMaxLength,
+  donutCenterSubtextMaxLength,
+  donutCenterTextMaxLength,
+} from "./chartExtras";
 import { chartLimits } from "./chartGeometry";
+import { chartOrientations } from "./horizontalBarChart";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
 import { photoVignetteLimits } from "./photoVignette";
@@ -45,7 +55,7 @@ export const layerDesignSchema = z.strictObject({
   badgeBorderDash: z.enum(badgeBorderDashes)
     .describe("Patrón del borde exterior cuando badgeBorderWidth > 0: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   lineDash: z.enum(ruleLineDashes)
-    .describe("Patrón del trazo de una línea divisoria (style ruleLine): solid (continua, defecto), dashed (guiones) o dotted (punteada).").optional(),
+    .describe("Patrón del trazo de una línea divisoria (style ruleLine) o de la perforación vertical de un boleto (style ticket): solid (continua), dashed (guiones) o dotted (punteada).").optional(),
   progress: number.min(progressBarLimits.progress.min).max(progressBarLimits.progress.max)
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
@@ -67,12 +77,14 @@ export const layerDesignSchema = z.strictObject({
   angle: number.min(designLimits.angle.min).max(designLimits.angle.max).optional(),
   density: number.int().min(designLimits.density.min).max(designLimits.density.max).optional(),
   stroke: number.min(designLimits.stroke.min).max(designLimits.stroke.max)
-    .describe("Grosor relativo en porcentaje (1 a 300 %, base 100, no píxeles) para marcos (frame, ovalFrame, photoCorners), tramas y líneas divisorias ruleLine (donde 100 % equivale al 25 % del lado corto, mínimo 2 px, acotado al lado corto).").optional(),
+    .describe("Grosor relativo en porcentaje (1 a 300 %, base 100, no píxeles) para marcos (frame, ovalFrame, photoCorners), tramas, perforación de boletos (ticket) y líneas divisorias ruleLine (donde 100 % equivale al 25 % del lado corto, mínimo 2 px, acotado al lado corto).").optional(),
   balance: number.min(designLimits.balance.min).max(designLimits.balance.max).optional(),
   tracking: number.min(designLimits.tracking.min).max(designLimits.tracking.max).optional(),
   leading: number.min(designLimits.leading.min).max(designLimits.leading.max).optional(),
   textCurve: number.min(textCurveLimits.min).max(textCurveLimits.max)
     .describe("Curvatura del texto en arco, de -100 (sonrisa hacia abajo) a 100 (bóveda hacia arriba). 0 lo deja recto.").optional(),
+  textRingUprightBottom: z.boolean()
+    .describe("En sellos circulares 360° (style textRing), orienta la mitad inferior para leerse derecha de izquierda a derecha en vez de quedar de cabeza (defecto false).").optional(),
   verticalAlign: z.enum(textVerticalAligns)
     .describe("Alineación vertical dentro de la caja de texto o distintivo: top, middle o bottom.").optional(),
   decorative: z.boolean()
@@ -112,7 +124,7 @@ export const layerDesignSchema = z.strictObject({
   photoOverlayOpacity: number.min(photoOverlayLimits.min).max(photoOverlayLimits.max)
     .describe("Opacidad del velo de color sobre una foto, de 0 (apagado) a 1.").optional(),
   photoFilter: z.enum(photoFilters)
-    .describe("Acabado de color en una foto: none, bw, warm, cool, contrast o duotone (sombras en photoOverlayColor y luces en endColor).").optional(),
+    .describe("Acabado de color en una foto: none, bw, warm, cool, contrast, duotone o risograph (semitono rotado con tinta en photoOverlayColor, papel en endColor, density 3..60 y angle 0..360°).").optional(),
   photoFilterIntensity: number.min(photoFilterIntensityLimits.min).max(photoFilterIntensityLimits.max)
     .describe("Intensidad del acabado photoFilter en una foto, de 0 (apagado) a 1 (efecto completo, defecto 1).").optional(),
   photoBrightness: number.min(photoToneLimits.min).max(photoToneLimits.max)
@@ -201,6 +213,16 @@ export const layerDesignSchema = z.strictObject({
     .describe("Muestra nodos circulares en cada dato de sparkline (defecto true).").optional(),
   chartSmooth: z.boolean()
     .describe("Traza curva suave Bézier en sparkline (true, defecto) o segmentos rectos (false).").optional(),
+  chartShowPeaks: z.boolean()
+    .describe("En sparkline, muestra pastillas automáticas destacando el pico máximo y el mínimo global (ignorado si chartShowValues está activo).").optional(),
+  chartOrientation: z.enum(chartOrientations)
+    .describe("Orientación de una gráfica de barras barChart: vertical (columnas, defecto) o horizontal (ranking de arriba hacia abajo).").optional(),
+  chartCenterText: z.string().max(donutCenterTextMaxLength)
+    .describe("Texto principal centrado dentro del agujero de una gráfica donutChart (hasta 24 caracteres, ej. '67 %').").optional(),
+  chartCenterSubtext: z.string().max(donutCenterSubtextMaxLength)
+    .describe("Subtítulo corto debajo de chartCenterText en el centro de donutChart (hasta 32 caracteres, ej. 'del día').").optional(),
+  patternFill: z.boolean()
+    .describe("En barChart (vertical u horizontal), superpone un rayado diagonal sutil sobre la barra destacada (o toda la serie si no hay chartHighlightIndex).").optional(),
   chartHighlightIndex: number.int().min(0).max(chartLimits.maxItems - 1)
     .describe("Índice base cero (0 a 11) de la barra, punto o sector destacado con design.endColor en barChart, sparkline o donutChart.").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.

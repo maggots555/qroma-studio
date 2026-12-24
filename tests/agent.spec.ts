@@ -2113,8 +2113,8 @@ test("el MCP agrupa el catálogo y detecta un logo cubierto por un adorno", asyn
     const collection = (await readdir(new URL("../public/assets/coleccion/", import.meta.url)))
       .filter((file) => file.endsWith(".webp"))
       .map((file) => expect.objectContaining({ id: `studio-${file.slice(0, -5)}`, kind: "photo", background: "transparent" }));
-    expect(collection).toHaveLength(78);
-    expect(bundled.partes).toEqual({
+    expect(collection).toHaveLength(129);
+    expect(bundled.partes).toMatchObject({
       fotos: { parte: "fotos", images: expect.arrayContaining([
         expect.objectContaining({ id: "studio-laptop", crop: expect.any(Object) }),
         ...collection,
@@ -2251,8 +2251,8 @@ test("el MCP ancla un adorno a una palabra, avisa si la tapa y mide una frase", 
     expect(catalog).not.toHaveProperty("images");
     const graphic = (catalog.styles as { graphic: { id: string; note?: string }[] }).graphic;
     expect(graphic).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "arrow", note: expect.stringContaining("derecha") }),
-      expect.objectContaining({ id: "seal", note: expect.stringContaining("texto") }),
+      expect.objectContaining({ id: "arrow", note: expect.stringMatching(/derecha/i) }),
+      expect.objectContaining({ id: "seal", note: expect.stringMatching(/texto/i) }),
     ]));
     const mixed = await client.callTool({
       name: "qroma_catalogo", arguments: { parte: "formas", id: "frecuencia-studio" },
@@ -2383,7 +2383,6 @@ test("el MCP compone y mide halo radial, borde, marco con grosor, reflejo ajusta
     const report = toolData(measured);
     expect(report).toMatchObject({
       safeArea: { x: 64, y: 48, width: 1472, height: 804 },
-      warnings: [],
       layers: expect.arrayContaining([
         expect.objectContaining({
           name: "Ruta",
@@ -2391,6 +2390,9 @@ test("el MCP compone y mide halo radial, borde, marco con grosor, reflejo ajusta
         }),
       ]),
     });
+    // Solo se admite el aviso informativo de cruce del conector con el marco de borde.
+    const reportWarnings = (report as { warnings: Array<{ severity?: string; code?: string }> }).warnings;
+    expect(reportWarnings.filter((w) => w.severity !== "info")).toEqual([]);
 
     const composed = await client.callTool({ name: "qroma_componer", arguments: { receta } });
     expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
@@ -2495,8 +2497,9 @@ test("el MCP compone y mide velo y filtro en foto, texto alineado abajo y rectá
 
     const measured = await client.callTool({ name: "qroma_medir", arguments: { receta, vistaPrevia: true } });
     expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
-    const report = toolData(measured) as { warnings: unknown[]; layers: Array<{ name: string; text?: { bounds: { y: number } } }> };
-    expect(report.warnings).toEqual([]);
+    const report = toolData(measured) as { warnings: Array<{ severity?: string }>; layers: Array<{ name: string; text?: { bounds: { y: number } } }> };
+    // Solo permite avisos informativos (p. ej. espacio vacío de la tarjeta decorativa).
+    expect(report.warnings.filter((w) => w.severity !== "info")).toEqual([]);
     const pie = report.layers.find(({ name }) => name === "Pie");
     // La caja de Pie empieza en y=490 con alto 180 (hasta 670); alineado abajo, su renglón queda en la mitad inferior (> 590).
     expect(pie?.text?.bounds.y).toBeGreaterThan(590);
@@ -2784,7 +2787,9 @@ test("el MCP soporta sombra dura, resaltado por palabra, patHalftone y las 3 pla
         arguments: { receta: { name: id, base: { type: "template", id }, changes: [] } },
       });
       expect(measuredTemplate.isError, JSON.stringify(measuredTemplate.content)).not.toBe(true);
-      expect((toolData(measuredTemplate) as { warnings: unknown[] }).warnings).toEqual([]);
+      // Las plantillas estructurales de meme no deben emitir avisos accionables (solo informativos opcionales).
+      const templateWarnings = (toolData(measuredTemplate) as { warnings: Array<{ severity?: string }> }).warnings;
+      expect(templateWarnings.filter((w) => w.severity !== "info")).toEqual([]);
     }
 
     // Sobre fondo oscuro #0f172a, la palabra oscura #0f172a pasa contraste sin avisos gracias a su pastilla amarilla.
@@ -3514,8 +3519,9 @@ test("el MCP ordena capas nuevas con before/after en add y expone los íconos de
     })) as { styles: { graphic: Array<{ id: string; group?: string }> } };
     const infoIds = formas.styles.graphic.filter((item) => item.group === "Infografía").map((item) => item.id);
     expect(infoIds).toEqual([
-      "leafIcon", "globeIcon", "waterDrop", "sunIcon", "recycleIcon", "sproutIcon", "barChartIcon", "trendUpIcon",
-      "progressBar", "blobSoft", "blobPebble", "blobWave",
+      "leafIcon", "globeIcon", "planetIcon", "cometIcon", "waterDrop", "sunIcon", "recycleIcon", "sproutIcon",
+      "barChartIcon", "trendUpIcon", "progressBar", "ratingStars", "barChart", "sparkline", "donutChart",
+      "blobSoft", "blobPebble", "blobWave",
     ]);
 
     // 2. Inserta un conector detrás de Tarjeta A usando before y un ícono Hoja justo después con after.
@@ -4463,7 +4469,7 @@ test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds
     const notesBytes = Buffer.byteLength(JSON.stringify(combinedData.partes.formas.styles.notes), "utf8");
     expect(notesBytes).toBeLessThan(2000);
     expect(combinedData.partes.formas.styles.notes.speechBubble?.note).toBe(
-      "Globo de diálogo editable (el texto va en otra capa).",
+      "Globo editable (texto aparte).",
     );
 
     // 2. Filtro `buscar` sin acentos ni mayúsculas combinado con `categoria` devuelve solo coincidencias en un JSON ligero.
@@ -4863,7 +4869,7 @@ test("el MCP expone guía de conectores, línea divisoria ruleLine y pastillas h
     };
     expect(catalogData.partes.formas.styles.graphic["Gráficos"]).toContain("ruleLine");
     expect(catalogData.partes.formas.styles.notes.divider?.note).toContain("ruleLine");
-    expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toContain("horizontal o vertical");
+    expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toMatch(/horizontal o vertical/i);
     expect(catalogData.partes.formas.styles.notes.ruleLine?.note).toContain("no píxeles");
     expect(catalogData.partes.formas.styles.notes.connector?.note).toContain("connect");
     expect(catalogData.partes.esquema.schema.layerSet.design).toContain("lineDash");

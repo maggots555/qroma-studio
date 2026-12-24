@@ -4,7 +4,23 @@
 }
 
 .create-template-dialog .dialog-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
   margin-block-start: 0;
+  margin-inline: -20px;
+  padding: 10px 20px 14px;
+  border-block-start: 1px solid var(--border);
+  background: var(--panel);
+}
+
+@media (max-width: 680px) {
+  /* En móvil el diálogo reduce su relleno interno a 16 px; ajusta la barra fija al borde exacto. */
+  .create-template-dialog .dialog-actions {
+    bottom: -16px;
+    margin-inline: -16px;
+    padding: 10px 16px 14px;
+  }
 }
 
 .canvas-size-fields {

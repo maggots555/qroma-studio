@@ -8,7 +8,9 @@ import {
   largestRemainderPercents,
 } from "./chartExtras";
 import { defaultChartTrackColor, effectiveChartValues } from "./chartGeometry";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
+import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { parseHexRgb } from "./photoDuotone";
 
@@ -26,6 +28,19 @@ export const defaultDonutChartValues: readonly number[] = [42, 28, 18, 12];
 
 /** Grosor inicial del anillo en porcentaje del radio exterior (34 %). */
 export const defaultDonutThickness = 34;
+
+/** Bloque de texto centrado dentro del agujero interior de `donutChart`. */
+export type DonutCenterText = {
+  text: string;
+  subtext: string;
+  x: number;
+  y: number;
+  width: number;
+  fontSize: number;
+  subFontSize: number;
+  subY: number;
+  color: string;
+};
 
 /** Sector individual calculado en píxeles locales de la capa para `donutChart`. */
 export type DonutSlice = {
@@ -159,7 +174,7 @@ function annularSectorPath(
  * ligeramente desplazado hacia afuera y propiedades opcionales de borde.
  */
 export function donutChartGeometry(
-  item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design">,
+  item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design"> & { font?: LayerData["font"] },
 ) {
   const w = Math.max(1, item.width);
   const h = Math.max(1, item.height);
@@ -295,6 +310,43 @@ export function donutChartGeometry(
     }
   }
 
+  // Calcula el bloque de texto centrado dentro del agujero de la dona cuando el usuario lo configura.
+  const rawCenter = item.design?.chartCenterText?.trim() ?? "";
+  const rawSub = item.design?.chartCenterSubtext?.trim() ?? "";
+  let centerText: DonutCenterText | null = null;
+  if ((rawCenter || rawSub) && innerRadius >= 18) {
+    const innerWidth = Math.max(24, innerRadius * 1.62);
+    const fontFamily = item.font ? canvasFont(item.font) : undefined;
+    let mainSize = rawCenter ? Math.max(12, Math.min(48, Math.round(innerRadius * 0.56))) : 0;
+    if (rawCenter) {
+      const measured = measureChartTextWidth(rawCenter, mainSize, fontFamily, true);
+      if (measured > innerWidth && measured > 0) {
+        mainSize = Math.max(11, Math.floor((mainSize * innerWidth) / measured));
+      }
+    }
+    let subSize = rawSub ? Math.max(9, Math.min(22, Math.round(innerRadius * (rawCenter ? 0.24 : 0.34)))) : 0;
+    if (rawSub) {
+      const measuredSub = measureChartTextWidth(rawSub, subSize, fontFamily, false);
+      if (measuredSub > innerWidth && measuredSub > 0) {
+        subSize = Math.max(9, Math.floor((subSize * innerWidth) / measuredSub));
+      }
+    }
+    const gap = rawCenter && rawSub ? Math.max(2, Math.round(subSize * 0.28)) : 0;
+    const totalH = (rawCenter ? mainSize * 1.08 : 0) + gap + (rawSub ? subSize * 1.15 : 0);
+    const topY = cy - totalH / 2;
+    centerText = {
+      text: rawCenter,
+      subtext: rawSub,
+      x: cx - innerWidth / 2,
+      y: topY,
+      width: innerWidth,
+      fontSize: mainSize,
+      subFontSize: subSize,
+      subY: rawCenter ? topY + mainSize * 1.08 + gap : topY,
+      color: axisTextColor,
+    };
+  }
+
   return {
     cx,
     cy,
@@ -302,6 +354,7 @@ export function donutChartGeometry(
     innerRadius,
     total,
     slices,
+    centerText,
     trackPath,
     trackColor,
     highlightColor: endColor,

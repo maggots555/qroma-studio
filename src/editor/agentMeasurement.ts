@@ -11,6 +11,8 @@ import { effectiveLayerBounds } from "./layerClip";
 import { layerBounds, layerSelectionBounds, selectionBounds, type Bounds } from "./layerLayout";
 import { layerContentBounds, layerContentZones, type ContentZoneName } from "./shapeContentBox";
 import { cutoutContentBounds, cutoutContentZones } from "./cutoutContentBox";
+import { cutoutContentOverflowWarnings, type CutoutContentOverflowWarning } from "./cutoutOverflowWarning";
+import { defaultLineHeight } from "./designs";
 import { photoVisibleBounds } from "./opaqueBounds";
 import { measurePhotoMetrics, photoMetricWarnings, type MeasuredPhoto, type PhotoMetricWarning } from "./photoMetrics";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
@@ -36,6 +38,7 @@ import { isTextBalanced } from "./textBalance";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
 import { subtleProximityWarnings, type SubtleProximityWarning } from "./proximityWarning";
 import { isDecorativeText } from "./textDecorative";
+import { isTextRing } from "./textRing";
 import { textExtrusionNodeName } from "./textExtrusion";
 import { chartInternalWarnings, type ChartInternalWarning } from "./chartWarnings";
 import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
@@ -48,7 +51,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
-  | SubtleProximityWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning
+  | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -364,7 +367,10 @@ export async function measureDocument(
           });
         }
         if (text.clipped) warnings.push({ ...reference, code: "TEXT_CLIPPED" });
-        warnings.push(...textLineWarnings(item.name, index, item.text, text, isTextBalanced(item)));
+        const lineTypography = isTextRing(item)
+          ? undefined
+          : { font: item.font, fontSize: text.fontSize, leading: item.design?.leading ?? defaultLineHeight };
+        warnings.push(...textLineWarnings(item.name, index, item.text, text, isTextBalanced(item), lineTypography));
       }
 
       // El texto usa sus renglones (salvo si es decorativo de fondo, que puede sangrar más allá del margen).
@@ -403,6 +409,7 @@ export async function measureDocument(
     const coveredWarnings = coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs);
     warnings.push(...coveredWarnings);
     warnings.push(...subtleProximityWarnings(doc, layers, coveredWarnings));
+    warnings.push(...cutoutContentOverflowWarnings(doc, layers));
     // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));

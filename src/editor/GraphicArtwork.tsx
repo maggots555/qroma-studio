@@ -22,6 +22,7 @@ import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
+import { isTicketStyle, ticketBaseSize, ticketOuterSvgPath, ticketPerforationGeometry } from "./ticketGeometry";
 
 /** Convierte un color hexadecimal #rrggbb y una opacidad de 0 a 1 en una cadena rgba para Konva. */
 function hexToRgba(hex: string, alpha: number) {
@@ -196,6 +197,44 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
     const path = bubblePath(style, w, h, item.design, inset);
     return <Path data={path} {...shapeFillProps(item, w, h)} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
+  }
+  if (isTicketStyle(style)) {
+    // Dibuja el contorno exterior del boleto separado de la línea de perforación vertical,
+    // para que el borde cómic (`badgeBorderWidth`) no engrose los guiones interiores.
+    const { strokeWidth: safeStrokeWidth, inset, stroke, dash } = shapeBorderGeometry(item);
+    const scaleX = Math.max(1, w - inset * 2) / ticketBaseSize.width;
+    const scaleY = Math.max(1, h - inset * 2) / ticketBaseSize.height;
+    const { flipX, flipY } = layerFlipState(item);
+    const signedScaleX = flipX ? -scaleX : scaleX;
+    const signedScaleY = flipY ? -scaleY : scaleY;
+    const perf = ticketPerforationGeometry(item);
+    return <Group>
+      <Path
+        data={ticketOuterSvgPath}
+        x={flipX ? w - inset : inset}
+        y={flipY ? h - inset : inset}
+        {...shapeFillProps(item, ticketBaseSize.width, ticketBaseSize.height)}
+        scaleX={signedScaleX}
+        scaleY={signedScaleY}
+        {...(safeStrokeWidth > 0 && {
+          ...borderStrokePaintProps(item, ticketBaseSize.width, ticketBaseSize.height, stroke),
+          strokeWidth: safeStrokeWidth,
+          lineJoin: "round" as const,
+          strokeScaleEnabled: false,
+          ...(dash ? { dash, lineCap: "round" as const } : {}),
+        })}
+        {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: signedScaleX, y: signedScaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+      />
+      <Line
+        points={perf.points}
+        stroke={perf.color}
+        strokeWidth={perf.strokeWidth}
+        opacity={perf.opacity}
+        lineCap={perf.lineCap}
+        {...(perf.dash ? { dash: perf.dash } : {})}
+        listening={false}
+      />
+    </Group>;
   }
   const graphic = graphics[style];
   // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.

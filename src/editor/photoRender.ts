@@ -1,6 +1,7 @@
 import { createCanvasBorderGradient } from "./borderGradient";
 import { drawDecorativePhotoFrame, type DecorativePhotoFrameStyle } from "./photoDecorativeFrames";
 import { applyDuotoneToImageData, type PhotoDuotone } from "./photoDuotone";
+import { applyRisographToImageData } from "./photoRisograph";
 import { applyPhotoFadeToContext, type PhotoFadeConfig } from "./photoFade";
 import { photoCanvasFilter, type PhotoFilter, type PhotoOverlay, type PhotoToneAdjustments } from "./photoStyle";
 import { applyPhotoVignetteToContext, type PhotoVignetteConfig } from "./photoVignette";
@@ -107,9 +108,13 @@ export async function renderPhoto(
     ctx.globalCompositeOperation = "source-over";
   }
   if (duotone) {
-    // Mapea cada píxel opaco de luminancia Rec. 709 a la rampa editorial [dark -> light] sin tocar el canal alfa.
+    // Mapea cada píxel opaco a duotono continuo o trama de risografía/semitono sin tocar el canal alfa.
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    applyDuotoneToImageData(imageData.data, duotone);
+    if (duotone.mode === "risograph") {
+      applyRisographToImageData(imageData.data, canvas.width, canvas.height, duotone);
+    } else {
+      applyDuotoneToImageData(imageData.data, duotone);
+    }
     ctx.putImageData(imageData, 0, 0);
   }
   if (overlay && overlay.opacity > 0) {

@@ -51,12 +51,20 @@ const qrLogoFitAliases: Record<string, "contain" | "cover"> = {
   contain: "contain", ajustar: "contain", contener: "contain", completo: "contain", entero: "contain",
   cover: "cover", llenar: "cover", cubrir: "cover", recortar: "cover", rellenar: "cover",
 };
+const chartOrientationAliases: Record<string, "vertical" | "horizontal"> = {
+  vertical: "vertical", columnas: "vertical", columna: "vertical", v: "vertical",
+  horizontal: "horizontal", ranking: "horizontal", barras: "horizontal", h: "horizontal",
+};
+const photoFilterAliases: Record<string, string> = {
+  risografia: "risograph", riso: "risograph", semitono: "risograph", halftone: "risograph",
+  duotono: "duotone", byn: "bw", blanco: "bw", calido: "warm", frio: "cool", contraste: "contrast",
+};
 
 // El segundo color no vive en la capa. El documento lo guarda dentro de design.
 const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "verticalAlign", "decorative", "textBalance", "padding",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
@@ -64,7 +72,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartFontSize", "chartFormat", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartHighlightIndex",
+  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartLabelColor", "chartFontSize", "chartFormat", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
 ]);
@@ -279,6 +287,16 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.qrLogoSize === "string") {
     const parsed = Number(design.qrLogoSize.trim().replace(/%$/, ""));
     if (Number.isFinite(parsed)) design.qrLogoSize = parsed;
+  }
+  // Acepta alias en español o inglés para la orientación de barChart (horizontal/ranking o vertical/columnas).
+  if (typeof design.chartOrientation === "string") {
+    const mapped = chartOrientationAliases[fold(design.chartOrientation)];
+    if (mapped) design.chartOrientation = mapped;
+  }
+  // Acepta alias en español para filtros fotográficos (p. ej. "risografia", "semitono", "duotono").
+  if (typeof design.photoFilter === "string") {
+    const mapped = photoFilterAliases[fold(design.photoFilter)];
+    if (mapped) design.photoFilter = mapped;
   }
   // Acepta alias en español para dash y route, y convierte curve porcentual (-100..100 fuera de -1..1) a -1..1.
   const connector = asRecord(set.connector);

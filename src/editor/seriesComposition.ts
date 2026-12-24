@@ -2,11 +2,17 @@ import { z, ZodError } from "zod";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
+import { mergeSeriesTokens, resolveSeriesTokens, seriesThemes } from "./seriesTokens";
 
 const MAX_SERIES_SLIDES = 12;
 
+const tokenValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+const tokenMapSchema = z.record(z.string().min(1).max(64), tokenValueSchema);
+
 const slideSchema = z.strictObject({
   name: z.string().trim().min(1).max(160).optional(),
+  theme: z.enum(seriesThemes).optional(),
+  tokens: tokenMapSchema.optional(),
   changes: z.array(z.unknown()).default([]),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
 });
@@ -16,6 +22,7 @@ const seriesSchema = z.strictObject({
   base: z.record(z.string(), z.unknown()),
   size: z.strictObject({ width: z.number(), height: z.number() }).optional(),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
+  tokens: tokenMapSchema.optional(),
   shared: z.array(z.unknown()).default([]),
   /** Capas continuas ubicadas en el lienzo panorámico completo (`0 .. ancho * láminas`). */
   panoramic: z.array(z.unknown()).default([]),
@@ -141,8 +148,10 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     const panoramicForSlide = slideWidth !== null
       ? projectPanoramicChanges(parsed.panoramic, index, slideWidth)
       : [];
+    // Combina los tokens del tema de la lámina (`dark` / `light`), los globales de la serie y los locales.
+    const tokens = mergeSeriesTokens(parsed.tokens, slide.theme, slide.tokens);
     // Concatena shared, las capas panorámicas proyectadas a esta lámina y finalmente los cambios propios.
-    const combined: Record<string, unknown> = {
+    const rawCombined: Record<string, unknown> = {
       name,
       base: structuredClone(parsed.base),
       changes: [
@@ -151,10 +160,16 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
         ...structuredClone(slide.changes),
       ],
     };
-    if (parsed.size !== undefined) combined.size = structuredClone(parsed.size);
+    if (parsed.size !== undefined) rawCombined.size = structuredClone(parsed.size);
     // La paleta de la lámina (si viene) prevalece sobre la paleta general de la serie.
     const palette = slide.palette !== undefined ? slide.palette : parsed.palette;
-    if (palette !== undefined) combined.palette = structuredClone(palette);
+    if (palette !== undefined) rawCombined.palette = structuredClone(palette);
+    let combined: Record<string, unknown>;
+    try {
+      combined = resolveSeriesTokens(rawCombined, tokens, name);
+    } catch (error) {
+      throw Error(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+    }
     let normalized: Record<string, unknown>;
     try {
       normalized = normalizeRecipe(combined) as Record<string, unknown>;
@@ -203,7 +218,14 @@ export function resolveSeriesPanoramicPalettes(
 
   const slidePalettes = parsed.data.slides.map((slide) => {
     const raw = slide.palette !== undefined ? slide.palette : parsed.data.palette;
-    return raw ? readRawPalette(raw) : null;
+    if (!raw) return null;
+    // Resuelve primero los tokens de tema/serie/lámina para que la unión panorámica compare colores hex reales y no literales "$token".
+    const tokens = mergeSeriesTokens(parsed.data.tokens, slide.theme, slide.tokens);
+    try {
+      return readRawPalette(resolveSeriesTokens(raw, tokens, slide.name));
+    } catch {
+      return null;
+    }
   });
 
   for (const rawChange of parsed.data.panoramic) {

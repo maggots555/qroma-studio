@@ -1,9 +1,12 @@
 import { useMemo } from "react";
+import { defaultLineHeight } from "./designs";
 import { detachedUnitWarnings, joinDetachedUnitInText } from "./detachedUnitWarning";
+import { lineGlyphCollisionWarnings } from "./lineGlyphCollisionWarning";
 import type { LayerData } from "./model";
 import { orphanWordWarnings } from "./orphanWordWarning";
 import { diagnoseTextShrink } from "./textFit";
 import { localMeasuredLines } from "./textMeasure";
+import { isTextRing } from "./textRing";
 
 /**
  * Muestra la recomendación del inspector cuando una capa de texto o distintivo se encoge para caber en su caja,
@@ -27,6 +30,18 @@ export function TextBoxSuggestion({ item, fontsReady, onApplyText }: {
   const orphan = useMemo(
     () => (measuredLines.length && !detached ? orphanWordWarnings(item.name, 0, item.text, measuredLines)[0] ?? null : null),
     [item.name, item.text, measuredLines, detached],
+  );
+  const glyphCollision = useMemo(
+    () => (
+      measuredLines.length && !detached && !isTextRing(item)
+        ? lineGlyphCollisionWarnings(item.name, 0, measuredLines, {
+          font: item.font,
+          fontSize: item.fontSize,
+          leading: item.design?.leading ?? defaultLineHeight,
+        })[0] ?? null
+        : null
+    ),
+    [item, measuredLines, detached],
   );
 
   if (diagnosis) {
@@ -77,6 +92,9 @@ export function TextBoxSuggestion({ item, fontsReady, onApplyText }: {
         La palabra «{orphan.text}» quedó sola en el último renglón. Prueba ajustar el ancho o el salto de línea.
       </small>
     );
+  }
+  if (glyphCollision) {
+    return <small>{glyphCollision.hint}</small>;
   }
   return null;
 }

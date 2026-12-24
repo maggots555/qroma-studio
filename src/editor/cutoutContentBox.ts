@@ -55,6 +55,11 @@ export const cutoutContentSpecs: Readonly<Record<string, CutoutContentSpec>> = {
     naturalSize: { width: 960, height: 320 },
     contentBox: { left: 0.08, top: 0.28, right: 0.92, bottom: 0.7 },
   },
+  // Sello de lacre rojo (círculo interior plano x: 0.219..0.787, y: 0.217..0.779; cuadrado inscrito sin tocar el borde en relieve).
+  "studio-sello-lacre": {
+    naturalSize: { width: 960, height: 960 },
+    contentBox: { left: 0.31, top: 0.31, right: 0.69, bottom: 0.69 },
+  },
   // Marco de foto instantánea con ventana interior transparente y franja inferior para pie de foto.
   "studio-marco-instantaneo": {
     naturalSize: { width: 960, height: 947 },

@@ -26,6 +26,8 @@ import { TextHighlightFields } from "./TextHighlightFields";
 import { TextHollowField } from "./TextHollowField";
 import { TextRingFields } from "./TextRingFields";
 import { TextShadowOffsetFields } from "./TextShadowOffsetFields";
+import { TicketFields } from "./TicketFields";
+import { isTicketStyle } from "./ticketGeometry";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
@@ -330,6 +332,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
         </select>
       </label>
     </>}
+    {isTicketStyle(item.style) && <TicketFields item={item} change={change} palette={palette} />}
     {item.style === "spotlight" && (
       <DesignRange label="Suavidad del foco" {...designLimits.balance} value={item.design?.balance ?? 40} unit=" %"
         onChange={(balance) => change({ design: { ...item.design, balance } })} />

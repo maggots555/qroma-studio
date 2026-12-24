@@ -14,12 +14,18 @@ export const defaultDuotoneDark = "#0f172a";
 /** Color inicial de luces para el acabado duotono cuando la capa no eligió `endColor`. */
 export const defaultDuotoneLight = "#38bdf8";
 
-/** Par de colores hexadecimales e intensidad (0..1) activos para el mapa duotono de una fotografía. */
+/** Par de colores hexadecimales e intensidad (0..1) activos para el mapa duotono o risografía de una fotografía. */
 export type PhotoDuotone = {
   dark: string;
   light: string;
-  /** Fuerza de mezcla entre la imagen original (0) y el duotono completo (1). */
+  /** Fuerza de mezcla entre la imagen original (0) y el efecto completo (1). */
   intensity?: number;
+  /** Modo de mapa tonal: `"duotone"` (defecto) o `"risograph"` (trama de semitono rotada con grano). */
+  mode?: "duotone" | "risograph";
+  /** Finura de la malla en risografía (3 a 60). */
+  density?: number;
+  /** Ángulo de rotación de la trama de semitono en grados (0 a 360°). */
+  angle?: number;
 };
 
 /** Convierte un color hexadecimal `#rrggbb` en su tripleta numérica `[r, g, b]` de 0 a 255. */
@@ -37,19 +43,25 @@ export function parseHexRgb(hex: string): [number, number, number] {
 }
 
 /**
- * Devuelve los colores de sombras y luces junto con su intensidad cuando la foto tiene activo
- * `photoFilter: "duotone"` con fuerza > 0, o `null` si está apagado o no es una capa `photo`.
+ * Devuelve los colores de sombras/tinta y luces/papel junto con su intensidad cuando la foto tiene
+ * activo `photoFilter: "duotone"` o `"risograph"` con fuerza > 0, o `null` si está apagado.
  */
 export function photoDuotoneProps(
   item: Pick<LayerData, "kind" | "design">,
 ): PhotoDuotone | null {
-  if (item.kind !== "photo" || item.design?.photoFilter !== "duotone") return null;
-  const intensity = Math.min(1, Math.max(0, item.design.photoFilterIntensity ?? 1));
+  const filter = item.design?.photoFilter;
+  if (item.kind !== "photo" || (filter !== "duotone" && filter !== "risograph")) return null;
+  const intensity = Math.min(1, Math.max(0, item.design?.photoFilterIntensity ?? 1));
   if (!(intensity > 0)) return null;
   return {
-    dark: item.design.photoOverlayColor ?? defaultDuotoneDark,
-    light: item.design.endColor ?? defaultDuotoneLight,
+    dark: item.design?.photoOverlayColor ?? defaultDuotoneDark,
+    light: item.design?.endColor ?? defaultDuotoneLight,
     ...(intensity < 1 ? { intensity } : {}),
+    ...(filter === "risograph" && {
+      mode: "risograph" as const,
+      density: item.design?.density ?? 24,
+      angle: item.design?.angle ?? 28,
+    }),
   };
 }
 

@@ -48,9 +48,9 @@ export function isRuleLineStyle(style: string): style is typeof ruleLineStyle {
   return style === ruleLineStyle;
 }
 
-/** Indica si la capa admite `design.lineDash` (solo gráficos `ruleLine` sin imagen). */
+/** Indica si la capa admite `design.lineDash` (`ruleLine` o perforación de `ticket` sin imagen). */
 export function acceptsLineDash(item: Pick<LayerData, "kind" | "style" | "assetId">) {
-  return item.kind === "graphic" && !item.assetId && isRuleLineStyle(item.style);
+  return item.kind === "graphic" && !item.assetId && (isRuleLineStyle(item.style) || item.style === "ticket");
 }
 
 /**
@@ -81,7 +81,7 @@ export function formatRuleLinePx(width: number, height: number, strokePercent = 
 export function measuredRuleLine(
   item: Pick<LayerData, "kind" | "style" | "assetId" | "width" | "height" | "design">,
 ): MeasuredRuleLine | null {
-  if (!acceptsLineDash(item)) return null;
+  if (item.kind !== "graphic" || item.assetId || !isRuleLineStyle(item.style)) return null;
   const geometry = ruleLineGeometry(item);
   const dash = item.design?.lineDash ?? "solid";
   return {
@@ -140,7 +140,7 @@ export function validateRuleLine(
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", "lineDash"],
-      message: "Usa el estilo de trazo lineDash en una línea divisoria (ruleLine)",
+      message: "Usa el estilo de trazo lineDash en una línea divisoria (ruleLine) o un boleto (ticket)",
     });
   }
 }

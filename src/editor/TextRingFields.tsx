@@ -3,7 +3,7 @@ import { designLimits, textDesigns } from "./designs";
 import type { LayerData } from "./model";
 import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { isTextMarquee } from "./textMarquee";
-import { isTextRing, textRingStartAngle } from "./textRing";
+import { isTextRing, isTextRingUprightBottom, textRingStartAngle } from "./textRing";
 
 /**
  * Controles del inspector para alternar una capa de texto entre bloque recto/en arco (`plain`),
@@ -34,14 +34,18 @@ export function TextRingFields({
             if (!next) return;
             if (next === "textRing" || next === "textMarquee") {
               // Al pasar a sello circular 360° o banda repetida limpia textCurve para evitar estado residual.
-              const { textCurve: _drop, ...rest } = design ?? {};
+              const { textCurve: _drop, textRingUprightBottom, ...rest } = design ?? {};
+              const nextDesign = next === "textRing" && textRingUprightBottom !== undefined
+                ? { ...rest, textRingUprightBottom }
+                : rest;
               change({
                 style: next,
-                design: Object.keys(rest).length ? rest : undefined,
+                design: Object.keys(nextDesign).length ? nextDesign : undefined,
               });
               return;
             }
-            change({ style: "plain" });
+            const { textRingUprightBottom: _dropRing, ...rest } = design ?? {};
+            change({ style: "plain", design: Object.keys(rest).length ? rest : undefined });
           }}
         >
           {textDesigns.map(({ id, label }) => (
@@ -50,14 +54,31 @@ export function TextRingFields({
         </select>
       </label>
       {ring ? (
-        <DesignRange
-          label="Ángulo inicial del sello"
-          {...designLimits.angle}
-          step={1}
-          value={Math.round(textRingStartAngle(design))}
-          unit="°"
-          onChange={(angle) => change({ design: { ...design, angle } })}
-        />
+        <>
+          <DesignRange
+            label="Ángulo inicial del sello"
+            {...designLimits.angle}
+            step={1}
+            value={Math.round(textRingStartAngle(design))}
+            unit="°"
+            onChange={(angle) => change({ design: { ...design, angle } })}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={isTextRingUprightBottom(design)}
+              onChange={(event) => {
+                const { textRingUprightBottom: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, textRingUprightBottom: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Leer derecha la parte inferior
+          </label>
+        </>
       ) : marquee ? (
         <p className="anchor-note">
           Repite la frase automáticamente a lo ancho de la caja. Ajusta separación de letras, tamaño o rotación para cintas diagonales.

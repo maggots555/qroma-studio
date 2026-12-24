@@ -27,6 +27,11 @@ export function textRingStartAngle(design: LayerData["design"]): number {
   return ((raw % 360) + 360) % 360;
 }
 
+/** Indica si el sello circular `textRing` debe orientar su mitad inferior para leerse derecha de izquierda a derecha. */
+export function isTextRingUprightBottom(design: LayerData["design"]): boolean {
+  return Boolean(design?.textRingUprightBottom);
+}
+
 /**
  * Calcula la zona interior libre (`contentBox`) dentro de un sello tipográfico circular `textRing`,
  * descontando el grosor estimado de la banda de letras para poder centrar un ícono, precio o monograma
@@ -63,6 +68,14 @@ export function validateTextRing(
       code: "custom",
       path: ["layers", index, "style"],
       message: "Usa textRing solo en una capa de texto sin imagen",
+    });
+    return;
+  }
+  if (item.design?.textRingUprightBottom !== undefined && !isTextRing(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "design", "textRingUprightBottom"],
+      message: "Usa textRingUprightBottom solo en un sello circular textRing sin imagen",
     });
   }
 }

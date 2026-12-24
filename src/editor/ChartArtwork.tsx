@@ -1,13 +1,17 @@
 import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
+import { barStripePatternCanvas, shouldStripeBar } from "./barStripePattern";
 import { borderStrokePaintProps } from "./borderGradient";
 import { barChartGeometry, isBarChartStyle, isDonutChartStyle, sparklineGeometry } from "./chartGeometry";
-import { contrastInkOnHex } from "./chartExtras";
+import { chartValueFormatOptions, contrastInkOnHex } from "./chartExtras";
 import { defaultGradientEnd } from "./designs";
 import { donutChartGeometry } from "./donutChartGeometry";
 import { canvasFont } from "./fonts";
 import { shapeFillProps } from "./gradientFill";
+import { HorizontalBarChartArtwork } from "./HorizontalBarChartArtwork";
+import { isHorizontalBarChart } from "./horizontalBarChart";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
+import { sparklinePeakCallouts } from "./sparklinePeaks";
 
 /** Convierte un color hex `#rrggbb` y una opacidad `0..1` en cadena `rgba(...)` para degradados de área. */
 function hexWithAlpha(hex: string, alpha: number): string {
@@ -38,6 +42,9 @@ export function ChartArtwork({ item }: { item: LayerData }) {
   );
 
   if (isBarChartStyle(style)) {
+    if (isHorizontalBarChart(item)) {
+      return <HorizontalBarChartArtwork item={item} fontFamily={fontFamily} shadow={shadow} />;
+    }
     const geo = barChartGeometry(item);
     return (
       <Group>
@@ -63,24 +70,42 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           lineCap="round"
         />
         {/* Barras de datos reales con color individual, degradado o destaque y borde opcional. */}
-        {geo.bars.map((bar) => (
-          <Rect
-            key={`bar-${bar.index}`}
-            x={bar.x}
-            y={bar.y}
-            width={bar.width}
-            height={bar.height}
-            {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, bar.height))}
-            cornerRadius={[bar.radius, bar.radius, 0, 0]}
-            {...(geo.strokeWidth > 0 && {
-              ...borderStrokePaintProps(item, bar.width, bar.height, geo.stroke),
-              strokeWidth: geo.strokeWidth,
-              lineJoin: "round" as const,
-              ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
-            })}
-            {...shadow}
-          />
-        ))}
+        {geo.bars.map((bar) => {
+          const stripeTile = shouldStripeBar(item.design?.patternFill, bar.index, item.design?.chartHighlightIndex)
+            ? barStripePatternCanvas(bar.solidColor ?? item.color)
+            : null;
+          return (
+            <Group key={`bar-${bar.index}`}>
+              <Rect
+                x={bar.x}
+                y={bar.y}
+                width={bar.width}
+                height={bar.height}
+                {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, bar.height))}
+                cornerRadius={[bar.radius, bar.radius, 0, 0]}
+                {...(geo.strokeWidth > 0 && {
+                  ...borderStrokePaintProps(item, bar.width, bar.height, geo.stroke),
+                  strokeWidth: geo.strokeWidth,
+                  lineJoin: "round" as const,
+                  ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
+                })}
+                {...shadow}
+              />
+              {stripeTile && (
+                <Rect
+                  x={bar.x}
+                  y={bar.y}
+                  width={bar.width}
+                  height={bar.height}
+                  fillPatternImage={stripeTile as unknown as HTMLImageElement}
+                  fillPatternRepeat="repeat"
+                  cornerRadius={[bar.radius, bar.radius, 0, 0]}
+                  listening={false}
+                />
+              )}
+            </Group>
+          );
+        })}
         {/* Línea horizontal de referencia (umbral o meta) opcional. */}
         {geo.refLine && (
           <Group listening={false}>
@@ -222,12 +247,65 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             />
           ) : null
         ))}
+        {/* Dato central nativo dentro del agujero de la dona (`chartCenterText` / `chartCenterSubtext`). */}
+        {geo.centerText && (
+          <Group listening={false}>
+            {geo.centerText.text && (
+              <Text
+                x={geo.centerText.x}
+                y={geo.centerText.y}
+                width={geo.centerText.width}
+                text={geo.centerText.text}
+                fontFamily={fontFamily}
+                fontSize={geo.centerText.fontSize}
+                fontStyle="bold"
+                fill={geo.centerText.color}
+                align="center"
+                wrap="none"
+                ellipsis
+              />
+            )}
+            {geo.centerText.subtext && (
+              <Text
+                x={geo.centerText.x}
+                y={geo.centerText.subY}
+                width={geo.centerText.width}
+                text={geo.centerText.subtext}
+                fontFamily={fontFamily}
+                fontSize={geo.centerText.subFontSize}
+                fill={geo.centerText.color}
+                opacity={0.78}
+                align="center"
+                wrap="none"
+                ellipsis
+              />
+            )}
+          </Group>
+        )}
       </Group>
     );
   }
 
   // `sparkline`: curva de tendencia con guías horizontales, área degradada opcional y puntos.
   const geo = sparklineGeometry(item);
+  const peakCallouts = item.design?.chartShowPeaks && !geo.showValues
+    ? sparklinePeakCallouts({
+      points: geo.points,
+      boxWidth: w,
+      boxHeight: h,
+      padTop: geo.padTop,
+      bottomY: geo.bottomY,
+      dotRadius: geo.dotRadius,
+      hasLabels: geo.hasLabels,
+      labelY: geo.labelY,
+      baseColor: item.color,
+      highlightColor: geo.highlightColor,
+      format: item.design?.chartFormat ?? "number",
+      formatOptions: chartValueFormatOptions(item.design),
+      customFontSize: item.design?.chartFontSize,
+      fontFamily,
+    })
+    : [];
   const useGradient = Boolean(item.design?.gradientFill);
   const endColor = item.design?.endColor ?? defaultGradientEnd;
   const strokeProps = useGradient
@@ -362,6 +440,30 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             listening={false}
           />
         ) : null
+      ))}
+      {/* Pastillas automáticas para destacar el pico máximo y el mínimo global cuando `chartShowPeaks` está activo. */}
+      {peakCallouts.map((callout) => (
+        <Group key={`peak-${callout.kind}`} x={callout.x} y={callout.y} listening={false}>
+          <Rect
+            width={callout.width}
+            height={callout.height}
+            fill={callout.bgColor}
+            cornerRadius={callout.height / 2}
+          />
+          <Text
+            x={6}
+            y={Math.round((callout.height - callout.fontSize) / 2)}
+            width={Math.max(20, callout.width - 12)}
+            text={callout.text}
+            fontFamily={fontFamily}
+            fontSize={callout.fontSize}
+            fontStyle="bold"
+            fill={callout.textColor}
+            align="center"
+            wrap="none"
+            ellipsis
+          />
+        </Group>
       ))}
     </Group>
   );

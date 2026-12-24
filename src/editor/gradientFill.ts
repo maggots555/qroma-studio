@@ -15,6 +15,7 @@ import { acceptsLineDash } from "./ruleLineGeometry";
 import { acceptsShapeBlur } from "./shapeBlur";
 import { acceptsTextShadowOffsets } from "./textEffects";
 import { acceptsTextGradient } from "./textGradient";
+import { isTextRing } from "./textRing";
 
 // Estos dos distintivos tienen un contorno simple que puede pintar el degradado completo.
 export const badgeGradientStyles = ["plain", "badgeSquare"] as const satisfies readonly LayerData["style"][];
@@ -174,6 +175,39 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   ) {
     const { qrDotStyle: _qd, qrLogoAssetId: _qa, qrLogoSize: _qs, qrLogoShape: _qh, qrLogoFit: _qf, ...rest } = { ...item.design, ...design };
     design = rest;
+  }
+  // Al cambiar de textRing a otro estilo de texto o capa, limpia textRingUprightBottom para mantener válido el documento.
+  if (item.design?.textRingUprightBottom !== undefined && patch.design?.textRingUprightBottom === undefined && !isTextRing(target)) {
+    const { textRingUprightBottom: _ring, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  // Al cambiar entre tipos de gráfica paramétrica, limpia campos exclusivos del tipo anterior.
+  if (target.kind === "graphic" && !target.assetId && isChartStyle(target.style)) {
+    const base = { ...item.design, ...design };
+    let changed = false;
+    if (base.chartOrientation !== undefined && patch.design?.chartOrientation === undefined && target.style !== "barChart") {
+      delete base.chartOrientation;
+      changed = true;
+    }
+    if (base.patternFill !== undefined && patch.design?.patternFill === undefined && target.style !== "barChart") {
+      delete base.patternFill;
+      changed = true;
+    }
+    if (base.chartShowPeaks !== undefined && patch.design?.chartShowPeaks === undefined && target.style !== "sparkline") {
+      delete base.chartShowPeaks;
+      changed = true;
+    }
+    if ((base.chartCenterText !== undefined || base.chartCenterSubtext !== undefined) && target.style !== "donutChart") {
+      if (patch.design?.chartCenterText === undefined) {
+        delete base.chartCenterText;
+        changed = true;
+      }
+      if (patch.design?.chartCenterSubtext === undefined) {
+        delete base.chartCenterSubtext;
+        changed = true;
+      }
+    }
+    if (changed) design = base;
   }
   return design;
 }

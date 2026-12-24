@@ -17,7 +17,7 @@ const omittedEnumFields = new Set(["style", "font"]);
 // Umbral en caracteres para conservar notas breves completas (como "Es solo el dibujo. El texto va en otra capa.")
 // y reducir párrafos largos a su primera oración en modo compacto.
 const maxFullCompactNoteLength = 70;
-const paletteSummaryNote = `${paletteColorLimits.min}–${paletteColorLimits.max} hex y ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes (o null).`;
+const paletteSummaryNote = `${paletteColorLimits.min}–${paletteColorLimits.max} hex, ${paletteFontLimits.min}–${paletteFontLimits.max} fuentes/null.`;
 // Formas cuyo nombre ya describe su función; sus notas detalladas siguen disponibles en `recurso` y modo completo.
 const selfExplanatoryCompactNotes = new Set([
   "frame", "ovalFrame", "photoCorners", "spotlight", "speedLines", "polaroidFrame", "progressBar", "ratingStars", "blobWave",
@@ -492,7 +492,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
     const redundantOpNotes = new Set(["rotate", "transform-layers", "fit-container"]);
     const compactNote = typeof variant.description === "string" && !redundantOpNotes.has(opName)
       ? (opName === "anchor"
-        ? "Ancla a to (outside/inside/edge, word/match/line/zone, fitWidth)."
+        ? "Ancla a to (word/line/zone, fitWidth)."
         : compactStyleNote(variant.description))
       : undefined;
     operations[opName] = {
@@ -545,7 +545,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
   }
 
   return {
-    note: "Compacto (i:=entero, factores=0..1).",
+    note: "i:=entero; 0..1.",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),

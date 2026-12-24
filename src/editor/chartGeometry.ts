@@ -5,6 +5,7 @@ import {
   chartValueFormatOptions,
   defaultChartRefColor,
   effectiveChartLabels,
+  extendedChartFieldError,
   firstChartDesignField,
   formatChartValue,
   resolveChartItemSolidColor,
@@ -17,6 +18,7 @@ import {
 import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { sparklinePeakBand } from "./sparklinePeaks";
 
 /**
  * Geometría pura y validación para las gráficas paramétricas de datos (`barChart` y `sparkline`).
@@ -386,12 +388,13 @@ export function sparklineGeometry(
     strokeWidth,
     showValues || hasLabels ? Math.min(w * 0.16, Math.max(Math.min(w * 0.08, slotWidth * 0.36), maxEdgeHalf)) : 0,
   );
-  const padTop = Math.max(dotRadius + 4, strokeWidth) + valueBand;
-  const padBottom = Math.max(dotRadius + 6, strokeWidth + 2) + labelBand;
+  const peakBand = sparklinePeakBand(Boolean(item.design?.chartShowPeaks), showValues, h, dotRadius, customFontSize);
+  const padTop = Math.max(dotRadius + 4, strokeWidth) + valueBand + peakBand;
+  const padBottom = Math.max(dotRadius + 6, strokeWidth + 2) + labelBand + peakBand;
   const plotW = Math.max(1, w - padX * 2);
   const plotH = Math.max(1, h - padTop - padBottom);
   const bottomY = padTop + plotH;
-  const labelY = bottomY + labelGap;
+  const labelY = bottomY + labelGap + peakBand;
   const highlightIndex = item.design?.chartHighlightIndex;
 
   const points: SparklinePoint[] = values.map((value, index) => {
@@ -531,15 +534,9 @@ export function validateChartDesign(
     });
     return;
   }
-  const refField = design.chartRefValue !== undefined ? "chartRefValue"
-    : design.chartRefLabel !== undefined ? "chartRefLabel"
-    : design.chartRefColor !== undefined ? "chartRefColor" : null;
-  if (refField && isDonutChartStyle(item.style)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["layers", index, "design", refField],
-      message: "La línea de referencia horizontal solo se admite en barChart y sparkline",
-    });
+  const extendedError = extendedChartFieldError(item.style, design);
+  if (extendedError) {
+    ctx.addIssue({ code: "custom", path: ["layers", index, "design", extendedError.field], message: extendedError.message });
     return;
   }
   if (design.chartHighlightIndex !== undefined) {

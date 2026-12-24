@@ -4,7 +4,7 @@ import type { Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import type { CurvedGlyph, CurvedLine, CurvedTextLayout, CurvedWord } from "./curvedTextLayout";
 import { curvePointAtAngle, rotatedGlyphBounds, unionBounds } from "./textCurve";
-import { textRingStartAngle } from "./textRing";
+import { isTextRingUprightBottom, textRingStartAngle } from "./textRing";
 import { canvasFontSpec } from "./typography";
 import { resolveWordStyles } from "./wordStyles";
 
@@ -67,6 +67,7 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
   const tracking = (item.design?.tracking ?? 0) / 100;
   const leading = item.design?.leading ?? defaultLineHeight;
   const startAngleRad = (textRingStartAngle(item.design) * Math.PI) / 180;
+  const uprightBottom = isTextRingUprightBottom(item.design);
   const runs = ringRuns(item);
   const largest = runs.reduce((size, run) => Math.max(size, run.requestedSize), item.fontSize);
   ringMeasuring ??= document.createElement("canvas").getContext("2d")!;
@@ -176,9 +177,14 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
 
     // Coloca el punto inicial en `startAngleRad` (0° arriba al centro, avanzando en sentido horario).
     let cursorPhi = startAngleRad;
-    const glyphs: CurvedGlyph[] = [];
-    const words: CurvedWord[] = [];
-    const allGlyphBoxes: Bounds[] = [];
+    type PlacedSlot = {
+      piece: Extract<MeasuredPiece, { kind: "word" }>;
+      startPhi: number;
+      endPhi: number;
+      spanLength: number;
+      isBottom: boolean;
+    };
+    const placedSlots: PlacedSlot[] = [];
 
     for (const piece of pieces) {
       if (piece.kind === "space") {
@@ -186,16 +192,87 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
         continue;
       }
       const wordStartPhi = cursorPhi;
+      let spanLength = 0;
+      for (const glyph of piece.chars) {
+        const stepAdvance = glyph.advance + extraPerChar;
+        spanLength += stepAdvance;
+        cursorPhi += stepAdvance / baselineRadius;
+      }
+      const wordEndPhi = cursorPhi;
+      const wordMidPhi = (wordStartPhi + wordEndPhi) / 2;
+      // Las palabras cuyo centro cae en la mitad inferior (cos < -0.08, aprox. 95°..265°) se orientan derechas si se activó uprightBottom.
+      const isBottom = uprightBottom && Math.cos(wordMidPhi) < -0.08;
+      placedSlots.push({ piece, startPhi: wordStartPhi, endPhi: wordEndPhi, spanLength, isBottom });
+    }
+
+    // Cuando un bloque contiguo de palabras queda en la mitad inferior con lectura derecha,
+    // reordena sus ranuras de izquierda a derecha dentro del mismo tramo angular para que la frase no se lea al revés.
+    // Los separadores simbólicos (p. ej. •, ★, ·) en los extremos de la corrida se dejan fijos para no juntarlos con otro separador.
+    if (uprightBottom) {
+      const isSeparatorToken = (text: string) => !/[\p{L}\p{N}]/u.test(text);
+      let i = 0;
+      while (i < placedSlots.length) {
+        if (!placedSlots[i].isBottom) {
+          i += 1;
+          continue;
+        }
+        let j = i;
+        while (j + 1 < placedSlots.length && placedSlots[j + 1].isBottom) j += 1;
+        let startIdx = i;
+        let endIdx = j;
+        while (startIdx < endIdx && isSeparatorToken(placedSlots[startIdx].piece.run.text)) startIdx += 1;
+        while (endIdx > startIdx && isSeparatorToken(placedSlots[endIdx].piece.run.text)) endIdx -= 1;
+        if (endIdx > startIdx) {
+          const runSlots = placedSlots.slice(startIdx, endIdx + 1);
+          const totalRunStart = runSlots[0].startPhi;
+          const totalRunEnd = runSlots[runSlots.length - 1].endPhi;
+          const totalWordsRad = runSlots.reduce((sum, s) => sum + (s.endPhi - s.startPhi), 0);
+          const gapRad = Math.max(0, (totalRunEnd - totalRunStart - totalWordsRad) / (runSlots.length - 1));
+          // El primer slot en sentido horario está más a la derecha en la mitad inferior; al invertir
+          // sus posiciones angulares, la primera palabra queda a la izquierda y se lee naturalmente.
+          let phiCursor = totalRunEnd;
+          for (let k = 0; k < runSlots.length; k += 1) {
+            const slot = runSlots[k];
+            const widthRad = slot.endPhi - slot.startPhi;
+            slot.endPhi = phiCursor;
+            slot.startPhi = phiCursor - widthRad;
+            phiCursor = slot.startPhi - gapRad;
+          }
+        }
+        i = j + 1;
+      }
+    }
+
+    const glyphs: CurvedGlyph[] = [];
+    const words: CurvedWord[] = [];
+    const allGlyphBoxes: Bounds[] = [];
+    // Radio medio de las letras superiores para alinear visualmente la mitad inferior derecha al mismo anillo.
+    const bandCenterRadius = baselineRadius + (maxAscent - maxDescent) / 2;
+
+    for (const slot of placedSlots) {
+      const { piece, startPhi: wordStartPhi, endPhi: wordEndPhi, isBottom } = slot;
       const wordBoxes: Bounds[] = [];
       const samplePoints: Array<{ x: number; y: number }> = [];
       let wordAscent = 0;
       let wordDescent = 0;
+      // En modo normal avanza de startPhi → endPhi (horario); en mitad inferior derecha avanza de endPhi → startPhi (izquierda a derecha).
+      let phi = isBottom ? wordEndPhi : wordStartPhi;
 
       for (const glyph of piece.chars) {
         const stepAdvance = glyph.advance + extraPerChar;
         const deltaPhi = stepAdvance / baselineRadius;
-        const midPhi = cursorPhi + deltaPhi / 2;
-        const pos = curvePointAtAngle(cx, cy, baselineRadius, midPhi, true);
+        const midPhi = isBottom ? phi - deltaPhi / 2 : phi + deltaPhi / 2;
+        const pos = isBottom
+          // Desplaza la línea base hacia afuera en la mitad inferior para centrar la letra en el mismo círculo medio.
+          ? (() => {
+            const outerR = bandCenterRadius + (glyph.ascent - glyph.descent) / 2;
+            return {
+              x: cx + outerR * Math.sin(midPhi),
+              y: cy - outerR * Math.cos(midPhi),
+              rotation: midPhi - Math.PI,
+            };
+          })()
+          : curvePointAtAngle(cx, cy, baselineRadius, midPhi, true);
         const box = rotatedGlyphBounds(pos.x, pos.y, glyph.advance, glyph.ascent, glyph.descent, pos.rotation);
         wordBoxes.push(box);
         allGlyphBoxes.push(box);
@@ -221,10 +298,9 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
           fontSize: piece.fontSize,
           ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
         });
-        cursorPhi += deltaPhi;
+        phi = isBottom ? phi - deltaPhi : phi + deltaPhi;
       }
 
-      const wordEndPhi = cursorPhi;
       const midShift = (wordAscent - wordDescent) / 2;
       words.push({
         index: piece.run.index,
@@ -241,7 +317,7 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
         bounds: unionBounds(wordBoxes),
         startPhi: wordStartPhi,
         endPhi: wordEndPhi,
-        midRadius: baselineRadius + midShift,
+        midRadius: isBottom ? bandCenterRadius : baselineRadius + midShift,
         bandHeight: Math.max(piece.fontSize, wordAscent + wordDescent),
         centerX: cx,
         centerY: cy,

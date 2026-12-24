@@ -5,7 +5,7 @@ import type { LayerData } from "./model";
  * Acabados de color que una foto puede guardar en `design.photoFilter`.
  * "none" (o ausente) conserva los colores originales de la imagen.
  */
-export const photoFilters = ["none", "bw", "warm", "cool", "contrast", "duotone"] as const;
+export const photoFilters = ["none", "bw", "warm", "cool", "contrast", "duotone", "risograph"] as const;
 export type PhotoFilter = (typeof photoFilters)[number];
 
 /** Etiquetas visibles para el selector de acabado fotográfico en el inspector. */
@@ -16,6 +16,7 @@ export const photoFilterLabels: Record<PhotoFilter, string> = {
   cool: "Frío",
   contrast: "Alto contraste",
   duotone: "Duotono",
+  risograph: "Risografía (semitono)",
 };
 
 /** Rango de intensidad del acabado fotográfico (`photoFilter`), de 0 (sin efecto) a 1 (efecto completo). */

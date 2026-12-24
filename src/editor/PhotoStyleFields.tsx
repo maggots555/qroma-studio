@@ -53,8 +53,8 @@ export function PhotoStyleFields({
               design: {
                 ...design,
                 photoFilter: next,
-                ...(next === "duotone" && !design?.photoOverlayColor && { photoOverlayColor: defaultDuotoneDark }),
-                ...(next === "duotone" && !design?.endColor && { endColor: defaultDuotoneLight }),
+                ...((next === "duotone" || next === "risograph") && !design?.photoOverlayColor && { photoOverlayColor: defaultDuotoneDark }),
+                ...((next === "duotone" || next === "risograph") && !design?.endColor && { endColor: defaultDuotoneLight }),
               },
             });
           }}

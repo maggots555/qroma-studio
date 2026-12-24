@@ -141,6 +141,9 @@ test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño
   const includedSizes = [
     "323 × 584 px",
     "1080 × 1080 px",
+    "1080 × 1350 px",
+    "1080 × 1520 px",
+    "1080 × 1920 px",
     "1200 × 450 px",
     "1200 × 1010 px",
   ];
@@ -152,6 +155,11 @@ test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño
   const square = page.getByRole("region", { name: "1080 × 1080 px", exact: true });
   await expect(square.getByRole("heading", { level: 3 })).toHaveText([
     "Frecuencia Studio",
+    "Meme antes y después",
+    "Meme cara a cara",
+    "Meme con viñeta",
+    "Meme del cable",
+    "Meme expectativa vs realidad",
     "Promoción · Laptop",
   ]);
   await page.screenshot({ path: info.outputPath("plantillas-por-tamano.png") });
@@ -232,7 +240,7 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   const left = square.getByRole("button", { name: "Retroceder en 1080 × 1080 px" });
   await expect(imported).toBeVisible();
   const names = await square.getByRole("heading", { level: 3 }).allTextContents();
-  expect(names).toHaveLength(6);
+  expect(names).toHaveLength(11);
   // Las muestras pueden quedar fechadas en milisegundos distintos. Las flechas siguen el orden visible.
   const [firstName, secondName] = names;
   const firstButton = square.getByRole("button", { name: "Vista previa de " + firstName, exact: true });
@@ -243,10 +251,26 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   await page.screenshot({ path: info.outputPath("galeria-escritorio.png"), animations: "disabled" });
 
   await expect(left).toBeDisabled();
-  await right.click();
-  await expect(left).toBeEnabled();
+  // Espera a que termine cada desplazamiento suave antes de pulsar otra vez para recorrer las 11 tarjetas de punta a punta.
+  const waitScrollSettle = async () => {
+    let last = -1;
+    await expect.poll(async () => {
+      const current = await rail.evaluate((el) => Math.round(el.scrollLeft));
+      const settled = current === last;
+      last = current;
+      return settled;
+    }, { intervals: [120, 120, 120, 120] }).toBe(true);
+  };
+  for (let step = 0; step < 8 && (await right.isEnabled()); step += 1) {
+    await right.click();
+    await waitScrollSettle();
+    await expect(left).toBeEnabled();
+  }
   await expect(right).toBeDisabled();
-  await left.click();
+  for (let step = 0; step < 8 && (await left.isEnabled()); step += 1) {
+    await left.click();
+    await waitScrollSettle();
+  }
   await expect(left).toBeDisabled();
 
   // El teclado selecciona otra miniatura y el detalle recorre la misma fila sin cambiar de medida.
@@ -258,10 +282,10 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   let detail = page.getByRole("dialog", { name: firstName });
   await expect(detail.locator(".preview-art canvas")).toBeVisible();
   await page.screenshot({ path: info.outputPath("galeria-detalle.png"), animations: "disabled" });
-  await expect(detail.getByRole("status")).toHaveText(firstName + ", 1 de 6");
+  await expect(detail.getByRole("status")).toHaveText(firstName + ", 1 de 11");
   await detail.getByRole("button", { name: "Plantilla siguiente" }).click();
   detail = page.getByRole("dialog", { name: secondName });
-  await expect(detail.getByRole("status")).toHaveText(secondName + ", 2 de 6");
+  await expect(detail.getByRole("status")).toHaveText(secondName + ", 2 de 11");
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("dialog", { name: firstName })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -365,21 +389,28 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
   const names = square.getByRole("heading", { level: 3 });
   const studioName = "Frecuencia Studio";
   const promoName = "Promoción · Laptop";
-  await expect(names).toHaveText([laptop, monitor, ssd, studioName, promoName]);
+  const memes = [
+    "Meme antes y después",
+    "Meme cara a cara",
+    "Meme con viñeta",
+    "Meme del cable",
+    "Meme expectativa vs realidad",
+  ];
+  await expect(names).toHaveText([laptop, monitor, ssd, studioName, ...memes, promoName]);
   await order.click();
   await expect(order).toHaveAttribute("aria-pressed", "true");
   const moving = square.getByRole("article").filter({ has: page.getByRole("heading", { name: promoName, exact: true }) });
   const destination = square.getByRole("article").filter({ has: page.getByRole("heading", { name: monitor, exact: true }) });
 
   // La tarjeta llega a la posición de destino cuando ambas están en el mismo tamaño.
+  // Amplía el alto para mantener ambos grupos y las 10 tarjetas visibles sin desplazamiento automático durante el arrastre.
+  await page.setViewportSize({ width: 1440, height: 2400 });
   const handle = moving.getByTitle("Arrastrar para mover");
   await handle.dragTo(destination);
-  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName]);
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes]);
   await expect(page.getByText("Orden guardado en este navegador.", { exact: false })).toBeVisible();
-  // Mantén ambos grupos a la vista para que el desplazamiento automático no cambie la tarjeta que se arrastra.
-  await page.setViewportSize({ width: 1440, height: 1600 });
   await handle.dragTo(compact.getByRole("article").first());
-  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName]);
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes]);
   await expect(compact.getByRole("heading", { level: 3 })).toHaveText(["Venta de equipos"]);
   await expect(page.getByText(`Se movió «${promoName}». Orden guardado en este navegador.`, { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 920 });
@@ -394,15 +425,15 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
   await square.getByRole("button", { name: "Adelantar " + ssd, exact: true }).press("Enter");
   await expect(names).toHaveText([laptop, ssd, monitor]);
   await search.clear();
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
 
   await page.reload();
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Galería", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
   await cards.click();
   await expect(order).toHaveAttribute("aria-pressed", "false");
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
 });
 
 test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la composición", async ({ page, browser, baseURL }) => {
@@ -504,7 +535,7 @@ test("crea un anuncio de tecnología y conserva sus diseños al reabrir y compar
   await inspector.getByLabel("Grosor del patrón").press("End");
 
   await tools.getByRole("button", { name: "Imagen", exact: true }).click();
-  const sample = inspector.getByLabel("Imagen de muestra");
+  const sample = inspector.getByRole("combobox", { name: "Imagen de muestra" });
   // Comprueba que el selector sigue ofreciendo las fotos anteriores y que carga los recortes de energía.
   for (const id of [
     "studio-headphones", "studio-mini-pc", "studio-monitor", "studio-keyboard", "studio-ssd",
@@ -743,7 +774,7 @@ test("amplía un anuncio con equipos, colores separados y estilos de texto", asy
   await expect(inspector.getByLabel("Contenido")).toHaveValue("SSD 2 TB\nUSB-C");
 
   await tools.getByRole("button", { name: "Imagen", exact: true }).click();
-  await inspector.getByLabel("Imagen de muestra").selectOption({ label: "SSD interno SATA" });
+  await inspector.getByRole("combobox", { name: "Imagen de muestra" }).selectOption({ label: "SSD interno SATA" });
   await expect(inspector.locator(".asset-card img")).toBeVisible();
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
@@ -1192,7 +1223,7 @@ test("duplica una plantilla con la misma composición y guarda sus cambios por s
   await page.getByRole("button", { name: "Reemplazar imagen" }).click();
   await (await picker).setFiles("public/assets/headphones.webp");
   // El selector queda vacío cuando la capa ya usa el archivo subido en lugar de la colección.
-  await expect(page.getByLabel("Imagen de muestra")).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Imagen de muestra" })).toHaveValue("");
   await price.click();
   await content.fill("$1,999");
   await expect(saved).toBeVisible();
@@ -2131,7 +2162,8 @@ test("ajusta y centra el lienzo después de cambiar el zoom", async ({ page }) =
   await page.setViewportSize({ width: 390, height: 920 });
   await page.goto("/editor/");
   await openCurrentEditor(page);
-  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  // En móvil (390 px) la barra compacta el estado a un botón con ícono y aria-label «Guardado local».
+  await expect(page.getByRole("button", { name: "Guardado local", exact: true })).toBeVisible();
 
   const fit = page.getByRole("button", { name: "Ajustar lienzo", exact: true });
   const viewport = page.locator(".workspace .viewport");
@@ -3674,7 +3706,7 @@ test("muestra avisos y muestras del acuerdo visual, fotos del kit en el inspecto
 
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Foto", exact: true }).click();
-  const imageSelect = inspector.getByLabel("Imagen de muestra");
+  const imageSelect = inspector.getByRole("combobox", { name: "Imagen de muestra" });
   await imageSelect.selectOption({ label: "afiche-propio" });
   await expect(inspector.locator(".asset-card img")).toBeVisible();
 });
@@ -3698,7 +3730,7 @@ test("edita acabado y velo en foto, alineación vertical, rectángulo redondeado
   // 1. Foto con acabado blanco y negro y velo de color al 45 %.
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Foto", exact: true }).click();
-  await inspector.getByLabel("Imagen de muestra").selectOption("studio-laptop");
+  await inspector.getByRole("combobox", { name: "Imagen de muestra" }).selectOption("studio-laptop");
   await inspector.getByLabel("Acabado de color").selectOption("bw");
   await expect(inspector.getByLabel("Acabado de color")).toHaveValue("bw");
   const overlaySlider = inspector.getByRole("slider", { name: "Velo de color" });
@@ -3718,6 +3750,9 @@ test("edita acabado y velo en foto, alineación vertical, rectángulo redondeado
   await expect(inspector.getByLabel("Color del borde")).toBeVisible();
   await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("star");
   await expect(inspector.getByRole("slider", { name: "Esquinas redondeadas" })).toHaveCount(0);
+  // Estrella es una forma rellena y ahora admite borde cómic; el borde se oculta al pasar a un trazo abierto.
+  await expect(inspector.getByRole("slider", { name: "Grosor del borde" })).toHaveCount(1);
+  await inspector.getByRole("combobox", { name: "Diseño" }).selectOption("underline");
   await expect(inspector.getByRole("slider", { name: "Grosor del borde" })).toHaveCount(0);
 
   // 3. Texto con alineación vertical abajo.
@@ -3774,7 +3809,7 @@ test("configura borde sticker en foto, fuentes Anton y Bangers, resaltado por re
   // 1. Foto con borde sticker configurable.
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Foto", exact: true }).click();
-  await inspector.getByLabel("Imagen de muestra").selectOption("studio-bateria-hinchada");
+  await inspector.getByRole("combobox", { name: "Imagen de muestra" }).selectOption("studio-bateria-hinchada");
   const stickerSlider = inspector.getByRole("slider", { name: "Borde sticker" });
   await stickerSlider.fill("12");
   await expect(stickerSlider).toHaveValue("12");
@@ -3831,7 +3866,7 @@ test("voltea una foto horizontalmente y ancla un texto dentro del cuerpo de un g
   // 1. Foto con la casilla Voltear horizontalmente (design.flip).
   await layers.getByRole("button", { name: "Añadir capa" }).click();
   await layers.getByRole("button", { name: "Foto", exact: true }).click();
-  await inspector.getByLabel("Imagen de muestra").selectOption("studio-perrito-mirada-lateral");
+  await inspector.getByRole("combobox", { name: "Imagen de muestra" }).selectOption("studio-perrito-mirada-lateral");
   const flipCheckbox = inspector.getByLabel("Voltear horizontalmente");
   await expect(flipCheckbox).not.toBeChecked();
   await flipCheckbox.check();
@@ -4017,7 +4052,7 @@ test("aplica borde cómic en círculo relleno y ajusta un globo de pensamiento a
   const clipSelect = inspector.getByLabel("Recortar en marco", { exact: true });
   await expect(clipSelect).toBeVisible();
   await clipSelect.selectOption({ label: "Viñeta cómic" });
-  await expect(inspector.getByText(/Solo se muestra la parte que cae dentro del borde interior/)).toBeVisible();
+  await expect(inspector.getByText(/Solo se muestra la parte que cae dentro de las letras o el borde interior/)).toBeVisible();
 
   // Al cambiar el estilo de "Viñeta cómic" a una pincelada sin marco, el recorte de Círculo se libera automáticamente.
   await layers.getByRole("button", { name: "Viñeta cómic", exact: true }).click();

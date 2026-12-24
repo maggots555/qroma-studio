@@ -151,6 +151,9 @@ export function paintedColors(item: LayerData): string[] {
     if (isDimensionLineStyle(item.style) && item.text.trim()) {
       add(item.ink);
     }
+    if (item.style === "ticket" && item.design?.symbolColor) {
+      add(item.design.symbolColor);
+    }
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
       add(item.design?.badgeBorderEndColor);

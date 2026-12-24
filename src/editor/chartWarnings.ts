@@ -1,6 +1,7 @@
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
+import { horizontalBarChartGeometry, isHorizontalBarChart } from "./horizontalBarChart";
 import type { LayerData, TemplateDocument } from "./model";
 
 /**
@@ -81,6 +82,63 @@ export function chartInternalWarningsForLayer(item: LayerData, index: number): C
   const warnings: ChartInternalWarning[] = [];
   const entries: TextEntry[] = [];
   let refLine: { y: number; label: string; labelX: number; labelY: number; pillWidth: number; pillHeight: number } | null = null;
+
+  if (isBarChartStyle(item.style) && isHorizontalBarChart(item)) {
+    const geo = horizontalBarChartGeometry(item);
+    const valH = geo.valueFontSize * 1.2;
+    const lblH = geo.labelFontSize * 1.2;
+    const refPill: ChartBox | null = geo.refLine && geo.refLine.label
+      ? { x: geo.refLine.labelX, y: geo.refLine.labelY, width: geo.refLine.pillWidth, height: geo.refLine.pillHeight }
+      : null;
+    for (const bar of geo.bars) {
+      if (geo.showValues && bar.valueText) {
+        const naturalWidth = measureWidth(bar.valueText, geo.valueFontSize, true);
+        const box: ChartBox = { x: bar.valueX, y: bar.centerY - valH / 2, width: Math.min(bar.valueBoxWidth, naturalWidth), height: valH };
+        if (refPill) {
+          const overlap = chartOverlapSize(refPill, box);
+          if (overlap.width >= minOverlapPx && overlap.height >= minOverlapPx) {
+            warnings.push({
+              layer: item.name,
+              index,
+              code: "CHART_REF_LABEL_OVERLAP",
+              label: geo.refLine!.label,
+              target: bar.valueText,
+              targetKind: "value",
+              overlapPx: { width: round1(overlap.width), height: round1(overlap.height) },
+            });
+          }
+        }
+        // Avisa también cuando la línea vertical punteada de referencia atraviesa el valor numérico de una barra.
+        if (geo.refLine && geo.refLine.x > box.x + 1 && geo.refLine.x < box.x + box.width - 1) {
+          warnings.push({
+            layer: item.name,
+            index,
+            code: "CHART_REF_LINE_VALUE_OVERLAP",
+            severity: "info",
+            target: bar.valueText,
+          });
+        }
+      }
+      if (geo.hasLabels && bar.label && refPill) {
+        const naturalWidth = measureWidth(bar.label, geo.labelFontSize, true);
+        const w = Math.min(geo.labelColumnWidth, naturalWidth);
+        const box: ChartBox = { x: geo.labelColumnWidth - w, y: bar.centerY - lblH / 2, width: w, height: lblH };
+        const overlap = chartOverlapSize(refPill, box);
+        if (overlap.width >= minOverlapPx && overlap.height >= minOverlapPx) {
+          warnings.push({
+            layer: item.name,
+            index,
+            code: "CHART_REF_LABEL_OVERLAP",
+            label: geo.refLine!.label,
+            target: bar.label,
+            targetKind: "axisLabel",
+            overlapPx: { width: round1(overlap.width), height: round1(overlap.height) },
+          });
+        }
+      }
+    }
+    return warnings;
+  }
 
   if (isBarChartStyle(item.style)) {
     const geo = barChartGeometry(item);

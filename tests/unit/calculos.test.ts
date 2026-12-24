@@ -598,7 +598,7 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   });
   assert.equal(invalidOverlay.success, false);
   assert.equal(invalidOverlay.error?.issues[0]?.path.at(-1), "photoOverlayColor");
-  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast", "duotone"]);
+  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast", "duotone", "risograph"]);
   assert.deepEqual(documentContract().design.verticalAlign, ["top", "middle", "bottom"]);
   assert.equal(exportFileName("Cartel", "png"), "Cartel.png");
   assert.equal(exportFileName("Cartel", "jpeg"), "Cartel.jpg");

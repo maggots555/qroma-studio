@@ -392,7 +392,7 @@ export function PhotoLayer({
     filter ?? "none",
     `${tone.filterIntensity}:${tone.brightness}:${tone.contrast}:${tone.saturation}`,
     overlay ? `${overlay.fill}@${overlay.opacity}` : "no-overlay",
-    duotone ? `${duotone.dark}->${duotone.light}@${duotone.intensity ?? 1}` : "no-duotone",
+    duotone ? `${duotone.mode ?? "duotone"}:${duotone.dark}->${duotone.light}@${duotone.intensity ?? 1}:${duotone.density ?? ""}:${duotone.angle ?? ""}` : "no-duotone",
   ].join("|");
   const [loaded, set] = useState<{ key: string; image: Bitmap | null } | null>(
     null,

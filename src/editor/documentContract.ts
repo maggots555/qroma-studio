@@ -153,6 +153,7 @@ function designContract(shape: Record<string, Readable>) {
   let qrLogoShape: string[] | null = null;
   let qrLogoFit: string[] | null = null;
   let chartFormat: string[] | null = null;
+  let chartOrientation: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -171,6 +172,7 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "qrLogoShape") qrLogoShape = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "qrLogoFit") qrLogoFit = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "chartFormat") chartFormat = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "chartOrientation") chartOrientation = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else if (inner.type === "array" && inner.element) {
       const elem = open(inner.element);
@@ -180,11 +182,11 @@ function designContract(shape: Record<string, Readable>) {
     }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR o el formato de gráfica.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato o la orientación de gráfica.");
   }
   return {
-    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, booleans,
+    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, booleans,
     fields: Object.keys(shape),
   };
 }

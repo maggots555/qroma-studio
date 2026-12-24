@@ -14,8 +14,10 @@ import {
   isSparklineStyle,
   parseChartValuesInput,
 } from "./chartGeometry";
+import { donutCenterSubtextMaxLength, donutCenterTextMaxLength } from "./chartExtras";
 import { defaultGradientEnd, designLimits } from "./designs";
 import { defaultDonutThickness } from "./donutChartGeometry";
+import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
 import type { LayerData, PaletteAgreement } from "./model";
 
 /**
@@ -135,17 +137,92 @@ export function ChartFields({
         onPick={(nextTrack) => change({ design: { ...design, trackColor: nextTrack } })}
       />
       {isBar && (
-        <DesignRange
-          label="Esquinas redondeadas"
-          min={0}
-          max={designLimits.frameCut.max}
-          value={design?.frameCut ?? defaultBarChartCut}
-          unit=" %"
-          onChange={(frameCut) => change({ design: { ...design, frameCut } })}
-        />
+        <>
+          <label>
+            Orientación
+            <select
+              aria-label="Orientación de la gráfica"
+              value={design?.chartOrientation ?? "vertical"}
+              onChange={(event) => {
+                const next = event.target.value as ChartOrientation;
+                const { chartOrientation: _drop, ...rest } = design ?? {};
+                change({
+                  design: next === "vertical"
+                    ? (Object.keys(rest).length ? rest : undefined)
+                    : { ...rest, chartOrientation: next },
+                });
+              }}
+            >
+              {chartOrientations.map((opt) => (
+                <option key={opt} value={opt}>{chartOrientationLabels[opt]}</option>
+              ))}
+            </select>
+          </label>
+          <DesignRange
+            label="Esquinas redondeadas"
+            min={0}
+            max={designLimits.frameCut.max}
+            value={design?.frameCut ?? defaultBarChartCut}
+            unit=" %"
+            onChange={(frameCut) => change({ design: { ...design, frameCut } })}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.patternFill)}
+              onChange={(event) => {
+                const { patternFill: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, patternFill: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Rayado diagonal en barras
+          </label>
+        </>
       )}
       {isDonut && (
         <>
+          <label>
+            Texto central
+            <input
+              type="text"
+              aria-label="Texto central de la dona"
+              maxLength={donutCenterTextMaxLength}
+              value={design?.chartCenterText ?? ""}
+              placeholder="67 %"
+              onChange={(event) => {
+                const next = event.target.value;
+                const { chartCenterText: _drop, ...rest } = design ?? {};
+                change({
+                  design: next
+                    ? { ...rest, chartCenterText: next }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+          </label>
+          <label>
+            Subtítulo central
+            <input
+              type="text"
+              aria-label="Subtítulo central de la dona"
+              maxLength={donutCenterSubtextMaxLength}
+              value={design?.chartCenterSubtext ?? ""}
+              placeholder="del día"
+              onChange={(event) => {
+                const next = event.target.value;
+                const { chartCenterSubtext: _drop, ...rest } = design ?? {};
+                change({
+                  design: next
+                    ? { ...rest, chartCenterSubtext: next }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+          </label>
           <DesignRange
             label="Grosor del anillo"
             min={8}
@@ -197,6 +274,21 @@ export function ChartFields({
               onChange={(event) => change({ design: { ...design, chartSmooth: event.target.checked } })}
             />
             Curva suave
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.chartShowPeaks)}
+              onChange={(event) => {
+                const { chartShowPeaks: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, chartShowPeaks: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Destacar pico y mínimo
           </label>
         </>
       )}
