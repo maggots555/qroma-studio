@@ -1,10 +1,9 @@
 import { useState, type DragEvent } from "react";
-import { Archive, ArchiveRestore, ArrowDown, ArrowDownUp, ArrowUp, Copy, Eye, FileUp, FolderOpen, GripVertical, Images, LayoutGrid, Pencil, Plus, Presentation, Sparkles, Trash2 } from "lucide-react";
-import { DeleteDocumentDialog } from "./DeleteDocumentDialog";
-import { ExportDeckDialog } from "./ExportDeckDialog";
+import { Archive, ArchiveRestore, ArrowDown, ArrowDownUp, ArrowUp, Copy, Eye, FileUp, FolderOpen, GripVertical, Images, LayoutGrid, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { LibraryDialogs } from "./LibraryDialogs";
 import { planDeckExportSlides } from "./exportDeck";
-import { groupDocumentsBySeries } from "./documentSeries";
-import { LibraryGallery, LibraryPreview } from "./LibraryGallery";
+import { groupDocumentsBySeries, type DocumentSeries } from "./documentSeries";
+import { LibraryGallery } from "./LibraryGallery";
 import { LibrarySeriesGroup } from "./LibrarySeriesGroup";
 import { LocalStorageNotice } from "./LocalStorageNotice";
 import { Scene } from "./Scene";
@@ -191,6 +190,7 @@ export function Library({
   onCreate,
   onImport,
   onManage,
+  onUpdateSeries,
   fontsReady,
 }: {
   items: TemplateDocument[];
@@ -204,12 +204,14 @@ export function Library({
   onCreate: () => void;
   onImport: () => void;
   onManage: (doc: TemplateDocument, command: DocumentArchiveAction) => Promise<void>;
+  onUpdateSeries: (doc: TemplateDocument, series: DocumentSeries | undefined) => Promise<TemplateDocument>;
   fontsReady: boolean;
 }) {
   const [filter, setFilter] = useState("Plantillas");
   const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<TemplateDocument>();
   const [exportDeck, setExportDeck] = useState<{ title: string; slides: TemplateDocument[] }>();
+  const [editingSeries, setEditingSeries] = useState<TemplateDocument>();
   const [deleting, setDeleting] = useState<TemplateDocument>();
   const [archiveError, setArchiveError] = useState("");
   const [ordering, setOrdering] = useState(false);
@@ -442,42 +444,36 @@ export function Library({
         showingAi && !search ? "Todavía no hay creaciones con IA." :
         "Sin documentos que coincidan con estos filtros."
       }</p>}
-      {preview && (
-        <LibraryPreview doc={preview} neighbors={previewNeighbors} fontsReady={fontsReady} busy={busy}
-          onSelect={selectPreview} onClose={closePreview}>
-          {archiveError && <p className="archive-error" role="alert">{archiveError}</p>}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              disabled={busy || !fontsReady}
-              onClick={() => {
-                const plan = planDeckExportSlides(preview, showingArchive ? archived : items);
-                setPreview(undefined);
-                setExportDeck({ title: plan.title, slides: plan.slides });
-              }}
-            >
-              <Presentation />
-              PDF / PPTX
-            </button>
-            <DocumentActions
-              doc={preview}
-              {...actions}
-              onOpen={(d) => { setPreview(undefined); onOpen(d); }}
-              onUse={(d) => { setPreview(undefined); onUse(d); }}
-            />
-          </div>
-        </LibraryPreview>
-      )}
-      {exportDeck && (
-        <ExportDeckDialog
-          title={exportDeck.title}
-          slides={exportDeck.slides}
-          onClose={() => setExportDeck(undefined)}
-        />
-      )}
-      {deleting && <DeleteDocumentDialog doc={deleting} busy={busy} error={archiveError}
-        onClose={() => { if (!busy) { setDeleting(undefined); setArchiveError(""); } }}
-        onDelete={(confirmation) => void manage(deleting, { action: "delete", confirmation })} />}
+      <LibraryDialogs
+        preview={preview}
+        previewNeighbors={previewNeighbors}
+        catalogSource={catalogSource}
+        seriesGroups={groupDocumentsBySeries(items).seriesGroups}
+        showingArchive={showingArchive}
+        fontsReady={fontsReady}
+        busy={busy}
+        archiveError={archiveError}
+        exportDeck={exportDeck}
+        editingSeries={editingSeries}
+        deleting={deleting}
+        onSelectPreview={selectPreview}
+        onClosePreview={closePreview}
+        onOpenDeck={setExportDeck}
+        onCloseDeck={() => setExportDeck(undefined)}
+        onEditSeries={setEditingSeries}
+        onCloseSeries={() => setEditingSeries(undefined)}
+        onSaveSeries={async (doc, series) => { await onUpdateSeries(doc, series); }}
+        onCloseDelete={() => { if (!busy) { setDeleting(undefined); setArchiveError(""); } }}
+        onDelete={(confirmation) => deleting && void manage(deleting, { action: "delete", confirmation })}
+        renderPreviewActions={(doc) => (
+          <DocumentActions
+            doc={doc}
+            {...actions}
+            onOpen={(d) => { setPreview(undefined); onOpen(d); }}
+            onUse={(d) => { setPreview(undefined); onUse(d); }}
+          />
+        )}
+      />
     </main>
   );
 }

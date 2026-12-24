@@ -1,0 +1,17 @@
+.series-dialog-form {
+  display: grid;
+  gap: 14px;
+}
+
+.series-dialog-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.series-dialog-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger, #f43f5e);
+}

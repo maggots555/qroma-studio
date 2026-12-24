@@ -6118,6 +6118,103 @@ test("agrupa una serie en Biblioteca y exporta PDF y PowerPoint desde el navegad
   expect(pptxFiles["ppt/media/image2.jpg"]).toBeTruthy();
 });
 
+test("importa un lote de .qroma sin serie agrupándolos, tolera un corrupto y gestiona series en UI", async ({ page }, info) => {
+  /** Crea un paquete `.qroma` mínimo válido en disco sin imágenes externas. */
+  async function writeQroma(fileName: string, doc: TemplateDocument) {
+    const bytes = zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8("{}"),
+    });
+    const fullPath = info.outputPath(fileName);
+    await writeFile(fullPath, bytes);
+    return fullPath;
+  }
+
+  const p1 = await writeQroma("01-guia.qroma", {
+    ...blank("Guía práctica 01", 800, 600, "#141026"),
+    layers: [layer("background", "Fondo", { width: 800, height: 600, color: "#141026" })],
+  });
+  const p2 = await writeQroma("02-guia.qroma", {
+    ...blank("Guía práctica 02", 800, 600, "#faf3e6"),
+    layers: [layer("background", "Fondo", { width: 800, height: 600, color: "#faf3e6" })],
+  });
+  const badPath = info.outputPath("03-dañado.qroma");
+  await writeFile(badPath, new Uint8Array([1, 2, 3, 4]));
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("button", { name: "Importar .qroma" })).toBeVisible();
+
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Importar .qroma" }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles([p1, p2, badPath]);
+
+  const batchDialog = page.getByRole("dialog", { name: "Importar archivos .qroma" });
+  await expect(batchDialog).toBeVisible();
+  await expect(batchDialog).toContainText("03-dañado.qroma");
+  await expect(batchDialog.getByLabel("Nombre de la serie")).toHaveValue("Guía práctica");
+  await batchDialog.getByRole("button", { name: "Importar 2 diseños" }).click();
+  await expect(batchDialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  const seriesCard = page.locator(".library-series-block", { hasText: "Guía práctica" });
+  await expect(seriesCard).toBeVisible();
+  await expect(seriesCard).toContainText("2 láminas");
+
+  // Abre una lámina de la serie y usa SeriesDialog para quitarla de la serie.
+  await seriesCard.getByRole("button", { name: "Vista previa de Guía práctica 02" }).click();
+  await page.getByRole("button", { name: "Serie", exact: true }).click();
+  const seriesDialog = page.getByRole("dialog", { name: "Serie de láminas" });
+  await expect(seriesDialog).toBeVisible();
+  await seriesDialog.getByRole("button", { name: "Quitar de la serie" }).click();
+  await expect(seriesDialog).toBeHidden();
+  await expect(seriesCard).toContainText("1 lámina");
+});
+
+test("duplicar una plantilla guardada sin serie agrupa ambas láminas automáticamente", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Carrusel Tip 01", 800, 600, "#141026"),
+    id: "punto-5-original",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 800, height: 600, color: "#141026" }),
+      layer("text", "Título", { x: 80, y: 200, width: 640, height: 120, text: "Tip 1", ink: "#faf3e6", fontSize: 64, bold: true }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Carrusel Tip 01" }).click();
+  await page.getByRole("dialog", { name: "Carrusel Tip 01" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Carrusel Tip 01");
+
+  await page.getByRole("button", { name: "Duplicar como nueva lámina" }).click();
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Carrusel Tip 02");
+  await saveCurrentTemplate(page);
+
+  await page.getByRole("navigation", { name: "Navegación principal" }).getByRole("button", { name: "Biblioteca" }).click();
+  const group = page.locator(".library-series-block", { hasText: "Carrusel Tip" });
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("2 láminas");
+});
+
 
 
 

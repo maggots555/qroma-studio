@@ -21,7 +21,6 @@ import {
   documents,
   share,
   storePhoto,
-  stageImport,
 } from "./storage";
 import { loadCanvasFonts } from "./fonts";
 import { publicUrl } from "./publicUrl";
@@ -67,7 +66,7 @@ import {
 import { GroupList } from "./GroupPanels";
 import { safeAreaForDocument } from "./safeArea";
 import { brandColorTargets, brandKitLayer, type BrandKitPick } from "./brandKit";
-import { duplicateAsNextSlide } from "./seriesPlan";
+import { useSeriesActions } from "./useSeriesActions";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { EditorDialogs, type EditorDialog } from "./EditorDialogs";
 
@@ -1109,6 +1108,12 @@ export default function Editor() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+  const { handleImportFiles, duplicateSlide, changeDocumentSeries, batchImportDialog } = useSeriesActions({
+    ready: () => ready, creatingLocked: () => creatingLock.current, items: () => items, currentDoc: () => current.current,
+    isCleanSaved: (d) => !pending.current && !failed.current.has(d.id) && confirmed.current.get(d.id) === d,
+    confirmSaved: (d) => { confirmed.current.set(d.id, d); },
+    remember, display, openManual, beginScratch, savePiece: (d) => void save(d), notice: setNotice, report,
+  });
   return (
     <div
       className="studio"
@@ -1192,6 +1197,7 @@ export default function Editor() {
           onCreate={() => setDialog("new")}
           onImport={() => fileImport.current?.click()}
           onManage={manageDocument}
+          onUpdateSeries={changeDocumentSeries}
           fontsReady={fontsReady}
         />
       )}
@@ -1253,7 +1259,7 @@ export default function Editor() {
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
               onRename={(name) => edit({ ...doc, name })}
-              onShare={() => share(doc).catch(report)} onDuplicateSlide={() => beginScratch(duplicateAsNextSlide(doc, items), false)}
+              onShare={() => share(doc).catch(report)} onDuplicateSlide={() => void duplicateSlide(doc)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}
               undo={undo} redo={redo}
               scene={{
@@ -1366,27 +1372,15 @@ export default function Editor() {
       <input
         type="file"
         hidden
+        multiple
         ref={fileImport}
         accept=".qroma"
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
+        onChange={(e) => {
+          void handleImportFiles(e.target.files);
           e.target.value = "";
-          if (!f || !ready) return;
-          try {
-            if (creatingLock.current) return;
-            const d = await stageImport(f);
-            if (d.type !== "template") {
-              remember(d);
-              openManual(d);
-              void save(d);
-              return;
-            }
-            beginScratch(d, false);
-          } catch (err) {
-            report(err);
-          }
         }}
       />
+      {batchImportDialog}
       {unsavedLeaveDialog}
       {discardDialog}
       {dialog !== "preview" && (error || notice) && (

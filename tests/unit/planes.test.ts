@@ -10,7 +10,7 @@ import {
   baseWaitingConfirm, canSendNow, composerSendBlocked, planBoundOpen,
 } from "../../src/editor/pendingResultPlan";
 import { planChatOpen } from "../../src/editor/openConversation";
-import { duplicateAsNextSlide, nextSlideName } from "../../src/editor/seriesPlan";
+import { duplicateAsNextSlide, nextSlideName, planDuplicateSlideSeries } from "../../src/editor/seriesPlan";
 import { moveSlideOrder, planDeckExportSlides } from "../../src/editor/exportDeck";
 import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
@@ -99,6 +99,17 @@ test("duplicar como nueva lámina incrementa la numeración y crea una copia ind
   assert.deepEqual(slide2.series, { id: "guia-1", name: "Guía semanal", order: 2 });
   const slide3 = duplicateAsNextSlide(slide1, [slide1, slide2]);
   assert.deepEqual(slide3.series, { id: "guia-1", name: "Guía semanal", order: 3 });
+
+  // Punto 5: una plantilla ya guardada (revision > 0) sin serie genera vínculo compartido 1 y 2.
+  const savedLoose = { ...original, revision: 1 };
+  const paired = planDuplicateSlideSeries(savedLoose, [savedLoose], "guia-abc12345");
+  assert.deepEqual(paired.originalSeries, { id: "guia-abc12345", name: "Guía", order: 1 });
+  assert.deepEqual(paired.copySeries, { id: "guia-abc12345", name: "Guía", order: 2 });
+
+  // Un borrador sin guardar (revision === 0) no crea vínculo prematuro.
+  const scratchPlan = planDuplicateSlideSeries(original, []);
+  assert.equal(scratchPlan.originalSeries, undefined);
+  assert.equal(scratchPlan.copySeries, undefined);
 });
 
 test("planDeckExportSlides reúne la serie ordenada y prioriza la versión abierta", () => {

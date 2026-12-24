@@ -1,5 +1,5 @@
-import { copyTemplate, type TemplateDocument } from "./model";
-import { nextSeriesOrder, seriesOrderLimits } from "./documentSeries";
+import { copyTemplate, uid, type TemplateDocument } from "./model";
+import { buildSeriesSlug, inferSeriesName, nextSeriesOrder, seriesOrderLimits, type DocumentSeries } from "./documentSeries";
 
 /**
  * Calcula el nombre sugerido para la siguiente lámina de una serie o carrusel.
@@ -25,24 +25,48 @@ export function nextSlideName(name: string): string {
 }
 
 /**
+ * Decide la serie del documento original (si necesita vincularse) y de la nueva lámina duplicada.
+ * - Si el original ya tiene `series`, no lo modifica y la copia hereda la serie con el siguiente `order`.
+ * - Si el original ya está guardado (`revision > 0`) y aún no tiene `series`, crea una serie compartida
+ *   (`order: 1` para el original y `order: 2` para la copia) para que ambas aparezcan juntas en la Biblioteca.
+ * - Si el original es un borrador sin guardar (`revision === 0`) y no tiene `series`, no fuerza vínculo prematuro.
+ */
+export function planDuplicateSlideSeries(
+  doc: TemplateDocument,
+  existing: readonly TemplateDocument[] = [],
+  newSeriesId?: string,
+): { originalSeries?: DocumentSeries; copySeries?: DocumentSeries } {
+  if (doc.series) {
+    const order = existing.length
+      ? Math.max(nextSeriesOrder(doc.series.id, existing), Math.min(seriesOrderLimits.max, doc.series.order + 1))
+      : Math.min(seriesOrderLimits.max, doc.series.order + 1);
+    return {
+      copySeries: { id: doc.series.id, name: doc.series.name, order },
+    };
+  }
+  if (doc.revision > 0) {
+    const name = inferSeriesName(doc.name);
+    const id = newSeriesId ?? `${buildSeriesSlug(name).slice(0, 48)}-${uid().slice(0, 8)}`;
+    return {
+      originalSeries: { id, name, order: 1 },
+      copySeries: { id, name, order: 2 },
+    };
+  }
+  return {};
+}
+
+/**
  * Clona el documento actual como una nueva plantilla independiente lista para continuar
  * la siguiente lámina de un carrusel, conservando fondo, tramas, paleta y estructura base.
- * Si el documento ya pertenece a una serie, conserva `series.id` y `series.name` con el siguiente `order`.
+ * Si recibe `copySeries` o el documento ya pertenece a una serie, la asigna a la copia.
  */
 export function duplicateAsNextSlide(
   doc: TemplateDocument,
   existing: readonly TemplateDocument[] = [],
+  overrideSeries?: DocumentSeries,
 ): TemplateDocument {
   const copy = copyTemplate(doc);
-  const series = doc.series
-    ? {
-        id: doc.series.id,
-        name: doc.series.name,
-        order: existing.length
-          ? Math.max(nextSeriesOrder(doc.series.id, existing), Math.min(seriesOrderLimits.max, doc.series.order + 1))
-          : Math.min(seriesOrderLimits.max, doc.series.order + 1),
-      }
-    : undefined;
+  const series = overrideSeries ?? (doc.series ? planDuplicateSlideSeries(doc, existing).copySeries : undefined);
   return {
     ...copy,
     name: nextSlideName(doc.name),
