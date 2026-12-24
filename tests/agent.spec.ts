@@ -8408,6 +8408,78 @@ test("Paquete 1 exportación por MCP: serie guarda series en .qroma y exporta PD
   }
 });
 
+test("qroma_presentar une varias tandas de .qroma en un solo PDF y PPTX (JPEG o PNG)", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const tanda1 = {
+      name: "Tanda 1",
+      base: { type: "blank", width: 800, height: 600, color: "#141026" },
+      slides: [
+        { name: "Slide 1", changes: [{ op: "add", kind: "text", name: "T", set: { text: "Uno", x: 60, y: 200, width: 680, height: 120, fontSize: 60, ink: "#faf3e6" } }] },
+        { name: "Slide 2", changes: [{ op: "add", kind: "text", name: "T", set: { text: "Dos", x: 60, y: 200, width: 680, height: 120, fontSize: 60, ink: "#faf3e6" } }] },
+      ],
+    };
+    const tanda2 = {
+      name: "Tanda 2",
+      base: { type: "blank", width: 800, height: 600, color: "#faf3e6" },
+      slides: [
+        { name: "Slide 3", changes: [{ op: "add", kind: "text", name: "T", set: { text: "Tres", x: 60, y: 200, width: 680, height: 120, fontSize: 60, ink: "#141026" } }] },
+        { name: "Slide 4", changes: [{ op: "add", kind: "text", name: "T", set: { text: "Cuatro", x: 60, y: 200, width: 680, height: 120, fontSize: 60, ink: "#141026" } }] },
+      ],
+    };
+    const r1 = await client.callTool({ name: "qroma_componer", arguments: { serie: tanda1 } });
+    const r2 = await client.callTool({ name: "qroma_componer", arguments: { serie: tanda2 } });
+    expect(r1.isError).not.toBe(true);
+    expect(r2.isError).not.toBe(true);
+    const c1 = toolData(r1) as { directory: string; slides: Array<{ qroma: string }> };
+    const c2 = toolData(r2) as { directory: string; slides: Array<{ qroma: string }> };
+    dirs.push(c1.directory, c2.directory);
+
+    // Une las dos tandas en una sola presentación usando archivos explícitos y PPTX en PNG sin pérdida.
+    const mergedRes = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        archivos: [c1.slides[0]!.qroma, c1.slides[1]!.qroma, c2.slides[0]!.qroma, c2.slides[1]!.qroma],
+        formato: "ambos",
+        titulo: "Presentación Completa",
+        imagenPptx: "png",
+      },
+    });
+    expect(mergedRes.isError, JSON.stringify(mergedRes.content)).not.toBe(true);
+    const merged = toolData(mergedRes) as {
+      directory: string;
+      count: number;
+      orderBy: string;
+      pdf: string;
+      pptx: string;
+    };
+    dirs.push(merged.directory);
+    expect(merged.count).toBe(4);
+    expect(merged.orderBy).toBe("explicito");
+    expect((await readFile(merged.pdf)).toString("latin1")).toContain("/Count 4");
+    const pptxFiles = unzipSync(await readFile(merged.pptx));
+    expect(pptxFiles["ppt/slides/slide1.xml"]).toBeTruthy();
+    expect(pptxFiles["ppt/slides/slide4.xml"]).toBeTruthy();
+    expect(pptxFiles["ppt/media/image1.png"]).toBeTruthy();
+    expect(pptxFiles["ppt/media/image4.png"]).toBeTruthy();
+
+    // Desde una carpeta con una sola serie, ordena automáticamente por series.order.
+    const dirRes = await client.callTool({
+      name: "qroma_presentar",
+      arguments: { directorio: c1.directory, formato: "pdf" },
+    });
+    expect(dirRes.isError, JSON.stringify(dirRes.content)).not.toBe(true);
+    const dirDeck = toolData(dirRes) as { count: number; orderBy: string; pdf: string };
+    expect(dirDeck.count).toBe(2);
+    expect(dirDeck.orderBy).toBe("serie");
+    expect((await readFile(dirDeck.pdf)).toString("latin1")).toContain("/Count 2");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

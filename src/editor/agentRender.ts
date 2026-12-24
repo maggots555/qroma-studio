@@ -2,9 +2,10 @@ import { compose, compositionCatalog } from "./agentComposition";
 import type { TemplateDocument } from "./model";
 import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
 import { seriesDeckBaseName } from "./exportDeck";
-import { renderExportPngAndJpeg } from "./exportImage";
+import { exportQualityLimits } from "./exportFormat";
+import { renderExportImage, renderExportPngAndJpeg } from "./exportImage";
 import { buildSlidesPdf } from "./exportPdf";
-import { buildSlidesPptx } from "./exportPptx";
+import { buildSlidesPptx, type PptxImageFormat } from "./exportPptx";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -25,7 +26,7 @@ import { renderContactSheet, renderSeriesContactSheet, renderSeriesStripSheet, t
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
-import { pack } from "./storage";
+import { assets, pack } from "./storage";
 import { photoMetadataOf } from "./garabatoMetadata";
 import {
   filterCatalogImagesByCategory,
@@ -347,29 +348,94 @@ function base64ToBytes(base64: string): Uint8Array {
 }
 
 /**
- * Empaqueta PDF o PowerPoint (`.pptx`) a partir de los JPEG ya renderizados en la misma pasada,
+ * Abre un `.qroma`, extrae sus metadatos de serie y renderiza únicamente las imágenes solicitadas
+ * (JPEG y/o PNG) en una sola pasada de Konva. Al terminar limpia sus recursos temporales de IndexedDB
+ * para permitir exportar decenas de láminas en la misma sesión de Chromium sin fugas de memoria.
+ */
+export async function renderArchiveDeckSlide(
+  archiveUrl: string,
+  options: {
+    needJpeg?: boolean;
+    needPng?: boolean;
+    quality?: number;
+  } = {},
+) {
+  const needJpeg = options.needJpeg ?? true;
+  const needPng = options.needPng ?? false;
+  const quality = options.quality ?? exportQualityLimits.default;
+  const archive = await openAgentArchive(archiveUrl, true);
+  try {
+    const doc = archive.doc;
+    let jpegBlob: Blob | undefined;
+    let pngBlob: Blob | undefined;
+    if (needJpeg && needPng) {
+      const both = await renderExportPngAndJpeg(doc, quality);
+      jpegBlob = both.jpeg;
+      pngBlob = both.png;
+    } else if (needJpeg) {
+      jpegBlob = await renderExportImage(doc, "jpeg", quality);
+    } else if (needPng) {
+      pngBlob = await renderExportImage(doc, "png");
+    }
+    const [jpegBase64, pngBase64] = await Promise.all([
+      jpegBlob ? blobToBase64(jpegBlob) : Promise.resolve(undefined),
+      pngBlob ? blobToBase64(pngBlob) : Promise.resolve(undefined),
+    ]);
+    return {
+      name: doc.name,
+      width: doc.width,
+      height: doc.height,
+      createdAt: doc.createdAt,
+      series: doc.series,
+      jpegBase64,
+      pngBase64,
+    };
+  } finally {
+    // Libera los blobs temporales del archivo en el IndexedDB aislado de esta página.
+    for (const id of archive.embeddedIds) {
+      await assets.remove?.(id).catch(() => {});
+    }
+  }
+}
+
+/**
+ * Empaqueta PDF o PowerPoint (`.pptx`) a partir de imágenes ya renderizadas en la misma pasada,
  * evitando volver a componer o dibujar la serie en Chromium.
  */
 export async function packSeriesDeck(
-  slides: readonly { jpegBase64: string; width: number; height: number; name?: string }[],
+  slides: readonly {
+    jpegBase64?: string;
+    pngBase64?: string;
+    width: number;
+    height: number;
+    name?: string;
+  }[],
   format: "pdf" | "pptx",
   title: string,
   selectedSlides?: readonly number[],
   totalSlides?: number,
+  pptxImageFormat: PptxImageFormat = "jpeg",
 ) {
   const bytes = format === "pdf"
     ? buildSlidesPdf(
-        slides.map((s) => ({ jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height })),
+        slides.map((s, idx) => {
+          if (!s.jpegBase64) throw Error(`Falta imagen JPEG para la lámina ${idx + 1} del PDF.`);
+          return { jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height };
+        }),
         title,
       )
     : buildSlidesPptx(
-        slides.map((s) => ({
-          image: base64ToBytes(s.jpegBase64),
-          format: "jpeg",
-          width: s.width,
-          height: s.height,
-          name: s.name,
-        })),
+        slides.map((s, idx) => {
+          const raw = pptxImageFormat === "png" ? s.pngBase64 : s.jpegBase64;
+          if (!raw) throw Error(`Falta imagen ${pptxImageFormat.toUpperCase()} para la lámina ${idx + 1} de PowerPoint.`);
+          return {
+            image: base64ToBytes(raw),
+            format: pptxImageFormat,
+            width: s.width,
+            height: s.height,
+            name: s.name,
+          };
+        }),
         title,
       );
   const baseName = seriesDeckBaseName(title, selectedSlides, totalSlides);

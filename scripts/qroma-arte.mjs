@@ -1,6 +1,8 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { exportDeckFromQromaFiles } from "./qroma-deck.mjs";
 import { inspectLocalImages } from "./qroma-image-inspect.mjs";
 import { parseCliImageEntries, readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
@@ -8,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--actualizar]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -30,7 +32,7 @@ function readArgs(args) {
     vista: false, compacto: false, soloAvisos: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, laminas: undefined,
-    formato: undefined,
+    formato: undefined, titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
   for (let index = 0; index < args.length; index += 1) {
@@ -39,7 +41,7 @@ function readArgs(args) {
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--formato" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--formato" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -59,7 +61,13 @@ function readArgs(args) {
           throw Error("Formato inválido en --formato. Usa pdf, pptx o ambos.");
         }
         options.formato = normalized;
-      }
+      } else if (arg === "--titulo") options.titulo = value.trim();
+      else if (arg === "--salida") options.salida = value.trim();
+      else if (arg === "--calidad") {
+        if (!/^\d+$/.test(value.trim())) throw Error(`Valor inválido en --calidad: ${value}`);
+        options.calidad = Number(value.trim());
+      } else if (arg === "--imagen-pptx") options.imagenPptx = value.trim().toLowerCase();
+      else if (arg === "--orden") options.orden = value.trim().toLowerCase();
       else if (arg === "--imagen") options.imagenes.push(value);
       else options.recurso = value;
       index += 1;
@@ -94,7 +102,8 @@ async function main(argv) {
   if (options.soloAvisos && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
-  if (options.formato && command !== "componer") throw Error(help);
+  if (options.formato && command !== "componer" && command !== "presentar") throw Error(help);
+  if ((options.titulo || options.salida || options.calidad !== undefined || options.imagenPptx || options.orden) && command !== "presentar") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
@@ -140,6 +149,31 @@ async function main(argv) {
       ? await writeSeriesComposition(recipe, { output: positional[1], update: options.actualizar, images, slides: options.laminas, deckFormat: options.formato })
       : await writeComposition(recipe, { output: positional[1], update: options.actualizar, images });
     console.log(JSON.stringify(composed, null, 2));
+  } else if (command === "presentar" && positional.length >= 1 && !options.vista && !options.recurso) {
+    if (!options.formato) throw Error("Indica --formato pdf, pptx o ambos.");
+    let result;
+    if (positional.length === 1 && (await stat(positional[0]).catch(() => null))?.isDirectory()) {
+      result = await exportDeckFromQromaFiles({
+        directory: positional[0],
+        format: options.formato,
+        title: options.titulo,
+        output: options.salida,
+        quality: options.calidad,
+        pptxImageFormat: options.imagenPptx,
+        order: options.orden ?? "auto",
+      });
+    } else {
+      result = await exportDeckFromQromaFiles({
+        files: positional,
+        format: options.formato,
+        title: options.titulo,
+        output: options.salida,
+        quality: options.calidad,
+        pptxImageFormat: options.imagenPptx,
+        order: options.orden ?? "auto",
+      });
+    }
+    console.log(JSON.stringify(result, null, 2));
   } else {
     throw Error(help);
   }

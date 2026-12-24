@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { diagnostic, errorMessage, inPhase, traceTool } from "./qroma-diagnostics.mjs";
+import { exportDeckFromQromaFiles } from "./qroma-deck.mjs";
 import { inspectLocalImages } from "./qroma-image-inspect.mjs";
 import { readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
@@ -193,6 +194,32 @@ async function main() {
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
+    }));
+  });
+
+  register("qroma_presentar", {
+    description: "Reúne archivos .qroma locales (desde una carpeta o una lista explícita de hasta 100 archivos, ideal para unir varias tandas de más de 12 láminas) y los exporta en un solo PDF y/o PowerPoint (.pptx) sin pasar por el navegador. Renderiza una lámina a la vez y escribe de forma atómica. Usa directorio para leer todos los .qroma de una carpeta, o archivos para indicar rutas exactas de distintas carpetas.",
+    inputSchema: z.strictObject({
+      directorio: z.string().min(1).optional().describe("Carpeta existente que contiene los archivos .qroma a unir (ignora subcarpetas y temporales)."),
+      archivos: z.array(z.string().min(1)).min(1).max(100).optional().describe("Lista explícita de rutas locales a archivos .qroma (útil para juntar tandas guardadas en carpetas distintas)."),
+      formato: z.enum(["pdf", "pptx", "ambos"]).describe("Formato de salida: pdf, pptx o ambos."),
+      titulo: z.string().trim().min(1).max(120).optional().describe("Nombre de la presentación y del archivo generado. Si se omite, usa el series.name común o el nombre de la carpeta."),
+      salida: z.string().min(1).optional().describe("Carpeta existente donde guardar el PDF/PPTX. Si se omite con directorio, guarda en esa misma carpeta; con archivos, crea una subcarpeta en Descargas."),
+      calidad: z.number().int().min(60).max(100).optional().describe("Calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
+      imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Formato de imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
+      orden: z.enum(["auto", "serie", "archivo", "explicito"]).optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: false },
+  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, orden }) => {
+    return result(await exportDeckFromQromaFiles({
+      directory: directorio,
+      files: archivos,
+      format: formato,
+      title: titulo,
+      output: salida,
+      quality: calidad,
+      pptxImageFormat: imagenPptx,
+      order: orden ?? "auto",
     }));
   });
 

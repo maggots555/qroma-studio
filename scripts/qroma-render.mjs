@@ -25,7 +25,7 @@ let bundle;
 let bundleStamp;
 
 /** Lee únicamente el archivo local indicado y toma una copia acotada de sus bytes. */
-async function readArchiveFile(value) {
+export async function readArchiveFile(value) {
   if (typeof value !== "string" || extname(value).toLowerCase() !== ".qroma") {
     throw Error("Indica la ruta local de un archivo .qroma.");
   }
@@ -75,11 +75,13 @@ async function compileRenderer() {
 }
 
 /** Abre un navegador aislado, sirve los recursos de la llamada y lo cierra al terminar o al cancelar. */
-export async function withRenderer(action, { archive, revision, images = [] } = {}) {
+export async function withRenderer(action, { archive, revision, images = [], archivePaths = [] } = {}) {
   const signal = requestSignal();
   // Cada URL solo identifica bytes de esta llamada. Chromium nunca recibe las rutas de disco.
   const localImages = new Map(images.map((image, index) => [`/imagen-local/${index}`, image]));
+  const localArchivePaths = new Map(archivePaths.map((filePath, index) => [`/archivo-local/${index}.qroma`, filePath]));
   const imageSources = Array.from(localImages, ([path, image]) => ({ id: image.id, url: origin + path }));
+  const archiveUrls = Array.from(localArchivePaths.keys(), (path) => origin + path);
   const { entry, files } = await inPhase("compilar renderizador", async () => {
     const stamp = await sourceFingerprint(watchedSourceDirs);
     // Reinicia el compilado y las fichas cacheadas cuando se agrega o edita código o recursos en disco.
@@ -119,13 +121,19 @@ export async function withRenderer(action, { archive, revision, images = [] } = 
   try {
     const page = await inPhase("preparar página de Qroma", async () => {
       const page = await browser.newPage({ serviceWorkers: "block" });
-      await page.route("**/*", (route) => {
+      await page.route("**/*", async (route) => {
         const { origin: source, pathname } = new URL(route.request().url());
         // Solo se sirven los paquetes, las imágenes de esta llamada y la biblioteca local.
         if (source !== origin || route.request().method() !== "GET") return route.abort();
         if (pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><meta charset=utf-8>" });
         const packageFile = pathname === archivePath ? archive : pathname === revisionPath ? revision : undefined;
         if (packageFile) return route.fulfill({ contentType: "application/zip", body: packageFile.bytes });
+        const extraArchivePath = localArchivePaths.get(pathname);
+        if (extraArchivePath) {
+          // Lee un solo .qroma bajo demanda para evitar acumular todos los ZIP en RAM al armar presentaciones largas.
+          const loaded = await readArchiveFile(extraArchivePath);
+          return route.fulfill({ contentType: "application/zip", body: loaded.bytes });
+        }
         const image = localImages.get(pathname);
         if (image) return route.fulfill({ contentType: image.contentType, body: image.bytes });
         const file = files.get(pathname);
@@ -144,6 +152,7 @@ export async function withRenderer(action, { archive, revision, images = [] } = 
         archiveUrl: archive ? origin + archivePath : undefined,
         revisionUrl: revision ? origin + revisionPath : undefined,
         imageSources,
+        archiveUrls,
       }),
     );
   } catch (error) {
@@ -257,7 +266,7 @@ export async function readMeasurement(
 }
 
 /** Comprueba que la ruta exista y sea una carpeta accesible, devolviendo su ruta absoluta. */
-async function resolveExistingDirectory(directoryPath) {
+export async function resolveExistingDirectory(directoryPath) {
   const parent = resolve(directoryPath);
   let info;
   try {
@@ -273,7 +282,7 @@ async function resolveExistingDirectory(directoryPath) {
 }
 
 /** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
-async function freshOutputDirectory(output, prefix = "qroma-arte-") {
+export async function freshOutputDirectory(output, prefix = "qroma-arte-") {
   // Si no se indicó directorio explícito, guarda en la carpeta de Descargas del sistema (con respaldo en tmpdir).
   const parent = await resolveExistingDirectory(output ?? await resolveDefaultOutputDirectory());
   return mkdtemp(join(parent, prefix));
