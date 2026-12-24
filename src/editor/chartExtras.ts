@@ -43,6 +43,7 @@ export const chartDesignKeys = [
   "chartLabelColor",
   "chartFontSize",
   "chartFormat",
+  "chartPercentSpace",
   "chartDecimals",
   "chartPrefix",
   "chartSuffix",
@@ -65,6 +66,7 @@ export type ChartValueFormatOptions = {
   decimals?: number;
   prefix?: string;
   suffix?: string;
+  percentSpace?: boolean;
 };
 
 /** Formatos numéricos disponibles para valores mostrados en `barChart` y `sparkline`. */
@@ -222,9 +224,10 @@ export function formatChartValue(
   const decimals = options.decimals;
   const prefix = options.prefix ?? "";
   const suffix = options.suffix ?? "";
+  const percentUnit = options.percentSpace ? "\u00a0%" : "%";
   if (!Number.isFinite(value)) {
     const zeroBody = decimals !== undefined ? (0).toFixed(Math.max(0, Math.min(2, Math.round(decimals)))) : "0";
-    const core = format === "percent" ? `${zeroBody}%` : format === "currency" ? `$${zeroBody}` : zeroBody;
+    const core = format === "percent" ? `${zeroBody}${percentUnit}` : format === "currency" ? `$${zeroBody}` : zeroBody;
     return `${prefix === "+" ? "" : prefix}${core}${suffix}`;
   }
   const negative = value < 0;
@@ -245,7 +248,7 @@ export function formatChartValue(
   // Cuando el prefijo es "+" y el número es negativo (o 0 exacto), se evita "-+" o "+0" engañoso.
   const effectivePrefix = prefix === "+" ? (value > 0 ? "+" : "") : prefix;
   const signedPrefix = prefix === "+" ? `${sign}${effectivePrefix}` : `${effectivePrefix}${sign}`;
-  if (format === "percent") return `${signedPrefix}${body}%${suffix}`;
+  if (format === "percent") return `${signedPrefix}${body}${percentUnit}${suffix}`;
   if (format === "currency") return `${signedPrefix}$${body}${suffix}`;
   return `${signedPrefix}${body}${suffix}`;
 }
@@ -256,6 +259,7 @@ export function chartValueFormatOptions(design: LayerData["design"]): ChartValue
     ...(design?.chartDecimals !== undefined ? { decimals: design.chartDecimals } : {}),
     ...(design?.chartPrefix ? { prefix: design.chartPrefix } : {}),
     ...(design?.chartSuffix ? { suffix: design.chartSuffix } : {}),
+    ...(design?.chartPercentSpace ? { percentSpace: true } : {}),
   };
 }
 

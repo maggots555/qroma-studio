@@ -97,6 +97,23 @@ export function ChartExtraFields({
       </label>
       {showAnnotations && (
         <>
+          {design?.chartShowValues && isDonutChartStyle(item.style) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={Boolean(design?.chartPercentSpace)}
+                onChange={(event) => {
+                  const { chartPercentSpace: _drop, ...rest } = design ?? {};
+                  change({
+                    design: event.target.checked
+                      ? { ...rest, chartPercentSpace: true }
+                      : (Object.keys(rest).length ? rest : undefined),
+                  });
+                }}
+              />
+              Espacio antes de % (40 %)
+            </label>
+          )}
           {design?.chartShowValues && !isDonutChartStyle(item.style) && (
             <>
               <label>
@@ -119,6 +136,23 @@ export function ChartExtraFields({
                   ))}
                 </select>
               </label>
+              {design?.chartFormat === "percent" && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(design?.chartPercentSpace)}
+                    onChange={(event) => {
+                      const { chartPercentSpace: _drop, ...rest } = design ?? {};
+                      change({
+                        design: event.target.checked
+                          ? { ...rest, chartPercentSpace: true }
+                          : (Object.keys(rest).length ? rest : undefined),
+                      });
+                    }}
+                  />
+                  Espacio antes de % (40 %)
+                </label>
+              )}
               <label>
                 Decimales
                 <select

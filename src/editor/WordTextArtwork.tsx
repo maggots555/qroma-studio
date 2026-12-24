@@ -7,6 +7,7 @@ import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./te
 import { textHighlightProps, wordHighlightPills } from "./textHighlight";
 import { isTextHollow } from "./textHollow";
 import { TextHighlightPills } from "./TextHighlightPills";
+import { wavyUnderlinePoints, wordStrikeSegments, wordUnderlineSegments } from "./wordTextDecoration";
 import { layoutWordText } from "./wordTextLayout";
 import { canvasFontSpec } from "./typography";
 
@@ -29,6 +30,11 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
   const gradientBox = gradientActive ? textGradientBox(layout.lines, item.width, item.height) : null;
   // Recolecta las pastillas por palabra/frase (fusionando palabras contiguas del mismo color) para que el medidor de contraste las lea.
   const wordPills = layout.lines.flatMap((line) => wordHighlightPills(line, item.width));
+  // Separa los subrayados tipo marcador (detrás del texto) de las líneas sólidas, onduladas y tachados (encima).
+  const allUnderlines = layout.lines.flatMap((line) => wordUnderlineSegments(line));
+  const markerUnderlines = allUnderlines.filter((seg) => seg.style === "marker");
+  const frontUnderlines = allUnderlines.filter((seg) => seg.style !== "marker");
+  const strikeSegments = layout.lines.flatMap((line) => wordStrikeSegments(line));
   return (
     <>
       {highlight && (
@@ -55,6 +61,31 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
               context.setAttr("fillStyle", pill.color);
               context.roundRect(pill.x, pill.y, pill.width, pill.height, pill.radius);
               context.fill();
+            }
+            context.restore();
+          }}
+        />
+      )}
+      {markerUnderlines.length > 0 && (
+        <Shape
+          width={item.width}
+          height={item.height}
+          listening={false}
+          sceneFunc={(context) => {
+            context.save();
+            context.beginPath();
+            context.rect(0, 0, item.width, item.height);
+            context.clip();
+            // Pinta el subrayado tipo marcador con opacidad suave detrás de las letras.
+            context.setAttr("globalAlpha", 0.36);
+            context.setAttr("lineCap", "round");
+            for (const seg of markerUnderlines) {
+              context.beginPath();
+              context.setAttr("strokeStyle", seg.color);
+              context.setAttr("lineWidth", seg.thickness);
+              context.moveTo(seg.x, seg.y);
+              context.lineTo(seg.x + seg.width, seg.y);
+              context.stroke();
             }
             context.restore();
           }}
@@ -144,6 +175,45 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           context.restore();
         }}
       />
+      {(frontUnderlines.length > 0 || strikeSegments.length > 0) && (
+        <Shape
+          width={item.width}
+          height={item.height}
+          listening={false}
+          sceneFunc={(context) => {
+            context.save();
+            if (!layout.fits) {
+              context.beginPath();
+              context.rect(0, 0, item.width, item.height);
+              context.clip();
+            }
+            context.setAttr("lineCap", "round");
+            context.setAttr("lineJoin", "round");
+            for (const seg of frontUnderlines) {
+              context.beginPath();
+              context.setAttr("strokeStyle", seg.color);
+              context.setAttr("lineWidth", seg.thickness);
+              if (seg.style === "wavy") {
+                const pts = wavyUnderlinePoints(seg);
+                pts.forEach((pt, idx) => (idx === 0 ? context.moveTo(pt.x, pt.y) : context.lineTo(pt.x, pt.y)));
+              } else {
+                context.moveTo(seg.x, seg.y);
+                context.lineTo(seg.x + seg.width, seg.y);
+              }
+              context.stroke();
+            }
+            for (const seg of strikeSegments) {
+              context.beginPath();
+              context.setAttr("strokeStyle", seg.color);
+              context.setAttr("lineWidth", seg.thickness);
+              context.moveTo(seg.x, seg.y);
+              context.lineTo(seg.x + seg.width, seg.y);
+              context.stroke();
+            }
+            context.restore();
+          }}
+        />
+      )}
     </>
   );
 }

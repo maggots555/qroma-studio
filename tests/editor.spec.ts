@@ -5877,6 +5877,75 @@ test("el inspector edita decimales, prefijo y sufijo de una gráfica y los guard
   expect(saved?.design?.chartRefLabel).toBe("Límite +1.5 °C");
 });
 
+test("Paquete 1 guarda subrayado/tachado por palabra, segmento activo de progressBar y espacio antes de %", async ({ page }) => {
+  const doc = blank("Paquete 1 UI", 1080, 1080, "#faf4e8");
+  doc.layers.push(
+    layer("text", "Titular decorado", {
+      x: 64,
+      y: 80,
+      width: 820,
+      height: 120,
+      fontSize: 48,
+      ink: "#141413",
+      text: "Datos reales sin mitos",
+    }),
+    layer("graphic", "Avance serie", {
+      style: "progressBar",
+      x: 64,
+      y: 920,
+      width: 900,
+      height: 16,
+      color: "#1b8a7e",
+      design: { segments: 7, progress: 42.9, trackColor: "#ebe1cf" },
+    }),
+    layer("graphic", "Barras pct", {
+      style: "barChart",
+      x: 64,
+      y: 300,
+      width: 520,
+      height: 360,
+      color: "#1b8a7e",
+      design: { chartValues: [40, 60], chartShowValues: true, chartFormat: "percent" },
+    }),
+  );
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "paquete-1.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue(doc.name);
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  await page.getByRole("button", { name: "Titular decorado", exact: true }).click();
+  await inspector.getByText("Estilo por palabra", { exact: true }).click();
+  await inspector.getByLabel("Subrayado de la palabra").selectOption("wavy");
+  await inspector.getByLabel("Tachar palabra").check();
+
+  await page.getByRole("button", { name: "Avance serie", exact: true }).click();
+  await inspector.getByLabel("Resaltar segmento activo").check();
+  await inspector.getByLabel("Color del segmento activo").fill("#e8453c");
+
+  await page.getByRole("button", { name: "Barras pct", exact: true }).click();
+  await inspector.getByLabel("Espacio antes de % (40 %)").check();
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedTitle = exported.layers.find((e) => e.name === "Titular decorado");
+  expect(savedTitle?.wordStyles?.words[0]?.underline).toBe("wavy");
+  expect(savedTitle?.wordStyles?.words[0]?.strike).toBe(true);
+  const savedBar = exported.layers.find((e) => e.name === "Avance serie");
+  expect(savedBar?.design?.activeSegmentColor).toBe("#e8453c");
+  const savedChart = exported.layers.find((e) => e.name === "Barras pct");
+  expect(savedChart?.design?.chartPercentSpace).toBe(true);
+});
+
 
 
 

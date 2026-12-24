@@ -60,6 +60,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Porcentaje de avance de una barra de progreso (style progressBar), de 0 a 100 (defecto 68).").optional(),
   segments: number.int().min(progressBarLimits.segments.min).max(progressBarLimits.segments.max)
     .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
+  activeSegmentColor: hex
+    .describe("Color hexadecimal opcional para resaltar el segmento activo (el último con llenado > 0) en una barra progressBar segmentada (segments >= 2).").optional(),
   trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas, tarjeta con zona de silencio en qrCode (defecto #ffffff) o fondo de papel en marcos fotográficos recortados (no plain, photoPolaroid ni photoFilm).").optional(),
   qrDotStyle: z.enum(qrDotStyles)
     .describe("Estilo visual de los módulos y esquinas (ojos) de un código QR (style qrCode): square (cuadrados clásicos, defecto), rounded (redondeados) o dots (puntos circulares).").optional(),
@@ -189,6 +191,8 @@ export const layerDesignSchema = z.strictObject({
   chartFormat: z.enum(chartFormats)
     .describe("Formato numérico de los valores mostrados en barChart y sparkline: number (defecto), percent (agrega %) o currency (agrega $).")
     .optional(),
+  chartPercentSpace: z.boolean()
+    .describe("Cuando se muestran porcentajes (chartFormat percent en barChart/sparkline o porcentajes en donutChart), antepone un espacio inseparable antes de % (ej. '40 %' en estilo editorial español).").optional(),
   chartDecimals: number.int().min(chartDecimalsLimits.min).max(chartDecimalsLimits.max)
     .describe("Cantidad fija de decimales (0, 1 o 2) al mostrar valores en barChart y sparkline. Si se omite, formatea automáticamente.")
     .optional(),

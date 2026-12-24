@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { LayerData, PaletteAgreement } from "./model";
 import { NumberField } from "./NumberField";
-import { resolveWordStyles, styleWord, textLineWordRanges, textWords, type WordFormat, type WordFormatPatch } from "./wordStyles";
+import {
+  resolveWordStyles, styleWord, textLineWordRanges, textWords, wordUnderlineStyleLabels, wordUnderlineStyles,
+  type WordFormat, type WordFormatPatch, type WordUnderlineStyle,
+} from "./wordStyles";
 import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultTextShadowColor } from "./textEffects";
 import { defaultTextHighlightColor } from "./textHighlight";
@@ -63,6 +66,8 @@ export function WordStyleFields({ item, change, palette }: {
   const sharedFontSize = sharedWordValue(selectedStyles, "fontSize") ?? primary?.fontSize;
   const sharedHighlight = sharedWordValue(selectedStyles, "highlight");
   const anyHighlight = selectedStyles.some((entry) => Boolean(entry?.highlight));
+  const sharedUnderline = sharedWordValue(selectedStyles, "underline");
+  const sharedStrike = sharedWordValue(selectedStyles, "strike");
   const sharedShadow = sharedWordValue(selectedStyles, "shadowColor");
   const hasLayerShadow = (item.design?.textShadowOpacity ?? 0) > 0;
   const wordShadowMode = sharedShadow === undefined ? "" : sharedShadow === "none" ? "none" : "custom";
@@ -169,6 +174,30 @@ export function WordStyleFields({ item, change, palette }: {
     </label>}
     <NumberField key={`${scope}-${targetIndices[0]}-${targetIndices[targetIndices.length - 1]}`} label="Tamaño de la palabra" min={1} max={8192} value={sharedFontSize ?? item.fontSize}
       onChange={(fontSize) => apply({ fontSize })} />
+    <label>
+      Subrayado de la palabra
+      <select
+        aria-label="Subrayado de la palabra"
+        value={sharedUnderline ?? ""}
+        onChange={(event) => {
+          const next = event.target.value;
+          apply({ underline: next === "" ? null : next as WordUnderlineStyle });
+        }}
+      >
+        <option value="">Sin subrayado</option>
+        {wordUnderlineStyles.map((style) => (
+          <option key={style} value={style}>{wordUnderlineStyleLabels[style]}</option>
+        ))}
+      </select>
+    </label>
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={Boolean(sharedStrike)}
+        onChange={(event) => apply({ strike: event.target.checked ? true : null })}
+      />
+      Tachar palabra
+    </label>
     <label className="check">
       <input
         type="checkbox"

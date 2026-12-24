@@ -42,6 +42,8 @@ export type PaletteCheckAgreement = {
 export type PaletteWarningOptions = {
   /** Overrides por nombre de capa; `null` omite la revisión cuando una lámina puenteada no tiene paleta. */
   layerPaletteOverrides?: ReadonlyMap<string, PaletteCheckAgreement | null>;
+  /** Colores hex adicionales permitidos en esta lámina de una serie (`paletteExtend`) sin mutar `doc.palette`. */
+  extendedColors?: readonly string[];
 };
 
 /**
@@ -138,6 +140,9 @@ export function paintedColors(item: LayerData): string[] {
     if (item.design?.gradientFill && acceptsBadgeGradient(item)) add(item.design.endColor ?? defaultGradientEnd);
     if ((item.style === "progressBar" || isRatingStarsStyle(item.style) || isChartStyle(item.style) || isQrCodeStyle(item.style)) && item.design?.trackColor) {
       add(item.design.trackColor);
+    }
+    if (item.style === "progressBar" && (item.design?.segments ?? 1) >= 2 && item.design?.activeSegmentColor) {
+      add(item.design.activeSegmentColor);
     }
     if (isChartStyle(item.style) && item.design?.chartHighlightIndex !== undefined && !item.design?.chartColors?.length) {
       add(item.design.endColor ?? defaultGradientEnd);
@@ -248,14 +253,18 @@ export function paletteWarnings(doc: TemplateDocument, options?: PaletteWarningO
   const palette = doc.palette;
   if (!palette) return [];
   const overrides = options?.layerPaletteOverrides;
+  const extendedColors = options?.extendedColors;
   const warnings: PaletteWarning[] = [];
   doc.layers.forEach((item, index) => {
     const hasOverride = overrides?.has(item.name) ?? false;
     const effective = hasOverride ? overrides!.get(item.name) : palette;
     // Si una lámina puenteada no define paleta (`null`), esa capa de transición no se marca como fuera de acuerdo.
     if (!effective) return;
+    const allowedColors = extendedColors?.length && !hasOverride
+      ? [...effective.colors, ...extendedColors]
+      : [...effective.colors];
     for (const color of paintedColors(item)) {
-      if (!matchesPalette(color, [...effective.colors])) {
+      if (!matchesPalette(color, allowedColors)) {
         warnings.push({ code: "PALETTE_COLOR", severity: "info", layer: item.name, index, value: color });
       }
     }

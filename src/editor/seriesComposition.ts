@@ -15,6 +15,8 @@ const slideSchema = z.strictObject({
   tokens: tokenMapSchema.optional(),
   changes: z.array(z.unknown()).default([]),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
+  /** Colores hex adicionales (1 a 4) permitidos en esta lámina sin duplicar la paleta completa de la serie. */
+  paletteExtend: z.array(z.string().trim().min(1).max(64)).min(1).max(4).optional(),
 });
 
 const seriesSchema = z.strictObject({
@@ -167,6 +169,14 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     let combined: Record<string, unknown>;
     try {
       combined = resolveSeriesTokens(rawCombined, tokens, name);
+      // Valida temprano los colores de paletteExtend (ya resueltos los "$tokens") para fallar con mensaje claro.
+      if (slide.paletteExtend?.length) {
+        const resolvedExtend = resolveSeriesTokens(slide.paletteExtend, tokens, name);
+        const hexPattern = /^#[0-9a-f]{6}$/i;
+        if (!Array.isArray(resolvedExtend) || resolvedExtend.some((entry) => typeof entry !== "string" || !hexPattern.test(entry.trim()))) {
+          throw Error("paletteExtend solo acepta colores hexadecimales #rrggbb (o tokens que resuelvan a ellos).");
+        }
+      }
     } catch (error) {
       throw Error(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
     }
@@ -273,6 +283,34 @@ export function resolveSeriesPanoramicPalettes(
       byName.set(name, override);
     }
   }
+  return result;
+}
+
+/**
+ * Resuelve, por índice de lámina (`0..n-1`), los colores hex extra declarados en `slides[].paletteExtend`
+ * (resolviendo también `"$tokens"`). Permite sumar 1 a 4 tintes de alto contraste en una lámina oscura o
+ * de acento sin duplicar la paleta entera ni alterar el límite de 8 colores de `doc.palette`.
+ */
+export function resolveSeriesSlideExtendedColors(input: unknown): Map<number, string[]> {
+  const result = new Map<number, string[]>();
+  const parsed = seriesSchema.safeParse(input);
+  if (!parsed.success) return result;
+  const hexPattern = /^#[0-9a-f]{6}$/i;
+  parsed.data.slides.forEach((slide, index) => {
+    if (!slide.paletteExtend?.length) return;
+    const tokens = mergeSeriesTokens(parsed.data.tokens, slide.theme, slide.tokens);
+    let resolved: unknown;
+    try {
+      resolved = resolveSeriesTokens(slide.paletteExtend, tokens, slide.name);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(resolved)) return;
+    const colors = resolved
+      .filter((entry): entry is string => typeof entry === "string" && hexPattern.test(entry.trim()))
+      .map((entry) => entry.trim().toLowerCase());
+    if (colors.length) result.set(index, colors);
+  });
   return result;
 }
 

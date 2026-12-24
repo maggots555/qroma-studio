@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
+import { curvedWavyArcPoints, curvedWordDecorationArcs } from "./curvedTextDecoration";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { gradientAngleOf } from "./designs";
 import type { LayerData } from "./model";
@@ -160,10 +161,56 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
     />
   );
 
+  // Arcos de subrayado y tachado por palabra (marcador detrás; sólido, onda y tachado encima).
+  const decorationArcs = layout.lines.flatMap((line) => curvedWordDecorationArcs(line.words, layout.upward));
+  const markerArcs = decorationArcs.filter((arc) => arc.kind === "marker");
+  const frontDecorationArcs = decorationArcs.filter((arc) => arc.kind !== "marker");
+
+  /** Dibuja subrayados o tachados siguiendo el arco exacto de cada corrida de palabras. */
+  const renderDecorations = (entries: typeof decorationArcs, opacity: number) => (
+    <Shape
+      width={item.width}
+      height={item.height}
+      opacity={opacity}
+      listening={false}
+      sceneFunc={(context) => {
+        context.save();
+        if (!layout.fits) {
+          context.beginPath();
+          context.rect(0, 0, item.width, item.height);
+          context.clip();
+        }
+        context.setAttr("lineCap", "round");
+        context.setAttr("lineJoin", "round");
+        for (const arc of entries) {
+          context.setAttr("strokeStyle", arc.color);
+          context.setAttr("lineWidth", arc.thickness);
+          context.beginPath();
+          if (arc.kind === "wavy") {
+            const pts = curvedWavyArcPoints(arc, layout.upward);
+            pts.forEach((pt, idx) => (idx === 0 ? context.moveTo(pt.x, pt.y) : context.lineTo(pt.x, pt.y)));
+          } else {
+            context.arc(
+              arc.cx,
+              arc.cy,
+              arc.radius,
+              toCanvasArcAngle(arc.startPhi, layout.upward),
+              toCanvasArcAngle(arc.endPhi, layout.upward),
+              !layout.upward,
+            );
+          }
+          context.stroke();
+        }
+        context.restore();
+      }}
+    />
+  );
+
   return (
     <>
       {lineHighlight && lineRibbons.length > 0 && renderRibbons(lineRibbons, lineHighlight.opacity)}
       {wordRibbons.length > 0 && renderRibbons(wordRibbons, 1)}
+      {markerArcs.length > 0 && renderDecorations(markerArcs, 0.36)}
       <Shape
         {...frontEffects}
         name={curvedTextNodeName}
@@ -300,6 +347,7 @@ export function CurvedTextArtwork({ item, fontsReady }: { item: LayerData; fonts
           context.restore();
         }}
       />
+      {frontDecorationArcs.length > 0 && renderDecorations(frontDecorationArcs, 1)}
     </>
   );
 }

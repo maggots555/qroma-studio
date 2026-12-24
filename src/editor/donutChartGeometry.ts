@@ -249,7 +249,8 @@ export function donutChartGeometry(
       const path = annularSectorPath(cx, cy, outerRadius, innerRadius, startAngle, endAngle);
       const color = sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted, customColors);
       const label = labels?.[index]?.trim() ?? "";
-      const percentText = showValues ? `${roundedPercents[index]}%` : "";
+      const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
+      const percentText = showValues ? `${roundedPercents[index]}${percentUnit}` : "";
 
       // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, con contraste automático.
       const midRadius = innerRadius + ringThickness * 0.5;

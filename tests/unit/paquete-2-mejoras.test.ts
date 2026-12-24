@@ -161,11 +161,11 @@ test("Paquete 2 · Remate target en conectores y línea de cota dimensionLine", 
     style: "dimensionLine",
     width: 320,
     height: 44,
-    text: "≈ 120 px",
+    text: "⇒ 120 px",
   });
   const glyphWarns = missingGlyphWarnings(makeDoc([badGlyphCota]));
   assert.equal(glyphWarns.length, 1);
-  assert.deepEqual(glyphWarns[0].glyphs, ["≈"]);
+  assert.deepEqual(glyphWarns[0].glyphs, ["⇒"]);
 
   const vert = makeLayer("graphic", "Cota vertical", {
     style: "dimensionLine",

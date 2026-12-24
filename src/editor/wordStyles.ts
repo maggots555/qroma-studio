@@ -1,6 +1,17 @@
 import { diffArrays } from "diff";
 import type { LayerData } from "./model";
 
+/** Estilos de subrayado por palabra admitidos en `wordStyles` y en la operación `style-word`. */
+export const wordUnderlineStyles = ["solid", "wavy", "marker"] as const;
+export type WordUnderlineStyle = (typeof wordUnderlineStyles)[number];
+
+/** Etiquetas en español para el selector de subrayado por palabra en el inspector. */
+export const wordUnderlineStyleLabels: Record<WordUnderlineStyle, string> = {
+  solid: "Línea sólida",
+  wavy: "Ondulado",
+  marker: "Marcador",
+};
+
 type StoredStyles = NonNullable<LayerData["wordStyles"]>;
 type WordStyle = StoredStyles["words"][number];
 export type WordFormat = Omit<WordStyle, "index">;
@@ -233,12 +244,15 @@ export function styleWord(
     const fontSize = patch?.fontSize === undefined ? current?.fontSize : patch.fontSize;
     const highlight = patch?.highlight === undefined ? current?.highlight : patch.highlight;
     const shadowColor = patch?.shadowColor === undefined ? current?.shadowColor : patch.shadowColor;
+    const underline = patch?.underline === undefined ? current?.underline : patch.underline;
+    const strike = patch?.strike === undefined ? current?.strike : patch.strike;
     // Solo se guardan las propiedades que la palabra define por su cuenta.
-    if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null)) {
+    if (patch && (ink != null || bold != null || italic != null || fontSize != null || highlight != null || shadowColor != null || underline != null || strike != null)) {
       styles.set(index, {
         ...(ink != null && { ink }), ...(bold != null && { bold }),
         ...(italic != null && { italic }), ...(fontSize != null && { fontSize }),
         ...(highlight != null && { highlight }), ...(shadowColor != null && { shadowColor }),
+        ...(underline != null && { underline }), ...(strike != null && { strike }),
       });
     } else {
       styles.delete(index);

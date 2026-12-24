@@ -10,8 +10,8 @@ import { hasBrandArtwork } from "./designs";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import type { LayerData, TemplateDocument } from "./model";
 
-/** Familias WOFF2 de respaldo que Qroma sirve para flechas, viñetas y símbolos editoriales comunes. */
-export const symbolFallbackFamilies = ["Qroma Symbols", "Qroma Symbols 2"] as const;
+/** Familias WOFF2 de respaldo que Qroma sirve para flechas, operadores matemáticos y símbolos editoriales comunes. */
+export const symbolFallbackFamilies = ["Qroma Symbols", "Qroma Symbols 2", "Qroma Math"] as const;
 
 /** Convierte un rango inclusivo de puntos de código Unicode en una lista de caracteres imprimibles. */
 function expandCodePointRange(start: number, end: number): string[] {
@@ -22,10 +22,11 @@ function expandCodePointRange(start: number, end: number): string[] {
   return chars;
 }
 
-// Catálogo legible de símbolos cubiertos por los WOFF2 latinos y `Qroma Symbols` / `Qroma Symbols 2`.
+// Catálogo legible de símbolos cubiertos por los WOFF2 latinos y `Qroma Symbols` / `Qroma Symbols 2` / `Qroma Math`.
 // Se comparte en `parte: "fuentes"` para que la persona o una IA sepa antes de medir qué símbolos son válidos.
 const catalogSymbolGroups = {
   editorial: ["–", "—", "•", "…", "“", "”", "‘", "’", "™", "€", "£", "¥", "¢"],
+  math: ["±", "×", "÷", "°", "−", "≈", "≠", "≤", "≥", "∞", "√", "≅"],
   arrows: expandCodePointRange(0x2190, 0x2199),
   filledArrows: ["➔", "➜", "➤", "➢", "➣", "➥", "➦", "➧", "➨"],
   checksAndMarks: expandCodePointRange(0x2713, 0x2718),
@@ -36,7 +37,7 @@ const catalogSymbolGroups = {
 
 /**
  * Devuelve el catálogo estructurado de símbolos cubiertos por las fuentes WOFF2 de Qroma y
- * sus respaldos `Qroma Symbols` / `Qroma Symbols 2` para exponerlo en la sección `fuentes`.
+ * sus respaldos `Qroma Symbols` / `Qroma Symbols 2` / `Qroma Math` para exponerlo en la sección `fuentes`.
  * En modo `compact: true` agrupa cada familia en una sola cadena continua (ahorrando comillas y comas)
  * y resume la nota guía para mantener ligera la consulta combinada del catálogo.
  */
@@ -44,6 +45,7 @@ export function supportedSymbolsCatalog(compact = false) {
   const groups = compact
     ? {
       editorial: catalogSymbolGroups.editorial.join(""),
+      math: catalogSymbolGroups.math.join(""),
       arrows: catalogSymbolGroups.arrows.join(""),
       filledArrows: catalogSymbolGroups.filledArrows.join(""),
       checksAndMarks: catalogSymbolGroups.checksAndMarks.join(""),
@@ -53,6 +55,7 @@ export function supportedSymbolsCatalog(compact = false) {
     }
     : {
       editorial: [...catalogSymbolGroups.editorial],
+      math: [...catalogSymbolGroups.math],
       arrows: [...catalogSymbolGroups.arrows],
       filledArrows: [...catalogSymbolGroups.filledArrows],
       checksAndMarks: [...catalogSymbolGroups.checksAndMarks],
@@ -64,8 +67,8 @@ export function supportedSymbolsCatalog(compact = false) {
     families: [...symbolFallbackFamilies],
     groups,
     note: compact
-      ? "Cubiertos por Qroma Symbols; otros dan MISSING_GLYPH."
-      : "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿), Qroma Symbols cubre estos símbolos. Cualquier otro (como ≈, ≠, ≤, ≥, ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
+      ? "Cubiertos por Qroma Symbols y Qroma Math; otros dan MISSING_GLYPH."
+      : "Además de ASCII y latín extendido (acentos, ñ, ¡, ¿, ±, ×, ÷, °), Qroma Symbols y Qroma Math cubren estos símbolos. Cualquier otro (como ⇒ o emojis) dispara MISSING_GLYPH; sustitúyelo por texto o una forma vectorial de formas.",
   };
 }
 
@@ -78,6 +81,13 @@ const supportedRanges: readonly (readonly [number, number])[] = [
   [0x20a0, 0x20cf], // Símbolos de moneda (€, ¢, £, ¥, etc.)
   [0x2122, 0x2122], // Marca registrada ™
   [0x2190, 0x2199], // Flechas direccionales reales en qroma-symbols-400/700.woff2 (← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙)
+  [0x2212, 0x2212], // Menos tipográfico − (incluido en las familias latinas y en qroma-math-400.woff2)
+  [0x221a, 0x221a], // Raíz cuadrada √ en qroma-math-400.woff2
+  [0x221e, 0x221e], // Infinito ∞ en qroma-math-400.woff2
+  [0x2245, 0x2245], // Aproximadamente igual/congruente ≅ en qroma-math-400.woff2
+  [0x2248, 0x2248], // Aproximadamente ≈ en qroma-math-400.woff2
+  [0x2260, 0x2260], // Diferente de ≠ en qroma-math-400.woff2
+  [0x2264, 0x2265], // Menor o igual ≤ y mayor o igual ≥ en qroma-math-400.woff2
   [0x25a0, 0x25ff], // Formas geométricas reales en qroma-symbols-2-400.woff2
   [0x2605, 0x2606], // Estrellas ★ ☆
   [0x2610, 0x2612], // Casillas ☐ ☑ ☒

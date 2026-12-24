@@ -26,6 +26,8 @@ export type ProgressBarSegment = {
   innerHeight: number;
   /** Fracción de llenado de este bloque, de 0 (vacío) a 1 (lleno). */
   fraction: number;
+  /** true cuando este bloque es el segmento activo (último con llenado > 0) en una barra segmentada. */
+  isActive: boolean;
   fillWidth: number;
   fillRadius: number;
 };
@@ -37,16 +39,19 @@ export function isProgressBarStyle(style: string): style is "progressBar" {
 
 /**
  * Convierte `progress` (0 a 100 %) a unidades de segmento (`0` a `segments`), encajando al bloque entero
- * cuando el porcentaje entero es el redondeo exacto de `k / segments` (p. ej. `17 %` para 1/6 o `67 %` para 4/6).
- * Así evita astillas de 1-2 px al inicio del bloque siguiente o huecos minúsculos al final del bloque actual
+ * cuando el porcentaje es el redondeo exacto a entero o 1 decimal de `k / segments` (p. ej. `17 %` para 1/6,
+ * `14.3 %` para 1/7 o `42.9 %` para 3/7).
+ * Así evita astillas de 1 px al inicio del bloque siguiente o huecos minúsculos al final del bloque actual
  * en barras de 3, 6, 7, 8, 9, 11 o 12 segmentos, sin alterar avances parciales reales como `25 %` o `50 %`.
  */
 function segmentedProgressUnits(progress: number, segments: number): number {
   const rawUnits = (progress / 100) * segments;
-  if (!Number.isInteger(progress)) return rawUnits;
   const nearest = Math.round(rawUnits);
-  if (nearest >= 1 && nearest < segments && Math.abs(progress - (nearest / segments) * 100) <= 0.5) {
-    return nearest;
+  if (nearest >= 1 && nearest < segments) {
+    const tolerance = Number.isInteger(progress) ? 0.5 : 0.06;
+    if (Math.abs(progress - (nearest / segments) * 100) <= tolerance) {
+      return nearest;
+    }
   }
   return rawUnits;
 }
@@ -99,11 +104,18 @@ export function progressBarGeometry(
 
   // Cuando hay 2 a 12 segmentos, reparte el ancho total en bloques iguales con separación proporcional a la altura.
   const segmentBoxes: ProgressBarSegment[] = [];
+  let activeSegmentIndex = -1;
   if (segments > 1) {
     const segTrackWidth = Math.max(1, segWidth - strokeWidth);
     const segRadius = Math.min(segTrackWidth, trackHeight) * cutFraction;
     const segInnerWidth = Math.max(0, segWidth - innerInset * 2);
     const totalProgressUnits = segmentedProgressUnits(progress, segments);
+
+    for (let index = 0; index < segments; index += 1) {
+      const fraction = Math.min(1, Math.max(0, totalProgressUnits - index));
+      // Ignora astillas de punto flotante (ej. 42.9 % en 7 segmentos = 3.003 -> 0.003 en el 4.° bloque).
+      if (fraction > 0.01) activeSegmentIndex = index;
+    }
 
     for (let index = 0; index < segments; index += 1) {
       const x = index * (segWidth + segGap);
@@ -122,6 +134,7 @@ export function progressBarGeometry(
         innerWidth: segInnerWidth,
         innerHeight,
         fraction,
+        isActive: index === activeSegmentIndex,
         fillWidth: segFillWidth,
         fillRadius: segFillRadius,
       });
@@ -135,6 +148,8 @@ export function progressBarGeometry(
     radius,
     progress,
     segments,
+    activeSegmentIndex,
+    activeSegmentColor: segments > 1 ? item.design?.activeSegmentColor : undefined,
     segmentBoxes,
     trackColor: item.design?.trackColor ?? defaultTrackColor,
     innerInset,

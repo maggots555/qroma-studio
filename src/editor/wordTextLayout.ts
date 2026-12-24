@@ -1,7 +1,7 @@
 import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
-import { acceptsWordStyles, resolveWordStyles } from "./wordStyles";
+import { acceptsWordStyles, resolveWordStyles, type WordUnderlineStyle } from "./wordStyles";
 import { computeBalancedBreaks, isTextBalanced } from "./textBalance";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
@@ -17,6 +17,8 @@ type Run = {
   requestedSize: number;
   highlight?: string;
   shadowColor?: string;
+  underline?: WordUnderlineStyle;
+  strike?: boolean;
 };
 type DrawnWord = Run & { x: number; width: number; fontSize: number };
 type Line = { text: string; x: number; y: number; width: number; height: number; baseline: number; words: DrawnWord[] };
@@ -46,6 +48,8 @@ function styledRuns(item: LayerData): Run[] {
       requestedSize: format?.fontSize ?? item.fontSize,
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
+      ...(format?.underline && { underline: format.underline }),
+      ...(format?.strike && { strike: true }),
     };
   });
 }

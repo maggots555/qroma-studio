@@ -1,3 +1,4 @@
+import { drawFittedContactLabel } from "./contactSheetLabel";
 import { surface } from "./photoRender";
 
 /** Entrada individual que se dibuja en una celda de la hoja de contacto del catálogo. */
@@ -27,13 +28,13 @@ export type ContactSheetLayout = {
   cells: ContactSheetCell[];
 };
 
-// Medidas base de cada tarjeta en píxeles. Permiten leer IDs largos completos manteniendo la hoja compacta (<= 864×424 px).
+// Medidas base de cada tarjeta en píxeles. Permiten leer IDs largos completos en 1 o 2 renglones manteniendo la hoja compacta.
 const sheetPadding = 14;
 const cellGap = 12;
 const cellWidth = 200;
-const cellHeight = 192;
+const cellHeight = 198;
 const imagePadding = 10;
-const labelHeight = 28;
+const labelHeight = 34;
 const checkerSize = 10;
 
 // Paleta neutra exclusiva de la hoja de contacto para distinguir recortes claros, oscuros y transparentes.
@@ -116,33 +117,6 @@ function drawCheckerboard(
 }
 
 /**
- * Ajusta el identificador al ancho disponible reduciendo suavemente la fuente (11 a 9 px)
- * antes de recurrir a puntos suspensivos, para que la mayoría de IDs se lean completos.
- */
-function drawFittedLabel(
-  context: CanvasRenderingContext2D,
-  text: string,
-  centerX: number,
-  centerY: number,
-  maxWidth: number,
-) {
-  const family = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-  for (const size of [11, 10, 9]) {
-    context.font = `600 ${size}px ${family}`;
-    if (context.measureText(text).width <= maxWidth) {
-      context.fillText(text, centerX, centerY);
-      return;
-    }
-  }
-  const ellipsis = "…";
-  let cut = text.length;
-  while (cut > 1 && context.measureText(text.slice(0, cut) + ellipsis).width > maxWidth) {
-    cut -= 1;
-  }
-  context.fillText(text.slice(0, cut) + ellipsis, centerX, centerY);
-}
-
-/**
  * Compone una hoja de contacto PNG (base64 sin prefijo) con las miniaturas etiquetadas por su `id`.
  * Permite inspeccionar de dos a ocho recursos del catálogo en una sola imagen.
  */
@@ -189,7 +163,7 @@ export async function renderContactSheet(entries: readonly ContactSheetEntry[]):
 
     // Dibuja el id exacto debajo de la miniatura para copiarlo directo en la receta.
     context.fillStyle = labelColor;
-    drawFittedLabel(context, entry.id, cell.x + cell.width / 2, cell.labelY, cell.width - 12);
+    drawFittedContactLabel(context, entry.id, cell.x + cell.width / 2, cell.labelY, cell.width - 12);
   }
 
   return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
@@ -357,7 +331,7 @@ export async function renderSeriesContactSheet(
     if (badge.suffix) {
       drawFittedLabelWithSuffix(context, entry.label, badge.suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
     } else {
-      drawFittedLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
+      drawFittedContactLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 16);
     }
   }
 
@@ -470,7 +444,7 @@ export async function renderSeriesStripSheet(
     if (badge.suffix) {
       drawFittedLabelWithSuffix(context, entry.label, badge.suffix, cell.x + cell.width / 2, cell.labelY, cell.width - 8);
     } else {
-      drawFittedLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 8);
+      drawFittedContactLabel(context, entry.label, cell.x + cell.width / 2, cell.labelY, cell.width - 8);
     }
   }
   return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);

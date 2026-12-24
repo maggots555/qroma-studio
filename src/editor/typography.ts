@@ -25,8 +25,9 @@ export function changeLayerFont(item: LayerData, font: LayerData["font"]): Parti
     // Una entrada que solo guardaba cursiva deja de aportar un estilo propio; las que conservan otro ajuste se mantienen.
     const words = item.wordStyles.words
       .map(({ italic: _italic, ...word }) => word)
-      .filter(({ ink, bold, fontSize, highlight, shadowColor }) =>
-        ink !== undefined || bold !== undefined || fontSize !== undefined || highlight !== undefined || shadowColor !== undefined,
+      .filter(({ ink, bold, fontSize, highlight, shadowColor, underline, strike }) =>
+        ink !== undefined || bold !== undefined || fontSize !== undefined || highlight !== undefined
+        || shadowColor !== undefined || underline !== undefined || strike !== undefined,
       );
     patch.wordStyles = words.length ? { ...item.wordStyles, words } : undefined;
   }

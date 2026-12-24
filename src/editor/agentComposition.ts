@@ -15,6 +15,7 @@ import { arrangeLayerPositions, layerSelectionBounds } from "./layerLayout";
 import { applyAddRotationPivot, applyEditRotationPivot, resolveRotateChange, rotateChangeSchema, rotationPivotSchema } from "./layerRotation";
 import { fitContainerChangeSchema } from "./containerFit";
 import { resolveFitContainerOperation } from "./containerGroupFit";
+import { loadAnchorOpaqueMap } from "./anchorOpaque";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
 import {
   captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
@@ -390,9 +391,12 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       const target = findLayer(layers, change.to);
       if (target.id === item.id) throw Error("Elige otra capa como referencia.");
       if (isConnector(item)) throw Error("Usa connect para colocar los extremos del conector.");
-      // Las palabras se miden con la fuente del anuncio. Sin cargarla, el anclaje usaría otra caja.
-      await ensureDocumentFonts(doc);
-      Object.assign(item, anchorLayerPatch(item, target, layers, change));
+      // Carga fuentes para tramos de texto y límites opacos para recortes transparentes en edge/outside.
+      const [, opaqueMap] = await Promise.all([
+        ensureDocumentFonts(doc),
+        loadAnchorOpaqueMap([item, target], change.place),
+      ]);
+      Object.assign(item, anchorLayerPatch(item, target, layers, { ...change, opaqueMap }));
       break;
     }
     case "connect": {

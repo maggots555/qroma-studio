@@ -6,7 +6,7 @@ import type { CurvedGlyph, CurvedLine, CurvedTextLayout, CurvedWord } from "./cu
 import { curvePointAtAngle, rotatedGlyphBounds, unionBounds } from "./textCurve";
 import { isTextRingUprightBottom, textRingStartAngle } from "./textRing";
 import { canvasFontSpec } from "./typography";
-import { resolveWordStyles } from "./wordStyles";
+import { resolveWordStyles, type WordUnderlineStyle } from "./wordStyles";
 
 type RingRun = {
   text: string;
@@ -18,6 +18,8 @@ type RingRun = {
   requestedSize: number;
   highlight?: string;
   shadowColor?: string;
+  underline?: WordUnderlineStyle;
+  strike?: boolean;
 };
 
 type GlyphMetric = { width: number; ascent: number; descent: number };
@@ -48,6 +50,8 @@ function ringRuns(item: LayerData): RingRun[] {
       requestedSize: format?.fontSize ?? item.fontSize,
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
+      ...(format?.underline && { underline: format.underline }),
+      ...(format?.strike && { strike: true }),
     };
   });
 }
@@ -314,10 +318,14 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
         requestedSize: piece.run.requestedSize,
         ...(piece.run.highlight && { highlight: piece.run.highlight }),
         ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
+        ...(piece.run.underline && { underline: piece.run.underline }),
+        ...(piece.run.strike && { strike: true }),
         bounds: unionBounds(wordBoxes),
         startPhi: wordStartPhi,
         endPhi: wordEndPhi,
         midRadius: isBottom ? bandCenterRadius : baselineRadius + midShift,
+        baselineRadius: isBottom ? bandCenterRadius + (wordAscent - wordDescent) / 2 : baselineRadius,
+        ...(isBottom && { inverted: true }),
         bandHeight: Math.max(piece.fontSize, wordAscent + wordDescent),
         centerX: cx,
         centerY: cy,

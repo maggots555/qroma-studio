@@ -1998,11 +1998,11 @@ test("glyphSupport cubre flechas y símbolos editoriales con Qroma Symbols y avi
   assert.deepEqual(unsupportedGlyphs("DESLIZA → ← ↑ ↓ • ✦ ★ ✓ ✕ ♥ ⚡ ⚠"), []);
   assert.equal(
     fontFamilyStack("Qroma Atkinson Hyperlegible Next"),
-    '"Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2"',
+    '"Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2", "Qroma Math"',
   );
   assert.equal(
     canvasFontSpec("Qroma Atkinson Hyperlegible Next", true, 24),
-    '700 24px "Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2"',
+    '700 24px "Qroma Atkinson Hyperlegible Next", "Qroma Symbols", "Qroma Symbols 2", "Qroma Math"',
   );
 
   // Un emoji o un símbolo no presente en el cmap real de Qroma Symbols (como ⇒) genera aviso MISSING_GLYPH.
@@ -2252,7 +2252,7 @@ test("compactCatalog expone valores permitidos (palette, kind, fit), paintByGrou
   // 3. Cada símbolo publicado en supportedSymbolsCatalog está realmente cubierto por glyphSupport (en modo normal y compacto).
   const symbols = supportedSymbolsCatalog();
   const compactSymbols = supportedSymbolsCatalog(true);
-  assert.deepEqual(symbols.families, ["Qroma Symbols", "Qroma Symbols 2"]);
+  assert.deepEqual(symbols.families, ["Qroma Symbols", "Qroma Symbols 2", "Qroma Math"]);
   assert.equal(symbols.groups.arrows.includes("→"), true);
   assert.equal(typeof compactSymbols.groups.arrows, "string");
   assert.equal(compactSymbols.groups.arrows.includes("→"), true);
@@ -2262,7 +2262,7 @@ test("compactCatalog expone valores permitidos (palette, kind, fit), paintByGrou
       assert.deepEqual(unsupportedGlyphs(symbol), [], `El símbolo ${symbol} del catálogo debe estar cubierto`);
     }
   }
-  assert.deepEqual(unsupportedGlyphs("≈"), ["≈"]);
+  assert.deepEqual(unsupportedGlyphs("⇒"), ["⇒"]);
 });
 
 test("selectSeriesSlides filtra láminas conservando numeración y readRecipeFile lee recetas y series desde disco", async () => {

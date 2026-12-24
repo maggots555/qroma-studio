@@ -59,8 +59,8 @@ export function localBoxOnLayer(layer: RotatedBounds, local: Bounds): Bounds {
  * las dos cajas, para que un adorno quede a la altura de la palabra y no pegado arriba.
  * No guarda la relación: el resultado son los x e y que se escriben en la capa.
  */
-export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap: number) {
-  const box = layerBounds(layer);
+export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap: number, itemBox?: Bounds) {
+  const box = itemBox ?? layerBounds(layer);
   let nextX = target.x + (target.width - box.width) / 2;
   let nextY = target.y + (target.height - box.height) / 2;
   if (side === "right") nextX = target.x + target.width + gap;
@@ -79,12 +79,14 @@ export function anchorOrigin(layer: RotatedBounds, target: Bounds, side: AnchorS
  * Con `gap = 0` el centro del eje elegido coincide exactamente con la línea del borde; positivo desplaza
  * hacia afuera y negativo hacia adentro, conservando la misma convención que `anchorOrigin`.
  * El eje perpendicular queda centrado y respeta la rotación actual de `layer`.
+ * Si se pasa `itemBox` (por ejemplo la silueta visible de una cinta transparente), usa esa caja real
+ * en lugar de la caja total del archivo para que el centro visual caiga exactamente sobre el borde.
  */
-export function edgeOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap = 0) {
-  const box = layerBounds(layer);
+export function edgeOrigin(layer: RotatedBounds, target: Bounds, side: AnchorSide, gap = 0, itemBox?: Bounds) {
+  const box = itemBox ?? layerBounds(layer);
   let nextX = target.x + (target.width - box.width) / 2;
   let nextY = target.y + (target.height - box.height) / 2;
-  // Monta el centro de la caja exterior de `layer` sobre la línea del borde elegido de `target`.
+  // Monta el centro de la caja efectiva de `layer` sobre la línea del borde elegido de `target`.
   if (side === "right") nextX = target.x + target.width - box.width / 2 + gap;
   if (side === "left") nextX = target.x - box.width / 2 - gap;
   if (side === "bottom") nextY = target.y + target.height - box.height / 2 + gap;

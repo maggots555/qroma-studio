@@ -30,7 +30,9 @@ import {
 } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
-import { expandSeriesRecipe, resolveSeriesPanoramicPalettes, selectSeriesSlides, seriesWantsStripPreview } from "./seriesComposition";
+import {
+  expandSeriesRecipe, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesWantsStripPreview,
+} from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 export { inspectAgentImages } from "./agentImageInspect";
@@ -373,8 +375,9 @@ export async function measureSeries(
   onlySlides?: readonly number[],
 ) {
   const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
-  // Calcula las uniones de paleta desde la serie completa para que incluso `laminas: [n]` reconozca puentes vecinos.
+  // Calcula las uniones y extensiones de paleta desde la serie completa para que `laminas: [n]` las respete.
   const panoramicPalettes = resolveSeriesPanoramicPalettes(input);
+  const slideExtendedColors = resolveSeriesSlideExtendedColors(input);
   const stripPreview = seriesWantsStripPreview(input);
   // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
@@ -397,6 +400,7 @@ export async function measureSeries(
       slideHeight = doc.height;
       report = await measureDocument(doc, originalLayerIds, {
         layerPaletteOverrides: panoramicPalettes.get(item.index),
+        extendedColors: slideExtendedColors.get(item.index),
       });
       warnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
     } catch (error) {

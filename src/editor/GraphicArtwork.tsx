@@ -111,7 +111,9 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
             y={bar.innerInset}
             width={seg.fillWidth}
             height={seg.innerHeight}
-            {...shapeFillProps(item, seg.innerWidth, seg.innerHeight)}
+            {...(seg.isActive && bar.activeSegmentColor
+              ? { fill: bar.activeSegmentColor }
+              : shapeFillProps(item, seg.innerWidth, seg.innerHeight))}
             cornerRadius={seg.fillRadius}
           />}
           {bar.strokeWidth > 0 && <Rect

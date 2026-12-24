@@ -8088,6 +8088,99 @@ test("el MCP detecta colisiones internas en gráficas apretadas con CHART_REF_LA
   }
 });
 
+test("Paquete 1 por MCP: Qroma Math, underline/strike recto y curvo, anchor con opaqueBounds y paletteExtend", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const fontsRes = await client.callTool({ name: "qroma_catalogo", arguments: { parte: "fuentes", compacto: true } });
+    expect(fontsRes.isError).not.toBe(true);
+    const fontsData = toolData(fontsRes) as { symbols: { families: string[]; groups: { math: string } } };
+    expect(fontsData.symbols.families).toContain("Qroma Math");
+    expect(fontsData.symbols.groups.math).toContain("≈");
+
+    const serie = {
+      name: "paquete-1-mcp",
+      base: { type: "blank", width: 1080, height: 1080, color: "#faf4e8" },
+      palette: { colors: ["#faf4e8", "#141413", "#e8453c", "#1b8a7e"], fonts: ["Anton", "Bricolage Grotesque"] },
+      tokens: { accentExtra: "#56d4c4" },
+      shared: [],
+      slides: [
+        {
+          name: "01-paquete-1",
+          changes: [
+            {
+              op: "add",
+              kind: "text",
+              name: "Texto math",
+              set: { text: "≈ 40 % · −68 % · ≠ 0 · ≤ 15 · ≥ 13 · ∞ · √2", x: 64, y: 64, width: 900, height: 64, font: "Bricolage Grotesque", fontSize: 28, bold: true, ink: "#141413" },
+            },
+            {
+              op: "add",
+              kind: "text",
+              name: "Curvo deco",
+              set: { text: "Curvo con onda", x: 140, y: 180, width: 800, height: 220, font: "Anton", fontSize: 58, ink: "#141413", align: "center", design: { textCurve: 30 } },
+            },
+            { op: "style-word", layer: "Curvo deco", match: "onda", set: { underline: "wavy", strike: true, ink: "#e8453c" } },
+            {
+              op: "add",
+              kind: "photo",
+              name: "Hoja",
+              set: { assetId: "studio-hoja-papel-cuadriculado", x: 520, y: 480, width: 420, height: 320, rotation: 4, fit: "contain", photoZoom: 1 },
+              pivot: "center",
+            },
+            {
+              op: "add",
+              kind: "photo",
+              name: "Cinta",
+              set: { assetId: "studio-cinta-kraft", x: 0, y: 0, width: 170, height: 58, fit: "contain", photoZoom: 1 },
+            },
+            { op: "anchor", layer: "Cinta", to: "Hoja", side: "top", place: "edge", gap: 0, matchRotation: true },
+          ],
+        },
+        {
+          name: "02-palette-extend",
+          paletteExtend: ["$accentExtra"],
+          changes: [
+            { op: "edit", layer: "Fondo", set: { color: "#141413" } },
+            { op: "add", kind: "text", name: "Valido", set: { text: "Extendido", x: 64, y: 80, width: 500, height: 80, font: "Anton", fontSize: 56, ink: "#56d4c4" } },
+            { op: "add", kind: "text", name: "Intruso", set: { text: "Intruso ⇒", x: 64, y: 200, width: 500, height: 80, font: "Bricolage Grotesque", fontSize: 32, bold: true, ink: "#ff00ff" } },
+          ],
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { serie, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as {
+      slides: Array<{ index: number; warnings: Array<{ code: string; layer?: string; value?: string; glyphs?: string[] }> }>;
+    };
+    const slide1 = measured.slides.find((s) => s.index === 1)!;
+    expect(slide1.warnings.some((w) => w.code === "MISSING_GLYPH")).toBe(false);
+    const slide2 = measured.slides.find((s) => s.index === 2)!;
+    expect(slide2.warnings.some((w) => w.code === "PALETTE_COLOR" && w.layer === "Valido")).toBe(false);
+    expect(slide2.warnings.some((w) => w.code === "PALETTE_COLOR" && w.layer === "Intruso" && w.value === "#ff00ff")).toBe(true);
+    expect(slide2.warnings.some((w) => w.code === "MISSING_GLYPH" && w.glyphs?.includes("⇒"))).toBe(true);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { serie } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { directory?: string; slides: Array<{ index: number; qroma: string }> };
+    dirs.push(composed.directory ?? dirname(composed.slides[0]!.qroma));
+    const openedRes = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.slides[0]!.qroma } });
+    expect(openedRes.isError).not.toBe(true);
+    const opened = toolData(openedRes) as { layers: Array<{ name: string; y: number; wordStyles?: { words: Array<{ underline?: string; strike?: boolean }> } }> };
+    const curvo = opened.layers.find((l) => l.name === "Curvo deco");
+    expect(curvo?.wordStyles?.words[0]?.underline).toBe("wavy");
+    expect(curvo?.wordStyles?.words[0]?.strike).toBe(true);
+    const hoja = opened.layers.find((l) => l.name === "Hoja")!;
+    const cinta = opened.layers.find((l) => l.name === "Cinta")!;
+    // La hoja tiene aire transparente superior: la cinta montada sobre opaqueBounds queda debajo de hoja.y.
+    expect(cinta.y).toBeGreaterThan(hoja.y - 10);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

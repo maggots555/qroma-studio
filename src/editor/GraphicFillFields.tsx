@@ -48,6 +48,43 @@ export function GraphicFillFields({ item, change, palette }: {
         value={design?.segments ?? defaultProgressSegments}
         onChange={(segments) => change({ design: { ...design, segments } })}
       />
+      {(design?.segments ?? defaultProgressSegments) >= 2 && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.activeSegmentColor)}
+              onChange={(event) => {
+                const { activeSegmentColor: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, activeSegmentColor: item.color }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Resaltar segmento activo
+          </label>
+          {design?.activeSegmentColor && (
+            <>
+              <label className="color-line">
+                Color del segmento activo
+                <input
+                  type="color"
+                  aria-label="Color del segmento activo"
+                  value={design.activeSegmentColor}
+                  onChange={(event) => change({ design: { ...design, activeSegmentColor: event.target.value } })}
+                />
+              </label>
+              <BrandColorChoices
+                value={design.activeSegmentColor}
+                palette={palette}
+                onPick={(activeSegmentColor) => change({ design: { ...design, activeSegmentColor } })}
+              />
+            </>
+          )}
+        </>
+      )}
       <label className="color-line">
         Color de pista
         <input type="color" aria-label="Color de pista" value={trackColor}

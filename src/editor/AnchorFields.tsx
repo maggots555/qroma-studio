@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { AnchorOpaqueMap } from "./anchorBounds";
+import { loadAnchorOpaqueMap } from "./anchorOpaque";
 import { loadCanvasFonts } from "./fonts";
 import type { AnchorPlace, AnchorSide, InsetSide } from "./layerLayout";
 import type { LayerData } from "./model";
@@ -47,6 +49,7 @@ export function AnchorFields({
   const [phrase, setPhrase] = useState("");
   const [zone, setZone] = useState<ContentZoneName | "">("");
   const [fontsReady, setFontsReady] = useState(false);
+  const [opaqueMap, setOpaqueMap] = useState<AnchorOpaqueMap | undefined>(undefined);
   const target = others.find((layer) => layer.id === targetId) ?? others[0];
   // Las palabras, renglones y frases se ofrecen cuando la referencia es texto o distintivo sin imagen.
   const isTextTarget = Boolean(target && acceptsWordStyles(target));
@@ -81,6 +84,23 @@ export function AnchorFields({
     };
   }, []);
 
+  // Carga la silueta visible real (opaqueBounds) en recortes transparentes para alinear edge y outside sin aire vacío.
+  useEffect(() => {
+    if (!target || place === "inside") {
+      setOpaqueMap(undefined);
+      return;
+    }
+    let live = true;
+    loadAnchorOpaqueMap([item, target], place).then((loaded) => {
+      if (live) setOpaqueMap(loaded);
+    }).catch(() => {
+      if (live) setOpaqueMap(undefined);
+    });
+    return () => {
+      live = false;
+    };
+  }, [item.id, item.assetId, item.maskId, target?.id, target?.assetId, target?.maskId, place]);
+
   const sides = place === "inside" ? insideSides : outsideSides;
   const canFitInside = place === "inside" && side === "center";
   const effectiveFit = canFitInside && fit;
@@ -108,6 +128,7 @@ export function AnchorFields({
       offsetX,
       offsetY,
       matchRotation,
+      opaqueMap,
     }));
   }
 
@@ -259,7 +280,9 @@ export function AnchorFields({
           : place === "inside"
             ? "Escribe la posición dentro de la referencia. Si la mueves, ancla de nuevo."
             : place === "edge"
-              ? "Centra la capa justo sobre el borde elegido (ideal para cintas o sellos). Si mueves la referencia, ancla de nuevo."
+              ? opaqueMap
+                ? "Centra la capa sobre el borde visible real (ignora el aire transparente del recorte). Si la mueves, ancla de nuevo."
+                : "Centra la capa justo sobre el borde elegido (ideal para cintas o sellos). Si mueves la referencia, ancla de nuevo."
               : "Escribe la posición (separación negativa acerca o traslapa). Si mueves la referencia, ancla de nuevo."}
       </p>
     </div>

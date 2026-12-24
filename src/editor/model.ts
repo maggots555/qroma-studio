@@ -2,7 +2,7 @@ import { z } from "zod";
 import { diagonalBandStyles } from "./diagonals";
 import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFrames, techDesigns, textDesigns } from "./designs";
 import { graphicStyles } from "./graphics";
-import { acceptsWordStyles, textWords } from "./wordStyles";
+import { acceptsWordStyles, textWords, wordUnderlineStyles } from "./wordStyles";
 import { validateContainerPadding } from "./badgeLayout";
 import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaledConnector } from "./connectors";
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
@@ -74,6 +74,8 @@ export const wordStyleSchema = z.strictObject({
   fontSize: number.positive().max(8192).optional(),
   highlight: hex.optional().describe("Color hexadecimal de la pastilla de resaltado detrás de esta palabra."),
   shadowColor: z.string().regex(/^(#[0-9a-f]{6}|none)$/).optional().describe("Color hex de la sombra de esta palabra, o \"none\" para apagar la sombra de la capa solo en esta palabra."),
+  underline: z.enum(wordUnderlineStyles).optional().describe("Estilo de subrayado de esta palabra: solid (línea recta), wavy (ondulado) o marker (trazo de marcador detrás)."),
+  strike: z.boolean().optional().describe("true tacha esta palabra con una línea horizontal central."),
 });
 /** Comprueba cada formato contra la posición de su palabra en el texto de referencia. */
 const wordStylesSchema = z.strictObject({
@@ -86,7 +88,8 @@ const wordStylesSchema = z.strictObject({
     // Un estilo tiene que referirse a una palabra existente y aportar al menos un ajuste propio.
     if (word.index <= last || word.index >= count ||
         (word.ink === undefined && word.bold === undefined && word.italic === undefined &&
-         word.fontSize === undefined && word.highlight === undefined && word.shadowColor === undefined)) {
+         word.fontSize === undefined && word.highlight === undefined && word.shadowColor === undefined &&
+         word.underline === undefined && word.strike === undefined)) {
       ctx.addIssue({ code: "custom", path: ["words", position], message: "Estilo por palabra repetido, vacío o fuera del texto" });
     }
     last = word.index;

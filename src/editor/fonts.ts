@@ -126,12 +126,14 @@ export function loadCanvasFonts(): Promise<void> {
   return loading;
 }
 
-// Caras de respaldo tipográfico para flechas y símbolos editoriales (→, ✦, ✓, •) con el mismo aspecto en Linux y Windows.
+// Caras de respaldo tipográfico para flechas, símbolos editoriales y operadores matemáticos (−, ≈, ≠, ≤, ≥, ∞, √).
 const symbolFallbackFaces = [
   { family: "Qroma Symbols", weight: "400", style: "normal", file: "qroma-symbols-400.woff2" },
   { family: "Qroma Symbols", weight: "700", style: "normal", file: "qroma-symbols-700.woff2" },
   { family: "Qroma Symbols 2", weight: "400", style: "normal", file: "qroma-symbols-2-400.woff2" },
   { family: "Qroma Symbols 2", weight: "700", style: "normal", file: "qroma-symbols-2-400.woff2" },
+  { family: "Qroma Math", weight: "400", style: "normal", file: "qroma-math-400.woff2" },
+  { family: "Qroma Math", weight: "700", style: "normal", file: "qroma-math-400.woff2" },
 ] as const;
 
 /** Registra una cara WOFF2 arbitraria en `document.fonts` con caché y reintentos breves. */

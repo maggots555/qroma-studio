@@ -9,6 +9,7 @@ import {
 } from "./layerLayout";
 import { fontNames, type LayerData } from "./model";
 import { layerContentBounds, type ContentZoneName } from "./shapeContentBox";
+import { anchorPhotoVisibleBox, type AnchorOpaqueMap } from "./anchorBounds";
 import { projectRotatedAnchorPatch, unrotatedLocalTarget } from "./anchorRotation";
 import {
   anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox, validateTextSpanSelector,
@@ -227,7 +228,7 @@ export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0, matchRotation = false }: {
+  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0, matchRotation = false, opaqueMap }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap?: number;
@@ -241,6 +242,7 @@ export function anchorLayerPatch(
     offsetX?: number;
     offsetY?: number;
     matchRotation?: boolean;
+    opaqueMap?: AnchorOpaqueMap;
   },
 ): { x: number; y: number; width?: number; height?: number; rotation?: number } {
   if (side === "center" && place !== "inside") throw Error("center solo se usa con place inside.");
@@ -256,14 +258,21 @@ export function anchorLayerPatch(
   const useLocalRotatedFrame = matchRotation && !isConnector(target);
   const measureTarget = useLocalRotatedFrame ? unrotatedLocalTarget(target) : target;
   const measureItem = useLocalRotatedFrame ? { ...item, rotation: 0 } : item;
-  const resolved = isConnector(target) && !hasTextSpanSelector(spanSelector) && zone === undefined
+  const hasSpan = hasTextSpanSelector(spanSelector);
+  const resolved = isConnector(target) && !hasSpan && zone === undefined
     ? { box: layerSelectionBounds([target], layers)! }
     : referenceSpanBox(measureTarget, { ...spanSelector, place, zone });
-  const { box, localWidth } = resolved;
+  // En `edge` y `outside`, los recortes transparentes se anclan usando su silueta visible real (`opaqueBounds`)
+  // cuando está disponible, evitando que el aire transparente desplace cintas, sellos o adornos.
+  const useOpaque = place !== "inside" && !hasSpan && zone === undefined && !isConnector(target);
+  const targetOpaqueBox = useOpaque ? anchorPhotoVisibleBox(measureTarget, opaqueMap) : undefined;
+  const box = targetOpaqueBox ?? resolved.box;
+  const localWidth = targetOpaqueBox ? undefined : resolved.localWidth;
   const sizedWidth = fitWidth
     ? anchorSpanTargetWidth({ item: measureItem, target: measureTarget, targetBox: box, localSpanWidth: localWidth, place, side, gap })
     : undefined;
   const effectiveItem = sizedWidth !== undefined ? { ...measureItem, width: sizedWidth } : measureItem;
+  const itemOpaqueBox = place !== "inside" ? anchorPhotoVisibleBox(effectiveItem, opaqueMap) : undefined;
   const base = fit
     ? insetBox(measureItem, box, gap)
     : place === "inside"
@@ -273,11 +282,11 @@ export function anchorLayerPatch(
       }
       : place === "edge"
         ? {
-          ...edgeOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
+          ...edgeOrigin(effectiveItem, box, side === "center" ? "right" : side, gap, itemOpaqueBox),
           ...(sizedWidth !== undefined && { width: sizedWidth }),
         }
         : {
-          ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap),
+          ...anchorOrigin(effectiveItem, box, side === "center" ? "right" : side, gap, itemOpaqueBox),
           ...(sizedWidth !== undefined && { width: sizedWidth }),
         };
   // Suma el desfase fino opcional en píxeles antes de rotar (en modo local) o en ejes del anuncio (sin rotación heredada).

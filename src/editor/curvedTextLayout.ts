@@ -9,7 +9,7 @@ import { isTextRing } from "./textRing";
 import { layoutTextRing } from "./textRingLayout";
 import { effectiveVerticalAlign, verticalTextOffset } from "./textVerticalAlign";
 import { canvasFontSpec } from "./typography";
-import { resolveWordStyles } from "./wordStyles";
+import { resolveWordStyles, type WordUnderlineStyle } from "./wordStyles";
 
 export type CurvedGlyph = {
   char: string;
@@ -41,10 +41,14 @@ export type CurvedWord = {
   requestedSize: number;
   highlight?: string;
   shadowColor?: string;
+  underline?: WordUnderlineStyle;
+  strike?: boolean;
   bounds: Bounds;
   startPhi: number;
   endPhi: number;
   midRadius: number;
+  baselineRadius: number;
+  inverted?: boolean;
   bandHeight: number;
   centerX: number;
   centerY: number;
@@ -88,6 +92,8 @@ type Run = {
   requestedSize: number;
   highlight?: string;
   shadowColor?: string;
+  underline?: WordUnderlineStyle;
+  strike?: boolean;
 };
 
 type GlyphMetric = { width: number; ascent: number; descent: number };
@@ -113,6 +119,8 @@ function styledRuns(item: LayerData): Run[] {
       requestedSize: format?.fontSize ?? item.fontSize,
       ...(format?.highlight && { highlight: format.highlight }),
       ...(format?.shadowColor && { shadowColor: format.shadowColor }),
+      ...(format?.underline && { underline: format.underline }),
+      ...(format?.strike && { strike: true }),
     };
   });
 }
@@ -288,10 +296,13 @@ export function layoutCurvedText(item: LayerData, fitToBox = true): CurvedTextLa
           requestedSize: piece.run.requestedSize,
           ...(piece.run.highlight && { highlight: piece.run.highlight }),
           ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
+          ...(piece.run.underline && { underline: piece.run.underline }),
+          ...(piece.run.strike && { strike: true }),
           bounds: unionBounds(wordBoxes),
           startPhi: wordStartPhi,
           endPhi: wordEndPhi,
           midRadius: upward ? radius + midShift : Math.max(1, radius - midShift),
+          baselineRadius: radius,
           bandHeight: Math.max(piece.fontSize, wordAscent + wordDescent),
           centerX: 0,
           centerY: 0,
