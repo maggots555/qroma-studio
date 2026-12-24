@@ -18,7 +18,7 @@ Editor de plantillas y diseño gráfico en el navegador, open source y 100 % loc
 
 **Pruébalo en vivo:** https://maggots555.github.io/qroma-studio/
 
-- **Plantillas de muestra:** Frecuencia Studio, Promoción · Laptop, Venta de equipos, Servicio · Diagnóstico y Recursos · Servicios.
+- **Plantillas de muestra (14):** Frecuencia Studio, Promoción · Laptop, Venta de equipos, Servicio · Diagnóstico, Recursos · Servicios (con 13 grupos reutilizables), Invitación de evento, Cartel de evento, Historia de evento, Cita en voz baja, Meme con viñeta, Meme cara a cara, Meme antes y después, Meme expectativa vs realidad y Meme del cable.
 - **Kit de diseño local:** sube logos, fotos para memes o carteles (PNG, WebP o JPG), una paleta de colores y textos frecuentes guardados en IndexedDB.
 - **Diseño asistido por IA (BYOK):** conecta tu propia API Key de Google Gemini o de cualquier servidor OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio) directo desde el navegador, con carga automática de los modelos disponibles y sin servidor intermedio.
 
@@ -93,7 +93,17 @@ En **Propiedades → Contorno y sombra**, ajusta el grosor y el color del contor
 
 En **Forma**, elige **Arco editable** o **Anillo editable**. Desde **Propiedades → Apariencia**, ajusta el grosor como porcentaje del radio. En el arco también puedes elegir el inicio, la apertura y las puntas de flecha. El inicio de 0° apunta hacia arriba y la apertura avanza en sentido horario. Usa 360° para cerrar el arco. Cambiar el ancho y alto de la capa permite dibujar una elipse.
 
-En los formatos estándar (banners web y redes sociales), el recuadro ámbar indica los márgenes de seguridad recomendados por Qroma para colocar texto, precios y logos. Puedes mostrarlos u ocultarlos con **Márgenes de seguridad** en la barra inferior. La vista previa y el PNG muestran la composición final del anuncio.
+En los formatos estándar (18 tamaños predefinidos para banners web, redes sociales, correo y panorámicos: `1080×1080`, `1080×1350`, `1080×1520`, `1080×1920`, `1200×628`, `1200×800`, `1200×450`, `1280×720`, `1600×900`, `1920×1080`, `480×1200`, `1360×140/180/200`, `600×200`, `400×120`, `300×250` y `728×90`), el recuadro ámbar indica los márgenes de seguridad recomendados por Qroma; en lienzos personalizados desde `640×450` px calcula un margen proporcional (~5 %). Puedes mostrarlos u ocultarlos con **Márgenes de seguridad** en la barra inferior. La vista previa y el PNG muestran la composición final del anuncio.
+
+### Capacidades completas del motor
+
+El editor, el chat IA **BYOK**, el CLI y el MCP comparten exactamente el mismo motor de dibujo, medición y exportación:
+
+- **Composición y maquetación:** plantillas → piezas con `source.id`/`source.revision`, multiselección, guías magnéticas, rotación sobre pivote de 9 puntos (`pivot`), `transform-layers`, grupos completos (`group`, `rename-group`, `ungroup`, `transform-group`, `duplicate-group`, `insert-group`), máscaras de recorte (`clipTo` con texto recto/curvo, rectángulo redondeado, círculo, globo o forma rellena), espejo horizontal/vertical (`flip`/`flipY`), modos de mezcla (`multiply`, `screen`, `overlay`), anclaje inteligente (`anchor` en `outside`/`edge`/`inside`, por `word`/`match`/`line`/`zone`, `fit`, `fitWidth`, `matchRotation`, `offsetX`/`offsetY`) y ajuste de contenedores individuales o tarjetas gemelas (`fit-container`).
+- **Tipografía y efectos (15 fuentes WOFF2 + símbolos):** `Arial` (Arimo), `Inter Variable`, `Georgia` (Gelasio), `Courier New` (Cousine), `Barlow Condensed`, `Montserrat`, `Lora`, `Oxanium`, `Atkinson Hyperlegible Next`, `Bricolage Grotesque`, `Fraunces`, `IBM Plex Mono`, `Anton`, `Bangers` y `Caveat`, con cursiva auténtica en `Arial`, `Inter Variable` y `Barlow Condensed`, más `Qroma Symbols` y `Qroma Symbols 2`. Incluye `style-word` (por índice, frase `match` o renglón `line`, con pastillas continuas `highlight` y sombra por palabra), `tracking`, `leading`, `verticalAlign`, `textBalance`, `decorative`, `textCurve` (`-100..100 %`), `textRing` 360° (con `textRingUprightBottom`), `textMarquee` repetido, contorno, `textHollow`, resaltado por renglón, sombra `soft`/`hard` con desplazamiento, extrusión 3D (`textExtrude`) y degradado lineal en texto.
+- **Fotos, recortes y retoque (198 recursos en 6 categorías):** `tecnologia` (58), `reparacion` (15), `memes` (16), `garabatos` (76), `collage` (17) y `estilo-de-vida` (16), todos con `background`, `note`, `crop`, `dominantColors` y `opaqueBounds` cuando son transparentes (7 recortes además incluyen `contentBox`/`contentZones`: `studio-garabato-alto-letrero`, `studio-garabato-monito-plan`, `studio-nota-adhesiva`, `studio-hoja-papel-cuadriculado`, `studio-papel-rasgado`, `studio-sello-lacre` y `studio-marco-instantaneo`). 11 marcos (`plain`, `photoRound`, `photoOval`, `photoRounded`, `photoChamfer`, `photoArch`, `photoStamp`, `photoTorn`, `photoBlob`, `photoPolaroid`, `photoFilm`), fondo de papel `trackColor`, zoom `100–800 %`, filtros (`bw`, `warm`, `cool`, `contrast`, `duotone` y semitono `risograph`), tono (`photoBrightness`/`photoContrast`/`photoSaturation`), `blur`, desvanecimiento de bordes (`photoFadeSide`/`photoFadeAmount`), `photoVignette`, velo de color, borde calcomanía (`photoSticker*`), sombra de silueta (`photoShadow*`), `clear-light` y pincel de máscara reversible.
+- **Fondos, distintivos, logos y gráficos:** 8 fondos (incluido `backgroundAurora`), 11 distintivos, 13 logos y **133 estilos gráficos** en 11 grupos: *Gráficos* (27, incl. `ticket` con perforación configurable `lineDash`/`stroke`/`symbolColor`, `ruleLine`, `divider`, `dimensionLine`, globos `speechBubble`/`thoughtBubble`/`shoutBubble`, `arc`, `ring`, `spotlight`, `speedLines`, `connector`), *Pinceladas* (15), *Equipos* (10), *Venta y servicio* (9, incl. `qrCode` nativo ISO/IEC 18004 nivel M/H con logo central y estilos `square`/`rounded`/`dots`), *Editorial* (16), *Eventos* (8), *Reacciones* (8), *Infografía* (18, incl. `progressBar`, `ratingStars`, `barChart` vertical/horizontal con `patternFill`, `sparkline` con `chartShowPeaks` y `donutChart` con texto central), *Tecnología* (10), *Tramas* (7, incl. `patGrain` y `patHalftone`) y *Diagonales* (5). Todos los estilos rellenos admiten degradados, bordes sólidos/degradados (`badgeBorder*`), `frameCut`, `padding`, `blur`, vidrio esmerilado `backdropBlur` (`0–60 px`) y sombra `soft`/`hard`.
+- **Conectores inteligentes (`connector`):** puertos `auto`/`top`/`right`/`bottom`/`left`/`center`, llamadas interiores (`0.01..0.99`), rutas `straight`/`elbow`/`chamfer`/`curve`, trazo `solid`/`dashed`/`dotted`, contorno cómic, remates `none`/`dot`/`arrow`/`target`, separación `gap` y `avoidObstacles`.
 
 ## Kit de diseño local
 
@@ -134,13 +144,52 @@ Desde la raíz del repositorio puedes probar el flujo sin Codex.
 ```bash
 node scripts/qroma-arte.mjs catalogo
 node scripts/qroma-arte.mjs catalogo frecuencia-studio
+node scripts/qroma-arte.mjs catalogo --partes fotos,formas,fuentes --categoria garabatos --buscar "orgullo, calma" --limite 20 --compacto
+node scripts/qroma-arte.mjs catalogo --parte esquema --operaciones fit-container,connect --compacto
 node scripts/qroma-arte.mjs catalogo --recurso studio-laptop --vista
+node scripts/qroma-arte.mjs catalogo --recursos studio-headphones,studio-laptop --vista
 node scripts/qroma-arte.mjs abrir "mi diseño.qroma"
-node scripts/qroma-arte.mjs medir scripts/ejemplos/audifonos.json --vista
+node scripts/qroma-arte.mjs medir --imagen foto=./foto.png --vista
+node scripts/qroma-arte.mjs medir scripts/ejemplos/audifonos.json --vista --compacto
+node scripts/qroma-arte.mjs medir serie.json --vista --solo-avisos
 node scripts/qroma-arte.mjs componer scripts/ejemplos/audifonos.json
+node scripts/qroma-arte.mjs componer serie.json ./salida --laminas 2,4 --actualizar
 ```
 
 `catalogo` devuelve los recursos y el esquema de la receta. Cada foto trae `background`, `note` y `crop` (`focusX`, `focusY`, `photoZoom`). `crop` es un punto de partida. Con un ID muestra las capas y los márgenes de la plantilla. `--recurso` pide la ficha de una foto, un logo, un gráfico o una forma. `width` y `height` son la caja del dibujo en píxeles, no el tamaño de la miniatura. En una forma, `paint` dice si se pinta con `color` o con `ink`. Con `--vista` guarda su miniatura y deja la ruta en `vista`. `abrir` inspecciona un archivo local y devuelve su base para usarla en una receta. `medir` devuelve el informe como JSON en la consola. Con `--vista` también guarda una miniatura y no escribe el PNG ni el `.qroma`. `componer` guarda el PNG y el archivo editable en una carpeta temporal nueva. Puedes pasar un directorio existente como argumento adicional para que se cree ahí la carpeta de salida. Se requiere Chromium. Si falta, instala el de Playwright con `pnpm exec playwright install chromium` o fija `QROMA_CHROMIUM` con su ruta.
+
+#### Las 5 herramientas MCP
+
+- `qroma_catalogo`: consulta `plantillas`, `fotos`, `formas`, `fuentes` (incluidas `italicFonts` y `symbols`) y `esquema`. Admite `id`, `recurso`, `recursos` (2 a 8 fichas; con `vistaPrevia: true` devuelve hoja de contacto PNG), `parte`, `partes` (2 a 5 secciones), `categoria`, `buscar`, `limite` (1 a 100), `operaciones` y `compacto: true`.
+- `qroma_abrir`: inspecciona un `.qroma` local (`ruta`, `vistaPrevia: true` opcional) y devuelve capas, grupos, `safeArea`, `embeddedAssetIds` y `base`.
+- `qroma_medir`: evalúa una `receta`, una `serie` (2 a 12 láminas), un `archivo` `.json` local (preferiblemente ruta absoluta), una `frase` suelta o solo `imagenes` (inspección previa de dimensiones, orientación, fondo, `opaqueBounds`, `dominantColors` y hoja de contacto con `vistaPrevia: true`). Admite `laminas`, `compacto`, `soloAvisos` y `vistaPrevia`.
+- `qroma_componer`: exporta `.png` y `.qroma` desde `receta`, `serie` o `archivo` (incrustando `imagenes` locales; admite `laminas`, `directorio` y `actualizar: true`).
+- `qroma_comparar`: compara dos `.qroma` (`original`, `revision`) y devuelve `changedPixels`, `bounds` y una miniatura con diferencias en rosa.
+
+#### Las 19 operaciones de receta (`changes`)
+
+| Categoría | Operaciones | Detalles clave |
+| --- | --- | --- |
+| Capas y orden | `add`, `edit`, `remove`, `move` | `before`/`after` en `add`; combinación parcial de `design`/`connector` en `edit`; `pivot` al girar; `clipTo` |
+| Rotación y acomodo | `rotate`, `align`, `distribute`, `transform-layers` | `pivot` (defecto `center`), `relative`; `gap` fijo en `distribute` (2+ capas); transformación rígida sin agrupar |
+| Anclaje y ajuste | `anchor`, `fit-container` | `outside`/`edge`/`inside`, `word`/`match`/`line`/`zone`, `fit`/`fitWidth`, `matchRotation`, `offsetX`/`offsetY`; ajuste individual o grupal `containers` |
+| Texto y foto | `style-word`, `retouch` | `index`/`match`/`line` (`ink`, `bold`, `italic`, `fontSize`, `highlight`, `shadowColor`); `clear-light` y `brush` (`erase`/`restore`) |
+| Conectores | `connect` | `end` (`start`/`end`), `to`, `side` (`auto`/`top`/`right`/`bottom`/`left`/`center`) o callouts `0..1`, `gap`, `avoidObstacles` |
+| Grupos | `group`, `rename-group`, `ungroup`, `transform-group`, `duplicate-group`, `insert-group` | Ciclo completo con giro rígido sobre `pivot` e inserción desde plantillas del catálogo |
+
+#### Series y carruseles (`serie`)
+
+En lugar de `receta`, pasa `serie` (2 a 12 láminas) con `base`, `palette` opcional, `tokens`, `shared`, `panoramic` (capas continuas en `0 .. ancho * láminas`), `stripPreview: true` (hoja de contacto sin márgenes) y `slides: [{ name, theme?: "dark" | "light", tokens?, changes, palette? }]`. Los temas `"dark"` y `"light"` resuelven referencias `"$nombre"` en `shared`, `panoramic` y cada lámina.
+
+#### Los 32 códigos de aviso de `qroma_medir`
+
+Los avisos accionables salen primero y los informativos (*info*) al final:
+- **Texto y tipografía:** `TEXT_SHRUNK`, `TEXT_CLIPPED`, `WORD_BROKEN`, `HIGHLIGHT_SPLIT`, `MISSING_GLYPH`, `ORPHAN_WORD` *(info)*, `DETACHED_UNIT` *(info)*, `UNBALANCED_LINES` *(info)*, `LINE_GLYPH_COLLISION` *(info)*
+- **Legibilidad, cobertura y margen:** `LOW_CONTRAST`, `TEXT_COVERED`, `LOGO_COVERED`, `OUTSIDE_SAFE_AREA`, `WRONG_PAINT_FIELD`
+- **Contenedores, globos, recortes y conectores:** `CONTAINER_EMPTY_SPACE` *(info)*, `BUBBLE_OVERLAP` *(info)*, `CONNECTOR_CROSSING` *(info)*, `CUTOUT_CONTENT_OVERFLOW` *(info)*, `CUTOUT_TEXT_PROXIMITY` *(info)*, `DECORATION_OVERLAP` *(info)*
+- **Fotos y retoque:** `CLEAR_LIGHT_ON_DARK`, `PHOTO_HEAVY_CROP` *(info)*, `PHOTO_LOW_RES` *(info)*
+- **Gráficas y códigos QR:** `CHART_REF_LABEL_OVERLAP`, `CHART_REF_LINE_VALUE_OVERLAP` *(info)*, `CHART_VALUE_LABEL_OVERLAP` *(info)*, `QR_LOW_CONTRAST`, `QR_TOO_SMALL`, `QR_TRUNCATED`, `QR_LOGO_TOO_LARGE`
+- **Acuerdo visual:** `PALETTE_COLOR` *(info)*, `PALETTE_FONT` *(info)*
 
 ### Conectar el MCP local
 
