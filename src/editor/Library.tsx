@@ -232,9 +232,19 @@ export function Library({
   );
   // Creaciones con IA usa los mismos grupos de medidas que Plantillas, con el orden ya guardado.
   const sizeGroups = filter === "Plantillas" || showingAi ? groupTemplatesBySize(listed, templateOrder) : null;
-  // En el detalle solo se recorren las plantillas del tamaño elegido que coincidieron con la búsqueda.
-  const previewNeighbors = showingGallery && preview
+  // En el detalle: si la lámina pertenece a una serie con varias coincidencias, recorre esa serie en orden;
+  // si es suelta, recorre las plantillas del tamaño elegido que coincidieron con la búsqueda.
+  const previewSizeDocs = showingGallery && preview
     ? sizeGroups?.find(({ width, height }) => width === preview.width && height === preview.height)?.documents
+    : undefined;
+  const previewNeighbors = showingGallery && preview && previewSizeDocs
+    ? (() => {
+        if (preview.series) {
+          const peers = groupDocumentsBySeries(previewSizeDocs).seriesGroups.find((g) => g.id === preview.series?.id)?.documents;
+          if (peers && peers.length > 1) return peers;
+        }
+        return previewSizeDocs;
+      })()
     : undefined;
   // Todas, Piezas y Archivadas no tienen grupos de medida. También van de la creación más reciente a la más antigua.
   const recentFirst = [...listed].sort(compareByNewest);
@@ -392,7 +402,15 @@ export function Library({
       {archiveError && !deleting && !preview && <p role="alert" className="archive-error">{archiveError}</p>}
       {sizeGroups ? sizeGroups.map((group) => {
         if (showingGallery) return (
-          <LibraryGallery key={group.key} group={group} busy={busy} fontsReady={fontsReady} onPreview={selectPreview} />
+          <LibraryGallery
+            key={group.key}
+            group={group}
+            fullSeriesCounts={fullSeriesCounts}
+            busy={busy}
+            fontsReady={fontsReady}
+            onPreview={selectPreview}
+            onExportSeries={openSeriesExport}
+          />
         );
         const { width, height, documents } = group;
         // El mismo par identifica el grupo en React y vincula la sección con su encabezado.

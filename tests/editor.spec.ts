@@ -6089,6 +6089,20 @@ test("agrupa una serie en Biblioteca y exporta PDF y PowerPoint desde el navegad
   }, [slide1, slide2]);
 
   await page.reload();
+  // En modo Galería la serie aparece como una pila/acordeón que despliega sus láminas al hacer clic.
+  const seriesTile = page.locator('[data-series-gallery-id="serie-e2e"]');
+  await expect(seriesTile).toBeVisible();
+  await expect(seriesTile).toContainText("Presentación E2E");
+  await expect(seriesTile).toContainText("2 láminas");
+  await expect(page.locator('[data-series-accordion="serie-e2e"]')).toBeHidden();
+  await seriesTile.getByRole("button", { name: /Abrir serie Presentación E2E/ }).click();
+  const accordion = page.locator('[data-series-accordion="serie-e2e"]');
+  await expect(accordion).toBeVisible();
+  await expect(accordion).toContainText("Lámina 01 Portada");
+  await expect(accordion).toContainText("Lámina 02 Cierre");
+  await accordion.getByRole("button", { name: "Contraer serie Presentación E2E" }).click();
+  await expect(accordion).toBeHidden();
+
   await page.getByRole("button", { name: "Tarjetas" }).click();
   const seriesBlock = page.locator('[data-series-id="serie-e2e"]');
   await expect(seriesBlock).toBeVisible();

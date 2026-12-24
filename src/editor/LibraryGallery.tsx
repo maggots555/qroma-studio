@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Layers, Maximize2, Sparkles } from "lucide-react";
 import { Dialog, PreviewArtwork } from "./Dialogs";
+import { groupDocumentsBySeries, type DocumentSeriesGroup } from "./documentSeries";
+import { LibraryGallerySeriesPanel, LibraryGallerySeriesTile } from "./LibraryGallerySeries";
 import type { TemplateSizeGroup } from "./librarySizes";
 import type { TemplateDocument } from "./model";
 import { Scene } from "./Scene";
@@ -60,12 +62,21 @@ function GalleryArtwork({ doc, fontsReady }: { doc: TemplateDocument; fontsReady
   );
 }
 
-/** Presenta las plantillas de una medida en una fila que se puede recorrer con las flechas o el gesto nativo. */
-export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
+/** Presenta las plantillas de una medida en una fila; las series de 2+ láminas se muestran como pila con acordeón. */
+export function LibraryGallery({
+  group,
+  fullSeriesCounts,
+  busy,
+  fontsReady,
+  onPreview,
+  onExportSeries,
+}: {
   group: TemplateSizeGroup;
+  fullSeriesCounts?: ReadonlyMap<string, number>;
   busy: boolean;
   fontsReady: boolean;
   onPreview: (doc: TemplateDocument) => void;
+  onExportSeries?: (group: DocumentSeriesGroup<TemplateDocument>) => void;
 }) {
   const { width, height, documents } = group;
   const headingId = "gallery-size-" + group.key;
@@ -73,7 +84,18 @@ export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
   const dimensions = `${width} × ${height} px`;
   const rail = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ previous: false, next: false });
+  const [expandedSeriesId, setExpandedSeriesId] = useState<string | null>(null);
   const format = galleryFormat(width, height);
+  // Agrupa solo series con 2+ láminas visibles en esta medida; las sueltas o únicas siguen en el riel.
+  const { seriesGroups, standalone } = groupDocumentsBySeries(documents);
+  const accordionSeries = seriesGroups.filter((series) => series.documents.length > 1);
+  const singleSeriesDocs = seriesGroups
+    .filter((series) => series.documents.length === 1)
+    .flatMap((series) => series.documents);
+  const railDocs = [...standalone, ...singleSeriesDocs];
+  const expandedSeries = accordionSeries.find((series) => series.id === expandedSeriesId);
+  const panelId = expandedSeries ? `gallery-series-panel-${group.key}-${expandedSeries.id}` : "";
+  const railItemCount = accordionSeries.length + railDocs.length;
 
   /** Actualiza las flechas según lo que falta recorrer a cada lado de la fila. */
   function updateEdges(element: HTMLDivElement) {
@@ -92,7 +114,14 @@ export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
     const observer = new ResizeObserver(() => updateEdges(element));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [documents.length]);
+  }, [railItemCount]);
+
+  useEffect(() => {
+    // Si una búsqueda o cambio de serie deja de mostrar la serie abierta, contrae su panel.
+    if (expandedSeriesId && !accordionSeries.some((series) => series.id === expandedSeriesId)) {
+      setExpandedSeriesId(null);
+    }
+  }, [accordionSeries, expandedSeriesId]);
 
   /** Avanza por la cantidad de tarjetas completas que caben en pantalla y conserva la alineación de la fila. */
   function moveRail(direction: -1 | 1) {
@@ -132,7 +161,22 @@ export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
       </div>
       <div ref={rail} className="gallery-rail" id={railId}
         onScroll={(event) => updateEdges(event.currentTarget)} onKeyDown={handleRailKeys}>
-        {documents.map((doc) => (
+        {accordionSeries.map((series) => {
+          const isExpanded = expandedSeriesId === series.id;
+          return (
+            <LibraryGallerySeriesTile
+              key={`series-${series.id}`}
+              group={series}
+              totalCount={fullSeriesCounts?.get(series.id)}
+              expanded={isExpanded}
+              panelId={`gallery-series-panel-${group.key}-${series.id}`}
+              busy={busy}
+              onToggle={() => setExpandedSeriesId((current) => (current === series.id ? null : series.id))}
+              renderArtwork={(doc) => <GalleryArtwork doc={doc} fontsReady={fontsReady} />}
+            />
+          );
+        })}
+        {railDocs.map((doc) => (
           <article className="gallery-tile" key={doc.id}>
             <GalleryArtwork doc={doc} fontsReady={fontsReady} />
             <div className="gallery-caption">
@@ -149,6 +193,18 @@ export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
           </article>
         ))}
       </div>
+      {expandedSeries && (
+        <LibraryGallerySeriesPanel
+          group={expandedSeries}
+          totalCount={fullSeriesCounts?.get(expandedSeries.id)}
+          panelId={panelId}
+          busy={busy}
+          onExportSeries={(series) => onExportSeries?.(series)}
+          onClose={() => setExpandedSeriesId(null)}
+          onPreview={onPreview}
+          renderArtwork={(doc) => <GalleryArtwork doc={doc} fontsReady={fontsReady} />}
+        />
+      )}
     </section>
   );
 }
