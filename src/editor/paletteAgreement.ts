@@ -230,7 +230,7 @@ export function paletteFromBrandColors(
 }
 
 /**
- * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de ocho colores ni de dos fuentes.
+ * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de ocho colores ni de tres fuentes.
  * Si falta un segundo color, agrega negro o blanco para que el acuerdo se pueda guardar.
  */
 export function suggestPalette(doc: TemplateDocument): PaletteAgreement {

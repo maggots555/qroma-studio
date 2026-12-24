@@ -1,3 +1,4 @@
+import { estimateFitFontSize } from "./bubbleTextEdgeWarning";
 import { cutoutContentSpecOf } from "./cutoutContentBox";
 import type { Bounds } from "./layerLayout";
 import type { LayerData, TemplateDocument } from "./model";
@@ -30,7 +31,7 @@ export type MeasuredCutoutLayer = {
   opaqueBounds?: Bounds;
   clipToIndex?: number;
   decorative?: boolean;
-  text?: { bounds: Bounds | null };
+  text?: { bounds: Bounds | null; fontSize?: number };
 };
 
 /** Aviso informativo cuando una capa colocada encima de un recorte de collage rebasa su `contentBox`. */
@@ -43,6 +44,7 @@ export type CutoutContentOverflowWarning = {
   targetIndex: number;
   overflowPx: { left: number; top: number; right: number; bottom: number };
   contentBox: Bounds;
+  recommendedFontSize?: number;
   hint: string;
 };
 
@@ -113,6 +115,10 @@ export function cutoutContentOverflowWarnings(
       }
 
       const maxEdge = Math.round(Math.max(left, top, right, bottom));
+      // Cuando la capa es texto, estima el tamaño de letra entero que cabe dentro del recorte sin rebasar sus bordes.
+      const recommendedFontSize = candidate.kind === "text"
+        ? estimateFitFontSize(box, candidate.text?.fontSize ?? candidateDoc.fontSize, safeBox)
+        : undefined;
       warnings.push({
         layer: candidate.name,
         index: candidate.index,
@@ -127,7 +133,8 @@ export function cutoutContentOverflowWarnings(
           bottom: round1(bottom),
         },
         contentBox: roundBox(safeBox),
-        hint: `«${candidate.name}» sobresale hasta ${maxEdge} px del área segura de «${cutout.name}». Redúcelo o usa anchor con place: "inside".`,
+        ...(recommendedFontSize !== undefined && { recommendedFontSize }),
+        hint: `«${candidate.name}» sobresale hasta ${maxEdge} px del área segura de «${cutout.name}». Redúcelo o usa anchor con place: "inside"${recommendedFontSize !== undefined ? ` (fontSize sugerido: ~${recommendedFontSize} px)` : ""}.`,
       });
     }
   }

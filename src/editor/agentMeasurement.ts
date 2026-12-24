@@ -3,6 +3,7 @@ import { photoCard, photoOpaqueKey, photoOpaqueMetrics } from "./assetCard";
 import { innerTextLayer } from "./badgeLayout";
 import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation } from "./bubbleFit";
 import { bubbleOverlapWarnings, type BubbleOverlapWarning } from "./bubbleOverlapWarning";
+import { bubbleTextEdgeWarnings, type BubbleTextEdgeWarning } from "./bubbleTextEdgeWarning";
 import { connectorCrossingWarnings, type ConnectorCrossingWarning } from "./connectorClearance";
 import { connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector, type ConnectorPoint, type ConnectorRoute } from "./connectors";
 import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
@@ -50,7 +51,7 @@ import { layoutWordText } from "./wordTextLayout";
 type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
-  | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning
+  | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
   | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning
   | (LayerReference & (
@@ -411,6 +412,7 @@ export async function measureDocument(
     warnings.push(...coveredWarnings);
     warnings.push(...subtleProximityWarnings(doc, layers, coveredWarnings));
     warnings.push(...cutoutContentOverflowWarnings(doc, layers));
+    warnings.push(...bubbleTextEdgeWarnings(doc, layers));
     // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));

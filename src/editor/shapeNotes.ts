@@ -8,7 +8,7 @@ const shoutRatios = bubbleContentRatios("shoutBubble");
 // La primera oración resume el dato esencial para `compacto: true`; las siguientes amplían detalles en `recurso` y modo completo.
 export const shapeNotes: Record<string, string> = {
   arrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
-  connector: "Conector (connect). 0..1; route, curve, dash, outlineWidth, target.",
+  connector: "Conector (connect). 0..1; thickness (px, no strokeWidth), route, curve, dash, outlineWidth, target.",
   curvedArrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   chevrons: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   ribbon: "Texto aparte.",

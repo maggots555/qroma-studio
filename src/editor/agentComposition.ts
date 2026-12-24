@@ -117,7 +117,7 @@ const compositionSchema = z.strictObject({
     }),
   ])).max(400),
   palette: paletteSchema.nullable().optional()
-    .describe("Acuerdo de 2 a 8 colores y 1 o 2 fuentes. null lo quita. Si se omite, se conserva."),
+    .describe("Acuerdo de 2 a 8 colores y 1 a 3 fuentes. null lo quita. Si se omite, se conserva."),
 });
 
 type Change = z.infer<typeof compositionSchema>["changes"][number];

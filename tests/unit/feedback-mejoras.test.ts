@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
-import { documentSchema, type LayerData, type TemplateDocument } from "../../src/editor/model.ts";
+import { documentSchema, paletteSchema, type LayerData, type TemplateDocument } from "../../src/editor/model.ts";
+import { bubbleTextEdgeWarnings, estimateFitFontSize } from "../../src/editor/bubbleTextEdgeWarning.ts";
+import { cutoutContentOverflowWarnings } from "../../src/editor/cutoutOverflowWarning.ts";
+import { shapeNotes } from "../../src/editor/shapeNotes.ts";
 import {
   chartAffixMaxLength,
   chartDecimalsLimits,
@@ -530,4 +533,89 @@ test("Pulido gráficas: ancho proporcional, despeje de valores en barChart y avi
   });
   const noRoomWarns = chartInternalWarnings(makeDoc([noRoom]));
   assert.equal(noRoomWarns.some((w) => w.code === "CHART_REF_LABEL_OVERLAP"), true);
+});
+
+test("Feedback 4: palette.fonts admite 3 fuentes, connector documenta thickness y BUBBLE_TEXT_EDGE/CUTOUT sugieren fontSize", () => {
+  // 1. Acuerdo de paleta acepta 3 fuentes distintas (título + cuerpo + mono) y rechaza 4.
+  assert.equal(
+    paletteSchema.safeParse({
+      colors: ["#f6efe2", "#161a1d"],
+      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono"],
+    }).success,
+    true,
+  );
+  assert.equal(
+    paletteSchema.safeParse({
+      colors: ["#f6efe2", "#161a1d"],
+      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono", "Arial"],
+    }).success,
+    false,
+  );
+
+  // 2. La nota del conector aclara thickness en píxeles en lugar de strokeWidth.
+  assert.match(shapeNotes.connector, /thickness/i);
+  assert.match(shapeNotes.connector, /no strokeWidth/i);
+
+  // 3. BUBBLE_TEXT_EDGE detecta texto suelto fuera de contentBox en un globo sin marcar el que sí cabe.
+  assert.equal(isInfoWarning({ code: "BUBBLE_TEXT_EDGE" }), true);
+  const bubble = makeLayer("graphic", "Globo portada", {
+    style: "speechBubble",
+    x: 496,
+    y: 808,
+    width: 468,
+    height: 230,
+    design: { bubbleTailSide: "left", bubbleTailOffset: 52 },
+  });
+  const looseText = makeLayer("text", "Texto globo", {
+    x: 548,
+    y: 844,
+    width: 392,
+    height: 152,
+    fontSize: 28,
+    text: "Spoiler: no es un cerebro.",
+  });
+  const safeBox = { x: 564, y: 834, width: 374, height: 178 };
+  const doc = makeDoc([bubble, looseText]);
+  const edgeWarns = bubbleTextEdgeWarnings(doc, [
+    { index: 0, name: bubble.name, kind: "graphic", bounds: { x: 496, y: 808, width: 468, height: 230 }, contentBox: safeBox },
+    { index: 1, name: looseText.name, kind: "text", bounds: { x: 548, y: 844, width: 392, height: 152 }, text: { bounds: { x: 548, y: 844, width: 392, height: 152 }, fontSize: 28 } },
+  ]);
+  assert.equal(edgeWarns.length, 1);
+  assert.equal(edgeWarns[0].code, "BUBBLE_TEXT_EDGE");
+  assert.equal(edgeWarns[0].severity, "info");
+  assert.equal(edgeWarns[0].target, bubble.name);
+  assert.ok(edgeWarns[0].overflowPx.left >= 15);
+  assert.equal(edgeWarns[0].recommendedFontSize, estimateFitFontSize({ x: 548, y: 844, width: 392, height: 152 }, 28, safeBox));
+
+  // Texto correctamente contenido dentro de contentBox no emite BUBBLE_TEXT_EDGE.
+  const okWarns = bubbleTextEdgeWarnings(doc, [
+    { index: 0, name: bubble.name, kind: "graphic", bounds: { x: 496, y: 808, width: 468, height: 230 }, contentBox: safeBox },
+    { index: 1, name: looseText.name, kind: "text", bounds: { x: 576, y: 850, width: 340, height: 130 }, text: { bounds: { x: 576, y: 850, width: 340, height: 130 }, fontSize: 24 } },
+  ]);
+  assert.equal(okWarns.length, 0);
+
+  // 4. CUTOUT_CONTENT_OVERFLOW incluye recommendedFontSize para texto dentro de un recorte escribible.
+  const planCutout = makeLayer("photo", "Garabato plan", {
+    assetId: "studio-garabato-monito-plan",
+    x: 656,
+    y: 918,
+    width: 360,
+    height: 236,
+  });
+  const jsonText = makeLayer("text", "Texto JSON", {
+    x: 750,
+    y: 1020,
+    width: 140,
+    height: 44,
+    fontSize: 22,
+    text: "{ JSON }",
+  });
+  const cutoutSafe = { x: 787, y: 1036, width: 95, height: 35 };
+  const cutoutWarns = cutoutContentOverflowWarnings(makeDoc([planCutout, jsonText]), [
+    { index: 0, name: planCutout.name, kind: "photo", bounds: { x: 656, y: 918, width: 360, height: 236 }, contentBox: cutoutSafe, opaqueBounds: { x: 688, y: 972, width: 296, height: 128 } },
+    { index: 1, name: jsonText.name, kind: "text", bounds: { x: 750, y: 1020, width: 140, height: 44 }, text: { bounds: { x: 750, y: 1020, width: 140, height: 44 }, fontSize: 22 } },
+  ]);
+  assert.equal(cutoutWarns.length, 1);
+  assert.equal(cutoutWarns[0].code, "CUTOUT_CONTENT_OVERFLOW");
+  assert.ok(cutoutWarns[0].recommendedFontSize !== undefined && cutoutWarns[0].recommendedFontSize < 22);
 });
