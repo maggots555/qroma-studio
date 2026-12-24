@@ -1,0 +1,235 @@
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Download, Presentation } from "lucide-react";
+import { Dialog } from "./Dialogs";
+import {
+  deckExportFormatMeta,
+  deckExportFormats,
+  moveSlideOrder,
+  type DeckExportFormat,
+} from "./exportDeck";
+import { downloadDeckExport } from "./exportDeckBrowser";
+import { exportQualityLimits } from "./exportFormat";
+import type { PptxImageFormat } from "./exportPptx";
+import type { TemplateDocument } from "./model";
+import "./ExportDeckDialog.css";
+
+/**
+ * Diálogo modal para exportar una lámina o una serie completa como presentación PDF o PowerPoint (`.pptx`).
+ * Permite elegir el orden, qué láminas incluir, el formato de salida y la calidad de imagen.
+ */
+export function ExportDeckDialog({
+  title: initialTitle,
+  slides,
+  onClose,
+}: {
+  title: string;
+  slides: readonly TemplateDocument[];
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(initialTitle.trim() || "Presentación");
+  const [format, setFormat] = useState<DeckExportFormat>("pdf");
+  const [pptxImageFormat, setPptxImageFormat] = useState<PptxImageFormat>("jpeg");
+  const [quality, setQuality] = useState<number>(exportQualityLimits.default);
+  const [orderedIds, setOrderedIds] = useState<string[]>(() => slides.map((doc) => doc.id));
+  const [included, setIncluded] = useState<Set<string>>(() => new Set(slides.map((doc) => doc.id)));
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+
+  const slidesById = useMemo(() => new Map(slides.map((doc) => [doc.id, doc])), [slides]);
+  const orderedSlides = orderedIds
+    .map((id) => slidesById.get(id))
+    .filter((doc): doc is TemplateDocument => Boolean(doc));
+  const selectedSlides = orderedSlides.filter((doc) => included.has(doc.id));
+  const meta = deckExportFormatMeta[format];
+  const showQuality = format === "pdf" || pptxImageFormat === "jpeg";
+
+  /** Activa o desactiva una lámina dentro de la exportación actual. */
+  function toggleSlide(id: string) {
+    setError("");
+    setIncluded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  /** Desplaza una lámina una posición arriba o abajo dentro de la presentación. */
+  function move(index: number, delta: -1 | 1) {
+    if (busy) return;
+    setOrderedIds((current) => moveSlideOrder(current, index, delta));
+  }
+
+  /** Renderiza las láminas elegidas en orden y descarga el archivo PDF o PPTX. */
+  async function handleExport() {
+    if (busy) return;
+    if (!selectedSlides.length) {
+      setError("Selecciona al menos una lámina para exportar.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setProgress(`Preparando lámina 1 de ${selectedSlides.length}…`);
+    try {
+      await downloadDeckExport(selectedSlides, format, {
+        title: title.trim() || initialTitle || "Presentación",
+        quality,
+        pptxImageFormat,
+        onProgress: (done, total) => {
+          if (done < total) setProgress(`Preparando lámina ${done + 1} de ${total}…`);
+          else setProgress(`Empaquetando archivo ${meta.label}…`);
+        },
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `No se pudo generar el archivo ${meta.label}.`);
+      setProgress("");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={slides.length > 1 ? "Exportar serie" : "Exportar presentación"}
+      titleVisual={<Presentation size={18} aria-hidden="true" />}
+      onClose={() => { if (!busy) onClose(); }}
+    >
+      <div className="export-deck-form">
+        <label>
+          Nombre del archivo
+          <input
+            type="text"
+            maxLength={120}
+            value={title}
+            disabled={busy}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Nombre de la presentación"
+          />
+        </label>
+
+        <div className="export-deck-options">
+          <div className="segments" role="group" aria-label="Formato de presentación">
+            {deckExportFormats.map((option) => (
+              <button
+                key={option}
+                type="button"
+                disabled={busy}
+                aria-pressed={format === option}
+                onClick={() => { setFormat(option); setError(""); }}
+              >
+                {deckExportFormatMeta[option].label}
+              </button>
+            ))}
+          </div>
+
+          {format === "pptx" && (
+            <div className="segments" role="group" aria-label="Imagen dentro del PowerPoint">
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={pptxImageFormat === "jpeg"}
+                onClick={() => setPptxImageFormat("jpeg")}
+              >
+                JPEG ligero
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={pptxImageFormat === "png"}
+                onClick={() => setPptxImageFormat("png")}
+              >
+                PNG exacto
+              </button>
+            </div>
+          )}
+
+          {showQuality && (
+            <label className="export-quality">
+              <span>Calidad {quality} %</span>
+              <input
+                type="range"
+                aria-label="Calidad de imagen de la presentación"
+                disabled={busy}
+                min={exportQualityLimits.min}
+                max={exportQualityLimits.max}
+                value={quality}
+                onChange={(event) => setQuality(event.target.valueAsNumber)}
+              />
+            </label>
+          )}
+        </div>
+
+        {orderedSlides.length > 1 && (
+          <div className="export-deck-slides" role="list" aria-label="Láminas de la presentación">
+            {orderedSlides.map((doc, index) => (
+              <div key={doc.id} className="export-deck-slide" role="listitem">
+                <label className="export-deck-slide-check">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={included.has(doc.id)}
+                    onChange={() => toggleSlide(doc.id)}
+                  />
+                  <span className="export-deck-slide-index">{index + 1}</span>
+                </label>
+                <span className="export-deck-slide-name" title={doc.name}>
+                  {doc.name}{" "}
+                  <span className="export-deck-slide-size">
+                    {doc.width} × {doc.height} px
+                  </span>
+                </span>
+                <div className="export-deck-slide-actions">
+                  <button
+                    type="button"
+                    className="icon"
+                    disabled={busy || index === 0}
+                    aria-label={`Subir ${doc.name}`}
+                    title="Subir una posición"
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUp size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon"
+                    disabled={busy || index === orderedSlides.length - 1}
+                    aria-label={`Bajar ${doc.name}`}
+                    title="Bajar una posición"
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDown size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <p className="export-deck-note">
+          Cada lámina se inserta como imagen a página completa para conservar fuentes, degradados,
+          sombras y efectos exactamente igual que en el lienzo.
+        </p>
+
+        {progress && <p className="export-deck-progress" role="status">{progress}</p>}
+        {error && <p className="export-deck-error" role="alert">{error}</p>}
+
+        <div className="dialog-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !selectedSlides.length}
+            onClick={() => void handleExport()}
+          >
+            <Download />
+            {busy ? `Generando ${meta.label}…` : `Descargar ${meta.label}`}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

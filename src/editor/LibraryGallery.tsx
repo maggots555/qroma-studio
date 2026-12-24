@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers, Maximize2, Sparkles } from "lucide-react";
 import { Dialog, PreviewArtwork } from "./Dialogs";
 import type { TemplateSizeGroup } from "./librarySizes";
 import type { TemplateDocument } from "./model";
@@ -137,6 +137,11 @@ export function LibraryGallery({ group, busy, fontsReady, onPreview }: {
             <GalleryArtwork doc={doc} fontsReady={fontsReady} />
             <div className="gallery-caption">
               <h3>{doc.name}</h3>
+              {doc.series && (
+                <span className="gallery-series-origin" title={`Serie: ${doc.series.name}`}>
+                  <Layers aria-hidden="true" /> {doc.series.name} · #{doc.series.order}
+                </span>
+              )}
               {doc.origin === "ai" && <span className="library-ai-origin"><Sparkles aria-hidden="true" /> Creada con IA</span>}
             </div>
             <button type="button" className="gallery-tile-open" aria-label={"Vista previa de " + doc.name}

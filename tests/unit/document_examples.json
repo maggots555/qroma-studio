@@ -6282,6 +6282,106 @@
           }
         ]
       }
+    },
+    {
+      "name": "Una plantilla con metadatos de serie válidos se acepta",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "serie-lamina-1",
+        "revision": 0,
+        "name": "Guía 01",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "series": {
+          "id": "guia-salud-a1b2c3d4",
+          "name": "Guía de salud",
+          "order": 1
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#292733",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Una serie con orden cero se rechaza",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "serie-orden-cero",
+        "revision": 0,
+        "name": "Guía 00",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "series": {
+          "id": "guia-salud",
+          "name": "Guía de salud",
+          "order": 0
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#292733",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          }
+        ]
+      }
     }
   ]
 }

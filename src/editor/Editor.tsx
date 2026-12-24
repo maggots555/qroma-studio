@@ -1253,7 +1253,7 @@ export default function Editor() {
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
               onRename={(name) => edit({ ...doc, name })}
-              onShare={() => share(doc).catch(report)} onDuplicateSlide={() => beginScratch(duplicateAsNextSlide(doc), false)}
+              onShare={() => share(doc).catch(report)} onDuplicateSlide={() => beginScratch(duplicateAsNextSlide(doc, items), false)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}
               undo={undo} redo={redo}
               scene={{
@@ -1313,7 +1313,7 @@ export default function Editor() {
         </>
       )}
       <EditorDialogs
-        dialog={dialog} doc={doc} selected={selected} fontsReady={fontsReady} error={error}
+        dialog={dialog} doc={doc} catalog={items} selected={selected} fontsReady={fontsReady} error={error}
         canExport={!exporting && ready && fontsReady}
         onClose={() => setDialog("")}
         onGraphic={(style) => {

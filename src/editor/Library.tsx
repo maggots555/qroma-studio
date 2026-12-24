@@ -1,7 +1,11 @@
 import { useState, type DragEvent } from "react";
-import { Archive, ArchiveRestore, ArrowDown, ArrowDownUp, ArrowUp, Copy, Eye, FileUp, FolderOpen, GripVertical, Images, LayoutGrid, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, ArrowDownUp, ArrowUp, Copy, Eye, FileUp, FolderOpen, GripVertical, Images, LayoutGrid, Pencil, Plus, Presentation, Sparkles, Trash2 } from "lucide-react";
 import { DeleteDocumentDialog } from "./DeleteDocumentDialog";
+import { ExportDeckDialog } from "./ExportDeckDialog";
+import { planDeckExportSlides } from "./exportDeck";
+import { groupDocumentsBySeries } from "./documentSeries";
 import { LibraryGallery, LibraryPreview } from "./LibraryGallery";
+import { LibrarySeriesGroup } from "./LibrarySeriesGroup";
 import { LocalStorageNotice } from "./LocalStorageNotice";
 import { Scene } from "./Scene";
 import { readLibraryOrder, saveLibraryOrder } from "./libraryOrder";
@@ -205,6 +209,7 @@ export function Library({
   const [filter, setFilter] = useState("Plantillas");
   const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<TemplateDocument>();
+  const [exportDeck, setExportDeck] = useState<{ title: string; slides: TemplateDocument[] }>();
   const [deleting, setDeleting] = useState<TemplateDocument>();
   const [archiveError, setArchiveError] = useState("");
   const [ordering, setOrdering] = useState(false);
@@ -229,8 +234,23 @@ export function Library({
   const previewNeighbors = showingGallery && preview
     ? sizeGroups?.find(({ width, height }) => width === preview.width && height === preview.height)?.documents
     : undefined;
-  // Todas, Piezas y Archivadas no tienen grupos. También van de la creación más reciente a la más antigua.
+  // Todas, Piezas y Archivadas no tienen grupos de medida. También van de la creación más reciente a la más antigua.
   const recentFirst = [...listed].sort(compareByNewest);
+  const catalogSource = showingArchive ? archived : items;
+  // Total real por series.id en el catálogo activo/archivado para avisar si un filtro o medida oculta láminas.
+  const fullSeriesCounts = new Map(
+    groupDocumentsBySeries(catalogSource).seriesGroups.map((group) => [group.id, group.documents.length]),
+  );
+  const activeSeriesGroups = showingArchive ? [] : groupDocumentsBySeries(listed).seriesGroups;
+  const groupedSeriesDocIds = new Set(activeSeriesGroups.flatMap((group) => group.documents.map((doc) => doc.id)));
+
+  /** Abre la exportación con TODAS las láminas de la serie en el catálogo (no solo las filtradas). */
+  function openSeriesExport(group: { documents: TemplateDocument[] }) {
+    const first = group.documents[0];
+    if (!first) return;
+    const plan = planDeckExportSlides(first, catalogSource);
+    setExportDeck({ title: plan.title, slides: plan.slides });
+  }
 
   /** Cambia la presentación de Plantillas y sale del modo de reordenar tarjetas. */
   function changeView(next: LibraryView) {
@@ -375,14 +395,48 @@ export function Library({
         const { width, height, documents } = group;
         // El mismo par identifica el grupo en React y vincula la sección con su encabezado.
         const headingId = "library-size-" + group.key;
+        const { seriesGroups, standalone } = groupDocumentsBySeries(documents);
         return (
           <section key={headingId} className="library-size-group" aria-labelledby={headingId}>
             <h2 id={headingId}>{width} × {height} px</h2>
-            <DocumentCards documents={documents} actions={actions} fontsReady={fontsReady} onPreview={selectPreview} grouped
-              onMove={ordering && !busy && documents.length > 1 ? (from, to) => moveTemplate(group, from, to) : undefined} />
+            {seriesGroups.map((series) => (
+              <LibrarySeriesGroup
+                key={series.id}
+                group={series}
+                totalCount={fullSeriesCounts.get(series.id)}
+                busy={busy}
+                onExportSeries={openSeriesExport}
+              >
+                <DocumentCards documents={series.documents} actions={actions} fontsReady={fontsReady} onPreview={selectPreview} grouped />
+              </LibrarySeriesGroup>
+            ))}
+            {standalone.length > 0 && (
+              <DocumentCards documents={standalone} actions={actions} fontsReady={fontsReady} onPreview={selectPreview} grouped
+                onMove={ordering && !busy && standalone.length > 1 ? (from, to) => moveTemplate(group, from, to) : undefined} />
+            )}
           </section>
         );
-      }) : <DocumentCards documents={recentFirst} actions={actions} fontsReady={fontsReady} onPreview={selectPreview} />}
+      }) : (
+        <>
+          {activeSeriesGroups.map((series) => (
+            <LibrarySeriesGroup
+              key={series.id}
+              group={series}
+              totalCount={fullSeriesCounts.get(series.id)}
+              busy={busy}
+              onExportSeries={openSeriesExport}
+            >
+              <DocumentCards documents={series.documents} actions={actions} fontsReady={fontsReady} onPreview={selectPreview} />
+            </LibrarySeriesGroup>
+          ))}
+          <DocumentCards
+            documents={recentFirst.filter((doc) => !groupedSeriesDocIds.has(doc.id))}
+            actions={actions}
+            fontsReady={fontsReady}
+            onPreview={selectPreview}
+          />
+        </>
+      )}
       {!listed.length && <p>{
         showingArchive && !search ? "No hay documentos archivados." :
         showingAi && !search ? "Todavía no hay creaciones con IA." :
@@ -393,6 +447,18 @@ export function Library({
           onSelect={selectPreview} onClose={closePreview}>
           {archiveError && <p className="archive-error" role="alert">{archiveError}</p>}
           <div className="dialog-actions">
+            <button
+              type="button"
+              disabled={busy || !fontsReady}
+              onClick={() => {
+                const plan = planDeckExportSlides(preview, showingArchive ? archived : items);
+                setPreview(undefined);
+                setExportDeck({ title: plan.title, slides: plan.slides });
+              }}
+            >
+              <Presentation />
+              PDF / PPTX
+            </button>
             <DocumentActions
               doc={preview}
               {...actions}
@@ -401,6 +467,13 @@ export function Library({
             />
           </div>
         </LibraryPreview>
+      )}
+      {exportDeck && (
+        <ExportDeckDialog
+          title={exportDeck.title}
+          slides={exportDeck.slides}
+          onClose={() => setExportDeck(undefined)}
+        />
       )}
       {deleting && <DeleteDocumentDialog doc={deleting} busy={busy} error={archiveError}
         onClose={() => { if (!busy) { setDeleting(undefined); setArchiveError(""); } }}

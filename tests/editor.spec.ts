@@ -6048,6 +6048,76 @@ test("Paquete 2 guarda handDrawn, halftone, leyenda de dona, eje X de sparkline,
   expect(exported.layers.find((e) => e.name === "Pictograma")?.design?.pictogramShape).toBe("star");
 });
 
+test("agrupa una serie en Biblioteca y exporta PDF y PowerPoint desde el navegador", async ({ page }) => {
+  const slide1: TemplateDocument = {
+    ...blank("Lámina 01 Portada", 800, 600, "#141026"),
+    id: "serie-e2e-1",
+    revision: 1,
+    series: { id: "serie-e2e", name: "Presentación E2E", order: 1 },
+    layers: [
+      layer("background", "Fondo", { width: 800, height: 600, color: "#141026" }),
+      layer("text", "Título", { x: 80, y: 200, width: 640, height: 120, text: "Portada E2E", ink: "#faf3e6", fontSize: 64, bold: true }),
+    ],
+  };
+  const slide2: TemplateDocument = {
+    ...blank("Lámina 02 Cierre", 800, 600, "#faf3e6"),
+    id: "serie-e2e-2",
+    revision: 1,
+    series: { id: "serie-e2e", name: "Presentación E2E", order: 2 },
+    layers: [
+      layer("background", "Fondo", { width: 800, height: 600, color: "#faf3e6" }),
+      layer("text", "Título", { x: 80, y: 200, width: 640, height: 120, text: "Cierre E2E", ink: "#141026", fontSize: 64, bold: true }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      const store = tx.objectStore("documents");
+      for (const doc of docs) store.put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [slide1, slide2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  const seriesBlock = page.locator('[data-series-id="serie-e2e"]');
+  await expect(seriesBlock).toBeVisible();
+  await expect(seriesBlock).toContainText("Presentación E2E");
+  await expect(seriesBlock).toContainText("2 láminas");
+
+  // Exportar PDF de toda la serie
+  await seriesBlock.getByRole("button", { name: "Exportar PDF / PPTX" }).click();
+  const dialog = page.getByRole("dialog", { name: "Exportar serie" });
+  await expect(dialog).toBeVisible();
+  const pdfPath = await downloaded(page, () => dialog.getByRole("button", { name: "Descargar PDF" }).click());
+  const pdfBytes = await readFile(pdfPath);
+  const pdfText = pdfBytes.toString("latin1");
+  expect(pdfText.startsWith("%PDF-1.4\n")).toBe(true);
+  expect(pdfText).toContain("/Count 2");
+  await expect(dialog).toBeHidden();
+
+  // Exportar PowerPoint (.pptx) de toda la serie
+  await seriesBlock.getByRole("button", { name: "Exportar PDF / PPTX" }).click();
+  const pptxDialog = page.getByRole("dialog", { name: "Exportar serie" });
+  await pptxDialog.getByRole("button", { name: "PowerPoint" }).click();
+  const pptxPath = await downloaded(page, () => pptxDialog.getByRole("button", { name: "Descargar PowerPoint" }).click());
+  const pptxFiles = unzipSync(await readFile(pptxPath));
+  expect(pptxFiles["ppt/slides/slide1.xml"]).toBeTruthy();
+  expect(pptxFiles["ppt/slides/slide2.xml"]).toBeTruthy();
+  expect(pptxFiles["ppt/media/image1.jpg"]).toBeTruthy();
+  expect(pptxFiles["ppt/media/image2.jpg"]).toBeTruthy();
+});
+
 
 
 

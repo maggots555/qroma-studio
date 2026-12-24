@@ -1,4 +1,5 @@
 import { z, ZodError } from "zod";
+import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
@@ -93,6 +94,7 @@ export type ExpandedSlideRecipe = {
   name: string;
   slug: string;
   sharedCount: number;
+  series: DocumentSeries;
   recipe: Record<string, unknown>;
 };
 
@@ -121,6 +123,19 @@ export function slideFileSlug(name: string, index: number): string {
 }
 
 /**
+ * Calcula un hash FNV-1a corto (8 caracteres hex) para dar un `series.id` determinista
+ * a la misma serie incluso al re-exportar láminas puntuales con `laminas: [n]`.
+ */
+function shortSeriesHash(seed: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
  * Valida con esquema estricto y expande una receta de serie (`base`, `palette`, `shared`, `slides`)
  * en recetas individuales compatibles con el motor único de Qroma, sin repetir capas comunes.
  * Rechaza campos desconocidos y acepta entre 2 y 12 láminas por serie.
@@ -144,6 +159,11 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
   if (parsed.panoramic.length > 0 && slideWidth === null) {
     throw Error("Serie inválida: las capas panoramic requieren base.width o size.width numérico.");
   }
+  // Identidad estable de la serie para que todas las láminas exportadas queden vinculadas en sus archivos .qroma.
+  const seriesName = parsed.name ?? "Serie";
+  const seriesSlug = buildSeriesSlug(seriesName);
+  const seriesSeed = parsed.slides.map((slide, idx) => slide.name ?? `Lámina ${idx + 1}`).join("|");
+  const seriesId = `${seriesSlug.slice(0, 48)}-${shortSeriesHash(`${seriesName}|${seriesSeed}`)}`;
 
   return parsed.slides.map((slide, index) => {
     const name = slide.name ?? `Lámina ${String(index + 1).padStart(2, "0")}`;
@@ -191,6 +211,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
       name,
       slug: slideFileSlug(name, index),
       sharedCount: parsed.shared.length,
+      series: { id: seriesId, name: seriesName, order: index + 1 },
       recipe: normalized,
     };
   });

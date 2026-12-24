@@ -49,6 +49,24 @@ export function renderExportImage(
   );
 }
 
+/**
+ * Renderiza el documento una sola vez y devuelve tanto el PNG como el JPEG desde el mismo lienzo.
+ * Evita volver a montar Konva y decodificar imágenes cuando CLI/MCP exportan láminas y PDF/PPTX juntos.
+ */
+export function renderExportPngAndJpeg(
+  doc: TemplateDocument,
+  qualityPercent: number = exportQualityLimits.default,
+): Promise<{ png: Blob; jpeg: Blob }> {
+  return withRenderedScene(doc, async (stage) => {
+    const canvas = stage.toCanvas({ pixelRatio: 1 });
+    const [png, jpeg] = await Promise.all([
+      canvasToExportBlob(canvas, "png"),
+      canvasToExportBlob(canvas, "jpeg", qualityPercent),
+    ]);
+    return { png, jpeg };
+  });
+}
+
 /** Renderiza y descarga la imagen del documento en PNG, JPG o WebP directo desde el navegador. */
 export async function downloadExportImage(
   doc: TemplateDocument,

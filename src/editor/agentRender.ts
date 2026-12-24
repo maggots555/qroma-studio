@@ -1,5 +1,10 @@
 import { compose, compositionCatalog } from "./agentComposition";
 import type { TemplateDocument } from "./model";
+import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
+import { seriesDeckBaseName } from "./exportDeck";
+import { renderExportPngAndJpeg } from "./exportImage";
+import { buildSlidesPdf } from "./exportPdf";
+import { buildSlidesPptx } from "./exportPptx";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -299,21 +304,80 @@ function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Dibuja con las imágenes de la llamada, empaqueta la copia editable y devuelve ambos archivos en base64
  * para que Node los escriba directamente en disco sin depender del límite de descargas de Chromium.
+ * Si se pasa `series`, guarda el vínculo dentro del documento para agruparlo en la Biblioteca.
+ * Si `includeJpeg` es true, obtiene PNG y JPEG desde un único renderizado de Konva para armar PDF/PPTX sin re-renderizar.
  */
 export async function renderComposition(
   input: unknown, includePreview: boolean, archiveUrl?: string, generatedWithAi = false,
   imageSources: readonly AgentImageSource[] = [],
+  series?: DocumentSeries,
+  includeJpeg = false,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
   // El servicio que aplica la receta conoce su origen. La marca viaja junto con el documento en el ZIP.
   if (generatedWithAi) doc.origin = "ai";
+  if (series) doc.series = documentSeriesSchema.parse(series);
   // Prepara ambos archivos antes de entregar bytes para que una receta inválida no deje un diseño a medias.
   const qroma = await pack(doc);
-  const png = await renderPNG(doc);
+  let png: Blob;
+  let jpeg: Blob | undefined;
+  if (includeJpeg) {
+    const rendered = await renderExportPngAndJpeg(doc);
+    png = rendered.png;
+    jpeg = rendered.jpeg;
+  } else {
+    png = await renderPNG(doc);
+  }
   const preview = includePreview ? await previewOf(png) : undefined;
-  const [qromaBase64, pngBase64] = await Promise.all([blobToBase64(qroma), blobToBase64(png)]);
-  return { name: doc.name, width: doc.width, height: doc.height, preview, qromaBase64, pngBase64 };
+  const [qromaBase64, pngBase64, jpegBase64] = await Promise.all([
+    blobToBase64(qroma),
+    blobToBase64(png),
+    jpeg ? blobToBase64(jpeg) : Promise.resolve(undefined),
+  ]);
+  return { name: doc.name, width: doc.width, height: doc.height, preview, qromaBase64, pngBase64, jpegBase64 };
+}
+
+/** Decodifica base64 a `Uint8Array` dentro del navegador para empaquetar PDF o PPTX sin re-renderizar. */
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Empaqueta PDF o PowerPoint (`.pptx`) a partir de los JPEG ya renderizados en la misma pasada,
+ * evitando volver a componer o dibujar la serie en Chromium.
+ */
+export async function packSeriesDeck(
+  slides: readonly { jpegBase64: string; width: number; height: number; name?: string }[],
+  format: "pdf" | "pptx",
+  title: string,
+  selectedSlides?: readonly number[],
+  totalSlides?: number,
+) {
+  const bytes = format === "pdf"
+    ? buildSlidesPdf(
+        slides.map((s) => ({ jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height })),
+        title,
+      )
+    : buildSlidesPptx(
+        slides.map((s) => ({
+          image: base64ToBytes(s.jpegBase64),
+          format: "jpeg",
+          width: s.width,
+          height: s.height,
+          name: s.name,
+        })),
+        title,
+      );
+  const baseName = seriesDeckBaseName(title, selectedSlides, totalSlides);
+  const mime = format === "pdf"
+    ? "application/pdf"
+    : "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  const base64 = await blobToBase64(new Blob([new Uint8Array(bytes)], { type: mime }));
+  return { fileName: `${baseName}.${format}`, base64 };
 }
 
 /**

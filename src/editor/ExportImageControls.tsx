@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Presentation } from "lucide-react";
 import {
   exportFormatMeta,
   exportFormats,
@@ -19,11 +19,13 @@ export function ExportImageControls({
   disabled,
   primary = false,
   onExportPng,
+  onExportDeck,
 }: {
   doc: TemplateDocument;
   disabled: boolean;
   primary?: boolean;
   onExportPng?: () => void;
+  onExportDeck?: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("png");
   const [quality, setQuality] = useState<number>(exportQualityLimits.default);
@@ -89,6 +91,16 @@ export function ExportImageControls({
           <Download />
           {busy ? `Generando ${meta.label}…` : `Descargar ${meta.label}`}
         </button>
+        {onExportDeck && (
+          <button
+            type="button"
+            disabled={disabled || busy}
+            onClick={onExportDeck}
+          >
+            <Presentation />
+            PDF / PPTX
+          </button>
+        )}
       </div>
       {error && <p className="export-error" role="alert">{error}</p>}
     </div>

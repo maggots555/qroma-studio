@@ -171,11 +171,12 @@ async function main() {
       serie: serie.optional(),
       archivo: archivo.optional(),
       laminas: laminas.optional(),
+      formato: z.enum(["pdf", "pptx", "ambos"]).optional().describe("Solo con serie (o archivo de serie): además de PNG y .qroma, exporta la presentación completa en pdf, pptx o ambos."),
       directorio: z.string().min(1).optional().describe("Carpeta existente donde crear la subcarpeta de salida (o donde escribir directamente si actualizar es true). Si se omite, guarda en la carpeta de Descargas del sistema."),
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados (ideal al re-exportar láminas puntuales con laminas)."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -183,10 +184,11 @@ async function main() {
     const isSeries = Boolean(serie) || Boolean(loaded?.isSeries);
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
+    if (formato && !isSeries) throw Error("Usa formato solo con una serie.");
     const images = await readLocalImages(imagenes);
     if (isSeries) {
       return result(await writeSeriesComposition(payload, {
-        output: directorio, update: Boolean(actualizar), images, slides: laminas,
+        output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {

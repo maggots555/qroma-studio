@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { FileDown, Plus } from "lucide-react";
 import { BrandKitGallery } from "./BrandKitGallery";
 import type { BrandKitPick } from "./brandKit";
 import { Dialog, NewDocument, PreviewArtwork } from "./Dialogs";
 import { EditorAbout } from "./EditorAbout";
 import { EditorHelp } from "./EditorHelp";
+import { ExportDeckDialog } from "./ExportDeckDialog";
+import { planDeckExportSlides } from "./exportDeck";
 import { ExportImageControls } from "./ExportImageControls";
 import { GraphicGallery } from "./GraphicGallery";
 import type { GalleryStyle } from "./graphicGalleryOptions";
@@ -15,6 +18,7 @@ export type EditorDialog = "" | "new" | "preview" | "retouch" | "help" | "about"
 type Props = {
   dialog: EditorDialog;
   doc: TemplateDocument;
+  catalog?: readonly TemplateDocument[];
   selected?: LayerData;
   fontsReady: boolean;
   error: string;
@@ -33,10 +37,12 @@ type Props = {
  * Muestra el diálogo activo del documento abierto (galerías, Brand Kit, retoque, vista previa y ayuda).
  */
 export function EditorDialogs({
-  dialog, doc, selected, fontsReady, error, canExport,
+  dialog, doc, catalog = [], selected, fontsReady, error, canExport,
   onClose, onGraphic, onBrandKit, onNewDocument, onRetouch, onShare, onCreatePiece, onExport,
 }: Props) {
+  const [deckOpen, setDeckOpen] = useState(false);
   const piece = doc.type === "piece";
+  const deckPlan = deckOpen && dialog === "preview" ? planDeckExportSlides(doc, catalog) : null;
   return (
     <>
       {/* Las galerías agregan o cambian capas de la plantilla maestra. */}
@@ -72,6 +78,7 @@ export function EditorDialogs({
               disabled={!canExport}
               primary={piece}
               onExportPng={piece ? onExport : undefined}
+              onExportDeck={() => setDeckOpen(true)}
             />
             {!piece && (
               <button className="primary" onClick={onCreatePiece}>
@@ -81,6 +88,13 @@ export function EditorDialogs({
             )}
           </div>
         </Dialog>
+      )}
+      {deckPlan && (
+        <ExportDeckDialog
+          title={deckPlan.title}
+          slides={deckPlan.slides}
+          onClose={() => setDeckOpen(false)}
+        />
       )}
       {dialog === "help" && (
         <EditorHelp onClose={onClose} />

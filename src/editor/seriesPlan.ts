@@ -1,4 +1,5 @@
 import { copyTemplate, type TemplateDocument } from "./model";
+import { nextSeriesOrder, seriesOrderLimits } from "./documentSeries";
 
 /**
  * Calcula el nombre sugerido para la siguiente lámina de una serie o carrusel.
@@ -26,11 +27,25 @@ export function nextSlideName(name: string): string {
 /**
  * Clona el documento actual como una nueva plantilla independiente lista para continuar
  * la siguiente lámina de un carrusel, conservando fondo, tramas, paleta y estructura base.
+ * Si el documento ya pertenece a una serie, conserva `series.id` y `series.name` con el siguiente `order`.
  */
-export function duplicateAsNextSlide(doc: TemplateDocument): TemplateDocument {
+export function duplicateAsNextSlide(
+  doc: TemplateDocument,
+  existing: readonly TemplateDocument[] = [],
+): TemplateDocument {
   const copy = copyTemplate(doc);
+  const series = doc.series
+    ? {
+        id: doc.series.id,
+        name: doc.series.name,
+        order: existing.length
+          ? Math.max(nextSeriesOrder(doc.series.id, existing), Math.min(seriesOrderLimits.max, doc.series.order + 1))
+          : Math.min(seriesOrderLimits.max, doc.series.order + 1),
+      }
+    : undefined;
   return {
     ...copy,
     name: nextSlideName(doc.name),
+    ...(series ? { series } : {}),
   };
 }

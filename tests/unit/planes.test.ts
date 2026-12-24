@@ -11,6 +11,7 @@ import {
 } from "../../src/editor/pendingResultPlan";
 import { planChatOpen } from "../../src/editor/openConversation";
 import { duplicateAsNextSlide, nextSlideName } from "../../src/editor/seriesPlan";
+import { moveSlideOrder, planDeckExportSlides } from "../../src/editor/exportDeck";
 import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 
@@ -91,6 +92,33 @@ test("duplicar como nueva lámina incrementa la numeración y crea una copia ind
   assert.equal(next.type, "template");
   assert.equal(next.revision, 0);
   assert.equal(next.layers[0]?.color, "#f7f3eb");
+
+  // Cuando la lámina ya pertenece a una serie, la copia hereda id/nombre y avanza el número de orden.
+  const slide1 = { ...original, series: { id: "guia-1", name: "Guía semanal", order: 1 } };
+  const slide2 = duplicateAsNextSlide(slide1);
+  assert.deepEqual(slide2.series, { id: "guia-1", name: "Guía semanal", order: 2 });
+  const slide3 = duplicateAsNextSlide(slide1, [slide1, slide2]);
+  assert.deepEqual(slide3.series, { id: "guia-1", name: "Guía semanal", order: 3 });
+});
+
+test("planDeckExportSlides reúne la serie ordenada y prioriza la versión abierta", () => {
+  const s1 = { ...blank("Portada", 1080, 1350), id: "s1", series: { id: "serie-a", name: "Mi serie", order: 1 } };
+  const s2 = { ...blank("Paso 2", 1080, 1350), id: "s2", series: { id: "serie-a", name: "Mi serie", order: 2 } };
+  const other = { ...blank("Suelta", 1080, 1350), id: "other" };
+  const editedS1 = { ...s1, name: "Portada editada" };
+
+  const plan = planDeckExportSlides(editedS1, [s2, s1, other]);
+  assert.equal(plan.isSeries, true);
+  assert.equal(plan.title, "Mi serie");
+  assert.deepEqual(plan.slides.map((doc) => doc.name), ["Portada editada", "Paso 2"]);
+
+  const single = planDeckExportSlides(other, [s1, s2, other]);
+  assert.equal(single.isSeries, false);
+  assert.deepEqual(single.slides.map((doc) => doc.id), ["other"]);
+
+  assert.deepEqual(moveSlideOrder(["a", "b", "c"], 1, -1), ["b", "a", "c"]);
+  assert.deepEqual(moveSlideOrder(["a", "b", "c"], 0, -1), ["a", "b", "c"]);
+  assert.deepEqual(moveSlideOrder(["a", "b", "c"], 2, 1), ["a", "b", "c"]);
 });
 
 test("planBubbleSeparate mueve el globo junto con su texto interior y bloquea cuando corresponde", () => {

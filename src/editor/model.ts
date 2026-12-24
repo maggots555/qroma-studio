@@ -30,6 +30,7 @@ import { validateRuleLine } from "./ruleLineGeometry";
 import { validateQrDesign } from "./qrCodeGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
+import { documentSeriesSchema } from "./documentSeries";
 
 // Zod 4 ya rechaza Infinity y NaN en z.number(). .finite() quedó obsoleto.
 const number = z.number();
@@ -196,6 +197,7 @@ export const documentSchema = z
     createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/).optional(),
     // Los documentos anteriores no lo traen. Si falta, no hay acuerdo que vigilar.
     palette: paletteSchema.optional(),
+    series: documentSeriesSchema.optional(),
     layers: z.array(layerSchema).max(200),
     groups: z.array(layerGroupSchema).max(100).optional(),
   })
@@ -453,6 +455,7 @@ export function resizeCanvas(doc: TemplateDocument, width: number, height: numbe
 /** Crea una plantilla independiente con la misma composición y los mismos recursos de imagen. */
 export function copyTemplate(doc: TemplateDocument): TemplateDocument {
   const copy = structuredClone(doc);
+  delete copy.series;
   const suffix = " · copia";
   // Reserva espacio para el sufijo dentro del límite del editor y conserva completos los caracteres Unicode.
   const name = copy.name.slice(0, 150 - suffix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd();

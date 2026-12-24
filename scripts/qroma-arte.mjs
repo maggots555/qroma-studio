@@ -8,7 +8,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--actualizar]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--actualizar]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -30,6 +30,7 @@ function readArgs(args) {
     vista: false, compacto: false, soloAvisos: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, laminas: undefined,
+    formato: undefined,
     imagenes: [],
   };
   for (let index = 0; index < args.length; index += 1) {
@@ -38,7 +39,7 @@ function readArgs(args) {
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--formato" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -52,6 +53,13 @@ function readArgs(args) {
       } else if (arg === "--operaciones") options.operaciones = value.split(",").map((item) => item.trim());
       else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
       else if (arg === "--laminas") options.laminas = parseSlideNumbers(value);
+      else if (arg === "--formato") {
+        const normalized = value.trim().toLowerCase();
+        if (normalized !== "pdf" && normalized !== "pptx" && normalized !== "ambos") {
+          throw Error("Formato inválido en --formato. Usa pdf, pptx o ambos.");
+        }
+        options.formato = normalized;
+      }
       else if (arg === "--imagen") options.imagenes.push(value);
       else options.recurso = value;
       index += 1;
@@ -86,6 +94,7 @@ async function main(argv) {
   if (options.soloAvisos && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
+  if (options.formato && command !== "componer") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
@@ -125,9 +134,10 @@ async function main(argv) {
     if (options.actualizar && !positional[1]) throw Error("Usa --actualizar junto con un directorio de salida existente.");
     const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
     if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
+    if (options.formato && !isSeries) throw Error("Usa --formato solo con un archivo de serie.");
     const images = options.imagenes.length ? await readLocalImages(parseCliImageEntries(options.imagenes)) : undefined;
     const composed = isSeries
-      ? await writeSeriesComposition(recipe, { output: positional[1], update: options.actualizar, images, slides: options.laminas })
+      ? await writeSeriesComposition(recipe, { output: positional[1], update: options.actualizar, images, slides: options.laminas, deckFormat: options.formato })
       : await writeComposition(recipe, { output: positional[1], update: options.actualizar, images });
     console.log(JSON.stringify(composed, null, 2));
   } else {

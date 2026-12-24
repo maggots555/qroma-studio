@@ -8341,6 +8341,73 @@ test("Paquete 2 por MCP: patPaperFiber, halftone, handDrawn, timeline (y TIMELIN
   }
 });
 
+test("Paquete 1 exportación por MCP: serie guarda series en .qroma y exporta PDF y PPTX", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const serie = {
+      name: "Serie Presentación MCP",
+      base: { type: "blank", width: 800, height: 600, color: "#141026" },
+      slides: [
+        {
+          name: "Portada",
+          changes: [{ op: "add", kind: "text", name: "Título", set: { text: "Hola", x: 60, y: 200, width: 680, height: 120, fontSize: 64, ink: "#faf3e6", bold: true } }],
+        },
+        {
+          name: "Cierre",
+          changes: [{ op: "add", kind: "text", name: "Título", set: { text: "Gracias", x: 60, y: 200, width: 680, height: 120, fontSize: 64, ink: "#faf3e6", bold: true } }],
+        },
+      ],
+    };
+    const composedRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie, formato: "ambos" },
+    });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as {
+      directory: string;
+      pdf: string;
+      pptx: string;
+      slides: Array<{ index: number; qroma: string }>;
+    };
+    dirs.push(composed.directory);
+
+    expect(composed.slides).toHaveLength(2);
+    const doc1 = JSON.parse(strFromU8(unzipSync(await readFile(composed.slides[0]!.qroma))["template.json"])) as {
+      series?: { id: string; name: string; order: number };
+    };
+    const doc2 = JSON.parse(strFromU8(unzipSync(await readFile(composed.slides[1]!.qroma))["template.json"])) as {
+      series?: { id: string; name: string; order: number };
+    };
+    expect(doc1.series?.name).toBe("Serie Presentación MCP");
+    expect(doc1.series?.order).toBe(1);
+    expect(doc2.series?.id).toBe(doc1.series?.id);
+    expect(doc2.series?.order).toBe(2);
+
+    const pdfBytes = await readFile(composed.pdf);
+    expect(pdfBytes.toString("latin1").startsWith("%PDF-1.4\n")).toBe(true);
+    expect(pdfBytes.toString("latin1")).toContain("/Count 2");
+
+    const pptxFiles = unzipSync(await readFile(composed.pptx));
+    expect(pptxFiles["ppt/slides/slide1.xml"]).toBeTruthy();
+    expect(pptxFiles["ppt/slides/slide2.xml"]).toBeTruthy();
+
+    // Una exportación parcial con laminas + actualizar no sobrescribe el PDF completo de la serie.
+    const partialRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie, laminas: [2], formato: "pdf", directorio: composed.directory, actualizar: true },
+    });
+    expect(partialRes.isError, JSON.stringify(partialRes.content)).not.toBe(true);
+    const partial = toolData(partialRes) as { pdf: string };
+    expect(partial.pdf).toMatch(/-laminas-2\.pdf$/);
+    expect((await readFile(composed.pdf)).toString("latin1")).toContain("/Count 2");
+    expect((await readFile(partial.pdf)).toString("latin1")).toContain("/Count 1");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 
