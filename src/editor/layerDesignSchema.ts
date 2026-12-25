@@ -190,6 +190,9 @@ export const layerDesignSchema = z.strictObject({
   chartShowValues: z.boolean()
     .describe("Muestra los valores numéricos (o porcentajes en donutChart) directamente sobre la gráfica (defecto false).")
     .optional(),
+  chartShowGrid: z.boolean()
+    .describe("En barChart (vertical u horizontal), dibuja líneas guía discretas al 25 %, 50 %, 75 % y 100 % detrás de las barras (defecto false).")
+    .optional(),
   chartLabelColor: hex
     .describe("Color hexadecimal para las etiquetas y valores mostrados en una gráfica paramétrica.")
     .optional(),

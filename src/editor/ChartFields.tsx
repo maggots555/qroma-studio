@@ -266,6 +266,21 @@ export function ChartFields({
             />
             Rayado diagonal en barras
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.chartShowGrid)}
+              onChange={(event) => {
+                const { chartShowGrid: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, chartShowGrid: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Líneas guía discretas (25/50/75/100 %)
+          </label>
         </>
       )}
       {isDonut && (

@@ -1,11 +1,14 @@
-import { Arrow, Circle, Line, Rect } from "react-konva";
+import { Arrow, Circle, Group, Line, Rect, Text } from "react-konva";
 import type Konva from "konva";
+import { measureQromaTextWidth } from "./canvasTextMeasure";
+import { connectorLabelGeometry } from "./connectorLabel";
 import {
   connectorDashArray, connectorPathPoints, connectorSettings, connectorStroke, targetCapRadii,
   type ConnectorEnd, type ConnectorPoint, type ConnectorPoints,
 } from "./connectors";
 import { pointAlongPathFromEnd, trimPolylineFromEnd } from "./connectorRouting";
 import type { ConnectorSnap } from "./connectorPorts";
+import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 
 /** Calcula los tres vértices (6 números) de una punta de flecha triangular alineada con el segmento adyacente. */
@@ -54,7 +57,51 @@ function TargetCap({ point, dotRadius, thickness, color, outlineWidth = 0, outli
   </>;
 }
 
-/** Dibuja el mismo tramo (recto, con codos o curvo), patrón de línea, remates y borde cómic en editor, medición y PNG. */
+/** Dibuja la pastilla centrada de etiqueta (`item.text`) sobre el punto medio real del conector. */
+function ConnectorLabel({ item, points }: { item: LayerData; points: ConnectorPoints }) {
+  const raw = item.text.replace(/\s+/g, " ").trim();
+  if (!raw) return null;
+  const prelim = connectorLabelGeometry(item, points);
+  if (!prelim) return null;
+  const measuredW = measureQromaTextWidth({
+    text: prelim.text,
+    font: item.font,
+    bold: Boolean(item.bold),
+    fontSize: prelim.fontSize,
+  });
+  const label = connectorLabelGeometry(item, points, measuredW);
+  if (!label) return null;
+  return (
+    <Group listening={false}>
+      <Rect
+        x={label.bounds.x}
+        y={label.bounds.y}
+        width={label.bounds.width}
+        height={label.bounds.height}
+        cornerRadius={label.radius}
+        fill={label.pillFill}
+        {...(label.borderColor ? { stroke: label.borderColor, strokeWidth: 1.5 } : {})}
+      />
+      <Text
+        x={label.bounds.x}
+        y={label.bounds.y}
+        width={label.bounds.width}
+        height={label.bounds.height}
+        text={label.text}
+        fontFamily={canvasFont(item.font)}
+        fontSize={label.fontSize}
+        fontStyle={item.bold ? "bold" : "normal"}
+        fill={label.textColor}
+        align="center"
+        verticalAlign="middle"
+        wrap="none"
+        listening={false}
+      />
+    </Group>
+  );
+}
+
+/** Dibuja el mismo tramo (recto, con codos o curvo), patrón de línea, remates, borde cómic y etiqueta opcional. */
 export function ConnectorArtwork({ item, points }: { item: LayerData; points: ConnectorPoints }) {
   const { start, end } = points;
   const {
@@ -76,6 +123,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
         hitStrokeWidth={Math.max(thickness, 12)} />
       {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
       {endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+      <ConnectorLabel item={item} points={points} />
     </>;
   }
 
@@ -154,6 +202,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
       <TargetCap point={end} dotRadius={dotRadius} thickness={thickness} color={item.color}
         outlineWidth={outlineWidth} outlineColor={outlineColor} />
     )}
+    <ConnectorLabel item={item} points={points} />
   </>;
 }
 

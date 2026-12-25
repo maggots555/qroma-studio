@@ -45,8 +45,27 @@ const infoWarningCodes = new Set([
   "PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE", "ORPHAN_WORD", "DETACHED_UNIT", "UNBALANCED_LINES",
   "LINE_GLYPH_COLLISION", "CUTOUT_CONTENT_OVERFLOW",
   "BUBBLE_OVERLAP", "BUBBLE_TEXT_EDGE", "CONNECTOR_CROSSING", "CUTOUT_TEXT_PROXIMITY", "DECORATION_OVERLAP",
-  "PHOTO_HEAVY_CROP", "PHOTO_LOW_RES", "CHART_REF_LINE_VALUE_OVERLAP", "CHART_VALUE_LABEL_OVERLAP", "TIMELINE_TIGHT", "TABLE_TIGHT",
+  "PHOTO_HEAVY_CROP", "PHOTO_LOW_RES", "CHART_REF_LINE_VALUE_OVERLAP", "CHART_VALUE_LABEL_OVERLAP", "TIMELINE_TIGHT", "TABLE_TIGHT", "QR_DEFAULT_TEXT",
 ]);
+
+// Códigos informativos exclusivos del acuerdo visual de paleta que pueden ocultarse con `sinPaleta: true`.
+const paletteWarningCodes = new Set(["PALETTE_COLOR", "PALETTE_FONT"]);
+
+/**
+ * Indica si un aviso pertenece al acuerdo visual de paleta (`PALETTE_COLOR` o `PALETTE_FONT`).
+ */
+export function isPaletteWarning(warning: unknown): boolean {
+  if (!warning || typeof warning !== "object") return false;
+  return "code" in warning && typeof warning.code === "string" && paletteWarningCodes.has(warning.code);
+}
+
+/**
+ * Devuelve una copia de `warnings` sin los avisos de paleta (`PALETTE_COLOR` y `PALETTE_FONT`),
+ * conservando intactos todos los avisos críticos y el resto de notas informativas de maquetación.
+ */
+export function filterPaletteWarnings<TWarning>(warnings: readonly TWarning[]): TWarning[] {
+  return warnings.filter((warning) => !isPaletteWarning(warning));
+}
 
 /**
  * Indica si un aviso de medición es informativo (paleta o espacio vacío de contenedor) en lugar de un

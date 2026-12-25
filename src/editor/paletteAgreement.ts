@@ -185,6 +185,9 @@ export function paintedColors(item: LayerData): string[] {
     if (isConnector(item) && (item.connector?.outlineWidth ?? 0) > 0) {
       add(item.connector?.outlineColor ?? defaultConnectorOutlineColor);
     }
+    if (isConnector(item) && item.text.trim() && item.design?.trackColor) {
+      add(item.design.trackColor);
+    }
   }
   const drawsLetters = item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item);
   if (drawsLetters && item.text.trim()) {
@@ -212,7 +215,7 @@ export function paintedColors(item: LayerData): string[] {
 /** Devuelve la fuente solo si la capa dibuja letras (incluye etiquetas de líneas de cota `dimensionLine`). */
 export function paintedFont(item: LayerData) {
   if (!item.visible || !item.text.trim()) return undefined;
-  if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item) || isDimensionLineStyle(item.style)) {
+  if (item.kind === "text" || item.kind === "badge" || hasBrandArtwork(item) || isDimensionLineStyle(item.style) || isConnector(item)) {
     return item.font;
   }
   return undefined;

@@ -1,4 +1,5 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { connectorLabelFontLimits, defaultConnectorLabelFontSize } from "./connectorLabel";
 import {
   connectorBendLimits, connectorCaps, connectorCurveLimits, connectorDashes, connectorEndpointPatch, connectorFraction,
   connectorGapLimits, connectorOutlineLimits, connectorPoints, connectorRoutes, connectorSettings, connectorThickness,
@@ -79,6 +80,66 @@ export function ConnectorFields({ item, layers, change, palette }: {
     )}
     <NumberField label="Grosor del conector (px)" value={settings.thickness} {...connectorThickness}
       onChange={(thickness) => change({ connector: { thickness } })} />
+    <label>
+      Etiqueta del conector
+      <input
+        type="text"
+        aria-label="Etiqueta del conector"
+        placeholder="Opcional (ej. JWT + API)"
+        maxLength={48}
+        value={item.text}
+        onChange={(event) => {
+          const nextText = event.target.value;
+          // Al escribir la primera etiqueta sobre un gráfico recién creado (fontSize 40 por defecto), usa 14 px legibles.
+          const shouldInitSize = !item.text.trim() && nextText.trim() && item.fontSize >= 36;
+          change({ text: nextText, ...(shouldInitSize ? { fontSize: defaultConnectorLabelFontSize } : {}) });
+        }}
+      />
+    </label>
+    {item.text.trim() && (
+      <>
+        <NumberField
+          label="Tamaño de etiqueta (px)"
+          value={Math.max(connectorLabelFontLimits.min, Math.min(connectorLabelFontLimits.max, item.fontSize || defaultConnectorLabelFontSize))}
+          min={connectorLabelFontLimits.min}
+          max={connectorLabelFontLimits.max}
+          onChange={(fontSize) => change({ fontSize })}
+        />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={Boolean(item.design?.trackColor)}
+            onChange={(event) => {
+              const { trackColor: _drop, ...rest } = item.design ?? {};
+              change({
+                design: event.target.checked
+                  ? { ...rest, trackColor: "#ffffff" }
+                  : (Object.keys(rest).length ? rest : undefined),
+              });
+            }}
+          />
+          Fondo de pastilla personalizado
+        </label>
+        {item.design?.trackColor && (
+          <>
+            <label className="color-line">
+              Color de pastilla
+              <input
+                type="color"
+                aria-label="Color de pastilla del conector"
+                value={item.design.trackColor}
+                onChange={(event) => change({ design: { ...item.design, trackColor: event.target.value } })}
+              />
+            </label>
+            <BrandColorChoices
+              value={item.design.trackColor}
+              palette={palette}
+              onPick={(trackColor) => change({ design: { ...item.design, trackColor } })}
+            />
+          </>
+        )}
+      </>
+    )}
     <label>
       Estilo de línea
       <select value={settings.dash} onChange={(event) => {

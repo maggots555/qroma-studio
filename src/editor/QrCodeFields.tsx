@@ -95,6 +95,11 @@ export function QrCodeFields({
           onChange={(event) => change({ text: event.target.value })}
         />
       </label>
+      {!item.text.trim() && (
+        <p className="hint">
+          Sin enlace propio: el QR codifica el ejemplo ({defaultQrText}). Escribe tu URL o texto antes de exportar.
+        </p>
+      )}
       {byteCount > maxBytes && (
         <p className="hint">
           El texto supera {maxBytes} bytes UTF-8 para nivel {ecLevel} ({byteCount} bytes); el QR acortará el final.

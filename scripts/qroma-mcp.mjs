@@ -107,7 +107,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta, una serie o un archivo .json local antes de exportar; mide una frase suelta si envías frase; o inspecciona imágenes locales si envías solo imagenes (devuelve width, height, aspectRatio, orientation, background, note, crop, opaqueBounds y dominantColors de cada archivo, más una hoja de contacto PNG etiquetada con vistaPrevia: true). Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente, photo con naturalWidth/naturalHeight/aspectRatio/renderedWidth/renderedHeight/scaleFactor/visibleAreaPercent/croppedPercent/dominantColors en capas photo, contentBox en formas contenedor/recortes escribibles y contentZones en formas o recortes compuestos como ticket, polaroidFrame o studio-marco-instantaneo), ruleLine (orientation y strokeWidth en px), qr (version, ecLevel, dotStyle, modules, modulePx, contrastRatio, logo, scannable), la trayectoria real de cada conector (connector.route, connector.points y controlPoints en curve), innerMargins en tarjetas plain y los renglones/palabras con x, y, width y height. Emite los 35 avisos ordenando los accionables primero y los informativos (info) al final: texto y tipografía (TEXT_SHRUNK con cause/recommendedBox/recommendedSameLinesBox/recommendedBubble, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, ORPHAN_WORD [info], DETACHED_UNIT [info], UNBALANCED_LINES [info], LINE_GLYPH_COLLISION [info] con recommendedLeading); legibilidad, cobertura y margen (LOW_CONTRAST con ratio/minimum y atajos opcionales —omitido si design.decorative: true—, TEXT_COVERED, LOGO_COVERED, OUTSIDE_SAFE_AREA, WRONG_PAINT_FIELD); contenedores, globos, recortes y conectores (CONTAINER_EMPTY_SPACE [info], BUBBLE_OVERLAP [info], BUBBLE_TEXT_EDGE [info], CONNECTOR_CROSSING [info], CUTOUT_CONTENT_OVERFLOW [info], CUTOUT_TEXT_PROXIMITY [info], DECORATION_OVERLAP [info]); fotos y retoque (CLEAR_LIGHT_ON_DARK, PHOTO_HEAVY_CROP [info], PHOTO_LOW_RES [info]); gráficas, timeline, tabla y QR (CHART_REF_LABEL_OVERLAP, CHART_REF_LINE_VALUE_OVERLAP [info], CHART_VALUE_LABEL_OVERLAP [info], TIMELINE_TIGHT [info], TABLE_TIGHT [info], QR_LOW_CONTRAST, QR_TOO_SMALL, QR_TRUNCATED, QR_LOGO_TOO_LARGE); y acuerdo visual (PALETTE_COLOR [info], PALETTE_FONT [info]). Pide vistaPrevia para ver el diseño o la hoja de contacto (sin márgenes si stripPreview: true) sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta, una serie o un archivo .json local antes de exportar; mide una frase suelta si envías frase; o inspecciona imágenes locales si envías solo imagenes (devuelve width, height, aspectRatio, orientation, background, note, crop, opaqueBounds y dominantColors de cada archivo, más una hoja de contacto PNG etiquetada con vistaPrevia: true). Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente, photo con naturalWidth/naturalHeight/aspectRatio/renderedWidth/renderedHeight/scaleFactor/visibleAreaPercent/croppedPercent/dominantColors en capas photo, contentBox en formas contenedor/recortes escribibles y contentZones en formas o recortes compuestos como ticket, polaroidFrame o studio-marco-instantaneo), ruleLine (orientation y strokeWidth en px), qr (version, ecLevel, dotStyle, modules, modulePx, contrastRatio, logo, scannable), la trayectoria real de cada conector (connector.route, connector.points y controlPoints en curve), innerMargins en tarjetas plain y los renglones/palabras con x, y, width y height. Emite los 36 avisos ordenando los accionables primero y los informativos (info) al final: texto y tipografía (TEXT_SHRUNK con cause/recommendedBox/recommendedSameLinesBox/recommendedBubble, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, ORPHAN_WORD [info], DETACHED_UNIT [info], UNBALANCED_LINES [info], LINE_GLYPH_COLLISION [info] con recommendedLeading); legibilidad, cobertura y margen (LOW_CONTRAST con ratio/minimum y atajos opcionales —omitido si design.decorative: true—, TEXT_COVERED, LOGO_COVERED, OUTSIDE_SAFE_AREA, WRONG_PAINT_FIELD); contenedores, globos, recortes y conectores (CONTAINER_EMPTY_SPACE [info], BUBBLE_OVERLAP [info], BUBBLE_TEXT_EDGE [info], CONNECTOR_CROSSING [info], CUTOUT_CONTENT_OVERFLOW [info], CUTOUT_TEXT_PROXIMITY [info], DECORATION_OVERLAP [info]); fotos y retoque (CLEAR_LIGHT_ON_DARK, PHOTO_HEAVY_CROP [info], PHOTO_LOW_RES [info]); gráficas, timeline, tabla y QR (CHART_REF_LABEL_OVERLAP, CHART_REF_LINE_VALUE_OVERLAP [info], CHART_VALUE_LABEL_OVERLAP [info], TIMELINE_TIGHT [info], TABLE_TIGHT [info], QR_LOW_CONTRAST, QR_TOO_SMALL, QR_TRUNCATED, QR_LOGO_TOO_LARGE, QR_DEFAULT_TEXT [info]); y acuerdo visual (PALETTE_COLOR [info], PALETTE_FONT [info]). Pide vistaPrevia para ver el diseño o la hoja de contacto (sin márgenes si stripPreview: true) sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),
@@ -126,14 +126,16 @@ async function main() {
       vistaPrevia: z.boolean().optional().describe("Con receta adjunta la miniatura del diseño; con serie o solo imagenes adjunta una sola hoja de contacto PNG etiquetada. No escribe archivos."),
       compacto: z.boolean().optional().describe("Con receta, serie o archivo, omite text.words para reducir el JSON conservando avisos, renglones y cajas. En series largas, combínalo con laminas: [n] después de revisar toda la serie con soloAvisos: true."),
       soloAvisos: z.boolean().optional().describe("Con receta, serie o archivo, devuelve solo warnings (accionables primero), dimensiones, safeArea y layerCount sin el listado de capas. Recomendado por defecto al medir series completas junto con vistaPrevia: true."),
+      sinPaleta: z.boolean().optional().describe("Con receta, serie o archivo, omite únicamente avisos informativos de paleta (PALETTE_COLOR y PALETTE_FONT), conservando todos los avisos críticos y el resto de notas de maquetación."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, compacto, soloAvisos, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, compacto, soloAvisos, sinPaleta, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo)) + Number(Boolean(frase));
     // Modo inspección previa de imágenes locales: sin receta, serie, archivo ni frase, solo `imagenes` (y `vistaPrevia` opcional).
     if (selectors === 0 && imagenes) {
       if (compacto) throw Error("Usa compacto solo con receta, serie o archivo.");
       if (soloAvisos) throw Error("Usa soloAvisos solo con receta, serie o archivo.");
+      if (sinPaleta) throw Error("Usa sinPaleta solo con receta, serie o archivo.");
       if (laminas) throw Error("Usa laminas solo con una serie.");
       const images = await readLocalImages(imagenes);
       const data = await inspectLocalImages(images, { includePreview: Boolean(vistaPrevia) });
@@ -145,6 +147,7 @@ async function main() {
       if (vistaPrevia) throw Error("La frase no tiene vista previa.");
       if (compacto) throw Error("Usa compacto junto con receta, serie o archivo.");
       if (soloAvisos) throw Error("Usa soloAvisos junto con receta, serie o archivo.");
+      if (sinPaleta) throw Error("Usa sinPaleta junto con receta, serie o archivo.");
       if (laminas) throw Error("Usa laminas solo con una serie.");
       return result(await measureTextPhrase(frase));
     }
@@ -155,12 +158,14 @@ async function main() {
     const images = await readLocalImages(imagenes);
     if (isSeries) {
       const data = await readSeriesMeasurement(payload, {
-        includePreview: Boolean(vistaPrevia), images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos), slides: laminas,
+        includePreview: Boolean(vistaPrevia), images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
+        slides: laminas, noPalette: Boolean(sinPaleta),
       });
       return vistaPrevia ? resultWithPreview(data) : result(data);
     }
     const data = await readMeasurement(payload, {
       includePreview: vistaPrevia, images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
+      noPalette: Boolean(sinPaleta),
     });
     return vistaPrevia ? resultWithPreview(data) : result(data);
   });

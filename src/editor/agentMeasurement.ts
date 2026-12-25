@@ -5,6 +5,7 @@ import { findBubbleForText, recommendBubbleForText, type BubbleBoxRecommendation
 import { bubbleOverlapWarnings, type BubbleOverlapWarning } from "./bubbleOverlapWarning";
 import { bubbleTextEdgeWarnings, type BubbleTextEdgeWarning } from "./bubbleTextEdgeWarning";
 import { connectorCrossingWarnings, type ConnectorCrossingWarning } from "./connectorClearance";
+import { connectorLabelGeometry } from "./connectorLabel";
 import { connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector, type ConnectorPoint, type ConnectorRoute } from "./connectors";
 import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
 import { groupLayers } from "./layerGroups";
@@ -99,6 +100,7 @@ type MeasuredLayer = {
     outlineWidth?: number;
     points?: ConnectorPoint[];
     controlPoints?: [ConnectorPoint, ConnectorPoint];
+    label?: { text: string; bounds: Bounds; fontSize: number; pillFill: string; textColor: string };
   };
   safeAreaClearancePx?: Clearance;
 };
@@ -332,6 +334,19 @@ export async function measureDocument(
         const points = connectorPoints(item, frames);
         const settings = connectorSettings(item);
         const { points: path, controlPoints } = connectorReportPath(item, points);
+        const rawLabel = item.text.replace(/\s+/g, " ").trim();
+        const labelMeasure = rawLabel
+          ? connectorLabelGeometry(
+            item,
+            points,
+            measureQromaTextWidth({
+              text: rawLabel,
+              font: item.font,
+              bold: Boolean(item.bold),
+              fontSize: Math.max(9, Math.min(48, Math.round(item.fontSize > 0 ? item.fontSize : 14))),
+            }),
+          )
+          : null;
         layer.bounds = roundBox(connectorBounds(item, points));
         layer.connector = {
           start: roundPoint(points.start), end: roundPoint(points.end), thickness: settings.thickness,
@@ -340,6 +355,15 @@ export async function measureDocument(
           ...(settings.route === "curve" && settings.curve !== 0 && { curve: settings.curve }),
           ...(settings.dash !== "solid" && { dash: settings.dash }),
           ...(settings.outlineWidth > 0 && { outlineWidth: settings.outlineWidth }),
+          ...(labelMeasure && {
+            label: {
+              text: labelMeasure.text,
+              bounds: roundBox(labelMeasure.bounds),
+              fontSize: labelMeasure.fontSize,
+              pillFill: labelMeasure.pillFill,
+              textColor: labelMeasure.textColor,
+            },
+          }),
         };
         connectorNodes.set(index, layerNode);
       }

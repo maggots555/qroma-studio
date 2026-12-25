@@ -1,9 +1,9 @@
 import { BrandColorChoices } from "./BrandColorChoices";
-import { defaultChartLabelColor } from "./chartExtras";
 import { cornerRadiusLimits } from "./cornerRadius";
 import { DesignRange } from "./DesignFields";
 import { fontNames, type LayerData, type PaletteAgreement } from "./model";
 import {
+  autoTableInk,
   effectiveTableData,
   isTableStyle,
   tableColumnAlignLabels,
@@ -33,7 +33,7 @@ export function TableFields({
   const data = effectiveTableData(item);
   const bodyBg = design?.endColor ?? "#ffffff";
   const borderColor = design?.trackColor ?? "#cbd5e1";
-  const textColor = design?.chartLabelColor ?? defaultChartLabelColor;
+  const textColor = design?.chartLabelColor ?? autoTableInk(bodyBg);
   const colCount = data.headers.length;
 
   /** Guarda una copia actualizada de `design.tableData`. */
@@ -128,10 +128,13 @@ export function TableFields({
   /** Elimina la última columna respetando el mínimo `tableLimits.minCols`. */
   function removeColumn() {
     if (colCount <= tableLimits.minCols) return;
+    const nextCols = colCount - 1;
+    const { highlightColumn, ...restData } = data;
     commitData({
-      ...data,
+      ...restData,
       headers: data.headers.slice(0, -1),
       rows: data.rows.map((row) => row.slice(0, -1)),
+      ...(highlightColumn !== undefined && highlightColumn < nextCols ? { highlightColumn } : {}),
       ...(data.columnWidths && data.columnWidths.length === colCount ? { columnWidths: data.columnWidths.slice(0, -1) } : {}),
       ...(data.columnAligns && data.columnAligns.length === colCount ? { columnAligns: data.columnAligns.slice(0, -1) } : {}),
       ...(data.columnBold && data.columnBold.length === colCount ? { columnBold: data.columnBold.slice(0, -1) } : {}),
@@ -148,7 +151,13 @@ export function TableFields({
   /** Elimina la última fila respetando el mínimo `tableLimits.minRows`. */
   function removeRow() {
     if (data.rows.length <= tableLimits.minRows) return;
-    commitData({ ...data, rows: data.rows.slice(0, -1) });
+    const nextRows = data.rows.length - 1;
+    const { highlightRow, ...restData } = data;
+    commitData({
+      ...restData,
+      rows: data.rows.slice(0, -1),
+      ...(highlightRow !== undefined && highlightRow < nextRows ? { highlightRow } : {}),
+    });
   }
 
   return (
@@ -232,6 +241,40 @@ export function TableFields({
           <BrandColorChoices value={data.headerInk} palette={palette} onPick={(headerInk) => commitData({ ...data, headerInk })} />
         </>
       )}
+      <div className="fields">
+        <label>
+          Columna destacada
+          <select
+            aria-label="Columna destacada"
+            value={data.highlightColumn ?? ""}
+            onChange={(event) => {
+              const { highlightColumn: _drop, ...rest } = data;
+              commitData(event.target.value === "" ? rest : { ...rest, highlightColumn: Number(event.target.value) });
+            }}
+          >
+            <option value="">Ninguna</option>
+            {data.headers.map((header, idx) => (
+              <option key={`hcol-${idx}`} value={idx}>{idx + 1}. {header || `Col ${idx + 1}`}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Fila destacada
+          <select
+            aria-label="Fila destacada"
+            value={data.highlightRow ?? ""}
+            onChange={(event) => {
+              const { highlightRow: _drop, ...rest } = data;
+              commitData(event.target.value === "" ? rest : { ...rest, highlightRow: Number(event.target.value) });
+            }}
+          >
+            <option value="">Ninguna</option>
+            {data.rows.map((_, idx) => (
+              <option key={`hrow-${idx}`} value={idx}>Fila {idx + 1}</option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       <div className="fields">
         <button type="button" disabled={colCount >= tableLimits.maxCols} onClick={addColumn}>Agregar columna</button>

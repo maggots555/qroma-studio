@@ -78,7 +78,9 @@ function TableBadgeCell({
  */
 export function TableArtwork({ item }: { item: LayerData }) {
   const geo = tableGeometry(item);
-  const { width, height, radius, headerRow, bodyRows, padX, borderColor } = geo;
+  const { width, height, radius, headerRow, bodyRows, padX, borderColor, highlightColumn, highlightRow, highlightPalette } = geo;
+  const highlightedColX = highlightColumn !== null ? geo.colX[highlightColumn] : 0;
+  const highlightedColW = highlightColumn !== null ? geo.colWidths[highlightColumn] : 0;
   const colCount = headerRow.cells.length;
   const strokeInset = geo.borderWidth > 0 ? geo.borderWidth / 2 : 0;
   // Reutiliza el patrón discontinuo y el trazo degradado compartidos por el resto de las formas gráficas.
@@ -109,10 +111,16 @@ export function TableArtwork({ item }: { item: LayerData }) {
       >
         <Rect x={0} y={0} width={width} height={height} fill={geo.bodyBg} />
 
-        {/* Filas de datos con franjas alternas zebra opcionales, fuente/negrita por columna y pastillas de estado. */}
+        {/* Filas de datos con franjas alternas zebra opcionales, resalte de fila/columna, fuente por columna y pastillas. */}
         {bodyRows.map((row, rowIdx) => (
           <Group key={`tr-${rowIdx}`}>
             <Rect x={0} y={row.y} width={width} height={row.height + 0.5} fill={row.fill} />
+            {highlightRow === rowIdx && highlightPalette && (
+              <Rect x={0} y={row.y} width={width} height={row.height + 0.5} fill={highlightPalette.tintFill} opacity={0.9} />
+            )}
+            {highlightColumn !== null && highlightPalette && (
+              <Rect x={highlightedColX} y={row.y} width={highlightedColW} height={row.height + 0.5} fill={highlightPalette.tintFill} opacity={highlightRow === rowIdx ? 0.55 : 0.72} />
+            )}
             {row.cells.map((cell, colIdx) =>
               cell.badge ? (
                 <TableBadgeCell
@@ -147,8 +155,14 @@ export function TableArtwork({ item }: { item: LayerData }) {
           </Group>
         ))}
 
-        {/* Encabezado sólido en la parte superior con contraste automático y tipografía por columna. */}
+        {/* Encabezado sólido en la parte superior con contraste automático, resalte de columna y tipografía por columna. */}
         <Rect x={-0.5} y={-0.5} width={width + 1} height={headerRow.height + 0.5} fill={headerRow.fill} />
+        {highlightColumn !== null && highlightPalette && (
+          <>
+            <Rect x={highlightedColX} y={-0.5} width={highlightedColW} height={headerRow.height + 0.5} fill={highlightPalette.headerTintFill} />
+            <Rect x={highlightedColX} y={0} width={highlightedColW} height={4} fill={highlightPalette.accentColor} />
+          </>
+        )}
         {headerRow.cells.map((cell, colIdx) => (
           <Text
             key={`th-${colIdx}`}
@@ -182,6 +196,22 @@ export function TableArtwork({ item }: { item: LayerData }) {
             />
           );
         })}
+        {/* Contornos finos de acento para la fila y/o columna destacada (recortados al radio exterior). */}
+        {highlightRow !== null && highlightPalette && (() => {
+          const row = bodyRows[highlightRow];
+          return (
+            <>
+              <Line points={[0, row.y, width, row.y]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.85} />
+              <Line points={[0, row.y + row.height, width, row.y + row.height]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.85} />
+            </>
+          );
+        })()}
+        {highlightColumn !== null && highlightPalette && (
+          <>
+            <Line points={[highlightedColX, 0, highlightedColX, height]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.7} />
+            <Line points={[highlightedColX + highlightedColW, 0, highlightedColX + highlightedColW, height]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.7} />
+          </>
+        )}
       </Group>
 
       {/* Marco exterior: cuando el borde es explícito rodea toda la tabla; por defecto traza solo el cuerpo

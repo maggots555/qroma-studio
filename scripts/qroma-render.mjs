@@ -255,14 +255,14 @@ export async function compareQromaFiles(originalPath, revisedPath) {
 /** Ejecuta la misma receta que el renderizador y devuelve su informe en píxeles sin crear una carpeta de salida. */
 export async function readMeasurement(
   input,
-  { includePreview = false, archive, phrase, images, compact = false, warningsOnly = false } = {},
+  { includePreview = false, archive, phrase, images, compact = false, warningsOnly = false, noPalette = false } = {},
 ) {
   if (phrase) return measureTextPhrase(phrase);
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly }) =>
-      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly),
-    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette }) =>
+      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette },
   ), { archive: opened, images });
 }
 
@@ -419,14 +419,14 @@ function assertValidSelectedSlides(input, onlySlides) {
  */
 export async function readSeriesMeasurement(
   input,
-  { includePreview = false, archive, images, compact = false, warningsOnly = false, slides } = {},
+  { includePreview = false, archive, images, compact = false, warningsOnly = false, slides, noPalette = false } = {},
 ) {
   assertValidSelectedSlides(input, slides);
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides }) =>
-      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides),
-    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette }) =>
+      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette },
   ), { archive: opened, images });
 }
 

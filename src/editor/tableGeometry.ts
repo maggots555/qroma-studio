@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chartAxisTextColor } from "./chartExtras";
+import { resolveHighlightIndex, resolveTableHighlightPalette, type TableHighlightPalette } from "./tableHighlight";
 import { contrastRatio } from "./readability";
 import type { LayerData, TemplateDocument } from "./model";
 
@@ -58,6 +58,8 @@ export const tableDataSchema = z.strictObject({
   badges: z.array(tableBadgeSchema).max(tableLimits.maxBadges).optional(),
   zebra: z.boolean().optional(),
   headerInk: hex.optional(),
+  highlightColumn: z.number().int().min(0).max(tableLimits.maxCols - 1).optional(),
+  highlightRow: z.number().int().min(0).max(tableLimits.maxRows - 1).optional(),
 });
 export type TableData = z.infer<typeof tableDataSchema>;
 
@@ -188,6 +190,9 @@ export type TableGeometry = {
   borderWidth: number;
   borderColorOuter: string;
   hasExplicitBorder: boolean;
+  highlightColumn: number | null;
+  highlightRow: number | null;
+  highlightPalette: TableHighlightPalette | null;
 };
 
 /**
@@ -228,7 +233,8 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
   const headerInk = data.headerInk ?? autoTableInk(headerFill);
   const bodyBg = item.design?.endColor ?? "#ffffff";
   const borderColor = item.design?.trackColor ?? "#cbd5e1";
-  const textColor = chartAxisTextColor(item);
+  // Si no se fijó un color de texto explícito, elige tinta blanca u oscura según el fondo real del cuerpo.
+  const textColor = item.design?.chartLabelColor ?? autoTableInk(bodyBg);
   const useZebra = data.zebra !== false;
   const zebraBg = zebraFillColor(bodyBg, borderColor);
 
@@ -281,6 +287,12 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
     }),
   }));
 
+  const highlightColumn = resolveHighlightIndex(data.highlightColumn, colCount);
+  const highlightRow = resolveHighlightIndex(data.highlightRow, rowCount);
+  const highlightPalette = highlightColumn !== null || highlightRow !== null
+    ? resolveTableHighlightPalette(headerFill, bodyBg, borderColor)
+    : null;
+
   return {
     width,
     height,
@@ -300,6 +312,9 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
     borderWidth,
     borderColorOuter,
     hasExplicitBorder,
+    highlightColumn,
+    highlightRow,
+    highlightPalette,
   };
 }
 

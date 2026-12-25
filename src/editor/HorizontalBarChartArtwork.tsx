@@ -1,5 +1,6 @@
 import { Group, Line, Rect, Text } from "react-konva";
 import { barStripePatternCanvas, shouldStripeBar } from "./barStripePattern";
+import { barChartGridPositions } from "./barChartGrid";
 import { borderStrokePaintProps } from "./borderGradient";
 import { contrastInkOnHex } from "./chartExtras";
 import { shapeFillProps } from "./gradientFill";
@@ -36,6 +37,18 @@ export function HorizontalBarChartArtwork({
           fill={geo.trackColor}
           opacity={0.14}
           cornerRadius={[0, bar.radius, bar.radius, 0]}
+        />
+      ))}
+      {/* Líneas guía verticales opcionales (`chartShowGrid: true`) al 25 %, 50 %, 75 % y 100 %. */}
+      {item.design?.chartShowGrid && barChartGridPositions(geo.plotX, geo.plotWidth, "horizontal").map((gx, idx) => (
+        <Line
+          key={`hgrid-${idx}`}
+          points={[gx, geo.topPad, gx, h - geo.bottomPad]}
+          stroke={geo.trackColor}
+          strokeWidth={1}
+          dash={[4, 4]}
+          opacity={0.32}
+          listening={false}
         />
       ))}
       {/* Línea base vertical a la izquierda de todas las barras horizontales. */}

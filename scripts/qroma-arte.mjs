@@ -10,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -29,7 +29,7 @@ function parseSlideNumbers(raw) {
 function readArgs(args) {
   const positional = [];
   const options = {
-    vista: false, compacto: false, soloAvisos: false, actualizar: false,
+    vista: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, laminas: undefined,
     formato: undefined, titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
@@ -40,6 +40,7 @@ function readArgs(args) {
     if (arg === "--vista") options.vista = true;
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
+    else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
     else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--formato" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
@@ -100,7 +101,7 @@ async function main(argv) {
   }
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos || options.categoria || options.buscar || options.limite !== undefined || options.operaciones) && command !== "catalogo") throw Error(help);
-  if (options.soloAvisos && command !== "medir") throw Error(help);
+  if ((options.soloAvisos || options.sinPaleta) && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.formato && command !== "componer" && command !== "presentar") throw Error(help);
@@ -124,7 +125,7 @@ async function main(argv) {
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 0 && options.imagenes.length > 0 && !options.recurso) {
-    if (options.compacto || options.soloAvisos || options.laminas) throw Error(help);
+    if (options.compacto || options.soloAvisos || options.sinPaleta || options.laminas) throw Error(help);
     const images = await readLocalImages(parseCliImageEntries(options.imagenes));
     await printResult(await inspectLocalImages(images, { includePreview: options.vista }));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
@@ -134,11 +135,13 @@ async function main(argv) {
     // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP (con hoja de contacto si se pide --vista).
     if (isSeries) {
       await printResult(await readSeriesMeasurement(recipe, {
-        includePreview: options.vista, images, compact: options.compacto, warningsOnly: options.soloAvisos, slides: options.laminas,
+        includePreview: options.vista, images, compact: options.compacto, warningsOnly: options.soloAvisos,
+        slides: options.laminas, noPalette: options.sinPaleta,
       }));
     } else {
       await printResult(await readMeasurement(recipe, {
         includePreview: options.vista, images, compact: options.compacto, warningsOnly: options.soloAvisos,
+        noPalette: options.sinPaleta,
       }));
     }
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {

@@ -12,7 +12,8 @@ import { stageAgentImages, type AgentImageSource } from "./agentImages";
 import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
 import { wrongPaintFieldWarnings } from "./paintFieldWarning";
 import {
-  compactMeasurementReport, countWarningsBySeverity, orderMeasurementReport, warningsOnlyMeasurementReport,
+  compactMeasurementReport, countWarningsBySeverity, filterPaletteWarnings, orderMeasurementReport,
+  warningsOnlyMeasurementReport,
 } from "./compactMeasurement";
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
 import { cutoutContentSpecOf } from "./cutoutContentBox";
@@ -53,8 +54,10 @@ function formatMeasurementOutput(
   preview: string | undefined,
   compact: boolean,
   warningsOnly: boolean,
+  noPalette = false,
 ) {
-  const full = orderMeasurementReport({ ...report, warnings, ...(preview && { preview }) });
+  const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
+  const full = orderMeasurementReport({ ...report, warnings: visibleWarnings, ...(preview && { preview }) });
   if (warningsOnly) return warningsOnlyMeasurementReport(full);
   return compact ? compactMeasurementReport(full) : full;
 }
@@ -75,6 +78,7 @@ export async function measureComposition(
   imageSources: readonly AgentImageSource[] = [],
   compact = false,
   warningsOnly = false,
+  noPalette = false,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   // Se toman las claves antes de componer porque las capas nuevas reciben un id distinto por llamada.
@@ -84,7 +88,7 @@ export async function measureComposition(
   // Los avisos de receta nombran la capa ya compuesta. No impiden exportar: informan, como el texto recortado.
   const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
+  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette);
 }
 
 // Son las secciones consultables por Gemini y el MCP. Todas salen del catálogo del editor.
@@ -455,13 +459,14 @@ export async function measureInBrowser(
   includePreview = false,
   compact = false,
   warningsOnly = false,
+  noPalette = false,
 ) {
   const originalLayerIds = currentDoc && new Set(currentDoc.layers.map(({ id }) => id));
   const doc = await compose(input, undefined, undefined, currentDoc);
   const report = await measureDocument(doc, originalLayerIds);
   const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly);
+  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette);
 }
 
 /**
@@ -502,6 +507,7 @@ export async function measureSeries(
   compact = false,
   warningsOnly = false,
   onlySlides?: readonly number[],
+  noPalette = false,
 ) {
   const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
   // Calcula las uniones y extensiones de paleta desde la serie completa para que `laminas: [n]` las respete.
@@ -536,7 +542,8 @@ export async function measureSeries(
       // Incluye el número/nombre de la lámina y separa pasos de shared vs pasos propios para depurar al instante.
       throw Error(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
     }
-    const counts = countWarningsBySeverity(warnings);
+    const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
+    const counts = countWarningsBySeverity(visibleWarnings);
     totalWarnings += counts.total;
     totalIssues += counts.issueCount;
     totalInfo += counts.infoCount;
@@ -550,7 +557,7 @@ export async function measureSeries(
         infoCount: counts.infoCount,
       });
     }
-    const formatted = formatMeasurementOutput(report, warnings, undefined, compact, warningsOnly);
+    const formatted = formatMeasurementOutput(report, visibleWarnings, undefined, compact, warningsOnly, false);
     slides.push({
       index: item.index + 1,
       slug: item.slug,

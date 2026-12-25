@@ -1,5 +1,8 @@
 import type { LayerData } from "./model";
-import { isQrCodeStyle, qrCodeGeometry, qrLogoSafeMaxPercent, qrMinContrastRatio, qrMinModulePx, type QrDotStyle, type QrLogoFit, type QrLogoShape } from "./qrCodeGeometry";
+import {
+  defaultQrText, isQrCodeStyle, qrCodeGeometry, qrLogoSafeMaxPercent, qrMinContrastRatio, qrMinModulePx,
+  type QrDotStyle, type QrLogoFit, type QrLogoShape,
+} from "./qrCodeGeometry";
 import type { QrErrorCorrectionLevel } from "./qrEncoder";
 
 /**
@@ -33,12 +36,13 @@ export type MeasuredQrCode = {
   scannable: boolean;
 };
 
-/** Avisos emitidos por `qroma_medir` cuando un código QR compromete su lectura óptica. */
+/** Avisos emitidos por `qroma_medir` cuando un código QR compromete su lectura óptica o conserva el enlace de muestra. */
 export type QrCodeWarning =
   | { code: "QR_LOW_CONTRAST"; layer: string; index: number; ratio: number; required: number; inverted: boolean }
   | { code: "QR_TOO_SMALL"; layer: string; index: number; modulePx: number; minimumPx: number }
   | { code: "QR_TRUNCATED"; layer: string; index: number; byteLength: number; ecLevel: QrErrorCorrectionLevel }
-  | { code: "QR_LOGO_TOO_LARGE"; layer: string; index: number; sizePercent: number; recommendedMaxPercent: number };
+  | { code: "QR_LOGO_TOO_LARGE"; layer: string; index: number; sizePercent: number; recommendedMaxPercent: number }
+  | { code: "QR_DEFAULT_TEXT"; severity: "info"; layer: string; index: number; defaultText: string; hint: string };
 
 /** Convierte un color hexadecimal `#rrggbb` a su luminancia relativa WCAG (0 a 1). */
 function relativeLuminance(hex: string): number {
@@ -107,6 +111,19 @@ export function measureQrCode(
       recommendedMaxPercent: qrLogoSafeMaxPercent,
     });
   }
+  // Avisa sin marcar como ilegible cuando la capa no tiene texto propio y sigue codificando el enlace de muestra.
+  if (!item.text.trim()) {
+    warnings.push({
+      code: "QR_DEFAULT_TEXT",
+      severity: "info",
+      layer: item.name,
+      index,
+      defaultText: defaultQrText,
+      hint: `La capa no define text y codifica el enlace de ejemplo (${defaultQrText}). Indica la URL o texto real antes de exportar.`,
+    });
+  }
+  // `QR_DEFAULT_TEXT` es informativo: no compromete la lectura óptica del símbolo.
+  const hasOpticalIssue = warnings.some((warning) => warning.code !== "QR_DEFAULT_TEXT");
 
   return {
     qr: {
@@ -126,7 +143,7 @@ export function measureQrCode(
           clearedAreaPercent: geom.logo.clearedAreaPercent,
         },
       }),
-      scannable: warnings.length === 0,
+      scannable: !hasOpticalIssue,
     },
     warnings,
   };

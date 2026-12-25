@@ -271,12 +271,13 @@ export function donutChartGeometry(
       const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
       const percentText = showValues ? `${roundedPercents[index]}${percentUnit}` : "";
 
-      // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, con contraste automático.
+      // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, garantizando
+      // contraste automático contra el color real de cada sector (chartLabelColor queda para leyenda y etiquetas externas).
       const midRadius = innerRadius + ringThickness * 0.5;
       const fitsInside = showValues && (!useExternalRadial) && rawSweep >= 0.34 && ringThickness >= 18;
       const insideX = cx + Math.cos(midAngle) * midRadius + offsetX;
       const insideY = effectiveCy + Math.sin(midAngle) * midRadius + offsetY;
-      const insideColor = item.design?.chartLabelColor ?? contrastInkOnHex(color);
+      const insideColor = contrastInkOnHex(color);
 
       // Con leyenda activa se omiten etiquetas externas radiales para evitar duplicar datos.
       const outsideText = useExternalRadial

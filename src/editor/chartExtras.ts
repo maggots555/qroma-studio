@@ -40,6 +40,7 @@ export const chartDesignKeys = [
   "chartColors",
   "chartLabels",
   "chartShowValues",
+  "chartShowGrid",
   "chartLabelColor",
   "chartFontSize",
   "chartFormat",
@@ -164,6 +165,9 @@ export function extendedChartFieldError(
   }
   if (design.patternFill !== undefined && style !== "barChart") {
     return { field: "patternFill", message: "patternFill solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.chartShowGrid !== undefined && style !== "barChart") {
+    return { field: "chartShowGrid", message: "chartShowGrid solo se admite en gráficas de barras (barChart)" };
   }
   if (design.chartShowPeaks !== undefined && style !== "sparkline") {
     return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };
