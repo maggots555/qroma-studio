@@ -39,6 +39,7 @@ export const shapeNotes: Record<string, string> = {
   stackedBar: "Apilada 100 % (chartValues). Usa design.chartValues, chartOrientation, chartColors, chartLabels, chartShowValues, chartPercentSpace, chartFontSize, chartLabelColor, chartHighlightIndex y frameCut.",
   pictogramChart: "Pictograma (chartValues, density). Usa design.chartValues, density (4..50), pictogramShape (person, circle, square, star), color, trackColor, chartColors, chartLabels, chartShowValues y chartPercentSpace.",
   timeline: "Timeline (timelineItems). Usa design.timelineItems (2..6), timelineOrientation (horizontal/vertical), trackColor, chartLabelColor y chartFontSize; emite TIMELINE_TIGHT.",
+  table: "Tabla editable (tableData). Usa design.tableData ({ headers: 2..8, rows: 1..12, columnWidths?, columnAligns?, zebra?, headerInk? }), color (encabezado), endColor (fondo filas), trackColor (líneas), chartLabelColor (texto), chartFontSize y cornerRadius (px); emite TABLE_TIGHT.",
   blobWave: "Nube (contentBox). Para franja inferior de borde a borde, extiéndela o combínala con backgroundSplit.",
   handArrow: "Derecha. Flecha curva hecha a mano; usa design.flip, design.flipY o rotation con pivot center para cambiar de dirección.",
   handCircle: "Hueco (contentBox). Círculo editorial hecho a mano para encerrar una palabra, precio o dato.",

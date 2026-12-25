@@ -6,6 +6,8 @@ export type PdfSlideInput = {
   width: number;
   /** Alto original de la lámina en píxeles. */
   height: number;
+  /** Nombre opcional usado para el marcador navegable (`/Outlines`) de esta página. */
+  name?: string;
 };
 
 // 96 px por pulgada / 72 pt por pulgada = 0.75 pt por píxel.
@@ -131,8 +133,31 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
     });
   }
 
+  // Construye marcadores navegables (`/Outlines`) para que los visores PDF muestren un índice lateral por lámina.
+  const outlinesId = 4 + slides.length * 3;
+  const outlineItems: { id: number; data: Uint8Array }[] = [];
+  for (let i = 0; i < slides.length; i += 1) {
+    const itemId = outlinesId + 1 + i;
+    const prevPart = i > 0 ? ` /Prev ${itemId - 1} 0 R` : "";
+    const nextPart = i < slides.length - 1 ? ` /Next ${itemId + 1} 0 R` : "";
+    const label = slides[i].name?.trim() || `Lámina ${i + 1}`;
+    outlineItems.push({
+      id: itemId,
+      data: encoder.encode(
+        `<< /Title ${encodePdfText(label)} /Parent ${outlinesId} 0 R ` +
+        `/Dest [${pageIds[i]} 0 R /Fit]${prevPart}${nextPart} >>`,
+      ),
+    });
+  }
+  const outlinesRoot = {
+    id: outlinesId,
+    data: encoder.encode(
+      `<< /Type /Outlines /First ${outlinesId + 1} 0 R /Last ${outlinesId + slides.length} 0 R /Count ${slides.length} >>`,
+    ),
+  };
+
   const objects: { id: number; data: Uint8Array }[] = [
-    { id: catalogId, data: encoder.encode(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`) },
+    { id: catalogId, data: encoder.encode(`<< /Type /Catalog /Pages ${pagesId} 0 R /Outlines ${outlinesId} 0 R >>`) },
     {
       id: pagesId,
       data: encoder.encode(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`),
@@ -142,6 +167,8 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
       data: encoder.encode(`<< /Title ${encodePdfText(title)} /Producer (Qroma Studio) /Creator (Qroma Studio) >>`),
     },
     ...bodies,
+    outlinesRoot,
+    ...outlineItems,
   ];
 
   // Escribe cabecera binaria (comentario con bytes > 127 recomendado por la especificación PDF 1.4).

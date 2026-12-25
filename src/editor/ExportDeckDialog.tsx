@@ -9,7 +9,7 @@ import {
 } from "./exportDeck";
 import { downloadDeckExport } from "./exportDeckBrowser";
 import { exportQualityLimits } from "./exportFormat";
-import type { PptxImageFormat } from "./exportPptx";
+import type { PptxImageFormat, PptxTransition } from "./exportPptx";
 import type { TemplateDocument } from "./model";
 import "./ExportDeckDialog.css";
 
@@ -29,6 +29,7 @@ export function ExportDeckDialog({
   const [title, setTitle] = useState(initialTitle.trim() || "Presentación");
   const [format, setFormat] = useState<DeckExportFormat>("pdf");
   const [pptxImageFormat, setPptxImageFormat] = useState<PptxImageFormat>("jpeg");
+  const [transition, setTransition] = useState<PptxTransition>("none");
   const [quality, setQuality] = useState<number>(exportQualityLimits.default);
   const [orderedIds, setOrderedIds] = useState<string[]>(() => slides.map((doc) => doc.id));
   const [included, setIncluded] = useState<Set<string>>(() => new Set(slides.map((doc) => doc.id)));
@@ -76,6 +77,7 @@ export function ExportDeckDialog({
         title: title.trim() || initialTitle || "Presentación",
         quality,
         pptxImageFormat,
+        transition,
         onProgress: (done, total) => {
           if (done < total) setProgress(`Preparando lámina ${done + 1} de ${total}…`);
           else setProgress(`Empaquetando archivo ${meta.label}…`);
@@ -125,24 +127,40 @@ export function ExportDeckDialog({
           </div>
 
           {format === "pptx" && (
-            <div className="segments" role="group" aria-label="Imagen dentro del PowerPoint">
-              <button
-                type="button"
-                disabled={busy}
-                aria-pressed={pptxImageFormat === "jpeg"}
-                onClick={() => setPptxImageFormat("jpeg")}
-              >
-                JPEG ligero
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                aria-pressed={pptxImageFormat === "png"}
-                onClick={() => setPptxImageFormat("png")}
-              >
-                PNG exacto
-              </button>
-            </div>
+            <>
+              <div className="segments" role="group" aria-label="Imagen dentro del PowerPoint">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={pptxImageFormat === "jpeg"}
+                  onClick={() => setPptxImageFormat("jpeg")}
+                >
+                  JPEG ligero
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={pptxImageFormat === "png"}
+                  onClick={() => setPptxImageFormat("png")}
+                >
+                  PNG exacto
+                </button>
+              </div>
+              <label>
+                Transición
+                <select
+                  aria-label="Transición entre diapositivas"
+                  disabled={busy}
+                  value={transition}
+                  onChange={(event) => setTransition(event.target.value as PptxTransition)}
+                >
+                  <option value="none">Ninguna</option>
+                  <option value="fade">Fundido (fade)</option>
+                  <option value="push">Empuje (push)</option>
+                  <option value="wipe">Barrido (wipe)</option>
+                </select>
+              </label>
+            </>
           )}
 
           {showQuality && (

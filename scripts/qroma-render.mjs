@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
+import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } from "../src/editor/deckSourcePlan.ts";
 import { formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
@@ -437,11 +438,14 @@ export async function readSeriesMeasurement(
  */
 export async function writeSeriesComposition(
   input,
-  { output, update = false, archive, generatedWithAi = false, images, slides: onlySlides, deckFormat } = {},
+  { output, update = false, archive, generatedWithAi = false, images, slides: onlySlides, deckFormat, quality, pptxImageFormat, transition } = {},
 ) {
   if (deckFormat !== undefined && deckFormat !== "pdf" && deckFormat !== "pptx" && deckFormat !== "ambos") {
     throw Error("Formato de presentación inválido. Usa pdf, pptx o ambos.");
   }
+  const resolvedQuality = resolveDeckQuality(quality);
+  const resolvedPptxFormat = resolvePptxImageFormat(pptxImageFormat);
+  const resolvedTransition = resolvePptxTransition(transition);
   assertValidSelectedSlides(input, onlySlides);
   const totalSlideCount = input && typeof input === "object" && Array.isArray(input.slides)
     ? input.slides.length
@@ -469,9 +473,9 @@ export async function writeSeriesComposition(
         let rendered;
         try {
           rendered = await page.evaluate(
-            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources, series, includeJpeg }) =>
-              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources, series, includeJpeg),
-            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck },
+            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality }) =>
+              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality),
+            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality },
           );
         } catch (error) {
           throw Error(formatSeriesSlideError(item.index + 1, item.name ?? item.slug, error, item.sharedCount ?? 0));
@@ -481,9 +485,10 @@ export async function writeSeriesComposition(
           stageRenderedPair(directory, item.slug, qromaBase64, pngBase64, !owned, tempToken, tempFiles),
         );
         pendingRenames.push(...staged.pendingRenames);
-        if (wantsDeck && jpegBase64) {
+        if (wantsDeck && (jpegBase64 || pngBase64)) {
           deckSlides.push({
             jpegBase64,
+            pngBase64,
             width: design.width,
             height: design.height,
             name: design.name,
@@ -506,9 +511,17 @@ export async function writeSeriesComposition(
         for (const fmt of formats) {
           const deck = await inPhase(`empaquetar ${fmt.toUpperCase()}`, () =>
             page.evaluate(
-              async ({ entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount }) =>
-                (await import(entry)).packSeriesDeck(deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount),
-              { entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount },
+              async ({ entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition }) =>
+                (await import(entry)).packSeriesDeck(
+                  deckSlides,
+                  fmt,
+                  seriesTitle,
+                  onlySlides,
+                  totalSlideCount,
+                  resolvedPptxFormat,
+                  resolvedTransition,
+                ),
+              { entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition },
             ),
           );
           const deckPath = join(directory, deck.fileName);

@@ -6299,6 +6299,87 @@ test("el inspector permite ajustar radio fijo en px (cornerRadius) y notas del o
   await expect(reloadedNotes.locator("summary")).toContainText("Sin notas");
 });
 
+test("el inspector permite editar una tabla nativa (encabezados, celdas, filas, alineación y ancho relativo) y persiste en IndexedDB", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Demo Tabla Nativa", 1280, 720, "#f1f5f9"),
+    id: "bloque-4-tabla-editor-test",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 1280, height: 720, color: "#f1f5f9" }),
+      layer("graphic", "Tabla KPI", {
+        x: 120,
+        y: 120,
+        width: 900,
+        height: 360,
+        style: "table",
+        color: "#0f172a",
+        design: {
+          endColor: "#ffffff",
+          trackColor: "#cbd5e1",
+          chartLabelColor: "#0f172a",
+          chartFontSize: 20,
+          cornerRadius: 16,
+          tableData: {
+            headers: ["Módulo", "Estado"],
+            rows: [
+              ["Taller", "Activo"],
+              ["Almacén", "Activo"],
+            ],
+            columnWidths: [2, 1],
+            columnAligns: ["left", "center"],
+            zebra: true,
+          },
+        },
+      }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Tabla Nativa" }).click();
+  await page.getByRole("dialog", { name: "Demo Tabla Nativa" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Tabla KPI", exact: true }).click();
+
+  await expect(page.getByLabel("Encabezado columna 1")).toHaveValue("Módulo");
+  await page.getByLabel("Encabezado columna 1").fill("Área");
+  await page.getByLabel("Fila 1 columna 2").fill("Producción");
+  await page.getByRole("button", { name: "Agregar fila" }).click();
+  await expect(page.getByLabel("Fila 3 columna 1")).toBeVisible();
+  await page.getByLabel("Fila 3 columna 1").fill("Calidad");
+  await page.getByLabel("Alineación columna 2").selectOption("right");
+  await page.getByLabel("Filas alternas (zebra)").uncheck();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // Recarga y confirma persistencia completa en IndexedDB.
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Tabla Nativa" }).click();
+  await page.getByRole("dialog", { name: "Demo Tabla Nativa" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Tabla KPI", exact: true }).click();
+  await expect(page.getByLabel("Encabezado columna 1")).toHaveValue("Área");
+  await expect(page.getByLabel("Fila 1 columna 2")).toHaveValue("Producción");
+  await expect(page.getByLabel("Fila 3 columna 1")).toHaveValue("Calidad");
+  await expect(page.getByLabel("Alineación columna 2")).toHaveValue("right");
+  await expect(page.getByLabel("Filas alternas (zebra)")).not.toBeChecked();
+});
+
 
 
 

@@ -1528,15 +1528,16 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 21 gráficos de naturaleza, infografía, astronomía, datos y formas orgánicas están registrados en graphics y admiten borde y degradado", () => {
-  assert.equal(infographicGraphicStyles.length, 21);
+test("los 22 gráficos de naturaleza, infografía, astronomía, datos, tablas y formas orgánicas están registrados en graphics y admiten borde", () => {
+  assert.equal(infographicGraphicStyles.length, 22);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);
     assert.equal(entry.group, "Infografía");
     assert.ok(entry.width > 0 && entry.height > 0 && entry.path.length > 10);
     assert.equal(acceptsBadgeBorder({ kind: "graphic", style, assetId: null }), true);
-    assert.equal(acceptsBadgeGradient({ kind: "graphic", style, assetId: null }), true);
+    // En `table`, `design.endColor` ya representa el fondo de las filas de datos, por lo que no activa degradado.
+    assert.equal(acceptsBadgeGradient({ kind: "graphic", style, assetId: null }), style !== "table");
   }
   assert.equal(acceptsBadgeGradient({ kind: "graphic", style: "connector", assetId: null }), false);
   assert.equal(acceptsBadgeGradient({ kind: "graphic", style: "spotlight", assetId: null }), false);

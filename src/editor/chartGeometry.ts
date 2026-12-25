@@ -492,14 +492,14 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
   if (!design) return;
   const chartField = firstChartDesignField(design);
   if (!chartField) return;
-  // `timeline` reutiliza únicamente `chartFontSize` y `chartLabelColor` (y `trackColor`, fuera de `chartDesignKeys`).
-  if (item.kind === "graphic" && !item.assetId && item.style === "timeline") {
+  // `timeline` y `table` reutilizan únicamente `chartFontSize` y `chartLabelColor` (más `trackColor`, fuera de `chartDesignKeys`).
+  if (item.kind === "graphic" && !item.assetId && (item.style === "timeline" || item.style === "table")) {
     if (chartField === "chartFontSize" || chartField === "chartLabelColor") {
       const otherChartField = Object.entries(design).find(
         ([k, v]) => v !== undefined && k.startsWith("chart") && k !== "chartFontSize" && k !== "chartLabelColor",
       );
       if (!otherChartField) return;
-      ctx.addIssue({ code: "custom", path: ["layers", index, "design", otherChartField[0]], message: "timeline solo admite chartFontSize, chartLabelColor y trackColor" });
+      ctx.addIssue({ code: "custom", path: ["layers", index, "design", otherChartField[0]], message: `${item.style} solo admite chartFontSize, chartLabelColor y trackColor` });
       return;
     }
   }

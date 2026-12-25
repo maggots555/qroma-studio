@@ -27,6 +27,7 @@ export const infographicGraphicStyles = [
   "stackedBar",
   "pictogramChart",
   "timeline",
+  "table",
   "blobSoft",
   "blobPebble",
   "blobWave",
@@ -195,6 +196,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 52,
     // Vista previa para la galería: eje horizontal con tres nodos circulares y marcas inferiores.
     path: "M10 22H110V26H10Z M16 14A10 10 0 1 1 16 34A10 10 0 1 1 16 14Z M60 14A10 10 0 1 1 60 34A10 10 0 1 1 60 14Z M104 14A10 10 0 1 1 104 34A10 10 0 1 1 104 14Z M6 42H26V48H6Z M50 42H70V48H50Z M94 42H114V48H94Z",
+  },
+  table: {
+    name: "Tabla (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 76,
+    // Vista previa para la galería: encabezado sólido y dos filas divididas en tres columnas.
+    path: "M6 4H114Q120 4 120 10V24H0V10Q0 4 6 4Z M0 28H38V48H0Z M41 28H79V48H41Z M82 28H120V48H82Z M0 52H38V66Q38 72 32 72H6Q0 72 0 66Z M41 52H79V72H41Z M82 52H120V66Q120 72 114 72H82Z",
   },
   blobSoft: {
     name: "Mancha suave",

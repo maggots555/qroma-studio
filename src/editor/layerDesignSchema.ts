@@ -39,6 +39,7 @@ import { textCurveLimits } from "./textCurve";
 import { textShadowOffsetLimits } from "./textEffects";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
+import { tableDataSchema } from "./tableGeometry";
 import { timelineItemSchema, timelineLimits, timelineOrientations } from "./timelineGeometry";
 
 const number = z.number();
@@ -250,6 +251,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Lista de 2 a 6 hitos ({ date, title, detail?, color? }) para la forma timeline.").optional(),
   timelineOrientation: z.enum(timelineOrientations)
     .describe("Orientación de una línea de tiempo timeline: horizontal (defecto) o vertical.").optional(),
+  tableData: tableDataSchema
+    .describe("Datos y estilo de columna ({ headers, rows, columnWidths?, columnAligns?, zebra?, headerInk? }) para la tabla nativa style \"table\".").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.
   bubbleTailSide: z.enum(bubbleTailSides)
     .describe("Lado donde sale la cola de un globo: bottom, top, left, right o none.").optional(),

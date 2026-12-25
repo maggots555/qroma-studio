@@ -29,6 +29,7 @@ import { remapClipTarget, validateLayerClip } from "./layerClip";
 import { validateLayerFlip } from "./layerFlip";
 import { validateRuleLine } from "./ruleLineGeometry";
 import { validateQrDesign } from "./qrCodeGeometry";
+import { validateTableDesign } from "./tableGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
 import { documentSeriesSchema } from "./documentSeries";
@@ -305,6 +306,7 @@ export const documentSchema = z
       validateBackdropBlur(item, index, ctx);
       validateChartDesign(item, index, ctx);
       validateTimelineDesign(item, index, ctx);
+      validateTableDesign(item, index, ctx);
       validateHandDrawnDesign(item, index, ctx);
       validateQrDesign(item, index, ctx);
     }
@@ -494,6 +496,4 @@ export function copyPiece(doc: TemplateDocument): TemplateDocument {
   };
 }
 /** Reúne una sola vez cada imagen, máscara y logo central de código QR usados en el documento. */
-export const assetIds = (doc: TemplateDocument) => [
-  ...new Set(doc.layers.flatMap((l) => [l.assetId, l.maskId, l.design?.qrLogoAssetId]).filter((v): v is string => !!v)),
-];
+export const assetIds = (doc: TemplateDocument) => [...new Set(doc.layers.flatMap((l) => [l.assetId, l.maskId, l.design?.qrLogoAssetId]).filter((v): v is string => !!v))];

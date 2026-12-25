@@ -1,6 +1,9 @@
 import { strToU8, zipSync } from "fflate";
+import type { PptxTransition } from "./deckSourcePlan";
 import { notesMasterRelsXml, notesMasterXml, notesSlideRelsXml, notesSlideXml } from "./exportPptxNotes";
 import { normalizeSpeakerNotes } from "./speakerNotes";
+
+export type { PptxTransition } from "./deckSourcePlan";
 
 /** Formato de imagen incrustada dentro de cada diapositiva `.pptx`. */
 export type PptxImageFormat = "png" | "jpeg";
@@ -19,6 +22,8 @@ export type PptxSlideInput = {
   name?: string;
   /** Notas del orador opcionales incrustadas como `notesSlide` en PowerPoint. */
   notes?: string;
+  /** Transición OOXML opcional al entrar a esta diapositiva (`none`, `fade`, `push`, `wipe`). */
+  transition?: PptxTransition;
 };
 
 // 1 pulgada = 914400 EMU; a 96 DPI, 1 px = 9525 EMU exactos.
@@ -178,13 +183,23 @@ function themeXml(): string {
     `</a:theme>`;
 }
 
+/** Genera el nodo `<p:transition>` ECMA-376 para animar el cambio a la diapositiva. */
+function slideTransitionXml(transition: PptxTransition = "none"): string {
+  if (transition === "fade") return `<p:transition spd="med"><p:fade/></p:transition>`;
+  if (transition === "push") return `<p:transition spd="med"><p:push dir="l"/></p:transition>`;
+  if (transition === "wipe") return `<p:transition spd="med"><p:wipe dir="r"/></p:transition>`;
+  return "";
+}
+
 /** Construye una diapositiva OOXML con la imagen ajustada a la caja `rect` en EMUs. */
 function slideXml(
   imageRelId: string,
   title: string,
   rect: { x: number; y: number; cx: number; cy: number },
+  transition: PptxTransition = "none",
 ): string {
   const safeTitle = escapeXml(title);
+  // Según ECMA-376, <p:transition> va justo después de <p:clrMapOvr>.
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
     `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
@@ -202,6 +217,7 @@ function slideXml(
     `</p:spTree>` +
     `</p:cSld>` +
     `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
+    slideTransitionXml(transition) +
     `</p:sld>`;
 }
 
@@ -341,7 +357,7 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
 
     files[`ppt/media/${mediaName}`] = slide.image;
     files[`ppt/slides/slide${index}.xml`] = strToU8(
-      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect),
+      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect, slide.transition ?? "none"),
     );
     const noteRel = notesText !== undefined
       ? `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${index}.xml"/>`

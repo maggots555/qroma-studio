@@ -11,6 +11,7 @@ import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
 import { acceptsPhotoFramePaper } from "./photoFramePaper";
 import { isQrCodeStyle } from "./qrCodeGeometry";
+import { isTableStyle } from "./tableGeometry";
 import { isPlainGraphicRect } from "./rectDesign";
 import { acceptsLineDash } from "./ruleLineGeometry";
 import { acceptsShapeBlur } from "./shapeBlur";
@@ -30,6 +31,7 @@ export function acceptsBadgeGradient(item: Pick<LayerData, "kind" | "style" | "a
   if (item.assetId) return false;
   if (item.kind === "badge") return badgeGradientStyles.some((style) => style === item.style);
   if (item.kind === "graphic") {
+    if (isTableStyle(item.style)) return false;
     return isPlainGraphicRect(item)
       || isBubbleStyle(item.style)
       || isBorderedGraphicStyle(item.style)
@@ -210,9 +212,14 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     }
     if (changed) design = base;
   }
-  // Al cambiar de plain/photoRounded a un estilo que no admite radio fijo en píxeles, limpia cornerRadius.
+  // Al cambiar de plain/table/photoRounded a un estilo que no admite radio fijo en píxeles, limpia cornerRadius.
   if (item.design?.cornerRadius !== undefined && patch.design?.cornerRadius === undefined && !acceptsCornerRadius(target)) {
-    const { cornerRadius: _corner, ...rest } = { ...item.design, ...design };
+    const { cornerRadius: _corner, ...rest } = design ?? item.design;
+    design = rest;
+  }
+  // Al cambiar una tabla nativa a otra forma, limpia tableData para mantener válido el documento.
+  if (item.design?.tableData !== undefined && patch.design?.tableData === undefined && (target.kind !== "graphic" || Boolean(target.assetId) || !isTableStyle(target.style))) {
+    const { tableData: _table, ...rest } = design ?? item.design;
     design = rest;
   }
   return design;

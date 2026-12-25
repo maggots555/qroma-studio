@@ -28,6 +28,8 @@ import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
 import { StackedBarArtwork } from "./StackedBarArtwork";
 import { isStackedBarStyle } from "./stackedBarGeometry";
+import { TableArtwork } from "./TableArtwork";
+import { isTableStyle } from "./tableGeometry";
 import { isTicketStyle, ticketBaseSize, ticketOuterSvgPath, ticketPerforationGeometry } from "./ticketGeometry";
 import { TimelineArtwork } from "./TimelineArtwork";
 import { isTimelineStyle } from "./timelineGeometry";
@@ -208,6 +210,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} logoImage={image} />;
   if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
   if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
+  if (isTableStyle(style)) return <TableArtwork item={item} />;
   if (isStackedBarStyle(style)) return <StackedBarArtwork item={item} />;
   if (isPictogramChartStyle(style)) return <PictogramChartArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;

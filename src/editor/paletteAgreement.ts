@@ -4,6 +4,7 @@ import { isChartStyle } from "./chartGeometry";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isRatingStarsStyle } from "./ratingStarsGeometry";
+import { isTableStyle } from "./tableGeometry";
 import { isTimelineStyle } from "./timelineGeometry";
 import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
@@ -160,6 +161,12 @@ export function paintedColors(item: LayerData): string[] {
       for (const entry of item.design?.timelineItems ?? []) {
         if (entry.color) add(entry.color);
       }
+    }
+    if (isTableStyle(item.style)) {
+      if (item.design?.endColor) add(item.design.endColor);
+      if (item.design?.trackColor) add(item.design.trackColor);
+      if (item.design?.chartLabelColor) add(item.design.chartLabelColor);
+      if (item.design?.tableData?.headerInk) add(item.design.tableData.headerInk);
     }
     if (isDimensionLineStyle(item.style) && item.text.trim()) {
       add(item.ink);

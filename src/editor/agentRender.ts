@@ -5,7 +5,7 @@ import { seriesDeckBaseName } from "./exportDeck";
 import { exportQualityLimits } from "./exportFormat";
 import { renderExportImage, renderExportPngAndJpeg } from "./exportImage";
 import { buildSlidesPdf } from "./exportPdf";
-import { buildSlidesPptx, type PptxImageFormat } from "./exportPptx";
+import { buildSlidesPptx, type PptxImageFormat, type PptxTransition } from "./exportPptx";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -313,6 +313,7 @@ export async function renderComposition(
   imageSources: readonly AgentImageSource[] = [],
   series?: DocumentSeries,
   includeJpeg = false,
+  quality = exportQualityLimits.default,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
@@ -324,7 +325,7 @@ export async function renderComposition(
   let png: Blob;
   let jpeg: Blob | undefined;
   if (includeJpeg) {
-    const rendered = await renderExportPngAndJpeg(doc);
+    const rendered = await renderExportPngAndJpeg(doc, quality);
     png = rendered.png;
     jpeg = rendered.jpeg;
   } else {
@@ -404,25 +405,19 @@ export async function renderArchiveDeckSlide(
  * evitando volver a componer o dibujar la serie en Chromium.
  */
 export async function packSeriesDeck(
-  slides: readonly {
-    jpegBase64?: string;
-    pngBase64?: string;
-    width: number;
-    height: number;
-    name?: string;
-    notes?: string;
-  }[],
+  slides: readonly { jpegBase64?: string; pngBase64?: string; width: number; height: number; name?: string; notes?: string }[],
   format: "pdf" | "pptx",
   title: string,
   selectedSlides?: readonly number[],
   totalSlides?: number,
   pptxImageFormat: PptxImageFormat = "jpeg",
+  transition: PptxTransition = "none",
 ) {
   const bytes = format === "pdf"
     ? buildSlidesPdf(
         slides.map((s, idx) => {
           if (!s.jpegBase64) throw Error(`Falta imagen JPEG para la lámina ${idx + 1} del PDF.`);
-          return { jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height };
+          return { jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height, name: s.name };
         }),
         title,
       )
@@ -437,6 +432,7 @@ export async function packSeriesDeck(
             height: s.height,
             name: s.name,
             ...(s.notes && { notes: s.notes }),
+            ...(transition !== "none" && { transition }),
           };
         }),
         title,

@@ -107,7 +107,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
-    description: "Revisa una receta, una serie o un archivo .json local antes de exportar; mide una frase suelta si envías frase; o inspecciona imágenes locales si envías solo imagenes (devuelve width, height, aspectRatio, orientation, background, note, crop, opaqueBounds y dominantColors de cada archivo, más una hoja de contacto PNG etiquetada con vistaPrevia: true). Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente, photo con naturalWidth/naturalHeight/aspectRatio/renderedWidth/renderedHeight/scaleFactor/visibleAreaPercent/croppedPercent/dominantColors en capas photo, contentBox en formas contenedor/recortes escribibles y contentZones en formas o recortes compuestos como ticket, polaroidFrame o studio-marco-instantaneo), ruleLine (orientation y strokeWidth en px), qr (version, ecLevel, dotStyle, modules, modulePx, contrastRatio, logo, scannable), la trayectoria real de cada conector (connector.route, connector.points y controlPoints en curve), innerMargins en tarjetas plain y los renglones/palabras con x, y, width y height. Emite los 34 avisos ordenando los accionables primero y los informativos (info) al final: texto y tipografía (TEXT_SHRUNK con cause/recommendedBox/recommendedSameLinesBox/recommendedBubble, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, ORPHAN_WORD [info], DETACHED_UNIT [info], UNBALANCED_LINES [info], LINE_GLYPH_COLLISION [info] con recommendedLeading); legibilidad, cobertura y margen (LOW_CONTRAST con ratio/minimum y atajos opcionales —omitido si design.decorative: true—, TEXT_COVERED, LOGO_COVERED, OUTSIDE_SAFE_AREA, WRONG_PAINT_FIELD); contenedores, globos, recortes y conectores (CONTAINER_EMPTY_SPACE [info], BUBBLE_OVERLAP [info], BUBBLE_TEXT_EDGE [info], CONNECTOR_CROSSING [info], CUTOUT_CONTENT_OVERFLOW [info], CUTOUT_TEXT_PROXIMITY [info], DECORATION_OVERLAP [info]); fotos y retoque (CLEAR_LIGHT_ON_DARK, PHOTO_HEAVY_CROP [info], PHOTO_LOW_RES [info]); gráficas, timeline y QR (CHART_REF_LABEL_OVERLAP, CHART_REF_LINE_VALUE_OVERLAP [info], CHART_VALUE_LABEL_OVERLAP [info], TIMELINE_TIGHT [info], QR_LOW_CONTRAST, QR_TOO_SMALL, QR_TRUNCATED, QR_LOGO_TOO_LARGE); y acuerdo visual (PALETTE_COLOR [info], PALETTE_FONT [info]). Pide vistaPrevia para ver el diseño o la hoja de contacto (sin márgenes si stripPreview: true) sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
+    description: "Revisa una receta, una serie o un archivo .json local antes de exportar; mide una frase suelta si envías frase; o inspecciona imágenes locales si envías solo imagenes (devuelve width, height, aspectRatio, orientation, background, note, crop, opaqueBounds y dominantColors de cada archivo, más una hoja de contacto PNG etiquetada con vistaPrevia: true). Con archivo, lee una receta o serie guardada en disco sin reenviar el JSON completo; con laminas (solo para series), mide únicamente las láminas indicadas (desde 1) conservando su numeración. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Devuelve las cajas (incluyendo opaqueBounds en píxeles para fotos con fondo transparente, photo con naturalWidth/naturalHeight/aspectRatio/renderedWidth/renderedHeight/scaleFactor/visibleAreaPercent/croppedPercent/dominantColors en capas photo, contentBox en formas contenedor/recortes escribibles y contentZones en formas o recortes compuestos como ticket, polaroidFrame o studio-marco-instantaneo), ruleLine (orientation y strokeWidth en px), qr (version, ecLevel, dotStyle, modules, modulePx, contrastRatio, logo, scannable), la trayectoria real de cada conector (connector.route, connector.points y controlPoints en curve), innerMargins en tarjetas plain y los renglones/palabras con x, y, width y height. Emite los 35 avisos ordenando los accionables primero y los informativos (info) al final: texto y tipografía (TEXT_SHRUNK con cause/recommendedBox/recommendedSameLinesBox/recommendedBubble, TEXT_CLIPPED, WORD_BROKEN, HIGHLIGHT_SPLIT, MISSING_GLYPH, ORPHAN_WORD [info], DETACHED_UNIT [info], UNBALANCED_LINES [info], LINE_GLYPH_COLLISION [info] con recommendedLeading); legibilidad, cobertura y margen (LOW_CONTRAST con ratio/minimum y atajos opcionales —omitido si design.decorative: true—, TEXT_COVERED, LOGO_COVERED, OUTSIDE_SAFE_AREA, WRONG_PAINT_FIELD); contenedores, globos, recortes y conectores (CONTAINER_EMPTY_SPACE [info], BUBBLE_OVERLAP [info], BUBBLE_TEXT_EDGE [info], CONNECTOR_CROSSING [info], CUTOUT_CONTENT_OVERFLOW [info], CUTOUT_TEXT_PROXIMITY [info], DECORATION_OVERLAP [info]); fotos y retoque (CLEAR_LIGHT_ON_DARK, PHOTO_HEAVY_CROP [info], PHOTO_LOW_RES [info]); gráficas, timeline, tabla y QR (CHART_REF_LABEL_OVERLAP, CHART_REF_LINE_VALUE_OVERLAP [info], CHART_VALUE_LABEL_OVERLAP [info], TIMELINE_TIGHT [info], TABLE_TIGHT [info], QR_LOW_CONTRAST, QR_TOO_SMALL, QR_TRUNCATED, QR_LOGO_TOO_LARGE); y acuerdo visual (PALETTE_COLOR [info], PALETTE_FONT [info]). Pide vistaPrevia para ver el diseño o la hoja de contacto (sin márgenes si stripPreview: true) sin generar archivos. La frase no tiene vista previa ni escribe archivos.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),
@@ -173,11 +173,14 @@ async function main() {
       archivo: archivo.optional(),
       laminas: laminas.optional(),
       formato: z.enum(["pdf", "pptx", "ambos"]).optional().describe("Solo con serie (o archivo de serie): además de PNG y .qroma, exporta la presentación completa en pdf, pptx o ambos."),
+      calidad: z.number().int().min(60).max(100).optional().describe("Con formato: calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
+      imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
+      transicion: z.enum(["none", "fade", "push", "wipe"]).optional().describe("Con formato: transición OOXML opcional en PowerPoint (none, fade, push o wipe)."),
       directorio: z.string().min(1).optional().describe("Carpeta existente donde crear la subcarpeta de salida (o donde escribir directamente si actualizar es true). Si se omite, guarda en la carpeta de Descargas del sistema."),
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados (ideal al re-exportar láminas puntuales con laminas)."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -186,10 +189,14 @@ async function main() {
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
     if (formato && !isSeries) throw Error("Usa formato solo con una serie.");
+    if ((calidad !== undefined || imagenPptx !== undefined || transicion !== undefined) && !formato) {
+      throw Error("Usa calidad, imagenPptx y transicion junto con formato en una serie.");
+    }
     const images = await readLocalImages(imagenes);
     if (isSeries) {
       return result(await writeSeriesComposition(payload, {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
+        quality: calidad, pptxImageFormat: imagenPptx, transition: transicion,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
@@ -207,10 +214,11 @@ async function main() {
       salida: z.string().min(1).optional().describe("Carpeta existente donde guardar el PDF/PPTX. Si se omite con directorio, guarda en esa misma carpeta; con archivos, crea una subcarpeta en Descargas."),
       calidad: z.number().int().min(60).max(100).optional().describe("Calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
       imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Formato de imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
+      transicion: z.enum(["none", "fade", "push", "wipe"]).optional().describe("Transición OOXML opcional entre diapositivas PowerPoint: none (defecto), fade, push o wipe."),
       orden: z.enum(["auto", "serie", "archivo", "explicito"]).optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, orden }) => {
+  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, orden }) => {
     return result(await exportDeckFromQromaFiles({
       directory: directorio,
       files: archivos,
@@ -219,6 +227,7 @@ async function main() {
       output: salida,
       quality: calidad,
       pptxImageFormat: imagenPptx,
+      transition: transicion,
       order: orden ?? "auto",
     }));
   });

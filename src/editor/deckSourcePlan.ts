@@ -11,6 +11,10 @@ export type DeckSourceExportFormat = (typeof deckSourceExportFormats)[number];
 /** Formatos de imagen incrustada en PowerPoint. */
 export type DeckPptxImageFormat = "jpeg" | "png";
 
+/** Transiciones nativas OOXML soportadas entre diapositivas PowerPoint (`.pptx`). */
+export const pptxTransitions = ["none", "fade", "push", "wipe"] as const;
+export type PptxTransition = (typeof pptxTransitions)[number];
+
 /** Límites de calidad JPEG en porcentaje (espejo de `exportQualityLimits` en `exportFormat.ts`). */
 export const deckSourceQualityLimits = { min: 60, max: 100, default: 92 } as const;
 
@@ -87,6 +91,13 @@ export function resolvePptxImageFormat(raw: unknown): DeckPptxImageFormat {
   if (raw === undefined) return "jpeg";
   if (raw === "jpeg" || raw === "png") return raw;
   throw Error("Formato de imagen para PowerPoint inválido. Usa jpeg o png.");
+}
+
+/** Valida la transición de diapositiva opcional para PowerPoint (`none`, `fade`, `push` o `wipe`). */
+export function resolvePptxTransition(raw: unknown): PptxTransition {
+  if (raw === undefined) return "none";
+  if (raw === "none" || raw === "fade" || raw === "push" || raw === "wipe") return raw;
+  throw Error("Transición de PowerPoint inválida. Usa none, fade, push o wipe.");
 }
 
 /** Comprueba que la cantidad de archivos `.qroma` esté dentro del rango admitido. */

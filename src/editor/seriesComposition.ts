@@ -3,7 +3,7 @@ import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
-import { mergeSeriesTokens, resolveSeriesTokens, seriesThemes } from "./seriesTokens";
+import { builtInSeriesTokens, mergeSeriesTokens, resolveSeriesTokens, seriesThemes } from "./seriesTokens";
 import { speakerNotesLimit } from "./speakerNotes";
 
 const MAX_SERIES_SLIDES = 12;
@@ -173,8 +173,14 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     const panoramicForSlide = slideWidth !== null
       ? projectPanoramicChanges(parsed.panoramic, index, slideWidth)
       : [];
-    // Combina los tokens del tema de la lámina (`dark` / `light`), los globales de la serie y los locales.
-    const tokens = mergeSeriesTokens(parsed.tokens, slide.theme, slide.tokens);
+    // Combina numeración automática ($num, $numPad, $total, $progreso), tema, tokens de serie y tokens de lámina.
+    const hasUserTokens = Boolean(slide.theme || (parsed.tokens && Object.keys(parsed.tokens).length) || (slide.tokens && Object.keys(slide.tokens).length));
+    const tokens = mergeSeriesTokens(
+      parsed.tokens,
+      slide.theme,
+      slide.tokens,
+      builtInSeriesTokens(index, parsed.slides.length),
+    );
     // Concatena shared, las capas panorámicas proyectadas a esta lámina y finalmente los cambios propios.
     const rawCombined: Record<string, unknown> = {
       name,
@@ -192,10 +198,10 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     if (slide.notes !== undefined) rawCombined.notes = slide.notes;
     let combined: Record<string, unknown>;
     try {
-      combined = resolveSeriesTokens(rawCombined, tokens, name);
+      combined = resolveSeriesTokens(rawCombined, tokens, name, hasUserTokens);
       // Valida temprano los colores de paletteExtend (ya resueltos los "$tokens") para fallar con mensaje claro.
       if (slide.paletteExtend?.length) {
-        const resolvedExtend = resolveSeriesTokens(slide.paletteExtend, tokens, name);
+        const resolvedExtend = resolveSeriesTokens(slide.paletteExtend, tokens, name, hasUserTokens);
         const hexPattern = /^#[0-9a-f]{6}$/i;
         if (!Array.isArray(resolvedExtend) || resolvedExtend.some((entry) => typeof entry !== "string" || !hexPattern.test(entry.trim()))) {
           throw Error("paletteExtend solo acepta colores hexadecimales #rrggbb (o tokens que resuelvan a ellos).");

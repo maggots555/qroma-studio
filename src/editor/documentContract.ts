@@ -140,6 +140,7 @@ function designContract(shape: Record<string, Readable>) {
   const colors: string[] = [];
   const intervals: Record<string, [number, number]> = {};
   const arrays: Record<string, { value: [number, number] } | { string: { maxLength?: number } } | { object: Record<string, string> }> = {};
+  const objects: Record<string, Record<string, string>> = {};
   let density: [number, number] | null = null;
   let arcArrowheads: string[] | null = null;
   let bubbleTailSide: string[] | null = null;
@@ -186,13 +187,17 @@ function designContract(shape: Record<string, Readable>) {
         arrays[key] = { object: Object.fromEntries(Object.entries(elem.shape).map(([k, v]) => [k, open(v).type])) };
       } else throw Error(`Elemento de arreglo sin clasificar en design.${key}[] (${elem.type}).`);
     }
+    else if (inner.type === "object" && inner.shape) {
+      // Registra objetos estructurados opcionales (como `tableData`) con el tipo de cada propiedad.
+      objects[key] = Object.fromEntries(Object.entries(inner.shape).map(([k, v]) => [k, open(v).type]));
+    }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
   if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !pictogramShape || !timelineOrientation || !booleans.includes("flip")) {
     throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato, la orientación, la figura del pictograma o la orientación de la línea de tiempo.");
   }
   return {
-    colors, density, intervals, arrays, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, pictogramShape, timelineOrientation, booleans,
+    colors, density, intervals, arrays, objects, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, pictogramShape, timelineOrientation, booleans,
     fields: Object.keys(shape),
   };
 }

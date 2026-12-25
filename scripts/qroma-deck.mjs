@@ -8,6 +8,7 @@ import {
   resolveDeckOutputTitle,
   resolveDeckQuality,
   resolvePptxImageFormat,
+  resolvePptxTransition,
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
@@ -67,6 +68,7 @@ export async function exportDeckFromQromaFiles({
   output,
   quality,
   pptxImageFormat,
+  transition,
   order = "auto",
 } = {}) {
   const hasDir = directory !== undefined;
@@ -81,6 +83,7 @@ export async function exportDeckFromQromaFiles({
   const formats = parseDeckExportFormats(format);
   const resolvedQuality = resolveDeckQuality(quality);
   const resolvedPptxFormat = resolvePptxImageFormat(pptxImageFormat);
+  const resolvedTransition = resolvePptxTransition(transition);
 
   let sourceFolder;
   let archivePaths;
@@ -146,7 +149,7 @@ export async function exportDeckFromQromaFiles({
       for (const fmt of formats) {
         const deck = await inPhase(`empaquetar ${fmt.toUpperCase()}`, () =>
           page.evaluate(
-            async ({ entry, ordered, fmt, finalTitle, resolvedPptxFormat }) =>
+            async ({ entry, ordered, fmt, finalTitle, resolvedPptxFormat, resolvedTransition }) =>
               (await import(entry)).packSeriesDeck(
                 ordered.map((item) => ({
                   jpegBase64: item.jpegBase64,
@@ -161,8 +164,9 @@ export async function exportDeckFromQromaFiles({
                 undefined,
                 undefined,
                 resolvedPptxFormat,
+                resolvedTransition,
               ),
-            { entry, ordered, fmt, finalTitle, resolvedPptxFormat },
+            { entry, ordered, fmt, finalTitle, resolvedPptxFormat, resolvedTransition },
           ),
         );
         const outPath = join(targetDir, deck.fileName);

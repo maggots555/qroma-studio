@@ -8605,6 +8605,105 @@ test("MCP valida pista de connector, sombras oscuras, cornerRadius fijo y notas 
   }
 });
 
+test("Bloque 4 por MCP: tabla nativa editable (table), TABLE_TIGHT y validación de filas desalineadas", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    const receta = {
+      name: "Demo Tabla MCP",
+      base: { type: "blank", width: 1280, height: 720, color: "#f1f5f9" },
+      changes: [
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tabla amplia",
+          set: {
+            style: "table",
+            x: 80, y: 80, width: 720, height: 320,
+            color: "#0f172a",
+            font: "Inter Variable",
+            design: {
+              endColor: "#ffffff",
+              trackColor: "#cbd5e1",
+              chartLabelColor: "#0f172a",
+              chartFontSize: 20,
+              cornerRadius: 16,
+              tableData: {
+                headers: ["Módulo", "Modelos", "Estado"],
+                rows: [
+                  ["Taller", "33", "Activo"],
+                  ["Almacén", "21", "Activo"],
+                ],
+                columnWidths: [2, 1, 1],
+                columnAligns: ["left", "center", "center"],
+                zebra: true,
+              },
+            },
+          },
+        },
+        {
+          op: "add",
+          kind: "graphic",
+          name: "Tabla apretada",
+          set: {
+            style: "table",
+            x: 840, y: 80, width: 360, height: 120,
+            color: "#1e3a8a",
+            font: "Inter Variable",
+            design: {
+              chartFontSize: 22,
+              tableData: {
+                headers: ["A", "B", "C"],
+                rows: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]],
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { receta, soloAvisos: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as { warnings: Array<{ code: string; layer?: string }> };
+    expect(measured.warnings.some((w) => w.code === "TABLE_TIGHT" && w.layer === "Tabla apretada")).toBe(true);
+    expect(measured.warnings.some((w) => w.code === "TABLE_TIGHT" && w.layer === "Tabla amplia")).toBe(false);
+
+    const composedRes = await client.callTool({ name: "qroma_componer", arguments: { receta } });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as { qroma: string; png: string };
+    dirs.push(composed.qroma.replace(/\/[^/]+$/, ""));
+    const savedDoc = JSON.parse(Buffer.from(unzipSync(await readFile(composed.qroma))["template.json"]!).toString("utf-8")) as {
+      layers: Array<{ name: string; style: string; design?: { tableData?: { headers: string[] } } }>;
+    };
+    expect(savedDoc.layers.find((l) => l.name === "Tabla amplia")?.design?.tableData?.headers).toEqual(["Módulo", "Modelos", "Estado"]);
+
+    // Validación negativa: filas con distinto número de celdas que headers.
+    const invalidRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Tabla inválida",
+          base: { type: "blank", width: 800, height: 600 },
+          changes: [{
+            op: "add",
+            kind: "graphic",
+            name: "Mala",
+            set: {
+              style: "table", x: 50, y: 50, width: 400, height: 200,
+              design: { tableData: { headers: ["A", "B", "C"], rows: [["1", "2"]] } },
+            },
+          }],
+        },
+      },
+    });
+    expect(invalidRes.isError).toBe(true);
+    expect(JSON.stringify(invalidRes.content)).toMatch(/celdas/);
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 

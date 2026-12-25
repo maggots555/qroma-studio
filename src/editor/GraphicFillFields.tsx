@@ -14,6 +14,7 @@ import {
 import { QrCodeFields } from "./QrCodeFields";
 import { DimensionLineFields } from "./DimensionLineFields";
 import { RatingStarsFields } from "./RatingStarsFields";
+import { TableFields } from "./TableFields";
 import { TimelineFields } from "./TimelineFields";
 
 /**
@@ -107,6 +108,7 @@ export function GraphicFillFields({ item, change, palette }: {
     <DimensionLineFields item={item} change={change} palette={palette} />
     <RatingStarsFields item={item} change={change} palette={palette} />
     <TimelineFields item={item} change={change} palette={palette} />
+    <TableFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
     {gradientAvailable && <>
       <label>

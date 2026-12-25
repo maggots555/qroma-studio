@@ -6,13 +6,14 @@ export const cornerRadiusLimits = { min: 0, max: 400 } as const;
 
 /**
  * Indica si una capa admite radio de esquina fijo en píxeles (`design.cornerRadius`).
- * Aplica a rectángulos gráficos `plain` sin imagen, distintivos `plain` sin imagen y fotos
- * con marco `photoRounded`, para que tarjetas de distintas alturas compartan exactamente la misma esquina.
+ * Aplica a rectángulos gráficos `plain` sin imagen, tablas nativas `table` sin imagen, distintivos
+ * `plain` sin imagen y fotos con marco `photoRounded`, para compartir la misma curvatura exacta.
  */
 export function acceptsCornerRadius(item: Pick<LayerData, "kind" | "style" | "assetId">): boolean {
   if (item.kind === "photo") return item.style === "photoRounded";
   if (item.assetId) return false;
-  return (item.kind === "graphic" && item.style === "plain") || (item.kind === "badge" && item.style === "plain");
+  return (item.kind === "graphic" && (item.style === "plain" || item.style === "table"))
+    || (item.kind === "badge" && item.style === "plain");
 }
 
 /**
@@ -34,14 +35,14 @@ export function resolveCornerRadiusPx(
 
 /**
  * Valida dentro de `documentSchema` que `design.cornerRadius` solo se guarde en rectángulos `plain`,
- * distintivos `plain` sin imagen o fotos con marco `photoRounded`.
+ * tablas `table`, distintivos `plain` sin imagen o fotos con marco `photoRounded`.
  */
 export function validateCornerRadius(item: LayerData, index: number, ctx: z.RefinementCtx): void {
   if (item.design?.cornerRadius !== undefined && !acceptsCornerRadius(item)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", "cornerRadius"],
-      message: "Usa cornerRadius en un rectángulo o distintivo plain sin imagen, o en una foto con marco photoRounded",
+      message: "Usa cornerRadius en un rectángulo, tabla o distintivo plain sin imagen, o en una foto con marco photoRounded",
     });
   }
 }

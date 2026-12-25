@@ -2,7 +2,7 @@ import { deckExportFileName, type DeckExportFormat } from "./exportDeck";
 import { exportQualityLimits } from "./exportFormat";
 import { renderExportImage } from "./exportImage";
 import { buildSlidesPdf, type PdfSlideInput } from "./exportPdf";
-import { buildSlidesPptx, type PptxImageFormat, type PptxSlideInput } from "./exportPptx";
+import { buildSlidesPptx, type PptxImageFormat, type PptxSlideInput, type PptxTransition } from "./exportPptx";
 import type { TemplateDocument } from "./model";
 import { download } from "./storage";
 
@@ -28,6 +28,7 @@ export async function exportDocumentsToPdf(
       jpeg: new Uint8Array(await blob.arrayBuffer()),
       width: doc.width,
       height: doc.height,
+      name: doc.name,
     });
     options.onProgress?.(i + 1, docs.length);
   }
@@ -45,12 +46,14 @@ export async function exportDocumentsToPptx(
     title?: string;
     format?: PptxImageFormat;
     quality?: number;
+    transition?: PptxTransition;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<Blob> {
   if (!docs.length) throw Error("Selecciona al menos una lámina para exportar a PowerPoint.");
   const format = options.format ?? "jpeg";
   const quality = options.quality ?? exportQualityLimits.default;
+  const transition = options.transition ?? "none";
   const slides: PptxSlideInput[] = [];
   for (let i = 0; i < docs.length; i += 1) {
     const doc = docs[i];
@@ -62,6 +65,7 @@ export async function exportDocumentsToPptx(
       height: doc.height,
       name: doc.name,
       ...(doc.notes && { notes: doc.notes }),
+      ...(transition !== "none" && { transition }),
     });
     options.onProgress?.(i + 1, docs.length);
   }
@@ -80,6 +84,7 @@ export async function downloadDeckExport(
     title?: string;
     quality?: number;
     pptxImageFormat?: PptxImageFormat;
+    transition?: PptxTransition;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<void> {
@@ -91,6 +96,7 @@ export async function downloadDeckExport(
         title,
         format: options.pptxImageFormat ?? "jpeg",
         quality,
+        transition: options.transition ?? "none",
         onProgress: options.onProgress,
       });
   download(deckExportFileName(title, format), blob);

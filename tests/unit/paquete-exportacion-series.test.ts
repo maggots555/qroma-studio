@@ -82,7 +82,8 @@ test("buildSlidesPdf genera un PDF 1.4 válido con MediaBox exacto y tabla xref 
   // Verifica que cada offset declarado en la tabla xref apunte al inicio real del objeto `N 0 obj`.
   const xrefSection = text.slice(text.indexOf("xref\n") + 5, text.indexOf("trailer\n")).trim().split("\n");
   const entryLines = xrefSection.slice(2);
-  assert.equal(entryLines.length, 9);
+  // 1 Catalog + 1 Pages + 1 Info + (3 × 2 láminas) + 1 Outlines + 2 marcadores = 12 objetos.
+  assert.equal(entryLines.length, 12);
   for (let id = 1; id <= entryLines.length; id += 1) {
     const offset = Number(entryLines[id - 1].slice(0, 10));
     const slice = text.slice(offset, offset + `${id} 0 obj\n`.length);

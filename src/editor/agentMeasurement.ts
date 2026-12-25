@@ -42,6 +42,7 @@ import { isDecorativeText } from "./textDecorative";
 import { isTextRing } from "./textRing";
 import { textExtrusionNodeName } from "./textExtrusion";
 import { chartInternalWarnings, type ChartInternalWarning } from "./chartWarnings";
+import { tableWarnings, type TableTightWarning } from "./tableGeometry";
 import { timelineWarnings, type TimelineTightWarning } from "./timelineGeometry";
 import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
 import type { WrongPaintFieldWarning } from "./paintFieldWarning";
@@ -53,7 +54,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
   | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
-  | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning
+  | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -419,6 +420,7 @@ export async function measureDocument(
     warnings.push(...connectorCrossingWarnings(doc, layers));
     warnings.push(...chartInternalWarnings(doc));
     warnings.push(...timelineWarnings(doc));
+    warnings.push(...tableWarnings(doc));
     warnings.push(...paletteWarnings(doc, paletteOptions));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));
