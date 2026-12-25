@@ -4,6 +4,7 @@
 
 ![Qroma Studio v1.0.0](https://img.shields.io/badge/Qroma%20Studio-v1.0.0-blue?style=flat)
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-brightgreen?style=flat)
+[![M8ven Score](https://m8ven.ai/badge/mcp/maggots555-qroma-studio-7d7qcs?v=e06ac50478b7571a54c86a4a30e25220)](https://m8ven.ai/mcp/maggots555-qroma-studio-7d7qcs?s=readme)
 
 ![Astro 7.4.13](https://img.shields.io/badge/Astro-7.4.13-8A3D17?style=flat&logo=astro&logoColor=white)
 ![React 19.3.1](https://img.shields.io/badge/React-19.3.1-087EA4?style=flat&logo=react&logoColor=white)
