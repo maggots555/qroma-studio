@@ -306,7 +306,7 @@ export const documentSchema = z
       validateBackdropBlur(item, index, ctx);
       validateChartDesign(item, index, ctx);
       validateTimelineDesign(item, index, ctx);
-      validateTableDesign(item, index, ctx);
+      validateTableDesign(item, index, ctx, fontNames);
       validateHandDrawnDesign(item, index, ctx);
       validateQrDesign(item, index, ctx);
     }

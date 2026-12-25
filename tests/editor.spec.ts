@@ -6364,6 +6364,10 @@ test("el inspector permite editar una tabla nativa (encabezados, celdas, filas, 
   await expect(page.getByLabel("Fila 3 columna 1")).toBeVisible();
   await page.getByLabel("Fila 3 columna 1").fill("Calidad");
   await page.getByLabel("Alineación columna 2").selectOption("right");
+  await page.getByLabel("Negrita columna 1").check();
+  await page.getByLabel("Fuente columna 1").selectOption("IBM Plex Mono");
+  await page.getByRole("button", { name: "Agregar insignia" }).click();
+  await page.getByLabel("Insignia texto 1").fill("Producción");
   await page.getByLabel("Filas alternas (zebra)").uncheck();
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
@@ -6377,6 +6381,9 @@ test("el inspector permite editar una tabla nativa (encabezados, celdas, filas, 
   await expect(page.getByLabel("Fila 1 columna 2")).toHaveValue("Producción");
   await expect(page.getByLabel("Fila 3 columna 1")).toHaveValue("Calidad");
   await expect(page.getByLabel("Alineación columna 2")).toHaveValue("right");
+  await expect(page.getByLabel("Negrita columna 1")).toBeChecked();
+  await expect(page.getByLabel("Fuente columna 1")).toHaveValue("IBM Plex Mono");
+  await expect(page.getByLabel("Insignia texto 1")).toHaveValue("Producción");
   await expect(page.getByLabel("Filas alternas (zebra)")).not.toBeChecked();
 });
 

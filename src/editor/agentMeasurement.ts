@@ -28,6 +28,7 @@ import { missingGlyphWarnings, type MissingGlyphWarning } from "./glyphSupport";
 import { measuredCardInnerMargins, type ContainerInnerMargins } from "./containerFit";
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
 import { canvasFont } from "./fonts";
+import { measureQromaTextWidth } from "./canvasTextMeasure";
 import { safeAreaForDocument } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
 import { marqueeTextNodeName } from "./TextMarqueeArtwork";
@@ -420,7 +421,7 @@ export async function measureDocument(
     warnings.push(...connectorCrossingWarnings(doc, layers));
     warnings.push(...chartInternalWarnings(doc));
     warnings.push(...timelineWarnings(doc));
-    warnings.push(...tableWarnings(doc));
+    warnings.push(...tableWarnings(doc, { measureText: measureQromaTextWidth }));
     warnings.push(...paletteWarnings(doc, paletteOptions));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));

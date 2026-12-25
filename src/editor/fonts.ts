@@ -1,6 +1,7 @@
 import type { LayerData, TemplateDocument } from "./model";
 import { hasBrandArtwork } from "./designs";
 import { publicUrl } from "./publicUrl";
+import { isTableStyle, tableFontNames } from "./tableGeometry";
 import { canvasFontSpec, hasItalicFace } from "./typography";
 
 type CanvasFamily = {
@@ -197,22 +198,32 @@ function registerFace(font: LayerData["font"], weight: string, style: string): P
 }
 
 /**
- * Espera a que el navegador tenga lista la fuente de cada texto visible o máscara tipográfica activa del documento.
+ * Espera a que el navegador tenga lista la fuente de cada texto visible, máscara tipográfica activa
+ * o tabla nativa `table` (incluida cada fuente declarada en `tableData.columnFonts`).
  * Carga únicamente las familias usadas por esas capas (más Arial si hay wordmark) para que una familia
  * ajena no bloquee el diseño. Si falta alguna fuente usada, lanza error y no se genera el PNG.
  */
 export async function ensureDocumentFonts(doc: TemplateDocument) {
   const textLayers = documentTextLayersForFonts(doc);
-  if (!textLayers.length) return;
+  const tableLayers = doc.layers.filter((layer) => layer.visible && layer.kind === "graphic" && !layer.assetId && isTableStyle(layer.style));
+  if (!textLayers.length && !tableLayers.length) return;
   const requiredFonts = new Set<LayerData["font"]>();
   for (const layer of textLayers) {
     requiredFonts.add(layer.style === "wordmark" ? "Arial" : layer.font);
   }
+  const tableFontRequests: { font: LayerData["font"]; bold: boolean; size: number; sample: string }[] = [];
+  for (const layer of tableLayers) {
+    for (const fontName of tableFontNames(layer, Object.keys(canvasFamilies))) {
+      requiredFonts.add(fontName);
+      tableFontRequests.push({ font: fontName, bold: false, size: layer.design?.chartFontSize ?? 18, sample: "Aa0" });
+      tableFontRequests.push({ font: fontName, bold: true, size: layer.design?.chartFontSize ?? 18, sample: "Aa0" });
+    }
+  }
   const entries = [...requiredFonts].flatMap(facesForFont);
   await registerSymbolFallbacks();
   await loadInBatches(entries.map(({ font, weight, style }) => () => registerFace(font, weight, style)));
-  await Promise.all(
-    textLayers.map(async (layer) => {
+  await Promise.all([
+    ...textLayers.map(async (layer) => {
       const loaded = await document.fonts.load(faceOf(layer), layer.text);
       if (!loaded.length) {
         throw Error(
@@ -220,5 +231,13 @@ export async function ensureDocumentFonts(doc: TemplateDocument) {
         );
       }
     }),
-  );
+    ...tableFontRequests.map(async (req) => {
+      const loaded = await document.fonts.load(canvasFontSpec(canvasFont(req.font), req.bold, req.size), req.sample);
+      if (!loaded.length) {
+        throw Error(
+          `La fuente ${canvasFont(req.font)} no está lista. No se exporta el PNG para no cambiar la tabla.`,
+        );
+      }
+    }),
+  ]);
 }

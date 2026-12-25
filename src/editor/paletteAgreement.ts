@@ -4,7 +4,7 @@ import { isChartStyle } from "./chartGeometry";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isRatingStarsStyle } from "./ratingStarsGeometry";
-import { isTableStyle } from "./tableGeometry";
+import { isTableStyle, tableFontNames } from "./tableGeometry";
 import { isTimelineStyle } from "./timelineGeometry";
 import { matchesPalette } from "./colorHarmony";
 import { defaultConnectorOutlineColor, isConnector } from "./connectors";
@@ -167,6 +167,10 @@ export function paintedColors(item: LayerData): string[] {
       if (item.design?.trackColor) add(item.design.trackColor);
       if (item.design?.chartLabelColor) add(item.design.chartLabelColor);
       if (item.design?.tableData?.headerInk) add(item.design.tableData.headerInk);
+      for (const badge of item.design?.tableData?.badges ?? []) {
+        add(badge.color);
+        if (badge.ink) add(badge.ink);
+      }
     }
     if (isDimensionLineStyle(item.style) && item.text.trim()) {
       add(item.ink);
@@ -287,6 +291,13 @@ export function paletteWarnings(doc: TemplateDocument, options?: PaletteWarningO
     const font = paintedFont(item);
     if (font && !effective.fonts.includes(font)) {
       warnings.push({ code: "PALETTE_FONT", severity: "info", layer: item.name, index, value: font });
+    }
+    if (item.visible && item.kind === "graphic" && !item.assetId && isTableStyle(item.style)) {
+      for (const tableFont of tableFontNames(item)) {
+        if (!effective.fonts.includes(tableFont)) {
+          warnings.push({ code: "PALETTE_FONT", severity: "info", layer: item.name, index, value: tableFont });
+        }
+      }
     }
   });
   return warnings;

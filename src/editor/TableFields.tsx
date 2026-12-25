@@ -2,13 +2,14 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { defaultChartLabelColor } from "./chartExtras";
 import { cornerRadiusLimits } from "./cornerRadius";
 import { DesignRange } from "./DesignFields";
-import type { LayerData, PaletteAgreement } from "./model";
+import { fontNames, type LayerData, type PaletteAgreement } from "./model";
 import {
   effectiveTableData,
   isTableStyle,
   tableColumnAlignLabels,
   tableColumnAligns,
   tableLimits,
+  type TableBadgeRule,
   type TableColumnAlign,
   type TableData,
 } from "./tableGeometry";
@@ -72,6 +73,44 @@ export function TableFields({
     commitData({ ...data, columnWidths: widths });
   }
 
+  /** Activa o desactiva la negrita en las celdas del cuerpo de una columna. */
+  function updateColumnBold(colIdx: number, bold: boolean) {
+    const flags = data.columnBold && data.columnBold.length === colCount
+      ? [...data.columnBold]
+      : Array.from({ length: colCount }, () => false);
+    flags[colIdx] = bold;
+    commitData({ ...data, columnBold: flags });
+  }
+
+  /** Cambia la tipografía de una columna concreta; vacío vuelve a heredar `item.font`. */
+  function updateColumnFont(colIdx: number, font: string) {
+    const fonts = data.columnFonts && data.columnFonts.length === colCount
+      ? [...data.columnFonts]
+      : Array.from({ length: colCount }, () => item.font);
+    fonts[colIdx] = font || item.font;
+    commitData({ ...data, columnFonts: fonts });
+  }
+
+  /** Agrega una insignia de estado vacía (si queda cupo en `tableLimits.maxBadges`). */
+  function addBadgeRule() {
+    const badges = data.badges ?? [];
+    if (badges.length >= tableLimits.maxBadges) return;
+    commitData({ ...data, badges: [...badges, { match: "Activo", color: "#10b981" }] });
+  }
+
+  /** Actualiza una regla de insignia de estado en la lista `tableData.badges`. */
+  function updateBadgeRule(idx: number, patch: Partial<TableBadgeRule>) {
+    const badges = (data.badges ?? []).map((entry, i) => (i === idx ? { ...entry, ...patch } : entry));
+    commitData({ ...data, badges });
+  }
+
+  /** Elimina una regla de insignia de estado; si la lista queda vacía borra el campo. */
+  function removeBadgeRule(idx: number) {
+    const next = (data.badges ?? []).filter((_, i) => i !== idx);
+    const { badges: _drop, ...rest } = data;
+    commitData(next.length ? { ...rest, badges: next } : rest);
+  }
+
   /** Agrega una columna nueva al final respetando el tope `tableLimits.maxCols`. */
   function addColumn() {
     if (colCount >= tableLimits.maxCols) return;
@@ -81,6 +120,8 @@ export function TableFields({
       rows: data.rows.map((row) => [...row, "—"]),
       ...(data.columnWidths && data.columnWidths.length === colCount ? { columnWidths: [...data.columnWidths, 1] } : {}),
       ...(data.columnAligns && data.columnAligns.length === colCount ? { columnAligns: [...data.columnAligns, "left"] } : {}),
+      ...(data.columnBold && data.columnBold.length === colCount ? { columnBold: [...data.columnBold, false] } : {}),
+      ...(data.columnFonts && data.columnFonts.length === colCount ? { columnFonts: [...data.columnFonts, item.font] } : {}),
     });
   }
 
@@ -93,6 +134,8 @@ export function TableFields({
       rows: data.rows.map((row) => row.slice(0, -1)),
       ...(data.columnWidths && data.columnWidths.length === colCount ? { columnWidths: data.columnWidths.slice(0, -1) } : {}),
       ...(data.columnAligns && data.columnAligns.length === colCount ? { columnAligns: data.columnAligns.slice(0, -1) } : {}),
+      ...(data.columnBold && data.columnBold.length === colCount ? { columnBold: data.columnBold.slice(0, -1) } : {}),
+      ...(data.columnFonts && data.columnFonts.length === colCount ? { columnFonts: data.columnFonts.slice(0, -1) } : {}),
     });
   }
 
@@ -233,8 +276,65 @@ export function TableFields({
             unit="×"
             onChange={(weight) => updateColumnWidth(colIdx, weight)}
           />
+          <label className="check">
+            <input
+              type="checkbox"
+              aria-label={`Negrita columna ${colIdx + 1}`}
+              checked={Boolean(data.columnBold?.[colIdx])}
+              onChange={(event) => updateColumnBold(colIdx, event.target.checked)}
+            />
+            Negrita en celdas
+          </label>
+          <label>
+            Fuente
+            <select
+              aria-label={`Fuente columna ${colIdx + 1}`}
+              value={data.columnFonts?.[colIdx] ?? item.font}
+              onChange={(event) => updateColumnFont(colIdx, event.target.value)}
+            >
+              {fontNames.map((font) => (
+                <option key={font} value={font}>{font}</option>
+              ))}
+            </select>
+          </label>
         </fieldset>
       ))}
+
+      <fieldset>
+        <legend>Insignias de estado</legend>
+        {(data.badges ?? []).map((rule, idx) => (
+          <div key={`badge-${idx}`} className="timeline-item-card">
+            <label>
+              Texto coincidente
+              <input
+                type="text"
+                aria-label={`Insignia texto ${idx + 1}`}
+                maxLength={tableLimits.badgeMatchMaxLength}
+                value={rule.match}
+                onChange={(event) => updateBadgeRule(idx, { match: event.target.value })}
+              />
+            </label>
+            <label className="color-line">
+              Color fondo insignia {idx + 1}
+              <input
+                type="color"
+                aria-label={`Color insignia ${idx + 1}`}
+                value={rule.color}
+                onChange={(event) => updateBadgeRule(idx, { color: event.target.value })}
+              />
+            </label>
+            <BrandColorChoices value={rule.color} palette={palette} onPick={(color) => updateBadgeRule(idx, { color })} />
+            <button type="button" onClick={() => removeBadgeRule(idx)}>Quitar insignia {idx + 1}</button>
+          </div>
+        ))}
+        <button
+          type="button"
+          disabled={(data.badges?.length ?? 0) >= tableLimits.maxBadges}
+          onClick={addBadgeRule}
+        >
+          Agregar insignia
+        </button>
+      </fieldset>
 
       {data.rows.map((row, rowIdx) => (
         <fieldset key={`row-${rowIdx}`}>

@@ -1,10 +1,76 @@
-import { Group, Line, Rect, Text } from "react-konva";
+import { Group, Line, Rect, Shape, Text } from "react-konva";
 import { borderDashPattern } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
+import { measureQromaTextWidth } from "./canvasTextMeasure";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
-import { tableGeometry } from "./tableGeometry";
+import { tableGeometry, type TableCellBox } from "./tableGeometry";
+
+/**
+ * Dibuja una celda con insignia de estado tipo pastilla redondeada, alineada a la izquierda,
+ * centro o derecha dentro de la columna y centrada verticalmente en la fila.
+ */
+function TableBadgeCell({
+  cell,
+  rowY,
+  rowHeight,
+  padX,
+  fontSize,
+}: {
+  cell: TableCellBox;
+  rowY: number;
+  rowHeight: number;
+  padX: number;
+  fontSize: number;
+}) {
+  const badge = cell.badge!;
+  const badgeFontSize = Math.max(10, Math.round(fontSize * 0.88));
+  const pillPadX = Math.max(10, Math.round(badgeFontSize * 0.72));
+  const pillHeight = Math.min(rowHeight - 10, Math.round(badgeFontSize * 1.72));
+  const maxPillWidth = Math.max(24, cell.width - padX * 2);
+  const measured = measureQromaTextWidth({
+    text: cell.text,
+    font: cell.font,
+    bold: true,
+    fontSize: badgeFontSize,
+  });
+  const pillWidth = Math.min(maxPillWidth, Math.ceil(measured + pillPadX * 2));
+  const pillY = rowY + (rowHeight - pillHeight) / 2;
+  const pillX = cell.align === "center"
+    ? cell.x + (cell.width - pillWidth) / 2
+    : cell.align === "right"
+      ? cell.x + cell.width - padX - pillWidth
+      : cell.x + padX;
+
+  return (
+    <Group>
+      <Rect
+        x={pillX}
+        y={pillY}
+        width={pillWidth}
+        height={pillHeight}
+        cornerRadius={pillHeight / 2}
+        fill={badge.color}
+      />
+      <Text
+        x={pillX + 4}
+        y={pillY}
+        width={Math.max(4, pillWidth - 8)}
+        height={pillHeight}
+        text={cell.text}
+        fontFamily={canvasFont(cell.font)}
+        fontSize={badgeFontSize}
+        fontStyle="bold"
+        fill={badge.ink}
+        align="center"
+        verticalAlign="middle"
+        wrap="none"
+        ellipsis
+      />
+    </Group>
+  );
+}
 
 /**
  * Dibuja la forma paramétrica `table` (tabla nativa editable) con un solo trazado Konva
@@ -12,7 +78,6 @@ import { tableGeometry } from "./tableGeometry";
  */
 export function TableArtwork({ item }: { item: LayerData }) {
   const geo = tableGeometry(item);
-  const fontFamily = canvasFont(item.font);
   const { width, height, radius, headerRow, bodyRows, padX, borderColor } = geo;
   const colCount = headerRow.cells.length;
   const strokeInset = geo.borderWidth > 0 ? geo.borderWidth / 2 : 0;
@@ -44,34 +109,46 @@ export function TableArtwork({ item }: { item: LayerData }) {
       >
         <Rect x={0} y={0} width={width} height={height} fill={geo.bodyBg} />
 
-        {/* Filas de datos con franjas alternas zebra opcionales. */}
+        {/* Filas de datos con franjas alternas zebra opcionales, fuente/negrita por columna y pastillas de estado. */}
         {bodyRows.map((row, rowIdx) => (
           <Group key={`tr-${rowIdx}`}>
             <Rect x={0} y={row.y} width={width} height={row.height + 0.5} fill={row.fill} />
-            {row.cells.map((cell, colIdx) => (
-              <Text
-                key={`td-${rowIdx}-${colIdx}`}
-                x={cell.x + padX}
-                y={row.y + 2}
-                width={Math.max(4, cell.width - padX * 2)}
-                height={Math.max(8, row.height - 4)}
-                text={cell.text}
-                fontFamily={fontFamily}
-                fontSize={geo.bodyFontSize}
-                fill={geo.textColor}
-                align={cell.align}
-                verticalAlign="middle"
-                lineHeight={1.15}
-                wrap="word"
-                ellipsis
-              />
-            ))}
+            {row.cells.map((cell, colIdx) =>
+              cell.badge ? (
+                <TableBadgeCell
+                  key={`td-${rowIdx}-${colIdx}`}
+                  cell={cell}
+                  rowY={row.y}
+                  rowHeight={row.height}
+                  padX={padX}
+                  fontSize={geo.bodyFontSize}
+                />
+              ) : (
+                <Text
+                  key={`td-${rowIdx}-${colIdx}`}
+                  x={cell.x + padX}
+                  y={row.y + 2}
+                  width={Math.max(4, cell.width - padX * 2)}
+                  height={Math.max(8, row.height - 4)}
+                  text={cell.text}
+                  fontFamily={canvasFont(cell.font)}
+                  fontSize={geo.bodyFontSize}
+                  fontStyle={cell.bold ? "bold" : "normal"}
+                  fill={geo.textColor}
+                  align={cell.align}
+                  verticalAlign="middle"
+                  lineHeight={1.15}
+                  wrap="word"
+                  ellipsis
+                />
+              ),
+            )}
             <Line points={[0, row.y, width, row.y]} stroke={borderColor} strokeWidth={1} opacity={0.85} />
           </Group>
         ))}
 
-        {/* Encabezado sólido en la parte superior con contraste automático. */}
-        <Rect x={0} y={headerRow.y} width={width} height={headerRow.height} fill={headerRow.fill} />
+        {/* Encabezado sólido en la parte superior con contraste automático y tipografía por columna. */}
+        <Rect x={-0.5} y={-0.5} width={width + 1} height={headerRow.height + 0.5} fill={headerRow.fill} />
         {headerRow.cells.map((cell, colIdx) => (
           <Text
             key={`th-${colIdx}`}
@@ -80,7 +157,7 @@ export function TableArtwork({ item }: { item: LayerData }) {
             width={Math.max(4, cell.width - padX * 2)}
             height={Math.max(8, headerRow.height - 4)}
             text={cell.text}
-            fontFamily={fontFamily}
+            fontFamily={canvasFont(cell.font)}
             fontSize={geo.headerFontSize}
             fontStyle="bold"
             fill={geo.headerInk}
@@ -107,8 +184,9 @@ export function TableArtwork({ item }: { item: LayerData }) {
         })}
       </Group>
 
-      {/* Marco exterior continuo, discontinuo o con degradado respetando el mismo cornerRadius. */}
-      {geo.borderWidth > 0 && (
+      {/* Marco exterior: cuando el borde es explícito rodea toda la tabla; por defecto traza solo el cuerpo
+          para que las esquinas superiores de encabezados oscuros queden limpias sin filete claro. */}
+      {geo.borderWidth > 0 && (geo.hasExplicitBorder ? (
         <Rect
           x={strokeInset}
           y={strokeInset}
@@ -120,7 +198,27 @@ export function TableArtwork({ item }: { item: LayerData }) {
           lineJoin="round"
           {...(borderDash ? { dash: borderDash, lineCap: "round" as const } : {})}
         />
-      )}
+      ) : (
+        <Shape
+          stroke={geo.borderColorOuter}
+          strokeWidth={geo.borderWidth}
+          lineJoin="round"
+          sceneFunc={(ctx, shape) => {
+            const inset = geo.borderWidth / 2;
+            const r = Math.min(Math.max(0, radius - inset), Math.max(0, (height - headerRow.height) / 2));
+            ctx.beginPath();
+            ctx.moveTo(inset, headerRow.height);
+            ctx.lineTo(inset, height - inset - r);
+            if (r > 0) ctx.arcTo(inset, height - inset, inset + r, height - inset, r);
+            else ctx.lineTo(inset, height - inset);
+            ctx.lineTo(width - inset - r, height - inset);
+            if (r > 0) ctx.arcTo(width - inset, height - inset, width - inset, height - inset - r, r);
+            else ctx.lineTo(width - inset, height - inset);
+            ctx.lineTo(width - inset, headerRow.height);
+            ctx.strokeShape(shape);
+          }}
+        />
+      ))}
     </Group>
   );
 }
