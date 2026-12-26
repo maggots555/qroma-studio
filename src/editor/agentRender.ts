@@ -37,9 +37,7 @@ import {
 } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
-import {
-  expandSeriesRecipe, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesWantsStripPreview,
-} from "./seriesComposition";
+import { expandSeriesRecipe, formatAggregatedSeriesErrors, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesWantsStripPreview } from "./seriesComposition";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 export { inspectAgentImages } from "./agentImageInspect";
@@ -510,54 +508,46 @@ export async function measureSeries(
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
   const localIds = await stageAgentImages(imageSources, archive);
-  const slides = [];
-  const sheetEntries: SeriesContactEntry[] = [];
-  let totalWarnings = 0;
-  let totalIssues = 0;
-  let totalInfo = 0;
-  let slideWidth = 1080;
-  let slideHeight = 1080;
+  const slides = [], sheetEntries: SeriesContactEntry[] = [], composeErrors: string[] = [];
+  // Compone y valida todas las láminas antes de medir o renderizar vistas previas para no desperdiciar PNG si otra lámina falla.
+  const composedDocs: Array<{ item: (typeof expanded)[number]; doc: TemplateDocument }> = [];
   for (const item of expanded) {
-    let doc: TemplateDocument;
+    try {
+      composedDocs.push({ item, doc: await compose(item.recipe, archive, localIds) });
+    } catch (error) {
+      composeErrors.push(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
+    }
+  }
+  if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
+  let totalWarnings = 0, totalIssues = 0, totalInfo = 0, slideWidth = 1080, slideHeight = 1080;
+  for (const { item, doc } of composedDocs) {
+    slideWidth = doc.width; slideHeight = doc.height;
     let report: Awaited<ReturnType<typeof measureDocument>>;
     let warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
     try {
-      doc = await compose(item.recipe, archive, localIds);
-      slideWidth = doc.width;
-      slideHeight = doc.height;
       report = await measureDocument(doc, originalLayerIds, {
         layerPaletteOverrides: panoramicPalettes.get(item.index),
         extendedColors: slideExtendedColors.get(item.index),
       });
       warnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
     } catch (error) {
-      // Incluye el número/nombre de la lámina y separa pasos de shared vs pasos propios para depurar al instante.
-      throw Error(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
+      composeErrors.push(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
+      continue;
     }
     const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
     const counts = countWarningsBySeverity(visibleWarnings);
-    totalWarnings += counts.total;
-    totalIssues += counts.issueCount;
-    totalInfo += counts.infoCount;
-    if (includePreview) {
-      const label = `${String(item.index + 1).padStart(2, "0")} · ${doc.name}`;
+    totalWarnings += counts.total; totalIssues += counts.issueCount; totalInfo += counts.infoCount;
+    if (includePreview && !composeErrors.length) {
       sheetEntries.push({
-        label,
+        label: `${String(item.index + 1).padStart(2, "0")} · ${doc.name}`,
         preview: await previewOf(await renderPNG(doc)),
-        warningCount: counts.total,
-        issueCount: counts.issueCount,
-        infoCount: counts.infoCount,
+        warningCount: counts.total, issueCount: counts.issueCount, infoCount: counts.infoCount,
       });
     }
     const formatted = formatMeasurementOutput(report, visibleWarnings, undefined, compact, warningsOnly, false);
-    slides.push({
-      index: item.index + 1,
-      slug: item.slug,
-      issueCount: counts.issueCount,
-      infoCount: counts.infoCount,
-      ...formatted,
-    });
+    slides.push({ index: item.index + 1, slug: item.slug, issueCount: counts.issueCount, infoCount: counts.infoCount, ...formatted });
   }
+  if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1

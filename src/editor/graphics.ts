@@ -85,15 +85,16 @@ export const graphics: Record<GraphicStyle, Graphic> = {
   },
   speechBubble: {
     name: "Globo de diálogo", group: "Gráficos", width: 108, height: 80,
-    path: bubblePath("speechBubble", 108, 80),
+    // Getter diferido: evita evaluar bubblePath durante el ciclo de importación con layerLayout/shapeShadow.
+    get path() { return bubblePath("speechBubble", 108, 80); },
   },
   thoughtBubble: {
     name: "Globo de pensamiento", group: "Gráficos", width: 108, height: 86,
-    path: bubblePath("thoughtBubble", 108, 86),
+    get path() { return bubblePath("thoughtBubble", 108, 86); },
   },
   shoutBubble: {
     name: "Globo de grito", group: "Gráficos", width: 112, height: 86,
-    path: bubblePath("shoutBubble", 112, 86),
+    get path() { return bubblePath("shoutBubble", 112, 86); },
   },
   sparkle: {
     name: "Destellos", group: "Gráficos", width: 90, height: 74,

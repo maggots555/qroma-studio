@@ -61,7 +61,10 @@ export function formatSeriesSlideError(
   sharedCount = 0,
 ): string {
   const raw = (error instanceof Error ? error.message : String(error))
-    .replace(/^(?:page\.evaluate:\s*)?(?:Error:\s*)?/i, "");
+    // Retira pilas o logs de Playwright antes de agrupar varias láminas para que `errorMessage` no corte las siguientes.
+    .split(/\n\s*(?:at |Call log:)/, 1)[0]
+    .replace(/^(?:page\.evaluate:\s*)?(?:Error:\s*)?/i, "")
+    .trim();
   const prefix = `Lámina ${slideNumber} («${slideName}»)`;
   // Evita envolver dos veces si la capa superior volvió a capturar el mismo error ya contextualizado.
   if (raw.startsWith(`${prefix} ·`)) return raw;
@@ -89,6 +92,16 @@ export function formatSeriesSlideError(
     return `${prefix} · ${translated}`;
   }
   return `${prefix} · ${raw}`;
+}
+
+/**
+ * Formatea una lista acumulada de errores ocurridos al validar o componer láminas de una serie.
+ * Si solo falló una lámina, devuelve su mensaje directo para conservar compatibilidad;
+ * si fallaron varias, los agrupa con viñetas para corregir todas en una sola vuelta.
+ */
+export function formatAggregatedSeriesErrors(errors: readonly string[]): string {
+  if (errors.length === 1) return errors[0];
+  return `Se encontraron ${errors.length} láminas con errores en la serie:\n${errors.map((err) => `- ${err}`).join("\n")}`;
 }
 
 type ValidationIssueLike = {

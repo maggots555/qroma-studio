@@ -175,6 +175,9 @@ function annularSectorPath(
  * centro, radios, pista anular de fondo, sectores con separación limpia, segmento destacado
  * ligeramente desplazado hacia afuera y propiedades opcionales de borde.
  */
+/** Rango efectivo en porcentaje del grosor de anillo permitido en `donutChart` (`design.arcThickness`). */
+export const donutThicknessLimits = { min: 8, max: arcLimits.arcThickness.max } as const;
+
 export function donutChartGeometry(
   item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design"> & { font?: LayerData["font"] },
 ) {
@@ -219,7 +222,10 @@ export function donutChartGeometry(
   // Reserva margen radial cuando hay un sector destacado para que su empuje nunca toque el borde ni las etiquetas.
   const explodePad = hasHighlight ? Math.max(4, availableSide * 0.045) : 0;
   const outerRadius = Math.max(4, availableSide / 2 - strokeWidth / 2 - explodePad - 1);
-  const thicknessPct = Math.max(8, Math.min(arcLimits.arcThickness.max, item.design?.arcThickness ?? defaultDonutThickness));
+  const thicknessPct = Math.max(
+    donutThicknessLimits.min,
+    Math.min(donutThicknessLimits.max, item.design?.arcThickness ?? defaultDonutThickness),
+  );
   const innerRadius = Math.max(0, outerRadius * (1 - thicknessPct / 100));
   const ringThickness = Math.max(0, outerRadius - innerRadius);
   const customFontSize = item.design?.chartFontSize;

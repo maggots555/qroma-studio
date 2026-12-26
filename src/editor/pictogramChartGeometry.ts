@@ -27,6 +27,8 @@ export const pictogramShapeLabels: Record<PictogramShape, string> = {
   star: "Estrella",
 };
 
+/** Rango efectivo de íconos totales permitidos en `pictogramChart` (`design.density`). */
+export const pictogramDensityLimits = { min: 4, max: 50 } as const;
 export const defaultPictogramCount = 10;
 export const defaultPictogramTrack = "#dcd2be";
 
@@ -112,7 +114,10 @@ export function pictogramChartGeometry(
   const w = Math.max(24, item.width);
   const h = Math.max(24, item.height);
   const rawValues = item.design?.chartValues?.length ? item.design.chartValues : [40, 60];
-  const totalIcons = Math.max(4, Math.min(50, Math.round(item.design?.density ?? defaultPictogramCount)));
+  const totalIcons = Math.max(
+    pictogramDensityLimits.min,
+    Math.min(pictogramDensityLimits.max, Math.round(item.design?.density ?? defaultPictogramCount)),
+  );
   const counts = distributeIconCounts(rawValues, totalIcons);
   const percents = largestRemainderPercents(rawValues);
   const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";

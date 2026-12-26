@@ -1,7 +1,8 @@
 import { z, ZodError } from "zod";
 import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
-import { formatSeriesSlideError } from "./recipeErrorContext";
+import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "./recipeErrorContext";
+export { formatAggregatedSeriesErrors } from "./recipeErrorContext";
 import { normalizeRecipe } from "./recipeShape";
 import { builtInSeriesTokens, mergeSeriesTokens, resolveSeriesTokens, seriesThemes } from "./seriesTokens";
 import { speakerNotesLimit } from "./speakerNotes";
@@ -141,6 +142,7 @@ function shortSeriesHash(seed: string): string {
 /**
  * Valida con esquema estricto y expande una receta de serie (`base`, `palette`, `shared`, `slides`)
  * en recetas individuales compatibles con el motor único de Qroma, sin repetir capas comunes.
+ * Recorre todas las láminas antes de fallar para reportar juntos los errores de esquema o tokens.
  * Rechaza campos desconocidos y acepta entre 2 y 12 láminas por serie.
  */
 export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
@@ -168,7 +170,9 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
   const seriesSeed = parsed.slides.map((slide, idx) => slide.name ?? `Lámina ${idx + 1}`).join("|");
   const seriesId = `${seriesSlug.slice(0, 48)}-${shortSeriesHash(`${seriesName}|${seriesSeed}`)}`;
 
-  return parsed.slides.map((slide, index) => {
+  const expanded: ExpandedSlideRecipe[] = [];
+  const errors: string[] = [];
+  parsed.slides.forEach((slide, index) => {
     const name = slide.name ?? `Lámina ${String(index + 1).padStart(2, "0")}`;
     const panoramicForSlide = slideWidth !== null
       ? projectPanoramicChanges(parsed.panoramic, index, slideWidth)
@@ -208,23 +212,30 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
         }
       }
     } catch (error) {
-      throw Error(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+      errors.push(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+      return;
     }
     let normalized: Record<string, unknown>;
     try {
       normalized = normalizeRecipe(combined) as Record<string, unknown>;
     } catch (error) {
-      throw Error(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+      errors.push(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
+      return;
     }
-    return {
+    expanded.push({
       index,
       name,
       slug: slideFileSlug(name, index),
       sharedCount: parsed.shared.length,
       series: { id: seriesId, name: seriesName, order: index + 1 },
       recipe: normalized,
-    };
+    });
   });
+  // Acumula fallos de todas las láminas para que la persona o la IA corrijan todo en una sola pasada.
+  if (errors.length) {
+    throw Error(formatAggregatedSeriesErrors(errors));
+  }
+  return expanded;
 }
 
 /** Extrae listas válidas de colores hex y fuentes desde una paleta cruda de receta o serie. */

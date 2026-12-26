@@ -1,3 +1,4 @@
+import { compactDesignSubSchemas } from "./designSubSchemas";
 import { graphicStylePaint } from "./designs";
 import { paletteColorLimits, paletteFontLimits } from "./model";
 
@@ -533,27 +534,26 @@ export function compactCatalogSchema(fullSchema: unknown) {
     ...Object.fromEntries(Object.entries(connectorRanges).map(([k, v]) => [`connector.${k}`, v])),
   });
   const layerSetRanges: Record<string, string> = {};
+  const omittedRanges = new Set([
+    "fontSize", "arcStart", "chartHighlightIndex", "reflectionOpacity",
+    "reflectionHeight", "photoBrightness", "photoContrast", "photoSaturation",
+  ]);
   for (const [k, v] of Object.entries(rawLayerRanges)) {
-    if (k === "fontSize" || k === "arcStart" || k === "chartHighlightIndex") continue;
-    if (k === "reflectionOpacity" || k === "reflectionHeight") continue;
-    if (k === "photoBrightness" || k === "photoContrast" || k === "photoSaturation") continue;
-    layerSetRanges[k] = v;
+    if (!omittedRanges.has(k)) layerSetRanges[k] = v;
   }
   if (rawLayerRanges.photoBrightness && rawLayerRanges.photoBrightness === rawLayerRanges.photoContrast
     && rawLayerRanges.photoContrast === rawLayerRanges.photoSaturation) {
     layerSetRanges.photoTone = rawLayerRanges.photoBrightness;
   }
-
   return {
     note: "i:=entero; 0..1.",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
     operations,
+    subSchemas: compactDesignSubSchemas(),
     layerSet: {
-      fields: Object.keys(setProps),
-      design: designFields,
-      connector: connectorFields,
+      fields: Object.keys(setProps), design: designFields, connector: connectorFields,
       connectorNote: "set.connector usa proporciones de 0 a 1 (connect usa píxeles).",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       ...(Object.keys(layerSetRanges).length ? { ranges: layerSetRanges } : {}),

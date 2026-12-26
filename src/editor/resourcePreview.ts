@@ -4,6 +4,7 @@ import { graphicStylePaint, techDesigns } from "./designs";
 import { diagonalBandStyles, diagonalDesigns } from "./diagonals";
 import { graphics, isGraphicStyle } from "./graphics";
 import { blank, layer, type LayerData } from "./model";
+import { designSubSchemaOf } from "./designSubSchemas";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
 import { loadImage, renderPNG, surface } from "./Scene";
 
@@ -94,9 +95,11 @@ export async function resourceCard(id: string): Promise<ResourceCard> {
     const defaults = circular ? arcSettings() : undefined;
     const note = [shapeNotes[id], id === "arc" ? arcNote : id === "ring" ? ringNote : "", circular ? defaultsNote : ""]
       .filter(Boolean).join(" ");
+    const subSchema = designSubSchemaOf(id);
     return {
       id, label: graphic.name, kind: "style", width: graphic.width, height: graphic.height, paint: graphicStylePaint(id),
       ...(note && { note }),
+      ...(subSchema && { subSchema }),
       ...(id === "arc" && defaults && { designDefaults: defaults }),
       ...(id === "ring" && defaults && { designDefaults: { arcThickness: defaults.arcThickness } }),
     };

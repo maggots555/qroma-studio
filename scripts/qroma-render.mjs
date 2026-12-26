@@ -8,7 +8,7 @@ import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } from "../src/editor/deckSourcePlan.ts";
-import { formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
+import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 import { obsoleteSlideFilenames, outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
@@ -468,6 +468,7 @@ export async function writeSeriesComposition(
       const slides = [];
       const deckSlides = [];
       const pendingRenames = [];
+      const composeErrors = [];
       // Renderiza cada lámina una sola vez dentro de la misma página (PNG + JPEG si se pidió PDF/PPTX).
       for (const item of expanded) {
         let rendered;
@@ -478,8 +479,11 @@ export async function writeSeriesComposition(
             { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality },
           );
         } catch (error) {
-          throw Error(formatSeriesSlideError(item.index + 1, item.name ?? item.slug, error, item.sharedCount ?? 0));
+          // Acumula fallos de composición/esquema para informar todas las láminas rotas antes de publicar archivos.
+          composeErrors.push(formatSeriesSlideError(item.index + 1, item.name ?? item.slug, error, item.sharedCount ?? 0));
+          continue;
         }
+        if (composeErrors.length) continue;
         const { qromaBase64, pngBase64, jpegBase64, ...design } = rendered;
         const staged = await inPhase(`guardar lámina ${item.index + 1}`, () =>
           stageRenderedPair(directory, item.slug, qromaBase64, pngBase64, !owned, tempToken, tempFiles),
@@ -504,6 +508,7 @@ export async function writeSeriesComposition(
           png: staged.pngPath,
         });
       }
+      if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
       const deckPaths = {};
       if (wantsDeck) {
         const formats = deckFormat === "ambos" ? ["pdf", "pptx"] : [deckFormat];

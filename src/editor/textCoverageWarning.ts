@@ -16,7 +16,7 @@ export type MeasuredTextCoverageLayer = {
   /** Si es true, la capa es texto decorativo de fondo y quedar detrás de otros objetos es intencional. */
   decorative?: boolean;
   text?: {
-    words: readonly { index: number; x: number; y: number; width: number; height: number }[];
+    words: readonly { index: number; text?: string; x: number; y: number; width: number; height: number }[];
   };
 };
 
@@ -26,9 +26,18 @@ export type TextCoveredWarning = {
   index: number;
   code: "TEXT_COVERED";
   word: number;
+  /** Texto exacto de la palabra cubierta (cuando el medidor dispone de él, p. ej. en frases largas o `textRing`). */
+  text?: string;
+  /** Solapamiento efectivo en píxeles (en palabras curvas refleja el glifo real de mayor cruce). */
+  overlapPx: { width: number; height: number };
   cover: string;
   coverIndex: number;
 };
+
+/** Redondea una medida de solapamiento en píxeles a centésimas para mantener limpio el informe JSON. */
+function roundOverlapPx(value: number): number {
+  return Number(Math.max(0, value).toFixed(2));
+}
 
 /** Calcula el cruce de dos cajas en píxeles. Un valor negativo significa que no se tocan. */
 export function boxOverlapSize(a: Bounds, b: Bounds) {
@@ -66,14 +75,24 @@ export function coveredTextWarnings(
         const overlap = boxOverlapSize(box, coverBox);
         if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
         // En palabras curvas o en anillo 360°, la AABB de la palabra abarca aire interior: exige tocar al menos un glifo real.
+        let reportedOverlap = overlap;
         if (glyphBoxes?.length) {
-          const hitsGlyph = glyphBoxes.some((gbox) => {
+          let bestArea = -1;
+          let bestOverlap: { width: number; height: number } | null = null;
+          for (const gbox of glyphBoxes) {
             const gOverlap = boxOverlapSize(gbox, coverBox);
             const minW = Math.min(coverMinimumPx, gbox.width * 0.5);
             const minH = Math.min(coverMinimumPx, gbox.height * 0.5);
-            return gOverlap.width >= minW && gOverlap.height >= minH;
-          });
-          if (!hitsGlyph) continue;
+            if (gOverlap.width < minW || gOverlap.height < minH) continue;
+            // Conserva el glifo con mayor área solapada para que `overlapPx` describa el cruce real y no el hueco interior.
+            const area = gOverlap.width * gOverlap.height;
+            if (area > bestArea) {
+              bestArea = area;
+              bestOverlap = gOverlap;
+            }
+          }
+          if (!bestOverlap) continue;
+          reportedOverlap = bestOverlap;
         }
         const connector = connectors.get(cover.index);
         if (connector && !connectorCoversWord(connector, box, coverMinimumPx)) continue;
@@ -82,6 +101,11 @@ export function coveredTextWarnings(
           index: textLayer.index,
           code: "TEXT_COVERED",
           word: word.index,
+          ...(word.text !== undefined && { text: word.text }),
+          overlapPx: {
+            width: roundOverlapPx(reportedOverlap.width),
+            height: roundOverlapPx(reportedOverlap.height),
+          },
           cover: cover.name,
           coverIndex: cover.index,
         });
