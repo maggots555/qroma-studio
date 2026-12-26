@@ -90,7 +90,7 @@ test("designSubSchemas expone sub-esquemas reales derivados de constantes y comp
   const compactSub = compactDesignSubSchemas();
   assert.equal(compactSub.chartRules.valuesCount, `2..${chartSeriesMaxItems}`);
   assert.equal(compactSub.chartRules.labelMaxLength, chartLabelMaxLength);
-  assert.equal(compactSub.chartRules.chartShowLegendOn, "donutChart | stackedBar");
+  assert.equal(compactSub.chartRules.chartShowLegendOn, "donutChart | stackedBar | groupedBar | multiLine");
   assert.equal(compactSub.chartRules.cornerRadiusMaxPx, cornerRadiusLimits.max);
 
   // compactCatalogSchema incluye `subSchemas` en su salida.

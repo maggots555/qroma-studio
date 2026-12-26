@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import type { PptxTransition } from "./deckSourcePlan";
 import { notesMasterRelsXml, notesMasterXml, notesSlideRelsXml, notesSlideXml } from "./exportPptxNotes";
+import { safePdfLinkUrl, type PdfLinkAnnotation } from "./pdfLinks";
 import { normalizeSpeakerNotes } from "./speakerNotes";
 
 export type { PptxTransition } from "./deckSourcePlan";
@@ -24,6 +25,8 @@ export type PptxSlideInput = {
   notes?: string;
   /** Transición OOXML opcional al entrar a esta diapositiva (`none`, `fade`, `push`, `wipe`). */
   transition?: PptxTransition;
+  /** Zonas clicables opcionales (en píxeles con origen arriba-izquierda) convertidas a hipervínculos OOXML. */
+  links?: readonly PdfLinkAnnotation[];
 };
 
 // 1 pulgada = 914400 EMU; a 96 DPI, 1 px = 9525 EMU exactos.
@@ -191,12 +194,52 @@ function slideTransitionXml(transition: PptxTransition = "none"): string {
   return "";
 }
 
-/** Construye una diapositiva OOXML con la imagen ajustada a la caja `rect` en EMUs. */
+/**
+ * Convierte un rectángulo en píxeles de la lámina (origen arriba-izquierda) a EMUs dentro del área
+ * `rect` efectivamente ocupada por la imagen incrustada en la diapositiva.
+ */
+function toPptxLinkRectEmu(
+  link: PdfLinkAnnotation,
+  slideWidthPx: number,
+  slideHeightPx: number,
+  rect: { x: number; y: number; cx: number; cy: number },
+): { x: number; y: number; cx: number; cy: number } | null {
+  const scaleX = rect.cx / slideWidthPx;
+  const scaleY = rect.cy / slideHeightPx;
+  const x1 = Math.max(0, Math.min(rect.cx, link.x * scaleX));
+  const y1 = Math.max(0, Math.min(rect.cy, link.y * scaleY));
+  const x2 = Math.max(x1, Math.min(rect.cx, (link.x + link.width) * scaleX));
+  const y2 = Math.max(y1, Math.min(rect.cy, (link.y + link.height) * scaleY));
+  const cx = Math.round(x2 - x1);
+  const cy = Math.round(y2 - y1);
+  if (cx < 1 || cy < 1) return null;
+  return { x: Math.round(rect.x + x1), y: Math.round(rect.y + y1), cx, cy };
+}
+
+/** Genera una forma transparente clicable OOXML (`<p:sp>`) con hipervínculo externo. */
+function hyperlinkShapeXml(
+  shapeId: number,
+  relId: string,
+  url: string,
+  box: { x: number; y: number; cx: number; cy: number },
+  linkNumber: number,
+): string {
+  const safeUrl = escapeXml(url);
+  return `<p:sp>` +
+    `<p:nvSpPr><p:cNvPr id="${shapeId}" name="Enlace ${linkNumber}" descr="${safeUrl}">` +
+    `<a:hlinkClick r:id="${relId}"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="${box.x}" y="${box.y}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>` +
+    `</p:sp>`;
+}
+
+/** Construye una diapositiva OOXML con la imagen ajustada a la caja `rect` y enlaces clicables opcionales. */
 function slideXml(
   imageRelId: string,
   title: string,
   rect: { x: number; y: number; cx: number; cy: number },
   transition: PptxTransition = "none",
+  linkShapesXml = "",
 ): string {
   const safeTitle = escapeXml(title);
   // Según ECMA-376, <p:transition> va justo después de <p:clrMapOvr>.
@@ -214,6 +257,7 @@ function slideXml(
     `<p:spPr><a:xfrm><a:off x="${rect.x}" y="${rect.y}"/><a:ext cx="${rect.cx}" cy="${rect.cy}"/></a:xfrm>` +
     `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
     `</p:pic>` +
+    linkShapesXml +
     `</p:spTree>` +
     `</p:cSld>` +
     `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
@@ -238,6 +282,7 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
   const noteSlideIndexes = normalizedNotes
     .map((text, idx) => (text !== undefined ? idx + 1 : 0))
     .filter((index) => index > 0);
+  const hasAnyLinks = slides.some((slide) => (slide.links?.length ?? 0) > 0 && slide.links!.some((l) => safePdfLinkUrl(l.url) !== null));
   const nowIso = new Date().toISOString();
   const safeTitle = escapeXml(title.trim() || "Presentación Qroma");
 
@@ -268,7 +313,7 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
       `<Application>Qroma Studio</Application><Slides>${slides.length}</Slides>` +
       `<PresentationFormat>Custom</PresentationFormat><ScaleCrop>false</ScaleCrop>` +
       `<LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc>` +
-      `<HyperlinksChanged>false</HyperlinksChanged><AppVersion>1.0000</AppVersion>` +
+      `<HyperlinksChanged>${hasAnyLinks ? "true" : "false"}</HyperlinksChanged><AppVersion>1.0000</AppVersion>` +
       `</Properties>`,
     ),
     "ppt/presProps.xml": strToU8(
@@ -356,18 +401,35 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
     slideIds.push(`<p:sldId id="${255 + index}" r:id="${relId}"/>`);
 
     files[`ppt/media/${mediaName}`] = slide.image;
-    files[`ppt/slides/slide${index}.xml`] = strToU8(
-      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect, slide.transition ?? "none"),
-    );
     const noteRel = notesText !== undefined
       ? `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${index}.xml"/>`
       : "";
+    // Agrega hipervínculos externos después de rId3 para no chocar con layout (rId1), imagen (rId2) ni notas (rId3).
+    let nextLinkIndex = 1;
+    const linkShapes: string[] = [];
+    const linkRels: string[] = [];
+    for (const rawLink of slide.links ?? []) {
+      const safeUrl = safePdfLinkUrl(rawLink.url);
+      if (!safeUrl) continue;
+      const box = toPptxLinkRectEmu(rawLink, slide.width, slide.height, rect);
+      if (!box) continue;
+      const linkRelId = `rId${3 + nextLinkIndex}`;
+      linkRels.push(
+        `<Relationship Id="${linkRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXml(safeUrl)}" TargetMode="External"/>`,
+      );
+      linkShapes.push(hyperlinkShapeXml(2 + nextLinkIndex, linkRelId, safeUrl, box, nextLinkIndex));
+      nextLinkIndex += 1;
+    }
+    files[`ppt/slides/slide${index}.xml`] = strToU8(
+      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect, slide.transition ?? "none", linkShapes.join("")),
+    );
     files[`ppt/slides/_rels/slide${index}.xml.rels`] = strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
       `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>` +
       `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${mediaName}"/>` +
       noteRel +
+      linkRels.join("") +
       `</Relationships>`,
     );
     if (notesText !== undefined) {

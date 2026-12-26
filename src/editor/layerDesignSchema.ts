@@ -34,6 +34,7 @@ import { progressBarLimits } from "./progressBarGeometry";
 import { qrDotStyles, qrLogoFits, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { pictogramShapes } from "./pictogramChartGeometry";
 import { chartScales } from "./chartScale";
+import { chartSeriesSchema } from "./multiSeriesChart";
 import { stackedRowsSchema } from "./stackedBarRows";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
@@ -179,6 +180,9 @@ export const layerDesignSchema = z.strictObject({
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems)
     .describe("Serie de 2 a 12 valores numéricos (>= 0) para gráficas paramétricas barChart, sparkline y donutChart.")
+    .optional(),
+  chartSeries: chartSeriesSchema
+    .describe("Series múltiples absolutas (2 a 6 objetos { label, values, color? }) para groupedBar y multiLine.")
     .optional(),
   chartColors: z.array(hex)
     .min(1)

@@ -61,6 +61,7 @@ export async function exportDocumentsToPptx(
   for (let i = 0; i < docs.length; i += 1) {
     const doc = docs[i];
     const blob = await renderExportImage(doc, format, quality);
+    const links = extractDocumentPdfLinks(doc);
     slides.push({
       image: new Uint8Array(await blob.arrayBuffer()),
       format,
@@ -68,6 +69,7 @@ export async function exportDocumentsToPptx(
       height: doc.height,
       name: doc.name,
       ...(doc.notes && { notes: doc.notes }),
+      ...(links.length && { links }),
       ...(transition !== "none" && { transition }),
     });
     options.onProgress?.(i + 1, docs.length);

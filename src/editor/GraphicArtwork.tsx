@@ -27,6 +27,8 @@ import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
+import { MultiSeriesArtwork } from "./MultiSeriesArtwork";
+import { isMultiSeriesStyle } from "./multiSeriesChart";
 import { StackedBarArtwork } from "./StackedBarArtwork";
 import { isStackedBarStyle } from "./stackedBarGeometry";
 import { TableArtwork } from "./TableArtwork";
@@ -234,6 +236,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
   if (isTableStyle(style)) return <TableArtwork item={item} />;
   if (isStackedBarStyle(style)) return <StackedBarArtwork item={item} />;
+  if (isMultiSeriesStyle(style)) return <MultiSeriesArtwork item={item} />;
   if (isPictogramChartStyle(style)) return <PictogramChartArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {

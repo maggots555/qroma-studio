@@ -132,7 +132,30 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartFontSize: chartFontRange,
       trackColor: "pistas/guías (#rrggbb)",
     },
-    note: "chartShowLegend solo se admite en donutChart y stackedBar.",
+    note: "chartShowLegend solo se admite en donutChart, stackedBar, groupedBar y multiLine.",
+  },
+  groupedBar: {
+    fields: {
+      chartSeries: "Array<{ label (máx. 24 car.), values: number[] (2..12), color?: #rrggbb }> (2..6 series comparativas)",
+      chartLabels: chartLabelRange,
+      chartScale: "linear | log (log10(1+x))",
+      chartFormat: chartFormatValues,
+      chartDecimals: `int? (${chartDecimalsLimits.min}..${chartDecimalsLimits.max})`,
+      chartPrefix: affixRange,
+      chartSuffix: affixRange,
+      chartShowValues: "boolean?",
+      chartShowGrid: "boolean?",
+      chartShowGridLabels: "boolean?",
+      chartShowLegend: "boolean? (defecto true)",
+      chartRefValue: chartRefValueRange,
+      chartRefLabel: refLabelRange,
+      chartRefColor: "#rrggbb?",
+      frameCut: frameCutRange,
+      chartLabelColor: "#rrggbb?",
+      chartLegendColor: "#rrggbb?",
+      chartFontSize: chartFontRange,
+      trackColor: "guías y base (#rrggbb)",
+    },
   },
   sparkline: {
     fields: {
@@ -161,7 +184,30 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartFontSize: chartFontRange,
       trackColor: "guías (#rrggbb)",
     },
-    note: "chartShowLegend solo se admite en donutChart y stackedBar.",
+    note: "chartShowLegend solo se admite en donutChart, stackedBar, groupedBar y multiLine.",
+  },
+  multiLine: {
+    fields: {
+      chartSeries: "Array<{ label (máx. 24 car.), values: number[] (2..12), color?: #rrggbb }> (2..6 series comparativas)",
+      chartLabels: chartLabelRange,
+      chartXValues: "number[]? (misma longitud, estrictamente crecientes)",
+      chartScale: "linear | log (log10(1+x))",
+      chartFormat: chartFormatValues,
+      chartDecimals: `int? (${chartDecimalsLimits.min}..${chartDecimalsLimits.max})`,
+      chartShowGrid: "boolean?",
+      chartShowGridLabels: "boolean?",
+      chartShowLegend: "boolean? (defecto true)",
+      chartShowDots: "boolean?",
+      chartSmooth: "boolean?",
+      stroke: strokeRange,
+      chartRefValue: chartRefValueRange,
+      chartRefLabel: refLabelRange,
+      chartRefColor: "#rrggbb?",
+      chartLabelColor: "#rrggbb?",
+      chartLegendColor: "#rrggbb?",
+      chartFontSize: chartFontRange,
+      trackColor: "guías (#rrggbb)",
+    },
   },
   donutChart: {
     fields: {
@@ -212,7 +258,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartLegendColor: "#rrggbb?",
       trackColor: "íconos inactivos (#rrggbb)",
     },
-    note: "No acepta chartShowLegend (solo donutChart y stackedBar).",
+    note: "No acepta chartShowLegend (solo donutChart, stackedBar, groupedBar y multiLine).",
   },
   qrCode: {
     fields: {
@@ -255,7 +301,7 @@ export function compactDesignSubSchemas() {
     chartRules: {
       valuesCount: chartSeriesRange,
       labelMaxLength: chartLabelMaxLength,
-      chartShowLegendOn: "donutChart | stackedBar",
+      chartShowLegendOn: "donutChart | stackedBar | groupedBar | multiLine",
       cornerRadiusMaxPx: cornerRadiusLimits.max,
     },
   };

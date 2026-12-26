@@ -511,9 +511,9 @@ export async function writeSeriesComposition(
       }
       if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
       const deckPaths = {};
-      const pdfLinks = wantsDeck && (deckFormat === "pdf" || deckFormat === "ambos")
-        ? deckSlides.reduce((sum, s) => sum + (s.links?.length ?? 0), 0)
-        : 0;
+      const totalLinks = deckSlides.reduce((sum, s) => sum + (s.links?.length ?? 0), 0);
+      const pdfLinks = wantsDeck && (deckFormat === "pdf" || deckFormat === "ambos") ? totalLinks : 0;
+      const pptxLinks = wantsDeck && (deckFormat === "pptx" || deckFormat === "ambos") ? totalLinks : 0;
       if (wantsDeck) {
         const formats = deckFormat === "ambos" ? ["pdf", "pptx"] : [deckFormat];
         const seriesTitle = expanded[0]?.series?.name ?? "Serie";
@@ -559,7 +559,7 @@ export async function writeSeriesComposition(
         count: slides.length,
         slides,
         ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks } : {}),
-        ...(deckPaths.pptx ? { pptx: deckPaths.pptx } : {}),
+        ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks } : {}),
         ...(update ? { updated: true } : {}),
       };
     }, { archive: opened, images });

@@ -232,8 +232,7 @@ export function ExportDeckDialog({
 
         <p className="export-deck-note">
           Cada lámina se inserta como imagen a página completa para conservar fuentes, degradados,
-          sombras y efectos exactamente igual que en el lienzo.
-          {format === "pdf" && " Los códigos QR y URLs explícitas quedan clicables en el PDF."}
+          sombras y efectos exactamente igual que en el lienzo. Los códigos QR y URLs explícitas quedan clicables en PDF y PowerPoint.
           {speakingTime.words > 0 && ` Tiempo estimado de charla: ~${speakingTime.formatted} (${speakingTime.words} pal. en ${speakingTime.slidesWithNotes}/${speakingTime.totalSlides} láminas).`}
         </p>
 

@@ -19,6 +19,7 @@ import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { normalizeChartScaleValue } from "./chartScale";
+import { chartSeriesValidationError, isMultiSeriesStyle } from "./multiSeriesChart";
 import { hasValidSparklineXValues } from "./sparklineScale";
 import { chartLimits } from "./chartLimits";
 export { chartLimits };
@@ -60,8 +61,8 @@ export function isDonutChartStyle(style: string): style is "donutChart" {
 }
 
 /** Comprueba si el estilo es una gráfica paramétrica con datos reales. */
-export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" {
-  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart";
+export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" | "groupedBar" | "multiLine" {
+  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart" || isMultiSeriesStyle(style);
 }
 
 /** Devuelve los valores efectivos de la gráfica, recurriendo al ejemplo por defecto si aún no se fijaron. */
@@ -274,8 +275,13 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
   if (item.kind !== "graphic" || item.assetId || !isChartStyle(item.style)) {
     ctx.addIssue({
       code: "custom", path: ["layers", index, "design", chartField],
-      message: "Usa los ajustes de datos de gráfica solo en barChart, sparkline, donutChart, stackedBar o pictogramChart sin imagen",
+      message: "Usa los ajustes de datos de gráfica solo en barChart, groupedBar, sparkline, multiLine, donutChart, stackedBar o pictogramChart sin imagen",
     });
+    return;
+  }
+  const seriesError = chartSeriesValidationError(item.style, design.chartSeries);
+  if (seriesError) {
+    ctx.addIssue({ code: "custom", path: ["layers", index, "design", "chartSeries"], message: seriesError });
     return;
   }
   const extendedError = extendedChartFieldError(item.style, design);
@@ -284,7 +290,9 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
     return;
   }
   if (design.chartXValues !== undefined) {
-    const values = effectiveChartValues(item);
+    const values = item.style === "multiLine" && design.chartSeries?.length
+      ? design.chartSeries[0].values
+      : effectiveChartValues(item);
     if (!hasValidSparklineXValues(values, design.chartXValues)) {
       ctx.addIssue({
         code: "custom", path: ["layers", index, "design", "chartXValues"],

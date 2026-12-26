@@ -190,7 +190,7 @@ test("tableGeometry aplica autoRowHeight y verticalAlign y documentSchema acepta
   assert.ok(designSubSchemaOf("stackedBar")?.fields.chartShowLegend);
   assert.ok(designSubSchemaOf("table")?.fields.autoRowHeight);
   assert.ok(designSubSchemaOf("table")?.fields.verticalAlign);
-  assert.equal(compactDesignSubSchemas().chartRules.chartShowLegendOn, "donutChart | stackedBar");
+  assert.equal(compactDesignSubSchemas().chartRules.chartShowLegendOn, "donutChart | stackedBar | groupedBar | multiLine");
 });
 
 test("tableWarnings detecta recorte vertical por saltos \\n y tableBadgePillY sigue verticalAlign", () => {

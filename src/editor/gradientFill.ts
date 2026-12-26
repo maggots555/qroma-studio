@@ -214,12 +214,14 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       }
     }
     if (base.chartLegendColor !== undefined && patch.design?.chartLegendColor === undefined
-      && target.style !== "donutChart" && target.style !== "stackedBar" && target.style !== "pictogramChart") {
+      && target.style !== "donutChart" && target.style !== "stackedBar" && target.style !== "pictogramChart"
+      && target.style !== "groupedBar" && target.style !== "multiLine") {
       delete base.chartLegendColor;
       changed = true;
     }
     if (base.chartShowLegend !== undefined && patch.design?.chartShowLegend === undefined
-      && target.style !== "donutChart" && target.style !== "stackedBar") {
+      && target.style !== "donutChart" && target.style !== "stackedBar"
+      && target.style !== "groupedBar" && target.style !== "multiLine") {
       delete base.chartShowLegend;
       changed = true;
     }
@@ -228,8 +230,14 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.stackedRows;
       changed = true;
     }
+    if (base.chartSeries !== undefined && patch.design?.chartSeries === undefined
+      && target.style !== "groupedBar" && target.style !== "multiLine") {
+      delete base.chartSeries;
+      changed = true;
+    }
     if (base.chartScale !== undefined && patch.design?.chartScale === undefined
-      && target.style !== "barChart" && target.style !== "sparkline") {
+      && target.style !== "barChart" && target.style !== "sparkline"
+      && target.style !== "groupedBar" && target.style !== "multiLine") {
       delete base.chartScale;
       changed = true;
     }

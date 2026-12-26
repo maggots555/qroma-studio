@@ -38,6 +38,7 @@ export const defaultChartRefColor = "#dc2626";
 /** Lista única de campos `design.chart*` usados para validar y limpiar al cambiar de estilo. */
 export const chartDesignKeys = [
   "chartValues",
+  "chartSeries",
   "chartColors",
   "chartLabels",
   "chartValueLabels",
@@ -147,6 +148,7 @@ export function hasChartTextAnnotations(
   return Boolean(item.design?.chartShowValues)
     || Boolean(item.design?.chartShowGridLabels)
     || Boolean(item.design?.chartShowPeaks)
+    || Boolean(item.design?.chartRefLabel?.trim())
     || Boolean(item.design?.chartCenterText?.trim())
     || Boolean(item.design?.chartCenterSubtext?.trim())
     || effectiveChartLabels(item) !== null;
@@ -164,8 +166,8 @@ export function extendedChartFieldError(
   const refField = design.chartRefValue !== undefined ? "chartRefValue"
     : design.chartRefLabel !== undefined ? "chartRefLabel"
     : design.chartRefColor !== undefined ? "chartRefColor" : null;
-  if (refField && style !== "barChart" && style !== "sparkline") {
-    return { field: refField, message: "La línea de referencia horizontal solo se admite en barChart y sparkline" };
+  if (refField && style !== "barChart" && style !== "sparkline" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: refField, message: "La línea de referencia horizontal solo se admite en barChart, sparkline, groupedBar y multiLine" };
   }
   if (design.chartOrientation !== undefined && style !== "barChart" && style !== "stackedBar") {
     return { field: "chartOrientation", message: "La orientación solo se admite en barChart y stackedBar" };
@@ -173,27 +175,27 @@ export function extendedChartFieldError(
   if (design.patternFill !== undefined && style !== "barChart") {
     return { field: "patternFill", message: "patternFill solo se admite en gráficas de barras (barChart)" };
   }
-  if (design.chartShowGrid !== undefined && style !== "barChart") {
-    return { field: "chartShowGrid", message: "chartShowGrid solo se admite en gráficas de barras (barChart)" };
+  if (design.chartShowGrid !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: "chartShowGrid", message: "chartShowGrid solo se admite en barChart, groupedBar y multiLine" };
   }
-  if (design.chartShowGridLabels !== undefined && style !== "barChart") {
-    return { field: "chartShowGridLabels", message: "chartShowGridLabels solo se admite en gráficas de barras (barChart)" };
+  if (design.chartShowGridLabels !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: "chartShowGridLabels", message: "chartShowGridLabels solo se admite en barChart, groupedBar y multiLine" };
   }
   if (design.chartShowPeaks !== undefined && style !== "sparkline") {
     return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };
   }
-  if (design.chartXValues !== undefined && style !== "sparkline") {
-    return { field: "chartXValues", message: "chartXValues solo se admite en gráficas de tendencia (sparkline)" };
+  if (design.chartXValues !== undefined && style !== "sparkline" && style !== "multiLine") {
+    return { field: "chartXValues", message: "chartXValues solo se admite en sparkline y multiLine" };
   }
-  if (design.chartShowLegend !== undefined && style !== "donutChart" && style !== "stackedBar") {
-    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en donutChart y stackedBar" };
+  if (design.chartShowLegend !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en donutChart, stackedBar, groupedBar y multiLine" };
   }
   const stackedError = stackedRowsValidationError(style, design.stackedRows);
   if (stackedError) {
     return { field: "stackedRows", message: stackedError };
   }
-  if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart") {
-    return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar y pictogramChart)" };
+  if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar, pictogramChart, groupedBar y multiLine)" };
   }
   if (design.pictogramShape !== undefined && style !== "pictogramChart") {
     return { field: "pictogramShape", message: "pictogramShape solo se admite en gráficas pictóricas (pictogramChart)" };
@@ -207,8 +209,8 @@ export function extendedChartFieldError(
   if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline") {
     return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart y sparkline" };
   }
-  if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline") {
-    return { field: "chartScale", message: "chartScale solo se admite en barChart y sparkline" };
+  if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline" && style !== "groupedBar" && style !== "multiLine") {
+    return { field: "chartScale", message: "chartScale solo se admite en barChart, sparkline, groupedBar y multiLine" };
   }
   return null;
 }

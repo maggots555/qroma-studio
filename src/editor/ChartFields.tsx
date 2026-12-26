@@ -28,6 +28,8 @@ import {
   type PictogramShape,
 } from "./pictogramChartGeometry";
 import { parseSparklineXValuesInput } from "./sparklineScale";
+import { isMultiSeriesStyle } from "./multiSeriesChart";
+import { MultiSeriesFields } from "./MultiSeriesFields";
 import { isStackedBarStyle } from "./stackedBarGeometry";
 import { StackedBarFields } from "./StackedBarFields";
 
@@ -46,6 +48,22 @@ export function ChartFields({
   palette?: PaletteAgreement;
 }) {
   if (!isChartStyle(item.style)) return null;
+  if (isMultiSeriesStyle(item.style)) {
+    return <MultiSeriesFields item={item} change={change} palette={palette} />;
+  }
+  return <SingleSeriesChartFields item={item} change={change} palette={palette} />;
+}
+
+/** Controles del inspector para las gráficas de una sola serie (`barChart`, `sparkline`, `donutChart`, `stackedBar`, `pictogramChart`). */
+function SingleSeriesChartFields({
+  item,
+  change,
+  palette,
+}: {
+  item: LayerData;
+  change: (patch: Partial<LayerData>) => void;
+  palette?: PaletteAgreement;
+}) {
   const design = item.design;
   const values = effectiveChartValues(item);
   const formatted = formatChartValuesInput(values);

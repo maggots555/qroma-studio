@@ -129,6 +129,7 @@ export async function packSeriesDeck(
             height: s.height,
             name: s.name,
             ...(s.notes ? { notes: s.notes } : {}),
+            ...(s.links?.length ? { links: s.links } : {}),
             ...(transition !== "none" ? { transition } : {}),
           };
         }),

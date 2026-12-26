@@ -22,7 +22,9 @@ export const infographicGraphicStyles = [
   "progressBar",
   "ratingStars",
   "barChart",
+  "groupedBar",
   "sparkline",
+  "multiLine",
   "donutChart",
   "stackedBar",
   "pictogramChart",
@@ -157,6 +159,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     // Vista previa representativa para la galería: cinco barras de distinta altura sobre línea base.
     path: "M6 48H22V74H6Z M28 32H44V74H28Z M50 40H66V74H50Z M72 16H88V74H72Z M94 6H110V74H94Z M0 78H120V84H0Z",
   },
+  groupedBar: {
+    name: "Barras agrupadas (series)",
+    group: "Infografía",
+    width: 120,
+    height: 84,
+    // Vista previa para la galería: tres pares de barras comparativas sobre línea base.
+    path: "M6 34H20V74H6Z M22 18H36V74H22Z M46 44H60V74H46Z M62 24H76V74H62Z M86 28H100V74H86Z M102 8H116V74H102Z M0 78H120V84H0Z",
+  },
   sparkline: {
     name: "Gráfica de tendencia (datos)",
     group: "Infografía",
@@ -164,6 +174,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 76,
     // Vista previa representativa para la galería: curva de tendencia con puntos marcados.
     path: "M6 62L32 42L56 50L84 22L112 10L116 18L88 30L58 58L34 50L10 68Z M112 6A6 6 0 1 1 112 18A6 6 0 1 1 112 6Z",
+  },
+  multiLine: {
+    name: "Líneas múltiples (series)",
+    group: "Infografía",
+    width: 120,
+    height: 76,
+    // Vista previa para la galería: dos líneas superpuestas comparando tendencias.
+    path: "M4 60L38 40L72 48L114 14L118 20L74 56L40 48L8 66Z M4 44L40 24L74 30L114 38L112 45L72 37L42 31L8 50Z",
   },
   donutChart: {
     name: "Gráfica de dona (datos)",
