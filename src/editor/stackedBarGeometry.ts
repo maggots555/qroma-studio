@@ -72,11 +72,24 @@ export function stackedBarGeometry(
   const legendFontSize = hasLegend
     ? (baseFont !== undefined ? Math.max(10, Math.min(20, Math.round(baseFont * 0.88))) : Math.max(11, Math.min(18, Math.round(Math.min(w, h) * 0.08))))
     : 0;
+  // Estima primero si cada porcentaje cabe dentro de su segmento para no repetir "(74%)" en la leyenda inferior.
+  const estLegendBand = hasLegend ? legendFontSize * 1.45 + 10 : 0;
+  const estBarAreaH = Math.max(10, h - estLegendBand);
+  const estBarShort = orientation === "horizontal" ? estBarAreaH : Math.max(16, Math.min(w, w * 0.65));
+  const estValueFontSize = baseFont !== undefined
+    ? Math.max(10, Math.min(28, Math.round(baseFont)))
+    : Math.max(11, Math.min(22, Math.round(Math.min(orientation === "horizontal" ? w : estBarShort, orientation === "horizontal" ? estBarShort : estBarAreaH) * 0.36)));
   const legendTexts = hasLegend
-    ? values.map((_, i) => {
+    ? values.map((value, i) => {
       const lbl = labels?.[i]?.trim() ?? "";
       const pctText = `${percents[i]}${percentUnit}`;
-      return lbl ? (showValues ? `${lbl} (${pctText})` : lbl) : pctText;
+      if (!lbl) return pctText;
+      if (!showValues) return lbl;
+      const frac = total > 0 ? value / total : 1 / values.length;
+      const estFits = orientation === "horizontal"
+        ? w * frac >= estValueFontSize * 2.5
+        : estBarAreaH * frac >= estValueFontSize * 1.4;
+      return estFits ? lbl : `${lbl} (${pctText})`;
     })
     : [];
   const legendMeta = hasLegend ? chartLegendLayout(legendTexts, w, legendFontSize, 10) : null;
@@ -131,16 +144,22 @@ export function stackedBarGeometry(
     ? (() => {
       const colW = w / legendMeta.perRow;
       const startY = barAreaH + 8;
-      return segments.map((seg, i) => ({
-        index: seg.index,
-        color: seg.color,
-        text: legendTexts[i] ?? seg.percentText,
-        x: (i % legendMeta.perRow) * colW,
-        y: startY + Math.floor(i / legendMeta.perRow) * legendMeta.rowHeight,
-        swatchSize: legendMeta.swatchSize,
-        textWidth: Math.max(24, colW - legendMeta.swatchSize - 12),
-        fontSize: legendMeta.fontSize,
-      }));
+      return segments.map((seg, i) => {
+        // Garantiza coherencia final entre el porcentaje dibujado dentro de la barra y el texto de la leyenda.
+        const resolvedText = seg.label
+          ? (showValues && !seg.showInlineText ? `${seg.label} (${seg.percentText})` : seg.label)
+          : seg.percentText;
+        return {
+          index: seg.index,
+          color: seg.color,
+          text: resolvedText,
+          x: (i % legendMeta.perRow) * colW,
+          y: startY + Math.floor(i / legendMeta.perRow) * legendMeta.rowHeight,
+          swatchSize: legendMeta.swatchSize,
+          textWidth: Math.max(24, colW - legendMeta.swatchSize - 12),
+          fontSize: legendMeta.fontSize,
+        };
+      });
     })()
     : [];
 

@@ -45,6 +45,23 @@ const minDarkShadeCandidateChroma = 0.03;
 const maxDarkShadeChromaRatio = 0.9;
 // Ángulo máximo de matiz para sombras oscuras: cubre el giro perceptual de ámbar→café oscuro (24°) sin cruzar a rojo (46°).
 const maxDarkShadeHueAngleDeg = 26;
+// Tintes claros de lectura (p. ej. texto secundario #bcc9d2, #a9bac6 o #cbd5e1 sobre fondo oscuro)
+// derivados de un neutro/pizarra oscuro de la paleta (#13202a, #43535e).
+const minLightMutedLightness = 0.65;
+const maxLightMutedLightness = 0.90;
+const minLightMutedLightnessLift = 0.14;
+const maxLightMutedReferenceLightness = 0.55;
+const minLightMutedRefChroma = 0.003;
+const maxLightMutedRefChroma = 0.045;
+const minLightMutedCandidateChroma = 0.002;
+// Tope estricto (0.028) y L <= 0.90 para aceptar pizarras y piedras de lectura (#bcc9d2, #cbd5e1, #d6d3d1)
+// sin confundir pasteles cromáticos de fondo (#dbeafe tiene L=0.932 y C=0.032).
+const maxLightMutedCandidateChroma = 0.028;
+const maxLightMutedChromaRatio = 1.05;
+const maxLightMutedHueAngleDeg = 18;
+// Cuando ambos tonos son prácticamente acromáticos (< 0.012), compara cercanía cromática en vez de ángulo.
+const achromaticHueBypassChroma = 0.012;
+const maxLightMutedChromaDiff = 0.018;
 
 /** Convierte un canal sRGB (0 a 255) a luz lineal (0 a 1). */
 function linearChannel(channel: number): number {
@@ -116,6 +133,31 @@ function isDarkShadeTint(
 }
 
 /**
+ * Indica si `candidate` es un tinte claro apagado de lectura derivado de un neutro o pizarra oscuro
+ * de la paleta (por ejemplo `#bcc9d2`, `#a9bac6` o `#cbd5e1` a partir de `#13202a` o `#43535e`).
+ * Facilita series que alternan láminas claras y oscuras sin exigir colores extra en `palette.colors`,
+ * mientras rechaza grises frente a blancos puros (`referenceChroma === 0`) y tintes cromáticos.
+ */
+function isLightMutedTint(
+  candidate: OkLab,
+  reference: OkLab,
+  candidateChroma: number,
+  referenceChroma: number,
+): boolean {
+  if (candidate.L < minLightMutedLightness || candidate.L > maxLightMutedLightness) return false;
+  if (candidate.L <= reference.L + minLightMutedLightnessLift) return false;
+  if (reference.L > maxLightMutedReferenceLightness) return false;
+  if (referenceChroma < minLightMutedRefChroma || referenceChroma > maxLightMutedRefChroma) return false;
+  if (candidateChroma < minLightMutedCandidateChroma || candidateChroma > maxLightMutedCandidateChroma) return false;
+  if (candidateChroma > referenceChroma * maxLightMutedChromaRatio) return false;
+  // En tonos casi acromáticos (p. ej. piedra #d6d3d1 frente a #292524), el ángulo de matiz es inestable.
+  if (candidateChroma < achromaticHueBypassChroma || referenceChroma < achromaticHueBypassChroma) {
+    return Math.hypot(candidate.a - reference.a, candidate.b - reference.b) <= maxLightMutedChromaDiff;
+  }
+  return hueAngleDegrees(candidate, reference, candidateChroma, referenceChroma) <= maxLightMutedHueAngleDeg;
+}
+
+/**
  * Indica si `color` coincide con `allowed` de forma exacta, como tinte/sombra cercano,
  * como tinte pastel claro o como sombra oscura semántica derivada de la misma familia perceptual.
  * Ambos parámetros son cadenas hexadecimales `#rrggbb`.
@@ -135,6 +177,9 @@ export function matchesPaletteColor(color: string, allowed: string): boolean {
 
   // Acepta sombras oscuras semánticas (p. ej. insignias #0f3d2e, #065f46, #92400e, #991b1b) derivadas del color base.
   if (isDarkShadeTint(candidate, reference, candidateChroma, referenceChroma)) return true;
+
+  // Acepta tintes claros de lectura (p. ej. #bcc9d2 sobre fondo oscuro) derivados de un pizarra/neutro oscuro de la paleta.
+  if (isLightMutedTint(candidate, reference, candidateChroma, referenceChroma)) return true;
 
   // Rechaza saltos grandes de claridad en tonos no pastel (p. ej. café oscuro frente a crema, o marino frente a blanco).
   if (Math.abs(candidate.L - reference.L) > maxTintLightnessDiff) return false;

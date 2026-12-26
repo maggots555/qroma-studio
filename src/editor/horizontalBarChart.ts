@@ -5,8 +5,8 @@ import {
   chartValueFormatOptions,
   defaultChartRefColor,
   effectiveChartLabels,
-  formatChartValue,
   resolveChartItemSolidColor,
+  resolveChartValueText,
 } from "./chartExtras";
 import { measureChartTextWidth } from "./chartRefLabel";
 import { defaultBarChartCut, defaultChartTrackColor, effectiveChartValues, isBarChartStyle } from "./chartGeometry";
@@ -134,7 +134,9 @@ export function horizontalBarChartGeometry(
       : Math.max(10, Math.min(20, Math.round(Math.min(barHeight * 0.54, w * 0.044)))))
     : 0;
 
-  const formattedValues = showValues ? values.map((v) => formatChartValue(v, valueFormat, valueFormatOpts)) : [];
+  const formattedValues = showValues
+    ? values.map((v, i) => resolveChartValueText(i, v, valueFormat, valueFormatOpts, item.design?.chartValueLabels))
+    : [];
   const labelTexts = hasLabels ? values.map((_, i) => labels?.[i]?.trim() ?? "") : [];
 
   // Reserva ancho para las etiquetas de categoría a la izquierda (máx. 38 % de la caja).

@@ -271,7 +271,7 @@ test("Paquete 2 · stackedBar suma 100 %, soporta orientaciones y pictogramChart
     width: 220,
     height: 300,
     color: "#1b8a7e",
-    design: { chartValues: [50, 30, 20], chartLabels: ["A", "B", "C"], chartOrientation: "vertical", chartShowValues: true },
+    design: { chartValues: [50, 30, 20], chartLabels: ["Sector A", "Sector B", "Sector C"], chartOrientation: "vertical", chartShowValues: true },
   }));
   const distinctYs = new Set(narrowSb.legendItems.map((entry) => entry.y));
   assert.ok(distinctYs.size >= 2);

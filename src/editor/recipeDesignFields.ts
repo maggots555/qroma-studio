@@ -72,7 +72,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartColors", "chartLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "timelineLayout", "timelineNumbered", "tableData",
+  "chartValues", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "timelineLayout", "timelineNumbered", "tableData",
   "accentBarSide", "accentBarWidth", "accentBarColor", "accentBarEndColor",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
@@ -224,11 +224,13 @@ export function foldDesignFields(set: Record<string, unknown>) {
       if (Number.isFinite(parsed)) design[numKey] = parsed;
     }
   }
-  // Acepta chartLabels como cadena separada por comas (p. ej. "Ene, Feb, Mar").
-  if (typeof design.chartLabels === "string") {
-    const parsedLabels = parseChartLabelsInput(design.chartLabels);
-    if ("labels" in parsedLabels && parsedLabels.labels.length > 0) {
-      design.chartLabels = parsedLabels.labels;
+  // Acepta chartLabels y chartValueLabels como cadena separada por comas (p. ej. "Ene, Feb, Mar" o "75 años, 2 meses").
+  for (const labelKey of ["chartLabels", "chartValueLabels"] as const) {
+    if (typeof design[labelKey] === "string") {
+      const parsedLabels = parseChartLabelsInput(design[labelKey] as string);
+      if ("labels" in parsedLabels && parsedLabels.labels.length > 0) {
+        design[labelKey] = parsedLabels.labels;
+      }
     }
   }
   // Normaliza photoVignette si llegó como texto numérico o porcentaje (2..100 -> 0..1).

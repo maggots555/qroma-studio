@@ -332,6 +332,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
       highlightColor: geo.highlightColor,
       format: item.design?.chartFormat ?? "number",
       formatOptions: chartValueFormatOptions(item.design),
+      customValueLabels: item.design?.chartValueLabels,
       customFontSize: item.design?.chartFontSize,
       fontFamily,
     })

@@ -1,4 +1,4 @@
-import { contrastInkOnHex, formatChartValue, type ChartValueFormatOptions, type ChartFormat } from "./chartExtras";
+import { contrastInkOnHex, resolveChartValueText, type ChartValueFormatOptions, type ChartFormat } from "./chartExtras";
 import { measureChartTextWidth } from "./chartRefLabel";
 import type { SparklinePoint } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
@@ -41,6 +41,7 @@ export type SparklinePeakInput = {
   highlightColor?: string;
   format: ChartFormat;
   formatOptions: ChartValueFormatOptions;
+  customValueLabels?: readonly string[];
   customFontSize?: number;
   fontFamily?: string;
 };
@@ -86,7 +87,7 @@ export function sparklinePeakCallouts(input: SparklinePeakInput): SparklinePeakC
   /** Construye una sola pastilla acotada a los bordes laterales y verticales de la caja. */
   const buildCallout = (index: number, kind: "max" | "min"): SparklinePeakCallout => {
     const pt = points[index];
-    const valueText = formatChartValue(pt.value, format, formatOptions);
+    const valueText = resolveChartValueText(index, pt.value, format, formatOptions, input.customValueLabels);
     const labelPart = pt.label ? `${pt.label} · ` : "";
     const text = `${labelPart}${valueText}`;
     const textW = measureChartTextWidth(text, fontSize, input.fontFamily, true);

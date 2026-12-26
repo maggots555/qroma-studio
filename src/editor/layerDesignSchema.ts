@@ -188,6 +188,11 @@ export const layerDesignSchema = z.strictObject({
     .max(chartLimits.maxItems)
     .describe("Etiquetas cortas opcionales (1 a 12 textos de hasta 24 caracteres) por dato en barChart, donutChart y sparkline.")
     .optional(),
+  chartValueLabels: z.array(z.string().max(chartLabelMaxLength))
+    .min(1)
+    .max(chartLimits.maxItems)
+    .describe("Textos personalizados opcionales (1 a 12 de hasta 24 caracteres, ej. '2 meses') para reemplazar la cifra visible en barChart y sparkline sin cambiar la escala numérica.")
+    .optional(),
   chartShowValues: z.boolean()
     .describe("Muestra los valores numéricos (o porcentajes en donutChart) directamente sobre la gráfica (defecto false).")
     .optional(),

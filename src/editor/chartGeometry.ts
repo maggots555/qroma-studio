@@ -8,8 +8,8 @@ import {
   effectiveChartLabels,
   extendedChartFieldError,
   firstChartDesignField,
-  formatChartValue,
   resolveChartItemSolidColor,
+  resolveChartValueText,
 } from "./chartExtras";
 import {
   buildChartRefLine,
@@ -218,7 +218,9 @@ export function barChartGeometry(
       index, value, x, y, width, height, radius, highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labels?.[index]?.trim() ?? "",
-      valueText: showValues ? formatChartValue(value, valueFormat, valueFormatOpts) : "",
+      valueText: showValues
+        ? resolveChartValueText(index, value, valueFormat, valueFormatOpts, item.design?.chartValueLabels)
+        : "",
       valueY: Math.max(0, y - valueFontSize * 1.32 - 2),
       centerX: plotX + index * (barWidth + gap) + barWidth / 2,
       trackY: topPad, trackHeight: plotHeight,
@@ -348,7 +350,9 @@ export function sparklineGeometry(
   const labelBand = hasLabels ? Math.round(labelFontSize * 1.35) + labelGap : 0;
 
   // Precalcula los textos formateados para dimensionar márgenes laterales reales cuando hay prefijo/sufijo o decimales.
-  const formattedValues = showValues ? values.map((v) => formatChartValue(v, valueFormat, valueFormatOpts)) : [];
+  const formattedValues = showValues
+    ? values.map((v, i) => resolveChartValueText(i, v, valueFormat, valueFormatOpts, item.design?.chartValueLabels))
+    : [];
   const labelTexts = hasLabels ? values.map((_, i) => labels?.[i]?.trim() ?? "") : [];
   const edgeTextHalfWidth = (index: number): number => {
     const valHalf = showValues ? formattedValues[index].length * valueFontSize * 0.31 + 6 : 0;

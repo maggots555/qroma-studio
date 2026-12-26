@@ -40,11 +40,19 @@ export function ChartExtraFields({
   const formattedLabels = formatChartLabelsInput(design?.chartLabels);
   const [labelsDraft, setLabelsDraft] = useState(formattedLabels);
   const [labelsError, setLabelsError] = useState<string | null>(null);
+  const formattedValueLabels = formatChartLabelsInput(design?.chartValueLabels);
+  const [valueLabelsDraft, setValueLabelsDraft] = useState(formattedValueLabels);
+  const [valueLabelsError, setValueLabelsError] = useState<string | null>(null);
 
   useEffect(() => {
     setLabelsDraft(formattedLabels);
     setLabelsError(null);
   }, [item.id, formattedLabels]);
+
+  useEffect(() => {
+    setValueLabelsDraft(formattedValueLabels);
+    setValueLabelsError(null);
+  }, [item.id, formattedValueLabels]);
 
   const seriesColors = customChartColors(item);
   const usesCustomColors = seriesColors !== null;
@@ -215,6 +223,32 @@ export function ChartExtraFields({
                   />
                 </label>
               </div>
+              <label>
+                Textos de valor (opcional)
+                <input
+                  type="text"
+                  aria-label="Textos de valor personalizados"
+                  value={valueLabelsDraft}
+                  placeholder="75 años, 16 años, 7 años, 2 meses"
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setValueLabelsDraft(next);
+                    const parsed = parseChartLabelsInput(next);
+                    if ("error" in parsed) {
+                      setValueLabelsError(parsed.error);
+                      return;
+                    }
+                    setValueLabelsError(null);
+                    const { chartValueLabels: _drop, ...rest } = design ?? {};
+                    change({
+                      design: parsed.labels.length
+                        ? { ...rest, chartValueLabels: parsed.labels }
+                        : (Object.keys(rest).length ? rest : undefined),
+                    });
+                  }}
+                />
+              </label>
+              {valueLabelsError && <p className="field-error" role="alert">{valueLabelsError}</p>}
             </>
           )}
           <label className="check">

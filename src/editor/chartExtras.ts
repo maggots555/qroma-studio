@@ -39,6 +39,7 @@ export const chartDesignKeys = [
   "chartValues",
   "chartColors",
   "chartLabels",
+  "chartValueLabels",
   "chartShowValues",
   "chartShowGrid",
   "chartShowGridLabels",
@@ -195,6 +196,9 @@ export function extendedChartFieldError(
   }
   if (design.chartCenterSubtext !== undefined && style !== "donutChart") {
     return { field: "chartCenterSubtext", message: "chartCenterSubtext solo se admite en gráficas de dona (donutChart)" };
+  }
+  if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline") {
+    return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart y sparkline" };
   }
   return null;
 }
@@ -400,4 +404,20 @@ export function seedChartColorsForSeries(
   // Paleta inicial variada y armónica partiendo del color principal y el color destacado de la gráfica.
   const presets = [baseColor, endColor, "#22c55e", "#f59e0b", "#a855f7", "#ec4899"];
   return Array.from({ length: safeCount }, (_, index) => presets[index % presets.length]);
+}
+
+/**
+ * Devuelve el texto visible del valor para una barra o nodo (`index`).
+ * Si `customLabels[index]` trae texto no vacío (p. ej. `"2 meses"`), se usa en lugar del número
+ * formateado sin alterar la escala numérica real de `chartValues`.
+ */
+export function resolveChartValueText(
+  index: number,
+  value: number,
+  format: ChartFormat,
+  options: ChartValueFormatOptions,
+  customLabels?: readonly string[],
+): string {
+  const override = customLabels?.[index]?.trim();
+  return override ? override : formatChartValue(value, format, options);
 }
