@@ -26,6 +26,7 @@ import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard }
 import { renderContactSheet, renderSeriesContactSheet, renderSeriesStripSheet, type ContactSheetEntry, type SeriesContactEntry } from "./contactSheet";
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
+import { formatLayoutGridSummary, layoutGridForDocument } from "./layoutGrid";
 import { safeAreaForDocument } from "./safeArea";
 import { pack } from "./storage";
 import { photoMetadataOf } from "./garabatoMetadata";
@@ -55,7 +56,8 @@ function formatMeasurementOutput(
   noPalette = false,
 ) {
   const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
-  const full = orderMeasurementReport({ ...report, warnings: visibleWarnings, ...(preview && { preview }) });
+  const layoutGrid = formatLayoutGridSummary(layoutGridForDocument(report));
+  const full = orderMeasurementReport({ ...report, layoutGrid, warnings: visibleWarnings, ...(preview && { preview }) });
   if (warningsOnly) return warningsOnlyMeasurementReport(full);
   return compact ? compactMeasurementReport(full) : full;
 }

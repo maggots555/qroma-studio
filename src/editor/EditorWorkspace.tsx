@@ -1,9 +1,10 @@
-import { useRef, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 import {
-  ChevronRight, CopyPlus, FileDown, Grid2x2, Layers3, Magnet, Maximize, Minus, Plus, Redo2, Scan, SquareDashed, Undo2,
+  ChevronRight, Columns3, CopyPlus, FileDown, Grid2x2, Layers3, Magnet, Maximize, Minus, Plus, Redo2, Scan, SquareDashed, Undo2,
 } from "lucide-react";
 import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
+import { layoutGridForDocument } from "./layoutGrid";
 import type { TemplateDocument } from "./model";
 import { Scene } from "./Scene";
 import { canvasHorizontalSpacing, type useCanvasZoom } from "./useCanvasZoom";
@@ -50,6 +51,8 @@ export function EditorWorkspace({
   const piece = doc.type === "piece";
   const { viewport, canvas, scale, fitted, stepZoom, fitCanvas } = zoom;
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [showColumnsGrid, setShowColumnsGrid] = useState(false);
+  const layoutGrid = showColumnsGrid ? layoutGridForDocument(doc) : undefined;
 
   /** Empieza a desplazar la vista con la mano y registra el punto de partida en píxeles de pantalla. */
   function beginPan(event: PointerEvent<HTMLDivElement>) {
@@ -170,6 +173,7 @@ export function EditorWorkspace({
                 {...scene}
                 snapGuides={snapGuides}
                 safeArea={showSafeArea ? safeArea : undefined}
+                layoutGrid={layoutGrid}
               />
               {aiWorking && <AiCanvasMotion phase={aiPhase} />}
             </div>
@@ -222,6 +226,9 @@ export function EditorWorkspace({
               <SquareDashed />
             </IconBtn>
           )}
+          <IconBtn title="Rejilla de 12 columnas" active={showColumnsGrid} onClick={() => setShowColumnsGrid(!showColumnsGrid)}>
+            <Columns3 />
+          </IconBtn>
         </div>
       </div>
     </section>

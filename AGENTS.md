@@ -173,12 +173,12 @@ Una corrección de un bug dentro de una función que ya existe puede quedarse ah
 
 | Archivo | Líneas (última revisión) | Qué no se le agrega | A dónde sale lo siguiente |
 | --- | --- | --- | --- |
-| `Editor.tsx` | 1426 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`LocalSaveBadge.tsx`, `GithubRepoLink.tsx`, `useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
+| `Editor.tsx` | 1406 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`LocalSaveBadge.tsx`, `GithubRepoLink.tsx`, `useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
 | `studio.css` | 1562 | El estilo de una sección que ya tiene componente | Un `.css` junto a ese componente, importado por él |
-| `Scene.tsx` | 616 | Otro gesto o adorno del lienzo | Un hermano del lienzo |
-| `recipeShape.ts` | 539 | Otra familia de la receta | El módulo de esa familia (`recipeDesignFields.ts`) |
-| `AiChat.tsx` | 483 | Otro panel o proveedor del chat | Un hermano (`AiSettingsDialog.tsx`, `aiProviders.ts`, `aiModels.ts`, `aiAgent.ts`, `pendingResultPlan.ts`) |
-| `Inspector.tsx` | 480 | Otro grupo de propiedades | Un panel hermano (`TypographyFields.tsx`, `BadgeFillFields.tsx`, `BrandColorChoices.tsx`) |
+| `Scene.tsx` | 487 | Otro gesto o adorno del lienzo | Un hermano del lienzo |
+| `recipeShape.ts` | 519 | Otra familia de la receta | El módulo de esa familia (`recipeDesignFields.ts`) |
+| `AiChat.tsx` | 490 | Otro panel o proveedor del chat | Un hermano (`AiSettingsDialog.tsx`, `aiProviders.ts`, `aiModels.ts`, `aiAgent.ts`, `pendingResultPlan.ts`) |
+| `Inspector.tsx` | 462 | Otro grupo de propiedades | Un panel hermano (`TypographyFields.tsx`, `BadgeFillFields.tsx`, `BrandColorChoices.tsx`) |
 
 Los tests no entran en este tope.
 

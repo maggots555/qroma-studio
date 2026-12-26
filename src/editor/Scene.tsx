@@ -33,6 +33,7 @@ import { connectorIsAttached, isConnector } from "./connectors";
 import { download } from "./storage";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { CanvasGuides } from "./CanvasGuides";
+import type { LayoutGrid } from "./layoutGrid";
 import { canvasTextLayout, canvasWordTextLayout, CanvasTextEditor } from "./CanvasTextEditor";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { wordTextNodeName } from "./WordTextArtwork";
@@ -144,6 +145,7 @@ type SceneProps = {
   onEditText?: (id: string, original: string, text: string) => void;
   snapGuides?: boolean;
   safeArea?: SafeArea;
+  layoutGrid?: LayoutGrid;
   stageRef?: React.RefObject<Konva.Stage | null>;
   images?: ReadonlyMap<string, Bitmap>;
   fontsReady?: boolean;
@@ -171,6 +173,7 @@ export function Scene({
   onEditText,
   snapGuides = false,
   safeArea,
+  layoutGrid,
   stageRef,
   images,
   fontsReady = true,
@@ -390,8 +393,8 @@ export function Scene({
             onCommit={(end, point, free) => connectors.commitEnd(connectorSelection, end, point, scale, free)} />
         )}
       </Layer>
-      {(activeGuides || safeArea) && (
-        <CanvasGuides positions={activeGuides} safeArea={safeArea} width={doc.width} height={doc.height} />
+      {(activeGuides || safeArea || layoutGrid) && (
+        <CanvasGuides positions={activeGuides} safeArea={safeArea} layoutGrid={layoutGrid} width={doc.width} height={doc.height} />
       )}
     </Stage>
   );
