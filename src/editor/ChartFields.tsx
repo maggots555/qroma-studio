@@ -17,6 +17,7 @@ import {
 import { chartLegendTextColor, donutCenterSubtextMaxLength, donutCenterTextMaxLength } from "./chartExtras";
 import { defaultGradientEnd, designLimits } from "./designs";
 import { defaultDonutThickness } from "./donutChartGeometry";
+import { chartScaleLabels, chartScales, type ChartScale } from "./chartScale";
 import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
 import type { LayerData, PaletteAgreement } from "./model";
 import {
@@ -108,6 +109,28 @@ export function ChartFields({
         />
       </label>
       {error && <small role="alert">{error}</small>}
+      {(isBar || isSpark) && (
+        <label>
+          Escala
+          <select
+            aria-label="Escala de la gráfica"
+            value={design?.chartScale ?? "linear"}
+            onChange={(event) => {
+              const next = event.target.value as ChartScale;
+              const { chartScale: _drop, ...rest } = design ?? {};
+              change({
+                design: next === "linear"
+                  ? (Object.keys(rest).length ? rest : undefined)
+                  : { ...rest, chartScale: next },
+              });
+            }}
+          >
+            {chartScales.map((opt) => (
+              <option key={opt} value={opt}>{chartScaleLabels[opt]}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <ChartExtraFields item={item} change={change} palette={palette} />
       <label>
         Dato destacado

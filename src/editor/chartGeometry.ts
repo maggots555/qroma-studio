@@ -18,6 +18,7 @@ import {
 import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { normalizeChartScaleValue } from "./chartScale";
 import { hasValidSparklineXValues } from "./sparklineScale";
 import { chartLimits } from "./chartLimits";
 export { chartLimits };
@@ -164,10 +165,11 @@ export function barChartGeometry(
   const valueFormatOpts = chartValueFormatOptions(item.design);
   const fontFamily = item.font ? canvasFont(item.font) : undefined;
   const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
+  const scaleMode = item.design?.chartScale ?? "linear";
   // Reserva un carril izquierdo para los números de escala cuando `chartShowGridLabels` está activo.
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax, format: valueFormat, formatOpts: valueFormatOpts,
-    orientation: "vertical", width: w, height: h, customFontSize, measureWidth,
+    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, measureWidth,
   });
   const plotX = gridAxis.leftPad;
   const plotWidth = Math.max(8, w - plotX);
@@ -198,7 +200,7 @@ export function barChartGeometry(
   const highlightIndex = item.design?.chartHighlightIndex;
 
   const bars: BarChartBar[] = values.map((value, index) => {
-    const ratio = scaleMax > 0 ? value / scaleMax : 0;
+    const ratio = normalizeChartScaleValue(value, 0, scaleMax, scaleMode);
     // Conserva una barra mínima visible (4 px) incluso en valores 0 para no perder su posición en la serie.
     const rawHeight = value <= 0 ? Math.min(plotHeight, 4) : Math.max(6, plotHeight * ratio);
     const height = Math.max(1, rawHeight - strokeWidth);
@@ -223,7 +225,7 @@ export function barChartGeometry(
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
   const refLine: ChartReferenceLine | null = refValue !== undefined
     ? buildChartRefLine({
-      refY: topPad + plotHeight * (1 - Math.max(0, Math.min(1, scaleMax > 0 ? refValue / scaleMax : 0))),
+      refY: topPad + plotHeight * (1 - Math.max(0, Math.min(1, normalizeChartScaleValue(refValue, 0, scaleMax, scaleMode)))),
       refValue, label: item.design?.chartRefLabel?.trim() ?? "", color: item.design?.chartRefColor ?? defaultChartRefColor,
       fontSize: refFontSize, areaX: plotX, areaW: plotWidth, minY: 0, maxY: baselineY - 2, maxHeight: h,
       showValues, valHeight: valueFontSize * 1.2, items: bars,

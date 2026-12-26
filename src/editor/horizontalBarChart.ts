@@ -9,6 +9,7 @@ import {
   resolveChartValueText,
 } from "./chartExtras";
 import { measureChartTextWidth } from "./chartRefLabel";
+import { normalizeChartScaleValue } from "./chartScale";
 import { defaultBarChartCut, defaultChartTrackColor, effectiveChartValues, isBarChartStyle } from "./chartGeometry";
 import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
@@ -105,6 +106,7 @@ export function horizontalBarChartGeometry(
   const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
   const valueFormat = item.design?.chartFormat ?? "number";
   const valueFormatOpts = chartValueFormatOptions(item.design);
+  const scaleMode = item.design?.chartScale ?? "linear";
   // Reserva una banda inferior discreta para los números de escala cuando `chartShowGridLabels` está activo.
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels),
@@ -115,6 +117,7 @@ export function horizontalBarChartGeometry(
     width: w,
     height: h,
     customFontSize,
+    scale: scaleMode,
     measureWidth,
   });
   const topPad = hasRefLabel ? refFontSize + 14 : Math.max(2, Math.round(h * 0.03));
@@ -165,7 +168,7 @@ export function horizontalBarChartGeometry(
   const highlightIndex = item.design?.chartHighlightIndex;
 
   const bars: HorizontalBarItem[] = values.map((value, index) => {
-    const ratio = scaleMax > 0 ? value / scaleMax : 0;
+    const ratio = normalizeChartScaleValue(value, 0, scaleMax, scaleMode);
     // Conserva un mínimo visible (4 px) incluso en valores 0 para no perder su fila en el ranking.
     const rawWidth = value <= 0 ? Math.min(plotWidth, 4) : Math.max(6, plotWidth * ratio);
     const width = Math.max(1, rawWidth - strokeWidth);
@@ -202,7 +205,7 @@ export function horizontalBarChartGeometry(
   const refLabel = item.design?.chartRefLabel?.trim() ?? "";
   let refLine: HorizontalChartRefLine | null = null;
   if (refValue !== undefined) {
-    const refRatio = scaleMax > 0 ? Math.max(0, Math.min(1, refValue / scaleMax)) : 0;
+    const refRatio = Math.max(0, Math.min(1, normalizeChartScaleValue(refValue, 0, scaleMax, scaleMode)));
     const refX = plotX + plotWidth * refRatio;
     const pillWidth = refLabel ? Math.min(plotWidth + valueColumnWidth, Math.max(36, Math.ceil(measureWidth(refLabel, refFontSize, true) + 18))) : 0;
     const pillHeight = refLabel ? refFontSize + 8 : 0;

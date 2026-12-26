@@ -1,7 +1,8 @@
 import { z, ZodError } from "zod";
 import type { AgentArchive } from "./agentArchive";
 import { arcSettings } from "./arcGeometry";
-import { connectorIsAttached, isConnector, patchConnectorStyle, updateConnectorReferences } from "./connectors";
+import { connectorIsAttached, isConnector, updateConnectorReferences } from "./connectors";
+import { patchConnectorStyle } from "./connectorStylePatch";
 import { connectChangeSchema, resolveConnectChange } from "./connectorPorts";
 import { arcNote, ringNote, shapeNotes } from "./shapeNotes";
 import { backgroundDesigns, backgroundPalettes, badgeDesigns, brandDesigns, photoFrames, techDesigns, techDesignOf, techPlacement, textDesigns, textPresets } from "./designs";

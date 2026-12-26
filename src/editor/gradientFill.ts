@@ -228,6 +228,11 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.stackedRows;
       changed = true;
     }
+    if (base.chartScale !== undefined && patch.design?.chartScale === undefined
+      && target.style !== "barChart" && target.style !== "sparkline") {
+      delete base.chartScale;
+      changed = true;
+    }
     if (changed) design = base;
   }
   // Al cambiar de plain a otro estilo o adjuntar imagen, limpia accentBar* para mantener válido el documento.

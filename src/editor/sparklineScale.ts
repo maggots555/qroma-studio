@@ -62,3 +62,39 @@ export function parseSparklineXValuesInput(
   }
   return { xValues: nums };
 }
+
+/**
+ * Decide qué etiquetas del eje X pueden mostrarse sin encimarse cuando `chartXValues` agrupa puntos
+ * muy cerca entre sí (p. ej. `2020` y `2026` en un rango `1900..2026`).
+ * Siempre conserva el primer y el último valor no vacío para anclar los extremos del rango.
+ */
+export function selectVisibleSparklineXLabels(
+  items: readonly { x: number; label: string; width: number }[],
+  minGap = 6,
+): boolean[] {
+  const visible = items.map(() => false);
+  const nonEmpty = items
+    .map((item, index) => ({ ...item, index }))
+    .filter((item) => item.label.trim().length > 0);
+  if (!nonEmpty.length) return visible;
+
+  const first = nonEmpty[0];
+  const last = nonEmpty[nonEmpty.length - 1];
+  visible[first.index] = true;
+  if (last.index === first.index) return visible;
+
+  visible[last.index] = true;
+  let leftBound = first.x + first.width / 2;
+  const rightLimit = last.x - last.width / 2;
+
+  for (let i = 1; i < nonEmpty.length - 1; i += 1) {
+    const item = nonEmpty[i];
+    const itemLeft = item.x - item.width / 2;
+    const itemRight = item.x + item.width / 2;
+    if (itemLeft >= leftBound + minGap && itemRight <= rightLimit - minGap) {
+      visible[item.index] = true;
+      leftBound = itemRight;
+    }
+  }
+  return visible;
+}

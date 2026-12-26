@@ -151,8 +151,8 @@ test("chartValueLabels personaliza el texto visible en barChart vertical y horiz
   // sparklinePeakCallouts respeta customValueLabels cuando chartShowPeaks está activo sin chartShowValues.
   const peaks = sparklinePeakCallouts({
     points: [
-      { index: 0, value: 10, x: 40, y: 120, solidColor: "#147d75", label: "Inicio", valueText: "", valueY: 100, textX: 10, textWidth: 60, highlighted: false },
-      { index: 1, value: 95, x: 260, y: 40, solidColor: "#d94e3b", label: "Final", valueText: "", valueY: 20, textX: 230, textWidth: 60, highlighted: false },
+      { index: 0, value: 10, x: 40, y: 120, solidColor: "#147d75", label: "Inicio", showLabel: true, valueText: "", valueY: 100, textX: 10, textWidth: 60, highlighted: false },
+      { index: 1, value: 95, x: 260, y: 40, solidColor: "#d94e3b", label: "Final", showLabel: true, valueText: "", valueY: 20, textX: 230, textWidth: 60, highlighted: false },
     ],
     boxWidth: 320,
     boxHeight: 160,

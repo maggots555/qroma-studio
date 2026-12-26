@@ -11,8 +11,9 @@ import { blank, copyTemplate, documentSchema, kinds, layer, layerSchema, palette
 import { remapLayerAssetRefs } from "../../src/editor/layerAssetRefs";
 import {
   autoEdgeFraction, connectorBezier, connectorBounds, connectorDashArray, connectorFraction, connectorPathPoints,
-  connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, patchConnectorStyle, scaledConnector,
+  connectorPoints, connectorReportPath, connectorStroke, detachConnectorEnds, scaledConnector,
 } from "../../src/editor/connectors";
+import { patchConnectorStyle } from "../../src/editor/connectorStylePatch";
 import { pointAlongPathFromEnd, trimPolylineFromEnd } from "../../src/editor/connectorRouting";
 import { connectorMagneticSnap, connectorSideOfEndpoint, isInteriorEndpoint, resolveConnectChange } from "../../src/editor/connectorPorts";
 import { movePhotoCrop, photoCropBox } from "../../src/editor/photoCrop";

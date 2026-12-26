@@ -47,6 +47,7 @@ export const chartDesignKeys = [
   "chartLabelColor",
   "chartFontSize",
   "chartFormat",
+  "chartScale",
   "chartPercentSpace",
   "chartDecimals",
   "chartPrefix",
@@ -205,6 +206,9 @@ export function extendedChartFieldError(
   }
   if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline") {
     return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart y sparkline" };
+  }
+  if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline") {
+    return { field: "chartScale", message: "chartScale solo se admite en barChart y sparkline" };
   }
   return null;
 }

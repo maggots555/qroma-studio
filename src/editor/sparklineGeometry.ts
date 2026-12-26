@@ -20,7 +20,8 @@ import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { sparklinePeakBand } from "./sparklinePeaks";
-import { sparklineNormalizedXs } from "./sparklineScale";
+import { normalizeChartScaleValue } from "./chartScale";
+import { selectVisibleSparklineXLabels, sparklineNormalizedXs } from "./sparklineScale";
 
 /**
  * Geometría pura para la gráfica paramétrica de tendencia (`sparkline`).
@@ -40,6 +41,8 @@ export type SparklinePoint = {
   solidColor: string | null;
   /** Etiqueta corta opcional bajo el eje horizontal. */
   label: string;
+  /** False cuando una etiqueta intermedia se oculta para evitar encimarse en `chartXValues`. */
+  showLabel: boolean;
   /** Valor numérico formateado (o texto personalizado de `chartValueLabels`) sobre el nodo. */
   valueText: string;
   /** Coordenada Y recomendada para la etiqueta numérica, despejando pendientes pronunciadas. */
@@ -152,9 +155,10 @@ export function sparklineGeometry(
   const highlightIndex = item.design?.chartHighlightIndex;
 
   const normalizedXs = sparklineNormalizedXs(values, item.design?.chartXValues);
+  const scaleMode = item.design?.chartScale ?? "linear";
   const points: SparklinePoint[] = values.map((value, index) => {
     const nx = normalizedXs[index];
-    const ny = span > 0 ? (value - scaleMin) / span : 0.5;
+    const ny = span > 0 ? normalizeChartScaleValue(value, scaleMin, scaleMax, scaleMode) : 0.5;
     const highlighted = highlightIndex === index;
     const x = padX + nx * plotW;
     const y = padTop + (1 - ny) * plotH;
@@ -165,6 +169,7 @@ export function sparklineGeometry(
       index, value, x, y, highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labelTexts[index] ?? "",
+      showLabel: Boolean(labelTexts[index]),
       valueText: formattedValues[index] ?? "",
       valueY: Math.max(0, y - baseClearance - valueFontSize * 1.28 - 2),
       textX: x - textWidth / 2,
@@ -209,9 +214,22 @@ export function sparklineGeometry(
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
   const fontFamily = item.font ? canvasFont(item.font) : undefined;
   const measureWidth = (text: string, size: number) => measureChartTextWidth(text, size, fontFamily, true);
+  // Cuando hay eje X proporcional, oculta solo etiquetas intermedias que chocarían preservando extremos.
+  if (hasLabels && item.design?.chartXValues?.length && points.length > 2) {
+    const labelVisibility = selectVisibleSparklineXLabels(
+      points.map((pt) => ({
+        x: pt.x,
+        label: pt.label,
+        width: pt.label ? measureChartTextWidth(pt.label, labelFontSize, fontFamily, false) : 0,
+      })),
+    );
+    points.forEach((pt, idx) => {
+      pt.showLabel = labelVisibility[idx];
+    });
+  }
   const refLine: ChartReferenceLine | null = refValue !== undefined
     ? buildChartRefLine({
-      refY: padTop + (1 - Math.max(0, Math.min(1, span > 0 ? (refValue - scaleMin) / span : 0.5))) * plotH,
+      refY: padTop + (1 - Math.max(0, Math.min(1, span > 0 ? normalizeChartScaleValue(refValue, scaleMin, scaleMax, scaleMode) : 0.5))) * plotH,
       refValue,
       label: item.design?.chartRefLabel?.trim() ?? "",
       color: item.design?.chartRefColor ?? defaultChartRefColor,

@@ -163,7 +163,7 @@ export function SparklineArtwork({
       ))}
       {/* Etiquetas cortas centradas bajo cada punto (incluidos el primero y el último). */}
       {geo.hasLabels && geo.points.map((pt) => (
-        pt.label ? (
+        pt.label && pt.showLabel ? (
           <Text
             key={`sp-lbl-${pt.index}`}
             x={pt.textX}

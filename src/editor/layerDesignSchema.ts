@@ -33,6 +33,7 @@ import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflecti
 import { progressBarLimits } from "./progressBarGeometry";
 import { qrDotStyles, qrLogoFits, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { pictogramShapes } from "./pictogramChartGeometry";
+import { chartScales } from "./chartScale";
 import { stackedRowsSchema } from "./stackedBarRows";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
@@ -211,6 +212,9 @@ export const layerDesignSchema = z.strictObject({
     .optional(),
   chartFormat: z.enum(chartFormats)
     .describe("Formato numérico de los valores mostrados en barChart y sparkline: number (defecto), percent (agrega %) o currency (agrega $).")
+    .optional(),
+  chartScale: z.enum(chartScales)
+    .describe("Escala de dibujo en barChart y sparkline: linear (defecto) o log (log10(1+x), útil para órdenes de magnitud).")
     .optional(),
   chartPercentSpace: z.boolean()
     .describe("Cuando se muestran porcentajes (chartFormat percent en barChart/sparkline o porcentajes en donutChart), antepone un espacio inseparable antes de % (ej. '40 %' en estilo editorial español).").optional(),

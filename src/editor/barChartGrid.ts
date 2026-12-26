@@ -1,4 +1,5 @@
 import { formatChartValue, type ChartFormat, type ChartValueFormatOptions } from "./chartExtras";
+import { invertChartScaleValue, type ChartScale } from "./chartScale";
 
 /**
  * Cálculo puro de posiciones y números de escala para las líneas guía (`chartShowGrid` y
@@ -64,14 +65,23 @@ export function barChartGridTicks(
   format: ChartFormat = "number",
   formatOpts?: ChartValueFormatOptions,
   fractions: readonly number[] = defaultBarChartGridFractions,
+  scale: ChartScale = "linear",
 ): BarChartGridTick[] {
   if (!(scaleMax > 0)) return [];
   return fractions
     .filter((f) => f > 0 && f <= 1)
     .map((fraction) => {
-      const value = scaleMax * fraction;
-      // Redondea ligeramente cuando no hay decimales fijos para evitar ruido de coma flotante (ej. 30.000000004).
-      const cleanValue = formatOpts?.decimals !== undefined ? value : Math.round(value * 100) / 100;
+      const value = invertChartScaleValue(fraction, 0, scaleMax, scale);
+      // En escala log10(1+x), ajusta valores a menos de 2 % de una potencia de 10 (9 → 10, 99 → 100, 999 → 1k) para etiquetas limpias.
+      let cleanValue = value;
+      if (formatOpts?.decimals === undefined) {
+        if (scale === "log" && value >= 8) {
+          const power = 10 ** Math.round(Math.log10(value + 1));
+          cleanValue = Math.abs((value + 1) / power - 1) < 0.02 ? power : Math.round(value);
+        } else {
+          cleanValue = Math.round(value * 100) / 100;
+        }
+      }
       return {
         fraction,
         value: cleanValue,
@@ -93,6 +103,7 @@ export function barChartGridAxisReserve(params: {
   width: number;
   height: number;
   customFontSize?: number;
+  scale?: ChartScale;
   measureWidth: (text: string, size: number, bold?: boolean) => number;
 }): BarChartGridAxis {
   if (!params.showLabels || !(params.scaleMax > 0)) {
@@ -100,7 +111,7 @@ export function barChartGridAxisReserve(params: {
   }
   const refSize = params.orientation === "vertical" ? params.height : Math.min(params.width, params.height * 1.4);
   const fontSize = barChartGridLabelFontSize(refSize, params.customFontSize);
-  const ticks = barChartGridTicks(params.scaleMax, params.format, params.formatOpts);
+  const ticks = barChartGridTicks(params.scaleMax, params.format, params.formatOpts, defaultBarChartGridFractions, params.scale ?? "linear");
   if (!ticks.length) {
     return { fontSize: 0, leftPad: 0, bottomBand: 0, ticks: [] };
   }
