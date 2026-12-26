@@ -180,8 +180,8 @@ export function ChartArtwork({ item }: { item: LayerData }) {
                 .map((callout) => {
                   const bar = geo.bars[callout.index];
                   if (!bar) return null;
-                  // Si la cifra está impresa justo arriba de la barra, ancla encima de ella para no tacharla.
-                  const anchorY = geo.showValues && bar.valueText ? Math.max(8, bar.valueY - 4) : bar.y;
+                  // Si la cifra está impresa arriba de la barra, deja aire suficiente para que el círculo marcador (r=5.5) no roce los dígitos.
+                  const anchorY = geo.showValues && bar.valueText ? Math.max(8, bar.valueY - 10) : bar.y;
                   return { callout, x: bar.centerX, y: anchorY, defaultColor: bar.solidColor ?? item.color };
                 })
                 .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
