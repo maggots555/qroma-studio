@@ -246,6 +246,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Índice base cero (0 a 11) de la barra, punto o sector destacado con design.endColor en barChart, sparkline o donutChart.").optional(),
   chartShowLegend: z.boolean()
     .describe("En donutChart, muestra una leyenda horizontal compacta debajo del anillo (oculta etiquetas radiales externas para evitar duplicados).").optional(),
+  chartLegendColor: hex
+    .describe("Color hexadecimal independiente para el texto de la leyenda exterior en donutChart, stackedBar y pictogramChart (hereda chartLabelColor si se omite).").optional(),
   chartXValues: z.array(number)
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems)
@@ -260,12 +262,16 @@ export const layerDesignSchema = z.strictObject({
     .describe("Orientación de una línea de tiempo timeline: horizontal (defecto) o vertical.").optional(),
   timelineLayout: z.enum(timelineLayouts)
     .describe("Disposición en timeline horizontal: single (todos abajo, defecto) o alternate (alterna arriba y abajo para dar doble ancho de lectura).").optional(),
+  timelineNumbered: z.boolean()
+    .describe("En timeline, amplía los nodos circulares y muestra su número de paso (1, 2, 3…) con contraste automático.").optional(),
   accentBarSide: z.enum(accentBarSides)
     .describe("Borde de la franja de acento en tarjetas rectangulares plain sin imagen: top, left, right o bottom.").optional(),
   accentBarWidth: number.min(accentBarLimits.min).max(accentBarLimits.max)
     .describe("Grosor en píxeles (1 a 32, defecto 4) de la franja de acento en tarjetas plain.").optional(),
   accentBarColor: hex
     .describe("Color hexadecimal de la franja de acento en tarjetas plain (hereda badgeBorderColor o ink si se omite).").optional(),
+  accentBarEndColor: hex
+    .describe("Color final hexadecimal opcional para dibujar un degradado lineal a lo largo de la franja de acento en tarjetas plain.").optional(),
   tableData: tableDataSchema
     .describe("Datos y estilo de columna ({ headers, rows, columnWidths?, columnAligns?, zebra?, headerInk? }) para la tabla nativa style \"table\".").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.

@@ -60,6 +60,7 @@ export const chartDesignKeys = [
   "chartCenterText",
   "chartCenterSubtext",
   "chartShowLegend",
+  "chartLegendColor",
   "chartXValues",
   "pictogramShape",
   "patternFill",
@@ -183,6 +184,9 @@ export function extendedChartFieldError(
   if (design.chartShowLegend !== undefined && style !== "donutChart") {
     return { field: "chartShowLegend", message: "chartShowLegend solo se admite en gráficas de dona (donutChart)" };
   }
+  if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart") {
+    return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar y pictogramChart)" };
+  }
   if (design.pictogramShape !== undefined && style !== "pictogramChart") {
     return { field: "pictogramShape", message: "pictogramShape solo se admite en gráficas pictóricas (pictogramChart)" };
   }
@@ -198,6 +202,14 @@ export function extendedChartFieldError(
 /** Devuelve el color efectivo para etiquetas y valores de ejes en `barChart` y `sparkline`. */
 export function chartAxisTextColor(item: Pick<LayerData, "design">): string {
   return item.design?.chartLabelColor ?? defaultChartLabelColor;
+}
+
+/**
+ * Devuelve el color efectivo de la leyenda exterior en `donutChart`, `stackedBar` y `pictogramChart`.
+ * Usa `design.chartLegendColor` si está definido y hereda `chartLabelColor` en caso contrario.
+ */
+export function chartLegendTextColor(item: Pick<LayerData, "design">): string {
+  return item.design?.chartLegendColor ?? chartAxisTextColor(item);
 }
 
 /** Devuelve el nombre del primer campo `chart*` presente en `design`, o `null` si no hay ninguno. */

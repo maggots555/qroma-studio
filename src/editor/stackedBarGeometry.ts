@@ -1,5 +1,6 @@
 import {
   chartAxisTextColor,
+  chartLegendTextColor,
   contrastInkOnHex,
   customChartColors,
   effectiveChartLabels,
@@ -151,6 +152,7 @@ export function stackedBarGeometry(
     radius,
     valueFontSize,
     textColor,
+    legendTextColor: chartLegendTextColor(item),
     segments,
     legendItems,
     strokeWidth: item.design?.badgeBorderWidth ?? 0,

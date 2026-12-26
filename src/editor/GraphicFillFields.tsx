@@ -122,7 +122,7 @@ export function GraphicFillFields({ item, change, palette }: {
             value={design?.accentBarSide ?? ""}
             onChange={(event) => {
               const raw = event.target.value;
-              const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, ...rest } = design ?? {};
+              const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, accentBarEndColor: _e, ...rest } = design ?? {};
               if (!raw) {
                 change({ design: Object.keys(rest).length ? rest : undefined });
                 return;
@@ -134,6 +134,7 @@ export function GraphicFillFields({ item, change, palette }: {
                   accentBarSide: side,
                   accentBarWidth: design?.accentBarWidth ?? defaultAccentBarWidth,
                   ...(design?.accentBarColor ? { accentBarColor: design.accentBarColor } : {}),
+                  ...(design?.accentBarEndColor ? { accentBarEndColor: design.accentBarEndColor } : {}),
                 },
               });
             }}
@@ -167,6 +168,39 @@ export function GraphicFillFields({ item, change, palette }: {
               palette={palette}
               onPick={(accentBarColor) => change({ design: { ...design, accentBarColor } })}
             />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={Boolean(design.accentBarEndColor)}
+                onChange={(event) => {
+                  const { accentBarEndColor: _end, ...rest } = design;
+                  change({
+                    design: event.target.checked
+                      ? { ...rest, accentBarEndColor: palette?.colors[1] ?? "#2dd4bf" }
+                      : (Object.keys(rest).length ? rest : undefined),
+                  });
+                }}
+              />
+              Degradado en franja
+            </label>
+            {design.accentBarEndColor && (
+              <>
+                <label className="color-line">
+                  Color final de franja
+                  <input
+                    type="color"
+                    aria-label="Color final de franja de acento"
+                    value={design.accentBarEndColor}
+                    onChange={(event) => change({ design: { ...design, accentBarEndColor: event.target.value } })}
+                  />
+                </label>
+                <BrandColorChoices
+                  value={design.accentBarEndColor}
+                  palette={palette}
+                  onPick={(accentBarEndColor) => change({ design: { ...design, accentBarEndColor } })}
+                />
+              </>
+            )}
           </>
         )}
       </>

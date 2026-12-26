@@ -201,15 +201,22 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.chartShowPeaks;
       changed = true;
     }
-    if ((base.chartCenterText !== undefined || base.chartCenterSubtext !== undefined) && target.style !== "donutChart") {
-      if (patch.design?.chartCenterText === undefined) {
-        delete base.chartCenterText;
-        changed = true;
+    if (base.chartCenterText !== undefined || base.chartCenterSubtext !== undefined) {
+      if (target.style !== "donutChart") {
+        if (patch.design?.chartCenterText === undefined) {
+          delete base.chartCenterText;
+          changed = true;
+        }
+        if (patch.design?.chartCenterSubtext === undefined) {
+          delete base.chartCenterSubtext;
+          changed = true;
+        }
       }
-      if (patch.design?.chartCenterSubtext === undefined) {
-        delete base.chartCenterSubtext;
-        changed = true;
-      }
+    }
+    if (base.chartLegendColor !== undefined && patch.design?.chartLegendColor === undefined
+      && target.style !== "donutChart" && target.style !== "stackedBar" && target.style !== "pictogramChart") {
+      delete base.chartLegendColor;
+      changed = true;
     }
     if (changed) design = base;
   }
@@ -217,13 +224,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   if (
     (item.design?.accentBarSide !== undefined
       || item.design?.accentBarWidth !== undefined
-      || item.design?.accentBarColor !== undefined)
+      || item.design?.accentBarColor !== undefined
+      || item.design?.accentBarEndColor !== undefined)
     && patch.design?.accentBarSide === undefined
     && patch.design?.accentBarWidth === undefined
     && patch.design?.accentBarColor === undefined
+    && patch.design?.accentBarEndColor === undefined
     && !acceptsCardAccentBar(target)
   ) {
-    const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, ...rest } = design ?? item.design;
+    const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, accentBarEndColor: _e, ...rest } = design ?? item.design;
     design = rest;
   }
   // Al cambiar de plain/table/photoRounded a un estilo que no admite radio fijo en píxeles, limpia cornerRadius.

@@ -3,7 +3,8 @@ import type { LayerData } from "./model";
 
 /**
  * Geometría pura para la franja de acento en un solo borde (`top`, `left`, `right`, `bottom`)
- * de tarjetas rectangulares `plain` sin imagen.
+ * de tarjetas rectangulares `plain` sin imagen, con soporte opcional para degradado lineal
+ * a lo largo de la franja (`design.accentBarEndColor`).
  *
  * Permite diferenciar tarjetas por categoría con un filete limpio de 1 a 32 px recortado
  * automáticamente al radio de esquina (`cornerRadius` / `frameCut`), sin añadir capas extra.
@@ -32,7 +33,7 @@ export function acceptsCardAccentBar(item: Pick<LayerData, "kind" | "assetId" | 
   return item.kind === "graphic" && !item.assetId && item.style === "plain";
 }
 
-/** Caja geométrica y color resuelto para dibujar la franja recortada dentro de la tarjeta. */
+/** Caja geométrica y colores resueltos para dibujar la franja recortada dentro de la tarjeta. */
 export type CardAccentBarGeometry = {
   side: AccentBarSide;
   x: number;
@@ -40,6 +41,8 @@ export type CardAccentBarGeometry = {
   width: number;
   height: number;
   color: string;
+  /** Color final opcional cuando la franja usa degradado lineal a lo largo del borde. */
+  endColor?: string;
 };
 
 /**
@@ -58,23 +61,39 @@ export function cardAccentBarGeometry(
   const rawWidth = item.design?.accentBarWidth ?? defaultAccentBarWidth;
   const thickness = Math.max(1, Math.min(maxThick, rawWidth));
   const color = item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink;
+  const endColor = item.design?.accentBarEndColor;
+  const withEnd = endColor ? { endColor } : {};
 
   if (side === "top") {
-    return { side, x: inset, y: inset, width: rectW, height: thickness, color };
+    return { side, x: inset, y: inset, width: rectW, height: thickness, color, ...withEnd };
   }
   if (side === "bottom") {
-    return { side, x: inset, y: inset + rectH - thickness, width: rectW, height: thickness, color };
+    return { side, x: inset, y: inset + rectH - thickness, width: rectW, height: thickness, color, ...withEnd };
   }
   if (side === "left") {
-    return { side, x: inset, y: inset, width: thickness, height: rectH, color };
+    return { side, x: inset, y: inset, width: thickness, height: rectH, color, ...withEnd };
   }
-  return { side, x: inset + rectW - thickness, y: inset, width: thickness, height: rectH, color };
+  return { side, x: inset + rectW - thickness, y: inset, width: thickness, height: rectH, color, ...withEnd };
 }
 
 /**
- * Valida dentro de `documentSchema` que `accentBarSide`, `accentBarWidth` y `accentBarColor`
- * solo se guarden en rectángulos gráficos `plain` sin imagen, igual que `validateTimelineDesign`
- * y `validateCornerRadius`.
+ * Construye las propiedades de relleno de Konva para una franja de acento: sólido cuando no hay
+ * `endColor`, o degradado lineal a lo largo del borde (`left → right` en `top`/`bottom`,
+ * `top → bottom` en `left`/`right`).
+ */
+export function cardAccentBarFillProps(bar: CardAccentBarGeometry) {
+  if (!bar.endColor) return { fill: bar.color };
+  const horizontal = bar.side === "top" || bar.side === "bottom";
+  return {
+    fillLinearGradientStartPoint: { x: 0, y: 0 },
+    fillLinearGradientEndPoint: horizontal ? { x: bar.width, y: 0 } : { x: 0, y: bar.height },
+    fillLinearGradientColorStops: [0, bar.color, 1, bar.endColor],
+  };
+}
+
+/**
+ * Valida dentro de `documentSchema` que `accentBarSide`, `accentBarWidth`, `accentBarColor` y
+ * `accentBarEndColor` solo se guarden en rectángulos gráficos `plain` sin imagen.
  */
 export function validateCardAccentBar(item: LayerData, index: number, ctx: z.RefinementCtx): void {
   const design = item.design;
@@ -85,13 +104,15 @@ export function validateCardAccentBar(item: LayerData, index: number, ctx: z.Ref
       ? "accentBarWidth"
       : design.accentBarColor !== undefined
         ? "accentBarColor"
-        : null;
+        : design.accentBarEndColor !== undefined
+          ? "accentBarEndColor"
+          : null;
   if (!field) return;
   if (!acceptsCardAccentBar(item)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", field],
-      message: "Usa accentBarSide, accentBarWidth y accentBarColor únicamente en rectángulos gráficos plain sin imagen",
+      message: "Usa accentBarSide, accentBarWidth, accentBarColor y accentBarEndColor únicamente en rectángulos gráficos plain sin imagen",
     });
   }
 }

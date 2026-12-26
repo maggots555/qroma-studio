@@ -81,6 +81,21 @@ export function TimelineFields({
           </select>
         </label>
       )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(design?.timelineNumbered)}
+          onChange={(event) => {
+            const { timelineNumbered: _drop, ...rest } = design ?? {};
+            change({
+              design: event.target.checked
+                ? { ...rest, timelineNumbered: true }
+                : (Object.keys(rest).length ? rest : undefined),
+            });
+          }}
+        />
+        Numerar nodos (1, 2, 3…)
+      </label>
       <label className="color-line">
         Color de línea guía
         <input

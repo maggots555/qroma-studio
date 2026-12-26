@@ -7,6 +7,7 @@ import { serviceResourcePreset } from "./serviceResourcePreset";
 import { comicMemePoster, memePoster, quotePoster } from "./posterPresets";
 import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "./memePresets";
 import { concertPoster, eventInvitation, eventStory } from "./editorialPresets";
+import { presentationCoverPreset, presentationDataPreset, presentationProcessPreset } from "./presentationPresets";
 
 /** Relaciona las fotografías instaladas con sus archivos públicos para la vista y la exportación. */
 export const bundled: Record<string, string> = Object.fromEntries(
@@ -134,5 +135,8 @@ export function presets(): TemplateDocument[] {
     equipmentSalePreset(),
     repairBanner(),
     serviceResourcePreset(),
+    presentationCoverPreset(),
+    presentationDataPreset(),
+    presentationProcessPreset(),
   ];
 }

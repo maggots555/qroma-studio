@@ -109,6 +109,7 @@ export function paintedColors(item: LayerData): string[] {
     }
     if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
       add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.accentBarEndColor);
     }
     // La sombra negra neutra por defecto no representa un color creativo del acuerdo; una sombra tintada sí se vigila.
     if ((item.design?.photoShadowOpacity ?? 0) > 0) {
@@ -147,6 +148,7 @@ export function paintedColors(item: LayerData): string[] {
     }
     if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
       add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.accentBarEndColor);
     }
   } else {
     // Las tramas y patrones tecnológicos pintan con tinta (`ink`); íconos, formas y diagonales pintan con relleno (`color`).
@@ -166,6 +168,9 @@ export function paintedColors(item: LayerData): string[] {
     }
     if (isChartStyle(item.style) && hasChartTextAnnotations(item) && item.design?.chartLabelColor) {
       add(item.design.chartLabelColor);
+    }
+    if ((item.style === "donutChart" || item.style === "stackedBar" || item.style === "pictogramChart") && item.design?.chartLegendColor) {
+      add(item.design.chartLegendColor);
     }
     if (isTimelineStyle(item.style)) {
       if (item.design?.trackColor) add(item.design.trackColor);
@@ -196,6 +201,7 @@ export function paintedColors(item: LayerData): string[] {
     }
     if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
       add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
+      add(item.design?.accentBarEndColor);
     }
     if (isConnector(item) && (item.connector?.outlineWidth ?? 0) > 0) {
       add(item.connector?.outlineColor ?? defaultConnectorOutlineColor);

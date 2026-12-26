@@ -4387,7 +4387,7 @@ test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza ca
     };
     expect(composedData.count).toBe(7);
     const initialFiles = (await readdir(composedData.directory)).sort();
-    expect(initialFiles).toHaveLength(14);
+    expect(initialFiles).toHaveLength(17);
     expect(initialFiles).toContain("04-lamina-4.png");
     expect(initialFiles).toContain("07-lamina-7.qroma");
 

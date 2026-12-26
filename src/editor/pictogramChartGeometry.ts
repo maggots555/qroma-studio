@@ -1,5 +1,6 @@
 import {
   chartAxisTextColor,
+  chartLegendTextColor,
   customChartColors,
   effectiveChartLabels,
   largestRemainderPercents,
@@ -201,5 +202,6 @@ export function pictogramChartGeometry(
     cells,
     legendItems,
     textColor,
+    legendTextColor: chartLegendTextColor(item),
   };
 }

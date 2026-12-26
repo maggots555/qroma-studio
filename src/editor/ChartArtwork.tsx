@@ -303,7 +303,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
                   text={entry.text}
                   fontFamily={fontFamily}
                   fontSize={entry.fontSize}
-                  fill={geo.textColor}
+                  fill={geo.legendTextColor}
                   align="left"
                   wrap="none"
                   ellipsis

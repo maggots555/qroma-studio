@@ -14,7 +14,7 @@ import {
   isSparklineStyle,
   parseChartValuesInput,
 } from "./chartGeometry";
-import { donutCenterSubtextMaxLength, donutCenterTextMaxLength } from "./chartExtras";
+import { chartLegendTextColor, donutCenterSubtextMaxLength, donutCenterTextMaxLength } from "./chartExtras";
 import { defaultGradientEnd, designLimits } from "./designs";
 import { defaultDonutThickness } from "./donutChartGeometry";
 import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
@@ -370,6 +370,24 @@ export function ChartFields({
             />
             Mostrar leyenda
           </label>
+        </>
+      )}
+      {((isDonut && Boolean(design?.chartShowLegend)) || isStacked || isPictogram) && (
+        <>
+          <label className="color-line">
+            Color de leyenda
+            <input
+              type="color"
+              aria-label="Color de leyenda de la gráfica"
+              value={chartLegendTextColor(item)}
+              onChange={(event) => change({ design: { ...design, chartLegendColor: event.target.value } })}
+            />
+          </label>
+          <BrandColorChoices
+            value={chartLegendTextColor(item)}
+            palette={palette}
+            onPick={(chartLegendColor) => change({ design: { ...design, chartLegendColor } })}
+          />
         </>
       )}
       {isSpark && (

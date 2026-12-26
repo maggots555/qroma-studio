@@ -36,8 +36,22 @@ export function TimelineArtwork({ item }: { item: LayerData }) {
             radius={geo.nodeRadius}
             fill={node.color}
             stroke="#ffffff"
-            strokeWidth={Math.max(2, Math.round(geo.nodeRadius * 0.25))}
+            strokeWidth={Math.max(2, Math.round(geo.nodeRadius * (geo.numbered ? 0.16 : 0.25)))}
           />
+          {geo.numbered && (
+            <Text
+              x={node.nodeX - geo.nodeRadius}
+              y={node.nodeY - geo.numberFontSize * 0.52}
+              width={geo.nodeRadius * 2}
+              text={String(node.index + 1)}
+              fontFamily={fontFamily}
+              fontSize={geo.numberFontSize}
+              fontStyle="bold"
+              fill={node.numberColor ?? "#ffffff"}
+              align="center"
+              wrap="none"
+            />
+          )}
           <Text
             x={node.textX}
             y={node.textY}

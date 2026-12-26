@@ -3,7 +3,7 @@ import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
-import { cardAccentBarGeometry } from "./cardAccentBar";
+import { cardAccentBarFillProps, cardAccentBarGeometry } from "./cardAccentBar";
 import { ChartArtwork } from "./ChartArtwork";
 import { isChartStyle } from "./chartGeometry";
 import { DimensionLineArtwork } from "./DimensionLineArtwork";
@@ -136,7 +136,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
           y={accentBar.y}
           width={accentBar.width}
           height={accentBar.height}
-          fill={accentBar.color}
+          {...cardAccentBarFillProps(accentBar)}
         />
       </Group>
     ) : null;

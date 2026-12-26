@@ -2,6 +2,7 @@ import { arcLimits } from "./arcGeometry";
 import { borderDashPattern } from "./badgeBorder";
 import {
   chartAxisTextColor,
+  chartLegendTextColor,
   contrastInkOnHex,
   customChartColors,
   effectiveChartLabels,
@@ -410,6 +411,7 @@ export function donutChartGeometry(
     labelFontSize,
     valueFontSize,
     textColor: axisTextColor,
+    legendTextColor: chartLegendTextColor(item),
     strokeWidth,
     stroke: strokeWidth > 0 ? (item.design?.badgeBorderColor ?? item.ink) : undefined,
     dash: borderDashPattern(item.design?.badgeBorderDash, strokeWidth),

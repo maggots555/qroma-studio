@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chartAxisTextColor } from "./chartExtras";
+import { chartAxisTextColor, contrastInkOnHex } from "./chartExtras";
 import type { LayerData, TemplateDocument } from "./model";
 
 /**
@@ -81,6 +81,8 @@ export type TimelineNodeLayout = {
   side?: "above" | "below";
   /** Segmento guía corto opcional que une el círculo con su bloque de texto en modo alternado. */
   tickPoints?: [number, number, number, number];
+  /** Color de contraste automático del número interior cuando `timelineNumbered` está activo. */
+  numberColor?: string;
 };
 
 /**
@@ -95,11 +97,14 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
   const lineColor = item.design?.trackColor ?? item.color;
   const textColor = chartAxisTextColor(item);
   const baseFontSize = item.design?.chartFontSize;
+  const numbered = Boolean(item.design?.timelineNumbered);
   const n = items.length;
 
   if (orientation === "vertical") {
-    const nodeRadius = Math.max(7, Math.min(14, Math.round(Math.min(w, h / n) * 0.085)));
-    const strokeWidth = Math.max(2, Math.min(8, Math.round(nodeRadius * 0.35)));
+    const rawRadius = Math.max(7, Math.min(14, Math.round(Math.min(w, h / n) * 0.085)));
+    const nodeRadius = numbered ? Math.max(13, Math.min(20, Math.round(rawRadius * 1.45))) : rawRadius;
+    const strokeWidth = Math.max(2, Math.min(8, Math.round(nodeRadius * 0.3)));
+    const numberFontSize = numbered ? Math.max(11, Math.round(nodeRadius * 0.95)) : 0;
     const nodeX = nodeRadius + 10;
     const padY = nodeRadius + 18;
     const spanY = Math.max(1, h - padY * 2);
@@ -128,6 +133,7 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
         dateFontSize,
         titleFontSize,
         detailFontSize,
+        ...(numbered && { numberColor: contrastInkOnHex(entry.color ?? item.color) }),
       };
     });
     return {
@@ -137,6 +143,8 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
       lineColor,
       strokeWidth,
       nodeRadius,
+      numbered,
+      numberFontSize,
       textColor,
       nodes,
       slotSize: slotH,
@@ -145,8 +153,10 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
 
   // Orientación horizontal: línea superior (single) o centrada con hitos alternados arriba/abajo (alternate).
   const layout: TimelineLayout = item.design?.timelineLayout === "alternate" ? "alternate" : "single";
-  const nodeRadius = Math.max(5, Math.min(14, Math.round(Math.min(w / n, h) * 0.08)));
-  const strokeWidth = Math.max(2, Math.min(8, Math.round(nodeRadius * 0.35)));
+  const rawRadius = Math.max(5, Math.min(14, Math.round(Math.min(w / n, h) * 0.08)));
+  const nodeRadius = numbered ? Math.max(12, Math.min(22, Math.round(rawRadius * 1.5))) : rawRadius;
+  const strokeWidth = Math.max(2, Math.min(8, Math.round(nodeRadius * 0.3)));
+  const numberFontSize = numbered ? Math.max(10, Math.round(nodeRadius * 0.95)) : 0;
   const colW = w / n;
   const minFont = w < 180 ? 7 : 12;
 
@@ -204,6 +214,7 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
         detailFontSize,
         side,
         tickPoints,
+        ...(numbered && { numberColor: contrastInkOnHex(entry.color ?? item.color) }),
       };
     });
     return {
@@ -213,6 +224,8 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
       lineColor,
       strokeWidth,
       nodeRadius,
+      numbered,
+      numberFontSize,
       textColor,
       nodes,
       slotSize: textWidth,
@@ -243,6 +256,7 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
       dateFontSize,
       titleFontSize,
       detailFontSize,
+      ...(numbered && { numberColor: contrastInkOnHex(entry.color ?? item.color) }),
     };
   });
   return {
@@ -252,6 +266,8 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
     lineColor,
     strokeWidth,
     nodeRadius,
+    numbered,
+    numberFontSize,
     textColor,
     nodes,
     slotSize: colW,
@@ -305,13 +321,15 @@ export function validateTimelineDesign(item: LayerData, index: number, ctx: z.Re
       ? "timelineOrientation"
       : design.timelineLayout !== undefined
         ? "timelineLayout"
-        : null;
+        : design.timelineNumbered !== undefined
+          ? "timelineNumbered"
+          : null;
   if (!field) return;
   if (item.kind !== "graphic" || item.assetId || !isTimelineStyle(item.style)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", field],
-      message: "Usa timelineItems, timelineOrientation y timelineLayout únicamente en gráficos con style timeline sin imagen",
+      message: "Usa timelineItems, timelineOrientation, timelineLayout y timelineNumbered únicamente en gráficos con style timeline sin imagen",
     });
   }
 }
