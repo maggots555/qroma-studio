@@ -218,6 +218,16 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.chartLegendColor;
       changed = true;
     }
+    if (base.chartShowLegend !== undefined && patch.design?.chartShowLegend === undefined
+      && target.style !== "donutChart" && target.style !== "stackedBar") {
+      delete base.chartShowLegend;
+      changed = true;
+    }
+    if (base.stackedRows !== undefined && patch.design?.stackedRows === undefined
+      && target.style !== "stackedBar") {
+      delete base.stackedRows;
+      changed = true;
+    }
     if (changed) design = base;
   }
   // Al cambiar de plain a otro estilo o adjuntar imagen, limpia accentBar* para mantener válido el documento.

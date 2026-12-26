@@ -5,11 +5,11 @@ import { measureQromaTextWidth } from "./canvasTextMeasure";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
-import { tableGeometry, type TableCellBox } from "./tableGeometry";
+import { tableBadgePillY, tableBodyPadY, tableGeometry, type TableCellBox } from "./tableGeometry";
 
 /**
- * Dibuja una celda con insignia de estado tipo pastilla redondeada, alineada a la izquierda,
- * centro o derecha dentro de la columna y centrada verticalmente en la fila.
+ * Dibuja una celda con insignia de estado tipo pastilla redondeada, alineada horizontalmente
+ * según la columna y verticalmente según `geo.verticalAlign` (`top`, `middle` o `bottom`).
  */
 function TableBadgeCell({
   cell,
@@ -17,12 +17,14 @@ function TableBadgeCell({
   rowHeight,
   padX,
   fontSize,
+  verticalAlign,
 }: {
   cell: TableCellBox;
   rowY: number;
   rowHeight: number;
   padX: number;
   fontSize: number;
+  verticalAlign: "top" | "middle" | "bottom";
 }) {
   const badge = cell.badge!;
   const badgeFontSize = Math.max(10, Math.round(fontSize * 0.88));
@@ -36,7 +38,7 @@ function TableBadgeCell({
     fontSize: badgeFontSize,
   });
   const pillWidth = Math.min(maxPillWidth, Math.ceil(measured + pillPadX * 2));
-  const pillY = rowY + (rowHeight - pillHeight) / 2;
+  const pillY = tableBadgePillY(rowY, rowHeight, pillHeight, verticalAlign, fontSize);
   const pillX = cell.align === "center"
     ? cell.x + (cell.width - pillWidth) / 2
     : cell.align === "right"
@@ -130,26 +132,30 @@ export function TableArtwork({ item }: { item: LayerData }) {
                   rowHeight={row.height}
                   padX={padX}
                   fontSize={geo.bodyFontSize}
+                  verticalAlign={geo.verticalAlign}
                 />
-              ) : (
-                <Text
-                  key={`td-${rowIdx}-${colIdx}`}
-                  x={cell.x + padX}
-                  y={row.y + 2}
-                  width={Math.max(4, cell.width - padX * 2)}
-                  height={Math.max(8, row.height - 4)}
-                  text={cell.text}
-                  fontFamily={canvasFont(cell.font)}
-                  fontSize={geo.bodyFontSize}
-                  fontStyle={cell.bold ? "bold" : "normal"}
-                  fill={geo.textColor}
-                  align={cell.align}
-                  verticalAlign="middle"
-                  lineHeight={1.15}
-                  wrap="word"
-                  ellipsis
-                />
-              ),
+              ) : (() => {
+                const padY = tableBodyPadY(geo.verticalAlign, geo.bodyFontSize, row.height);
+                return (
+                  <Text
+                    key={`td-${rowIdx}-${colIdx}`}
+                    x={cell.x + padX}
+                    y={row.y + padY}
+                    width={Math.max(4, cell.width - padX * 2)}
+                    height={Math.max(8, row.height - padY * 2)}
+                    text={cell.text}
+                    fontFamily={canvasFont(cell.font)}
+                    fontSize={geo.bodyFontSize}
+                    fontStyle={cell.bold ? "bold" : "normal"}
+                    fill={geo.textColor}
+                    align={cell.align}
+                    verticalAlign={geo.verticalAlign}
+                    lineHeight={1.15}
+                    wrap="word"
+                    ellipsis
+                  />
+                );
+              })(),
             )}
             <Line points={[0, row.y, width, row.y]} stroke={borderColor} strokeWidth={1} opacity={0.85} />
           </Group>

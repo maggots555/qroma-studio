@@ -219,6 +219,33 @@ export function TableFields({
       <label className="check">
         <input
           type="checkbox"
+          checked={Boolean(data.autoRowHeight)}
+          onChange={(event) => {
+            const { autoRowHeight: _drop, ...rest } = data;
+            commitData(event.target.checked ? { ...rest, autoRowHeight: true } : rest);
+          }}
+        />
+        Altura automática por renglones
+      </label>
+      <label>
+        Alineación vertical de celdas
+        <select
+          aria-label="Alineación vertical de celdas"
+          value={data.verticalAlign ?? "middle"}
+          onChange={(event) => {
+            const next = event.target.value as "top" | "middle" | "bottom";
+            const { verticalAlign: _drop, ...rest } = data;
+            commitData(next === "middle" ? rest : { ...rest, verticalAlign: next });
+          }}
+        >
+          <option value="top">Arriba</option>
+          <option value="middle">Centro</option>
+          <option value="bottom">Abajo</option>
+        </select>
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
           checked={Boolean(data.headerInk)}
           onChange={(event) => {
             const { headerInk: _drop, ...rest } = data;
@@ -385,8 +412,8 @@ export function TableFields({
           {row.map((cell, colIdx) => (
             <label key={`cell-${rowIdx}-${colIdx}`}>
               {data.headers[colIdx] || `Col ${colIdx + 1}`}
-              <input
-                type="text"
+              <textarea
+                rows={cell.includes("\n") ? 2 : 1}
                 aria-label={`Fila ${rowIdx + 1} columna ${colIdx + 1}`}
                 maxLength={tableLimits.cellMaxLength}
                 value={cell}

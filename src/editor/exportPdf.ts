@@ -1,3 +1,5 @@
+import { safePdfLinkUrl, type PdfLinkAnnotation } from "./pdfLinks";
+
 /** Lámina lista para insertarse en una página del PDF como imagen JPEG a sangre completa. */
 export type PdfSlideInput = {
   /** Bytes JPEG válidos (comienzan con `0xFF 0xD8`). */
@@ -8,6 +10,8 @@ export type PdfSlideInput = {
   height: number;
   /** Nombre opcional usado para el marcador navegable (`/Outlines`) de esta página. */
   name?: string;
+  /** Zonas clicables opcionales (en píxeles con origen arriba-izquierda) convertidas a `/Annot /Link`. */
+  links?: readonly PdfLinkAnnotation[];
 };
 
 // 96 px por pulgada / 72 pt por pulgada = 0.75 pt por píxel.
@@ -57,6 +61,32 @@ export function pdfPageSizePt(widthPx: number, heightPx: number): { widthPt: num
   return { widthPt, heightPt };
 }
 
+/** Escapa una URI ASCII ya validada para escribirla como cadena literal dentro de `/A << /S /URI >>`. */
+function encodePdfUri(url: string): string {
+  return `(${url.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)")})`;
+}
+
+/**
+ * Convierte un rectángulo en píxeles (origen arriba-izquierda) al sistema `/Rect` de PDF
+ * (puntos con origen abajo-izquierda), acotado a los bordes de la página.
+ */
+function toPdfLinkRect(
+  link: PdfLinkAnnotation,
+  slideWidthPx: number,
+  slideHeightPx: number,
+  widthPt: number,
+  heightPt: number,
+): [number, number, number, number] | null {
+  const scaleX = widthPt / slideWidthPx;
+  const scaleY = heightPt / slideHeightPx;
+  const llx = Math.max(0, Math.min(widthPt, link.x * scaleX));
+  const urx = Math.max(llx, Math.min(widthPt, (link.x + link.width) * scaleX));
+  const lly = Math.max(0, Math.min(heightPt, heightPt - (link.y + link.height) * scaleY));
+  const ury = Math.max(lly, Math.min(heightPt, heightPt - link.y * scaleY));
+  if (urx - llx < 1 || ury - lly < 1) return null;
+  return [llx, lly, urx, ury];
+}
+
 /** Concatena bloques binarios en un solo `Uint8Array` sin copias innecesarias por byte. */
 function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   let total = 0;
@@ -94,6 +124,11 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
   const pageIds: number[] = [];
   const bodies: { id: number; data: Uint8Array }[] = [];
 
+  const outlinesId = 4 + slides.length * 3;
+  // Las anotaciones de enlace se asignan después de `/Outlines` para no mover ningún ID cuando no hay enlaces.
+  let nextAnnotId = outlinesId + 1 + slides.length;
+  const annotObjects: { id: number; data: Uint8Array }[] = [];
+
   for (let i = 0; i < slides.length; i += 1) {
     const slide = slides[i];
     const { widthPt, heightPt } = pdfPageSizePt(slide.width, slide.height);
@@ -104,6 +139,29 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
     const imageName = `Im${i + 1}`;
     pageIds.push(pageId);
 
+    // Sanea cada enlace y crea sus objetos `/Annot /Subtype /Link` solo cuando la lámina contiene URLs válidas.
+    const pageAnnotIds: number[] = [];
+    for (const rawLink of slide.links ?? []) {
+      const safeUrl = safePdfLinkUrl(rawLink.url);
+      if (!safeUrl) continue;
+      const rect = toPdfLinkRect(rawLink, slide.width, slide.height, widthPt, heightPt);
+      if (!rect) continue;
+      const annotId = nextAnnotId;
+      nextAnnotId += 1;
+      pageAnnotIds.push(annotId);
+      const [llx, lly, urx, ury] = rect;
+      annotObjects.push({
+        id: annotId,
+        data: encoder.encode(
+          `<< /Type /Annot /Subtype /Link /Rect [${fmtPdfNumber(llx)} ${fmtPdfNumber(lly)} ${fmtPdfNumber(urx)} ${fmtPdfNumber(ury)}] ` +
+          `/Border [0 0 0] /A << /S /URI /URI ${encodePdfUri(safeUrl)} >> >>`,
+        ),
+      });
+    }
+    const annotsEntry = pageAnnotIds.length
+      ? ` /Annots [${pageAnnotIds.map((id) => `${id} 0 R`).join(" ")}]`
+      : "";
+
     const drawStream = `q\n${fmtPdfNumber(widthPt)} 0 0 ${fmtPdfNumber(heightPt)} 0 0 cm\n/${imageName} Do\nQ\n`;
     const drawBytes = encoder.encode(drawStream);
 
@@ -113,7 +171,7 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
         `<< /Type /Page /Parent ${pagesId} 0 R ` +
         `/MediaBox [0 0 ${fmtPdfNumber(widthPt)} ${fmtPdfNumber(heightPt)}] ` +
         `/Resources << /ProcSet [/PDF /ImageC] /XObject << /${imageName} ${imageId} 0 R >> >> ` +
-        `/Contents ${contentId} 0 R >>`,
+        `/Contents ${contentId} 0 R${annotsEntry} >>`,
       ),
     });
 
@@ -134,7 +192,6 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
   }
 
   // Construye marcadores navegables (`/Outlines`) para que los visores PDF muestren un índice lateral por lámina.
-  const outlinesId = 4 + slides.length * 3;
   const outlineItems: { id: number; data: Uint8Array }[] = [];
   for (let i = 0; i < slides.length; i += 1) {
     const itemId = outlinesId + 1 + i;
@@ -169,6 +226,7 @@ export function buildSlidesPdf(slides: readonly PdfSlideInput[], title = "Presen
     ...bodies,
     outlinesRoot,
     ...outlineItems,
+    ...annotObjects,
   ];
 
   // Escribe cabecera binaria (comentario con bytes > 127 recomendado por la especificación PDF 1.4).

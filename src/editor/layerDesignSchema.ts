@@ -33,6 +33,7 @@ import { reflectionHeightLimits, reflectionOpacityLimits } from "./photoReflecti
 import { progressBarLimits } from "./progressBarGeometry";
 import { qrDotStyles, qrLogoFits, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { pictogramShapes } from "./pictogramChartGeometry";
+import { stackedRowsSchema } from "./stackedBarRows";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
@@ -250,7 +251,9 @@ export const layerDesignSchema = z.strictObject({
   chartHighlightIndex: number.int().min(0).max(chartLimits.maxItems - 1)
     .describe("Índice base cero (0 a 11) de la barra, punto o sector destacado con design.endColor en barChart, sparkline o donutChart.").optional(),
   chartShowLegend: z.boolean()
-    .describe("En donutChart, muestra una leyenda horizontal compacta debajo del anillo (oculta etiquetas radiales externas para evitar duplicados).").optional(),
+    .describe("Muestra u oculta la leyenda horizontal compacta debajo de donutChart (defecto false) y stackedBar (defecto true cuando hay chartLabels).").optional(),
+  stackedRows: stackedRowsSchema
+    .describe("En stackedBar, dibuja varias filas comparativas 100 % apiladas (2 a 8 objetos { label, values }) compartiendo chartColors y una sola leyenda.").optional(),
   chartLegendColor: hex
     .describe("Color hexadecimal independiente para el texto de la leyenda exterior en donutChart, stackedBar y pictogramChart (hereda chartLabelColor si se omite).").optional(),
   chartXValues: z.array(number)

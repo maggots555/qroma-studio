@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { resolveHighlightIndex, resolveTableHighlightPalette, type TableHighlightPalette } from "./tableHighlight";
+import { approxTableTextWidth, computeAutoTableRowHeights, estimateWrappedLines } from "./tableWrapping";
 import { contrastRatio } from "./readability";
-import type { LayerData, TemplateDocument } from "./model";
+import type { LayerData } from "./model";
 
 /**
  * Geometría, esquema y validación pura para la forma paramétrica `table` (tabla nativa editable
@@ -57,6 +58,10 @@ export const tableDataSchema = z.strictObject({
   columnFonts: z.array(z.string().min(1).max(64)).min(tableLimits.minCols).max(tableLimits.maxCols).optional(),
   badges: z.array(tableBadgeSchema).max(tableLimits.maxBadges).optional(),
   zebra: z.boolean().optional(),
+  /** Reparte la altura de filas proporcionalmente a sus renglones envueltos (respetando `\n`). */
+  autoRowHeight: z.boolean().optional(),
+  /** Alineación vertical del texto dentro de las celdas del cuerpo (`middle` por defecto). */
+  verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
   headerInk: hex.optional(),
   highlightColumn: z.number().int().min(0).max(tableLimits.maxCols - 1).optional(),
   highlightRow: z.number().int().min(0).max(tableLimits.maxRows - 1).optional(),
@@ -187,6 +192,7 @@ export type TableGeometry = {
   colWidths: number[];
   headerRow: TableRowBox;
   bodyRows: TableRowBox[];
+  verticalAlign: "top" | "middle" | "bottom";
   borderWidth: number;
   borderColorOuter: string;
   hasExplicitBorder: boolean;
@@ -194,6 +200,39 @@ export type TableGeometry = {
   highlightRow: number | null;
   highlightPalette: TableHighlightPalette | null;
 };
+
+/**
+ * Calcula el margen vertical interior (px) para las celdas del cuerpo de `table`.
+ * En `middle` conserva 2 px compactos; en `top` y `bottom` añade aire proporcional para que el texto
+ * no toque el divisor horizontal. Lo comparten `TableArtwork.tsx` y `tableWarnings.ts`.
+ */
+export function tableBodyPadY(
+  verticalAlign: "top" | "middle" | "bottom",
+  bodyFontSize: number,
+  rowHeight: number,
+): number {
+  const wanted = verticalAlign === "middle"
+    ? 2
+    : Math.max(6, Math.min(16, Math.round(bodyFontSize * 0.45)));
+  return Math.min(wanted, Math.max(2, (rowHeight - bodyFontSize) / 2));
+}
+
+/**
+ * Calcula la coordenada Y de la pastilla de estado (`badge`) dentro de una fila para que siga
+ * la misma alineación vertical (`top`, `middle` o `bottom`) que las celdas de texto vecinas.
+ */
+export function tableBadgePillY(
+  rowY: number,
+  rowHeight: number,
+  pillHeight: number,
+  verticalAlign: "top" | "middle" | "bottom",
+  bodyFontSize: number,
+): number {
+  if (verticalAlign === "middle") return rowY + (rowHeight - pillHeight) / 2;
+  const freeSpace = Math.max(0, (rowHeight - pillHeight) / 2);
+  const padY = Math.min(tableBodyPadY(verticalAlign, bodyFontSize, rowHeight), freeSpace);
+  return verticalAlign === "top" ? rowY + padY : rowY + rowHeight - pillHeight - padY;
+}
 
 /**
  * Calcula las cajas exactas de columnas, encabezado y filas de datos para dibujar `table`
@@ -221,13 +260,40 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
 
   // Reserva un encabezado ligeramente más alto que las filas de datos para dar jerarquía clara.
   const unitHeight = height / (rowCount + 1.15);
-  const headerHeight = unitHeight * 1.15;
-  const rowHeight = unitHeight;
+  let headerHeight = unitHeight * 1.15;
+  let rowHeights = Array.from({ length: rowCount }, () => unitHeight);
 
-  const autoBodySize = Math.max(10, Math.min(26, Math.round(rowHeight * 0.36)));
+  const autoBodySize = Math.max(10, Math.min(26, Math.round(unitHeight * 0.36)));
   const bodyFontSize = item.design?.chartFontSize ?? autoBodySize;
   const headerFontSize = Math.max(11, Math.min(30, Math.round(bodyFontSize * 1.04)));
   const padX = Math.max(8, Math.min(24, Math.round(Math.min(...colWidths) * 0.08)));
+
+  // Cuando autoRowHeight está activo, reparte la altura según los renglones reales (incluidos saltos `\n`).
+  if (data.autoRowHeight) {
+    const colFontBold = (idx: number) => Boolean(data.columnBold && data.columnBold.length === colCount && data.columnBold[idx]);
+    const headerLines = Math.max(
+      1,
+      ...data.headers.map((text, idx) =>
+        estimateWrappedLines(text, Math.max(4, colWidths[idx] - padX * 2), (seg) => approxTableTextWidth(seg, headerFontSize, true)).lines,
+      ),
+    );
+    const bodyLines = data.rows.map((row) =>
+      Math.max(
+        1,
+        ...Array.from({ length: colCount }, (_, colIdx) => {
+          const text = row[colIdx] ?? "";
+          const badge = matchTableBadge(text, data.badges);
+          const badgeExtra = badge ? Math.round(bodyFontSize * 1.35) : 0;
+          const availW = Math.max(4, colWidths[colIdx] - padX * 2 - badgeExtra);
+          const isBold = colFontBold(colIdx) || Boolean(badge);
+          return estimateWrappedLines(text, availW, (seg) => approxTableTextWidth(seg, bodyFontSize, isBold)).lines;
+        }),
+      ),
+    );
+    const distributed = computeAutoTableRowHeights(height, headerLines, bodyLines);
+    headerHeight = distributed.headerHeight;
+    rowHeights = distributed.rowHeights;
+  }
 
   const headerFill = item.color;
   const headerInk = data.headerInk ?? autoTableInk(headerFill);
@@ -268,24 +334,30 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
     })),
   };
 
-  const bodyRows: TableRowBox[] = data.rows.map((row, rowIdx) => ({
-    y: headerHeight + rowIdx * rowHeight,
-    height: rowHeight,
-    fill: useZebra && rowIdx % 2 === 1 ? zebraBg : bodyBg,
-    cells: Array.from({ length: colCount }, (_, colIdx) => {
-      const text = row[colIdx] ?? "";
-      const badge = matchTableBadge(text, data.badges);
-      return {
-        x: colX[colIdx],
-        width: colWidths[colIdx],
-        text,
-        align: colAlignAt(colIdx),
-        bold: colBoldAt(colIdx) || Boolean(badge),
-        font: colFontAt(colIdx),
-        ...(badge ? { badge } : {}),
-      };
-    }),
-  }));
+  let bodyCursorY = headerHeight;
+  const bodyRows: TableRowBox[] = data.rows.map((row, rowIdx) => {
+    const thisRowHeight = rowHeights[rowIdx] ?? unitHeight;
+    const rowY = bodyCursorY;
+    bodyCursorY += thisRowHeight;
+    return {
+      y: rowY,
+      height: thisRowHeight,
+      fill: useZebra && rowIdx % 2 === 1 ? zebraBg : bodyBg,
+      cells: Array.from({ length: colCount }, (_, colIdx) => {
+        const text = row[colIdx] ?? "";
+        const badge = matchTableBadge(text, data.badges);
+        return {
+          x: colX[colIdx],
+          width: colWidths[colIdx],
+          text,
+          align: colAlignAt(colIdx),
+          bold: colBoldAt(colIdx) || Boolean(badge),
+          font: colFontAt(colIdx),
+          ...(badge ? { badge } : {}),
+        };
+      }),
+    };
+  });
 
   const highlightColumn = resolveHighlightIndex(data.highlightColumn, colCount);
   const highlightRow = resolveHighlightIndex(data.highlightRow, rowCount);
@@ -309,6 +381,7 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
     colWidths,
     headerRow,
     bodyRows,
+    verticalAlign: data.verticalAlign ?? "middle",
     borderWidth,
     borderColorOuter,
     hasExplicitBorder,
@@ -390,126 +463,4 @@ export function validateTableDesign(
   }
 }
 
-/** Especificación usada para medir el ancho real del texto de una celda en el lienzo. */
-export type TableTextMeasureFn = (spec: {
-  text: string;
-  font: LayerData["font"];
-  bold: boolean;
-  fontSize: number;
-}) => number;
-
-/** Aviso informativo cuando las filas, columnas o textos de una tabla quedan apretados o se truncan. */
-export type TableTightWarning = {
-  code: "TABLE_TIGHT";
-  severity: "info";
-  layer: string;
-  index: number;
-  rowHeight: number;
-  minColWidth: number;
-  fontSize: number;
-  truncatedCells?: Array<{ row: number; col: number; text: string; requiredWidth: number; availableWidth: number }>;
-  hint: string;
-};
-
-/**
- * Calcula cuántos renglones ocuparía un texto envuelto por palabras dentro de `maxWidth`
- * usando la función de medición real del lienzo. También detecta palabras más anchas que la caja.
- */
-function estimateWrappedLines(
-  text: string,
-  maxWidth: number,
-  measure: (segment: string) => number,
-): { lines: number; singleWordOverflow: boolean } {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return { lines: 1, singleWordOverflow: false };
-  let lines = 1;
-  let currentLine = "";
-  let singleWordOverflow = false;
-  for (const word of words) {
-    if (measure(word) > maxWidth + 0.5) singleWordOverflow = true;
-    const candidate = currentLine ? `${currentLine} ${word}` : word;
-    if (currentLine && measure(candidate) > maxWidth + 0.5) {
-      lines += 1;
-      currentLine = word;
-    } else {
-      currentLine = candidate;
-    }
-  }
-  return { lines, singleWordOverflow };
-}
-
-/**
- * Revisa cada capa `table` visible del documento y emite `TABLE_TIGHT` si el alto de fila o
- * el ancho de columna no dan aire suficiente, o (cuando recibe `measureText` desde Konva) si
- * alguna celda real se trunca o envuelve en demasiados renglones para la altura disponible.
- */
-export function tableWarnings(
-  doc: TemplateDocument,
-  options?: { measureText?: TableTextMeasureFn },
-): TableTightWarning[] {
-  const warnings: TableTightWarning[] = [];
-  const measureText = options?.measureText;
-
-  doc.layers.forEach((item, index) => {
-    if (!item.visible || item.kind !== "graphic" || item.assetId || !isTableStyle(item.style)) return;
-    const geo = tableGeometry(item);
-    const minRowHeight = Math.round(geo.bodyFontSize * 1.9);
-    const minColWidth = Math.round(Math.min(...geo.colWidths));
-    const currentRowHeight = Math.round(geo.bodyRows[0]?.height ?? 0);
-    const tightBox = currentRowHeight < minRowHeight || minColWidth < Math.max(48, geo.bodyFontSize * 3.2);
-
-    const truncatedCells: NonNullable<TableTightWarning["truncatedCells"]> = [];
-    if (measureText) {
-      const checkRow = (rowIdx: number, cells: TableCellBox[], rowHeight: number, fontSize: number) => {
-        const lineHeightPx = fontSize * 1.15;
-        const maxLines = Math.max(1, Math.floor((rowHeight - 4) / lineHeightPx));
-        cells.forEach((cell, colIdx) => {
-          if (!cell.text.trim()) return;
-          const badgeExtra = cell.badge ? Math.round(fontSize * 1.35) : 0;
-          const availableWidth = Math.max(4, cell.width - geo.padX * 2 - badgeExtra);
-          const requiredWidth = Math.ceil(measureText({ text: cell.text, font: cell.font, bold: cell.bold, fontSize }));
-          if (requiredWidth <= availableWidth + 0.5) return;
-          const wrapped = estimateWrappedLines(cell.text, availableWidth, (segment) =>
-            measureText({ text: segment, font: cell.font, bold: cell.bold, fontSize }),
-          );
-          if (wrapped.singleWordOverflow || wrapped.lines > maxLines) {
-            truncatedCells.push({
-              row: rowIdx,
-              col: colIdx + 1,
-              text: cell.text,
-              requiredWidth: Math.round(requiredWidth + geo.padX * 2 + badgeExtra),
-              availableWidth: Math.round(cell.width),
-            });
-          }
-        });
-      };
-
-      checkRow(0, geo.headerRow.cells, geo.headerRow.height, geo.headerFontSize);
-      geo.bodyRows.forEach((row, rowIdx) => checkRow(rowIdx + 1, row.cells, row.height, geo.bodyFontSize));
-    }
-
-    if (tightBox || truncatedCells.length > 0) {
-      const hints: string[] = [];
-      if (tightBox) {
-        hints.push(`Sube la altura/ancho de la tabla o reduce design.chartFontSize (fila actual ${currentRowHeight} px; sugerida >= ${minRowHeight} px).`);
-      }
-      if (truncatedCells.length > 0) {
-        const worst = truncatedCells[0];
-        const where = worst.row === 0 ? `Encabezado col ${worst.col}` : `Fila ${worst.row} col ${worst.col}`;
-        hints.push(`${where} ("${worst.text}") queda justo o recortado (ancho col ${worst.availableWidth} px; sugerido >= ${worst.requiredWidth} px).`);
-      }
-      warnings.push({
-        code: "TABLE_TIGHT",
-        severity: "info",
-        layer: item.name,
-        index,
-        rowHeight: currentRowHeight,
-        minColWidth,
-        fontSize: geo.bodyFontSize,
-        ...(truncatedCells.length ? { truncatedCells: truncatedCells.slice(0, 4) } : {}),
-        hint: hints.join(" "),
-      });
-    }
-  });
-  return warnings;
-}
+export { tableWarnings, type TableTextMeasureFn, type TableTightWarning } from "./tableWarnings";

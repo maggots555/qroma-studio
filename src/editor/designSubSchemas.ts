@@ -73,6 +73,8 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       columnFonts: "string[]? (fuentes del catálogo)",
       badges: `Array<{ match (máx. ${tableLimits.badgeMatchMaxLength} car.), color (#rrggbb), ink? (#rrggbb) }>? (máx. ${tableLimits.maxBadges})`,
       zebra: "boolean? (defecto true)",
+      autoRowHeight: "boolean? (reparte alturas según renglones envueltos y saltos \\n)",
+      verticalAlign: "top | middle | bottom (defecto middle)",
       headerInk: "#rrggbb? (defecto contraste automático)",
       highlightColumn: `int? (0..${tableLimits.maxCols - 1})`,
       highlightRow: `int? (0..${tableLimits.maxRows - 1})`,
@@ -129,7 +131,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartFontSize: chartFontRange,
       trackColor: "pistas/guías (#rrggbb)",
     },
-    note: "chartShowLegend solo se admite en donutChart.",
+    note: "chartShowLegend solo se admite en donutChart y stackedBar.",
   },
   sparkline: {
     fields: {
@@ -157,7 +159,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartFontSize: chartFontRange,
       trackColor: "guías (#rrggbb)",
     },
-    note: "chartShowLegend solo se admite en donutChart.",
+    note: "chartShowLegend solo se admite en donutChart y stackedBar.",
   },
   donutChart: {
     fields: {
@@ -181,10 +183,12 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
   stackedBar: {
     fields: {
       chartValues: `number[] (${chartSeriesRange}, >= 0)`,
+      stackedRows: "Array<{ label (máx. 24 car.), values: number[] }> (2..8 filas comparativas, fuerza horizontal)",
       chartOrientation: "vertical | horizontal",
       chartColors: `string[]? (${chartSeriesRange} hex)`,
       chartLabels: chartLabelRange,
       chartShowValues: "boolean?",
+      chartShowLegend: "boolean? (defecto true cuando hay chartLabels)",
       chartPercentSpace: "boolean?",
       chartHighlightIndex: `int? (0..${chartSeriesMaxItems - 1})`,
       frameCut: frameCutRange,
@@ -192,7 +196,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartLegendColor: "#rrggbb?",
       chartFontSize: chartFontRange,
     },
-    note: "No acepta chartShowLegend (exclusivo de donutChart).",
+    note: "Con stackedRows comparte una sola leyenda inferior (sin % por fila) y oculta orientación vertical.",
   },
   pictogramChart: {
     fields: {
@@ -206,7 +210,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartLegendColor: "#rrggbb?",
       trackColor: "íconos inactivos (#rrggbb)",
     },
-    note: "No acepta chartShowLegend (exclusivo de donutChart).",
+    note: "No acepta chartShowLegend (solo donutChart y stackedBar).",
   },
   qrCode: {
     fields: {
@@ -249,7 +253,7 @@ export function compactDesignSubSchemas() {
     chartRules: {
       valuesCount: chartSeriesRange,
       labelMaxLength: chartLabelMaxLength,
-      chartShowLegendOnlyOn: "donutChart",
+      chartShowLegendOn: "donutChart | stackedBar",
       cornerRadiusMaxPx: cornerRadiusLimits.max,
     },
   };

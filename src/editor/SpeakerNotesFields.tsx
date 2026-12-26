@@ -1,5 +1,5 @@
 import type { TemplateDocument } from "./model";
-import { speakerNotesLimit } from "./speakerNotes";
+import { defaultWordsPerMinute, estimateSpeakingTime, speakerNotesLimit } from "./speakerNotes";
 
 /**
  * Panel plegable del inspector para editar las notas del orador de la lámina abierta.
@@ -14,8 +14,8 @@ export function SpeakerNotesFields({
   onChange: (notes: string | null) => void;
 }) {
   const value = doc.notes ?? "";
-  const count = value.length;
-  const summary = value.trim().length > 0 ? `${count} caract.` : "Sin notas";
+  const estimate = estimateSpeakingTime(value);
+  const summary = estimate.words > 0 ? `~${estimate.formatted} · ${estimate.words} pal.` : "Sin notas";
 
   return (
     <details className="section" open={value.trim().length > 0 ? undefined : false}>
@@ -24,7 +24,7 @@ export function SpeakerNotesFields({
         <span>{summary}</span>
       </summary>
       <div className="section-body">
-        <p>Se guardan dentro de este .qroma y aparecen en la vista de presentador al exportar a PowerPoint (.pptx).</p>
+        <p>Se guardan dentro de este .qroma y aparecen en la vista de presentador al exportar a PowerPoint (.pptx). Tiempo estimado a {defaultWordsPerMinute} pal./min.</p>
         <label>
           Guion o apuntes de la lámina
           <textarea

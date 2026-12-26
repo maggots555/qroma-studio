@@ -2752,6 +2752,8 @@ test("armonía perceptual de paleta (OKLab) y aviso informativo ORPHAN_WORD", ()
     text: "lugar",
     line: 5,
     widthPercent: 22,
+    suggestion: "de\u00a0lugar",
+    hint: "Une las dos últimas palabras con \\u00a0 o activa design.textBalance: true para equilibrar los renglones.",
   }]);
   assert.equal(isInfoWarning(orphans[0]), true);
   assert.deepEqual(countWarningsBySeverity(orphans), { total: 1, issueCount: 0, infoCount: 1 });

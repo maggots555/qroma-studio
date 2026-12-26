@@ -1,3 +1,4 @@
+import { bulletPrefixRunsAt, hasBulletHangingIndent, maxBulletIndentRatio } from "./bulletHangingIndent";
 import { defaultLineHeight } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
@@ -28,9 +29,9 @@ type Widths = { width: number; ascent: number; descent: number };
 // Este contexto solo mide. El contexto del lienzo dibuja con los mismos atributos.
 let measuring: CanvasRenderingContext2D | undefined;
 
-/** Distingue el texto o distintivo con estilos guardados de los documentos que siguen usando el texto de Konva. */
+/** Distingue el texto o distintivo compuesto por palabras (con estilos o listas con sangría francesa) del texto plano de Konva. */
 export function hasWordText(item: LayerData) {
-  return acceptsWordStyles(item) && Boolean(item.wordStyles?.words.length);
+  return acceptsWordStyles(item) && (Boolean(item.wordStyles?.words.length) || hasBulletHangingIndent(item));
 }
 
 /** Divide el texto en palabras, espacios y saltos conservando los índices usados por el inspector. */
@@ -79,7 +80,28 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
     let descent = 0;
     let size = 0;
     let words: DrawnWord[] = [];
+    // Estado de sangría francesa para párrafos de lista (`• `, `- `, etc.) en texto alineado a la izquierda.
+    const hangingEnabled = hasBulletHangingIndent(item);
+    let paraContinuationIndent = 0;
+    let isFirstLineOfPara = true;
     const memo = new Map<string, Widths>();
+
+    /** Devuelve el sangrado izquierdo efectivo del renglón actual (0 en la línea de la viñeta o sin lista). */
+    const activeLineIndent = () => (hangingEnabled && !isFirstLineOfPara ? paraContinuationIndent : 0);
+    /** Ancho disponible real del renglón actual tras descontar la sangría francesa en líneas envueltas. */
+    const activeMaxWidth = () => Math.max(1, item.width - activeLineIndent());
+    /** Calcula el ancho exacto del marcador y espacio de un párrafo que inicia en `startIdx`. */
+    const computeParaIndent = (startIdx: number) => {
+      if (!hangingEnabled) return 0;
+      let endIdx = startIdx;
+      while (endIdx < runs.length && !/^[\r\n\u2028\u2029]/u.test(runs[endIdx]!.text)) endIdx += 1;
+      const prefix = bulletPrefixRunsAt(runs, startIdx, endIdx);
+      if (!prefix) return 0;
+      const markerW = measure(prefix.marker.text, prefix.marker.bold, prefix.marker.italic, prefix.marker.requestedSize * scale).width;
+      const spaceW = measure(prefix.space.text, prefix.space.bold, prefix.space.italic, prefix.space.requestedSize * scale).width;
+      return Math.min(item.width * maxBulletIndentRatio, markerW + spaceW);
+    };
+    paraContinuationIndent = computeParaIndent(0);
 
     /** Mide cada combinación de cadena, tamaño y variante una vez en este intento. */
     function measure(value: string, bold: boolean, italic: boolean, fontSize: number) {
@@ -96,16 +118,20 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
     }
 
     /** Alinea el renglón completo y reserva altura para sus palabras más altas. */
-    function finishLine() {
+    function finishLine(endsParagraph = false) {
       const height = Math.max((size || item.fontSize * scale) * leading, ascent + descent);
+      const indent = activeLineIndent();
       const remaining = Math.max(0, item.width - width);
-      const x = item.align === "center" ? remaining / 2 : item.align === "right" ? remaining : 0;
+      const x = indent > 0
+        ? indent
+        : (item.align === "center" ? remaining / 2 : item.align === "right" ? remaining : 0);
       const baseline = y + (height - ascent - descent) / 2 + ascent;
       lines.push({ text, x, y, width, height, baseline, words });
       y += height;
       width = gap = ascent = descent = size = 0;
       text = spaces = "";
       words = [];
+      isFirstLineOfPara = endsParagraph;
     }
 
     // Un espacio inseparable (\u00a0 o \u202f) une dos palabras en el mismo bloque indivisible al envolver renglones.
@@ -119,6 +145,11 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
       while (paraStart < runs.length) {
         let paraEnd = paraStart;
         while (paraEnd < runs.length && !/^[\r\n\u2028\u2029]/u.test(runs[paraEnd]!.text)) paraEnd += 1;
+        // Conserva el ritmo natural de las listas con sangría francesa sin forzar cortes de párrafo balanceado.
+        if (hangingEnabled && bulletPrefixRunsAt(runs, paraStart, paraEnd)) {
+          paraStart = paraEnd + 1;
+          continue;
+        }
         const clusterStarts: number[] = [];
         const clusterWidths: number[] = [];
         const gapWidths: number[] = [];
@@ -162,7 +193,8 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
     for (let runIndex = 0; runIndex < runs.length; runIndex += 1) {
       const run = runs[runIndex];
       if (/^[\r\n\u2028\u2029]/u.test(run.text)) {
-        finishLine();
+        finishLine(true);
+        paraContinuationIndent = computeParaIndent(runIndex + 1);
         continue;
       }
       const fontSize = run.requestedSize * scale;
@@ -185,7 +217,7 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
         lookAhead += 2;
       }
       // Respeta los cortes equilibrados de textBalance y nunca parte justo después de un espacio inseparable.
-      if (words.length && !nonBreakingSpace.test(spaces) && (forcedBreaks.has(runIndex) || width + gap + clusterWidth > item.width)) finishLine();
+      if (words.length && !nonBreakingSpace.test(spaces) && (forcedBreaks.has(runIndex) || width + gap + clusterWidth > activeMaxWidth())) finishLine(false);
       words.push({ ...run, x: width + gap, width: metrics.width, fontSize });
       width += gap + metrics.width;
       text += spaces + run.text;
@@ -195,8 +227,8 @@ export function layoutWordText(item: LayerData, fitToBox = true) {
       descent = Math.max(descent, metrics.descent);
       size = Math.max(size, fontSize);
     }
-    finishLine();
-    const fits = y <= item.height && lines.every((line) => line.width <= item.width);
+    finishLine(true);
+    const fits = y <= item.height && lines.every((line) => line.x + line.width <= item.width + 0.01);
     return { lines, fits, scale, height: y };
   }
 

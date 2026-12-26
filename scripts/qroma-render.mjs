@@ -497,6 +497,7 @@ export async function writeSeriesComposition(
             height: design.height,
             name: design.name,
             ...(design.notes ? { notes: design.notes } : {}),
+            ...(design.links?.length ? { links: design.links } : {}),
           });
         }
         slides.push({
@@ -510,6 +511,9 @@ export async function writeSeriesComposition(
       }
       if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
       const deckPaths = {};
+      const pdfLinks = wantsDeck && (deckFormat === "pdf" || deckFormat === "ambos")
+        ? deckSlides.reduce((sum, s) => sum + (s.links?.length ?? 0), 0)
+        : 0;
       if (wantsDeck) {
         const formats = deckFormat === "ambos" ? ["pdf", "pptx"] : [deckFormat];
         const seriesTitle = expanded[0]?.series?.name ?? "Serie";
@@ -554,7 +558,7 @@ export async function writeSeriesComposition(
         directory,
         count: slides.length,
         slides,
-        ...(deckPaths.pdf ? { pdf: deckPaths.pdf } : {}),
+        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks } : {}),
         ...(deckPaths.pptx ? { pptx: deckPaths.pptx } : {}),
         ...(update ? { updated: true } : {}),
       };

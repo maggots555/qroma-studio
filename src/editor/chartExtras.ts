@@ -1,5 +1,6 @@
 import { defaultGradientEnd } from "./designs";
 import type { LayerData } from "./model";
+import { stackedRowsValidationError } from "./stackedBarRows";
 import { parseHexRgb } from "./photoDuotone";
 
 /**
@@ -63,6 +64,7 @@ export const chartDesignKeys = [
   "chartShowLegend",
   "chartLegendColor",
   "chartXValues",
+  "stackedRows",
   "pictogramShape",
   "patternFill",
   "chartHighlightIndex",
@@ -182,8 +184,12 @@ export function extendedChartFieldError(
   if (design.chartXValues !== undefined && style !== "sparkline") {
     return { field: "chartXValues", message: "chartXValues solo se admite en gráficas de tendencia (sparkline)" };
   }
-  if (design.chartShowLegend !== undefined && style !== "donutChart") {
-    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en gráficas de dona (donutChart)" };
+  if (design.chartShowLegend !== undefined && style !== "donutChart" && style !== "stackedBar") {
+    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en donutChart y stackedBar" };
+  }
+  const stackedError = stackedRowsValidationError(style, design.stackedRows);
+  if (stackedError) {
+    return { field: "stackedRows", message: stackedError };
   }
   if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart") {
     return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar y pictogramChart)" };

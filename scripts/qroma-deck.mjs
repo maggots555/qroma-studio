@@ -158,6 +158,7 @@ export async function exportDeckFromQromaFiles({
                   height: item.height,
                   name: item.name,
                   ...(item.notes ? { notes: item.notes } : {}),
+                  ...(item.links?.length ? { links: item.links } : {}),
                 })),
                 fmt,
                 finalTitle,
@@ -182,6 +183,9 @@ export async function exportDeckFromQromaFiles({
         Promise.all(pendingRenames.map(({ from, to }) => rename(from, to))),
       );
 
+      const pdfLinks = formats.includes("pdf")
+        ? ordered.reduce((sum, item) => sum + (item.links?.length ?? 0), 0)
+        : 0;
       return {
         directory: targetDir,
         title: finalTitle,
@@ -195,7 +199,7 @@ export async function exportDeckFromQromaFiles({
           file: item.file,
           ...(item.series ? { series: item.series } : {}),
         })),
-        ...(deckPaths.pdf ? { pdf: deckPaths.pdf } : {}),
+        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks } : {}),
         ...(deckPaths.pptx ? { pptx: deckPaths.pptx } : {}),
       };
     }, { archivePaths });

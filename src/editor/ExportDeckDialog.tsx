@@ -11,6 +11,7 @@ import { downloadDeckExport } from "./exportDeckBrowser";
 import { exportQualityLimits } from "./exportFormat";
 import type { PptxImageFormat, PptxTransition } from "./exportPptx";
 import type { TemplateDocument } from "./model";
+import { estimateSeriesSpeakingTime } from "./speakerNotes";
 import "./ExportDeckDialog.css";
 
 /**
@@ -42,6 +43,10 @@ export function ExportDeckDialog({
     .map((id) => slidesById.get(id))
     .filter((doc): doc is TemplateDocument => Boolean(doc));
   const selectedSlides = orderedSlides.filter((doc) => included.has(doc.id));
+  const speakingTime = useMemo(
+    () => estimateSeriesSpeakingTime(selectedSlides.map((doc) => doc.notes)),
+    [selectedSlides],
+  );
   const meta = deckExportFormatMeta[format];
   const showQuality = format === "pdf" || pptxImageFormat === "jpeg";
 
@@ -228,6 +233,8 @@ export function ExportDeckDialog({
         <p className="export-deck-note">
           Cada lámina se inserta como imagen a página completa para conservar fuentes, degradados,
           sombras y efectos exactamente igual que en el lienzo.
+          {format === "pdf" && " Los códigos QR y URLs explícitas quedan clicables en el PDF."}
+          {speakingTime.words > 0 && ` Tiempo estimado de charla: ~${speakingTime.formatted} (${speakingTime.words} pal. en ${speakingTime.slidesWithNotes}/${speakingTime.totalSlides} láminas).`}
         </p>
 
         {progress && <p className="export-deck-progress" role="status">{progress}</p>}

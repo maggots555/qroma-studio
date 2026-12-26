@@ -40,3 +40,79 @@ export function rememberNotes(doc: TemplateDocument, notes: string | null | unde
   if (normalized !== undefined) doc.notes = normalized;
   else delete doc.notes;
 }
+
+/** Ritmo promedio de presentación en español/inglés (palabras por minuto) para estimar el tiempo hablado. */
+export const defaultWordsPerMinute = 130;
+
+/** Resumen del tiempo estimado de charla de una lámina a partir de sus notas del orador. */
+export type SpeakingTimeEstimate = {
+  words: number;
+  seconds: number;
+  formatted: string;
+};
+
+/** Resumen agregado del tiempo estimado de charla de una serie completa. */
+export type SeriesSpeakingTimeEstimate = SpeakingTimeEstimate & {
+  wordsPerMinute: number;
+  slidesWithNotes: number;
+  totalSlides: number;
+};
+
+/** Cuenta palabras reales dentro de unas notas del orador (ignora saltos y espacios repetidos). */
+export function countSpeakerWords(notes: string | null | undefined): number {
+  const normalized = normalizeSpeakerNotes(notes);
+  if (!normalized) return 0;
+  return normalized.trim().split(/\s+/u).filter(Boolean).length;
+}
+
+/** Formatea una duración en segundos como texto breve en español (p. ej. `"45 s"` o `"2 min 15 s"`). */
+export function formatSpeakingDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  if (safe < 60) return `${safe} s`;
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+}
+
+/**
+ * Estima cuánto tiempo tardará el orador en leer en voz alta las notas de una lámina
+ * al ritmo indicado (`defaultWordsPerMinute = 130` pal./min).
+ */
+export function estimateSpeakingTime(
+  notes: string | null | undefined,
+  wordsPerMinute = defaultWordsPerMinute,
+): SpeakingTimeEstimate {
+  const words = countSpeakerWords(notes);
+  const rate = Number.isFinite(wordsPerMinute) && wordsPerMinute > 0 ? wordsPerMinute : defaultWordsPerMinute;
+  const seconds = words > 0 ? Math.ceil((words / rate) * 60) : 0;
+  return { words, seconds, formatted: formatSpeakingDuration(seconds) };
+}
+
+/**
+ * Suma palabras y duración estimada de todas las láminas de una serie o selección.
+ * Devuelve el conteo total junto con cuántas láminas tienen notas del orador.
+ */
+export function estimateSeriesSpeakingTime(
+  notesList: readonly (string | null | undefined)[],
+  wordsPerMinute = defaultWordsPerMinute,
+): SeriesSpeakingTimeEstimate {
+  const rate = Number.isFinite(wordsPerMinute) && wordsPerMinute > 0 ? wordsPerMinute : defaultWordsPerMinute;
+  let words = 0;
+  let slidesWithNotes = 0;
+  for (const notes of notesList) {
+    const count = countSpeakerWords(notes);
+    if (count > 0) {
+      words += count;
+      slidesWithNotes += 1;
+    }
+  }
+  const seconds = words > 0 ? Math.ceil((words / rate) * 60) : 0;
+  return {
+    words,
+    seconds,
+    formatted: formatSpeakingDuration(seconds),
+    wordsPerMinute: rate,
+    slidesWithNotes,
+    totalSlides: notesList.length,
+  };
+}

@@ -1,11 +1,11 @@
 import { compose, compositionCatalog } from "./agentComposition";
 import type { TemplateDocument } from "./model";
 import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
-import { seriesDeckBaseName } from "./exportDeck";
 import { exportQualityLimits } from "./exportFormat";
-import { renderExportImage, renderExportPngAndJpeg } from "./exportImage";
-import { buildSlidesPdf } from "./exportPdf";
-import { buildSlidesPptx, type PptxImageFormat, type PptxTransition } from "./exportPptx";
+import { renderExportPngAndJpeg } from "./exportImage";
+import { extractDocumentPdfLinks } from "./pdfLinks";
+import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes";
+export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -27,7 +27,7 @@ import { renderContactSheet, renderSeriesContactSheet, renderSeriesStripSheet, t
 import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { safeAreaForDocument } from "./safeArea";
-import { assets, pack } from "./storage";
+import { pack } from "./storage";
 import { photoMetadataOf } from "./garabatoMetadata";
 import {
   filterCatalogImagesByCategory,
@@ -331,112 +331,18 @@ export async function renderComposition(
     blobToBase64(png),
     jpeg ? blobToBase64(jpeg) : Promise.resolve(undefined),
   ]);
-  return { name: doc.name, width: doc.width, height: doc.height, ...(doc.notes && { notes: doc.notes }), preview, qromaBase64, pngBase64, jpegBase64 };
-}
-
-/** Decodifica base64 a `Uint8Array` dentro del navegador para empaquetar PDF o PPTX sin re-renderizar. */
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-/**
- * Abre un `.qroma`, extrae sus metadatos de serie y renderiza únicamente las imágenes solicitadas
- * (JPEG y/o PNG) en una sola pasada de Konva. Al terminar limpia sus recursos temporales de IndexedDB
- * para permitir exportar decenas de láminas en la misma sesión de Chromium sin fugas de memoria.
- */
-export async function renderArchiveDeckSlide(
-  archiveUrl: string,
-  options: {
-    needJpeg?: boolean;
-    needPng?: boolean;
-    quality?: number;
-  } = {},
-) {
-  const needJpeg = options.needJpeg ?? true;
-  const needPng = options.needPng ?? false;
-  const quality = options.quality ?? exportQualityLimits.default;
-  const archive = await openAgentArchive(archiveUrl, true);
-  try {
-    const doc = archive.doc;
-    let jpegBlob: Blob | undefined;
-    let pngBlob: Blob | undefined;
-    if (needJpeg && needPng) {
-      const both = await renderExportPngAndJpeg(doc, quality);
-      jpegBlob = both.jpeg;
-      pngBlob = both.png;
-    } else if (needJpeg) {
-      jpegBlob = await renderExportImage(doc, "jpeg", quality);
-    } else if (needPng) {
-      pngBlob = await renderExportImage(doc, "png");
-    }
-    const [jpegBase64, pngBase64] = await Promise.all([
-      jpegBlob ? blobToBase64(jpegBlob) : Promise.resolve(undefined),
-      pngBlob ? blobToBase64(pngBlob) : Promise.resolve(undefined),
-    ]);
-    return {
-      name: doc.name,
-      width: doc.width,
-      height: doc.height,
-      createdAt: doc.createdAt,
-      series: doc.series,
-      ...(doc.notes && { notes: doc.notes }),
-      jpegBase64,
-      pngBase64,
-    };
-  } finally {
-    // Libera los blobs temporales del archivo en el IndexedDB aislado de esta página.
-    for (const id of archive.embeddedIds) {
-      await assets.remove?.(id).catch(() => {});
-    }
-  }
-}
-
-/**
- * Empaqueta PDF o PowerPoint (`.pptx`) a partir de imágenes ya renderizadas en la misma pasada,
- * evitando volver a componer o dibujar la serie en Chromium.
- */
-export async function packSeriesDeck(
-  slides: readonly { jpegBase64?: string; pngBase64?: string; width: number; height: number; name?: string; notes?: string }[],
-  format: "pdf" | "pptx",
-  title: string,
-  selectedSlides?: readonly number[],
-  totalSlides?: number,
-  pptxImageFormat: PptxImageFormat = "jpeg",
-  transition: PptxTransition = "none",
-) {
-  const bytes = format === "pdf"
-    ? buildSlidesPdf(
-        slides.map((s, idx) => {
-          if (!s.jpegBase64) throw Error(`Falta imagen JPEG para la lámina ${idx + 1} del PDF.`);
-          return { jpeg: base64ToBytes(s.jpegBase64), width: s.width, height: s.height, name: s.name };
-        }),
-        title,
-      )
-    : buildSlidesPptx(
-        slides.map((s, idx) => {
-          const raw = pptxImageFormat === "png" ? s.pngBase64 : s.jpegBase64;
-          if (!raw) throw Error(`Falta imagen ${pptxImageFormat.toUpperCase()} para la lámina ${idx + 1} de PowerPoint.`);
-          return {
-            image: base64ToBytes(raw),
-            format: pptxImageFormat,
-            width: s.width,
-            height: s.height,
-            name: s.name,
-            ...(s.notes && { notes: s.notes }),
-            ...(transition !== "none" && { transition }),
-          };
-        }),
-        title,
-      );
-  const baseName = seriesDeckBaseName(title, selectedSlides, totalSlides);
-  const mime = format === "pdf"
-    ? "application/pdf"
-    : "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-  const base64 = await blobToBase64(new Blob([new Uint8Array(bytes)], { type: mime }));
-  return { fileName: `${baseName}.${format}`, base64 };
+  const links = extractDocumentPdfLinks(doc);
+  return {
+    name: doc.name,
+    width: doc.width,
+    height: doc.height,
+    ...(doc.notes && { notes: doc.notes }),
+    ...(links.length && { links }),
+    preview,
+    qromaBase64,
+    pngBase64,
+    jpegBase64,
+  };
 }
 
 /**
@@ -545,9 +451,18 @@ export async function measureSeries(
       });
     }
     const formatted = formatMeasurementOutput(report, visibleWarnings, undefined, compact, warningsOnly, false);
-    slides.push({ index: item.index + 1, slug: item.slug, issueCount: counts.issueCount, infoCount: counts.infoCount, ...formatted });
+    const slideSpeaking = estimateSpeakingTime(doc.notes);
+    slides.push({
+      index: item.index + 1,
+      slug: item.slug,
+      issueCount: counts.issueCount,
+      infoCount: counts.infoCount,
+      ...(slideSpeaking.words > 0 ? { speakingTime: slideSpeaking } : {}),
+      ...formatted,
+    });
   }
   if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
+  const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1
@@ -556,5 +471,13 @@ export async function measureSeries(
         ? await renderSeriesStripSheet(sheetEntries, slideWidth, slideHeight)
         : await renderSeriesContactSheet(sheetEntries, slideWidth, slideHeight)
     : undefined;
-  return { count: slides.length, totalWarnings, totalIssues, totalInfo, slides, ...(preview ? { preview } : {}) };
+  return {
+    count: slides.length,
+    totalWarnings,
+    totalIssues,
+    totalInfo,
+    ...(speakingTime.words > 0 ? { speakingTime } : {}),
+    slides,
+    ...(preview ? { preview } : {}),
+  };
 }

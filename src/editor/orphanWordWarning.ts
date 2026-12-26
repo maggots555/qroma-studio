@@ -20,6 +20,10 @@ export type OrphanWordWarning = {
   line: number;
   /** Porcentaje del ancho del renglón más largo del párrafo ocupado por la palabra huérfana. */
   widthPercent: number;
+  /** Par final sugerido con espacio inseparable (`\u00a0`) para evitar que la última palabra quede sola. */
+  suggestion: string;
+  /** Pista corta para resolver el cabo suelto con `\u00a0` o activando `design.textBalance: true`. */
+  hint: string;
 };
 
 // Si la palabra final cubre más de la mitad del renglón más largo del párrafo, no se percibe como un cabo suelto.
@@ -99,15 +103,19 @@ export function orphanWordWarnings(
     const ratio = lastLine.width / maxParagraphWidth;
     if (ratio > maxOrphanWidthRatio) continue;
 
+    const prevWord = previousLine.words[previousLine.words.length - 1];
+    const orphanText = lastLine.words[0];
     warnings.push({
       layer,
       index,
       code: "ORPHAN_WORD",
       severity: "info",
       word: paraStartWord + paraWords.length - 1,
-      text: lastLine.words[0],
+      text: orphanText,
       line: lastLine.lineNumber,
       widthPercent: Math.round(ratio * 100),
+      suggestion: `${prevWord}\u00a0${orphanText}`,
+      hint: "Une las dos últimas palabras con \\u00a0 o activa design.textBalance: true para equilibrar los renglones.",
     });
   }
 

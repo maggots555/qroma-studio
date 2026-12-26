@@ -4,6 +4,7 @@ import { renderExportImage } from "./exportImage";
 import { buildSlidesPdf, type PdfSlideInput } from "./exportPdf";
 import { buildSlidesPptx, type PptxImageFormat, type PptxSlideInput, type PptxTransition } from "./exportPptx";
 import type { TemplateDocument } from "./model";
+import { extractDocumentPdfLinks } from "./pdfLinks";
 import { download } from "./storage";
 
 /**
@@ -24,11 +25,13 @@ export async function exportDocumentsToPdf(
   for (let i = 0; i < docs.length; i += 1) {
     const doc = docs[i];
     const blob = await renderExportImage(doc, "jpeg", quality);
+    const links = extractDocumentPdfLinks(doc);
     slides.push({
       jpeg: new Uint8Array(await blob.arrayBuffer()),
       width: doc.width,
       height: doc.height,
       name: doc.name,
+      ...(links.length ? { links } : {}),
     });
     options.onProgress?.(i + 1, docs.length);
   }

@@ -27,7 +27,8 @@ import {
   type PictogramShape,
 } from "./pictogramChartGeometry";
 import { parseSparklineXValuesInput } from "./sparklineScale";
-import { defaultStackedBarCut, isStackedBarStyle } from "./stackedBarGeometry";
+import { isStackedBarStyle } from "./stackedBarGeometry";
+import { StackedBarFields } from "./StackedBarFields";
 
 /**
  * Controles del inspector para las gráficas paramétricas con datos reales (`barChart` y `sparkline`).
@@ -165,38 +166,7 @@ export function ChartFields({
           />
         </>
       )}
-      {isStacked && (
-        <>
-          <label>
-            Orientación
-            <select
-              aria-label="Orientación de la barra apilada"
-              value={design?.chartOrientation ?? "horizontal"}
-              onChange={(event) => {
-                const next = event.target.value as ChartOrientation;
-                const { chartOrientation: _drop, ...rest } = design ?? {};
-                change({
-                  design: next === "horizontal"
-                    ? (Object.keys(rest).length ? rest : undefined)
-                    : { ...rest, chartOrientation: next },
-                });
-              }}
-            >
-              {chartOrientations.map((opt) => (
-                <option key={opt} value={opt}>{chartOrientationLabels[opt]}</option>
-              ))}
-            </select>
-          </label>
-          <DesignRange
-            label="Esquinas redondeadas"
-            min={0}
-            max={designLimits.frameCut.max}
-            value={design?.frameCut ?? defaultStackedBarCut}
-            unit=" %"
-            onChange={(frameCut) => change({ design: { ...design, frameCut } })}
-          />
-        </>
-      )}
+      {isStacked && <StackedBarFields item={item} change={change} />}
       {isPictogram && (
         <>
           <label>
@@ -372,7 +342,7 @@ export function ChartFields({
           </label>
         </>
       )}
-      {((isDonut && Boolean(design?.chartShowLegend)) || isStacked || isPictogram) && (
+      {((isDonut && Boolean(design?.chartShowLegend)) || (isStacked && design?.chartShowLegend !== false) || isPictogram) && (
         <>
           <label className="color-line">
             Color de leyenda
