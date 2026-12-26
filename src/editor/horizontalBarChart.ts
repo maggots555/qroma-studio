@@ -93,7 +93,7 @@ export function horizontalBarChartGeometry(
   const count = values.length;
   const maxVal = Math.max(...values, 0);
   const refValue = item.design?.chartRefValue;
-  const scaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  const rawScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
@@ -107,10 +107,11 @@ export function horizontalBarChartGeometry(
   const valueFormat = item.design?.chartFormat ?? "number";
   const valueFormatOpts = chartValueFormatOptions(item.design);
   const scaleMode = item.design?.chartScale ?? "linear";
-  // Reserva una banda inferior discreta para los números de escala cuando `chartShowGridLabels` está activo.
+  const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
+  // Reserva una banda inferior discreta y redondea el techo en guías lineales.
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels),
-    scaleMax,
+    scaleMax: rawScaleMax,
     format: valueFormat,
     formatOpts: valueFormatOpts,
     orientation: "horizontal",
@@ -118,8 +119,10 @@ export function horizontalBarChartGeometry(
     height: h,
     customFontSize,
     scale: scaleMode,
+    useNiceScale,
     measureWidth,
   });
+  const scaleMax = gridAxis.scaleMax;
   const topPad = hasRefLabel ? refFontSize + 14 : Math.max(2, Math.round(h * 0.03));
   const bottomPad = Math.max(2, Math.round(h * 0.03)) + gridAxis.bottomBand;
   const plotHeight = Math.max(4, h - topPad - bottomPad);

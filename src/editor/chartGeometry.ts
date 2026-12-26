@@ -156,7 +156,7 @@ export function barChartGeometry(
   const count = values.length;
   const maxVal = Math.max(...values, 0);
   const refValue = item.design?.chartRefValue;
-  const scaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  const rawScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
@@ -167,11 +167,13 @@ export function barChartGeometry(
   const fontFamily = item.font ? canvasFont(item.font) : undefined;
   const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
   const scaleMode = item.design?.chartScale ?? "linear";
-  // Reserva un carril izquierdo para los números de escala cuando `chartShowGridLabels` está activo.
+  const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
+  // Reserva un carril izquierdo y redondea el techo cuando se activan guías lineales.
   const gridAxis = barChartGridAxisReserve({
-    showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax, format: valueFormat, formatOpts: valueFormatOpts,
-    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, measureWidth,
+    showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax: rawScaleMax, format: valueFormat, formatOpts: valueFormatOpts,
+    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
   });
+  const scaleMax = gridAxis.scaleMax;
   const plotX = gridAxis.leftPad;
   const plotWidth = Math.max(8, w - plotX);
   const gap = count > 1 ? Math.max(4, Math.min(28, (plotWidth / count) * 0.28)) : 0;
@@ -297,6 +299,27 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
       ctx.addIssue({
         code: "custom", path: ["layers", index, "design", "chartXValues"],
         message: `chartXValues debe tener ${values.length} números estrictamente crecientes (uno por cada valor de la serie)`,
+      });
+      return;
+    }
+  }
+  if (design.chartMin !== undefined) {
+    const values = item.style === "multiLine" && design.chartSeries?.length
+      ? design.chartSeries.flatMap((s) => s.values)
+      : effectiveChartValues(item);
+    const minData = design.chartRefValue !== undefined ? Math.min(...values, design.chartRefValue) : Math.min(...values);
+    const maxData = design.chartRefValue !== undefined ? Math.max(...values, design.chartRefValue) : Math.max(...values);
+    if (design.chartMin > minData) {
+      ctx.addIssue({
+        code: "custom", path: ["layers", index, "design", "chartMin"],
+        message: `chartMin (${design.chartMin}) supera el valor mínimo de la gráfica (${minData}); usa un valor menor o igual a ${minData}`,
+      });
+      return;
+    }
+    if (design.chartMin >= maxData) {
+      ctx.addIssue({
+        code: "custom", path: ["layers", index, "design", "chartMin"],
+        message: `chartMin (${design.chartMin}) debe ser menor que el valor máximo de la gráfica (${maxData})`,
       });
       return;
     }

@@ -49,6 +49,7 @@ export const chartDesignKeys = [
   "chartFontSize",
   "chartFormat",
   "chartScale",
+  "chartMin",
   "chartPercentSpace",
   "chartDecimals",
   "chartPrefix",
@@ -211,6 +212,9 @@ export function extendedChartFieldError(
   }
   if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline" && style !== "groupedBar" && style !== "multiLine") {
     return { field: "chartScale", message: "chartScale solo se admite en barChart, sparkline, groupedBar y multiLine" };
+  }
+  if (design.chartMin !== undefined && style !== "sparkline" && style !== "multiLine") {
+    return { field: "chartMin", message: "chartMin solo se admite en gráficas de líneas (sparkline y multiLine)" };
   }
   return null;
 }

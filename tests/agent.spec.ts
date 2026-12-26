@@ -8877,6 +8877,99 @@ test("Tandas 2 a 5 por MCP: stackedRows, tabla vertical, speakingTime, layoutGri
   }
 });
 
+test("Escala redonda y chartMin por MCP: catálogo, rechazos en barras/rango y normalización en multiLine", async () => {
+  const client = await connectQroma();
+  try {
+    // 1) Catálogo: chartMin aparece solo en multiLine y sparkline, nunca en groupedBar.
+    const catRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["multiLine", "sparkline", "groupedBar"] },
+    });
+    expect(catRes.isError).not.toBe(true);
+    const catData = toolData(catRes) as {
+      recursos: Record<string, { subSchema: { fields: Record<string, string> } }>;
+    };
+    expect(catData.recursos.multiLine.subSchema.fields.chartMin).toBeTruthy();
+    expect(catData.recursos.sparkline.subSchema.fields.chartMin).toBeTruthy();
+    expect(catData.recursos.groupedBar.subSchema.fields.chartMin).toBeUndefined();
+
+    // 2) Negativos: rechaza chartMin en barras y cuando supera el mínimo real de la serie.
+    const negBar = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "neg-bar-min",
+          base: { type: "blank", width: 1600, height: 900 },
+          changes: [{
+            op: "add", kind: "graphic", name: "BarraMin",
+            set: { style: "barChart", x: 80, y: 80, width: 600, height: 300, color: "#147D75", design: { chartValues: [10, 20, 30], chartMin: 5 } },
+          }],
+        },
+      },
+    });
+    expect(negBar.isError).toBe(true);
+    expect(JSON.stringify(negBar.content)).toContain("sparkline y multiLine");
+
+    const negHigh = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "neg-high-min",
+          base: { type: "blank", width: 1600, height: 900 },
+          changes: [{
+            op: "add", kind: "graphic", name: "LineasMin",
+            set: {
+              style: "multiLine", x: 80, y: 80, width: 800, height: 300, color: "#147D75",
+              design: {
+                chartSeries: [
+                  { label: "A", values: [1341, 2000, 3283] },
+                  { label: "B", values: [1500, 1800, 2200] },
+                ],
+                chartMin: 1500,
+              },
+            },
+          }],
+        },
+      },
+    });
+    expect(negHigh.isError).toBe(true);
+    expect(JSON.stringify(negHigh.content)).toContain("1341");
+
+    // 3) Positivo: normaliza chartMin textual y evita repetir etiquetas con chartDecimals: 0.
+    const posRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "pos-chartmin",
+          base: { type: "blank", width: 1600, height: 900 },
+          changes: [{
+            op: "add", kind: "graphic", name: "MultiMinOk",
+            set: {
+              style: "multiLine", x: 80, y: 80, width: 1158, height: 262, color: "#147D75",
+              design: {
+                chartSeries: [
+                  { label: "EE. UU.", values: [2964, 2998, 1987, 1828] },
+                  { label: "Alemania", values: [3283, 2934, 2316, 1341] },
+                ],
+                chartXValues: [1870, 1900, 1950, 2000],
+                chartMin: "1000",
+                chartDecimals: 0,
+                chartShowGridLabels: true,
+                chartSuffix: " h",
+              },
+            },
+          }],
+        },
+      },
+    });
+    expect(posRes.isError, JSON.stringify(posRes.content)).not.toBe(true);
+    const posData = toolData(posRes) as { warnings: unknown[] };
+    expect(posData.warnings).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

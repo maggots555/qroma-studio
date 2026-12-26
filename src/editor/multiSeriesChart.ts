@@ -221,7 +221,7 @@ export function groupedBarGeometry(
   const colors = series.map((s, idx) => resolveSeriesColor(item, s, idx));
   const rawMax = Math.max(...series.flatMap((s) => s.values), 0);
   const refValue = item.design?.chartRefValue;
-  const scaleMax = refValue !== undefined ? Math.max(rawMax, refValue) : rawMax;
+  const rawScaleMax = refValue !== undefined ? Math.max(rawMax, refValue) : rawMax;
   const scaleMode = item.design?.chartScale ?? "linear";
   const format = item.design?.chartFormat ?? "number";
   const formatOpts = chartValueFormatOptions(item.design);
@@ -234,19 +234,13 @@ export function groupedBarGeometry(
   const hasLabels = labels !== null;
   const showValues = Boolean(item.design?.chartShowValues);
   const innerH = Math.max(24, h - legend.bandHeight);
+  const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
 
   const gridAxis = barChartGridAxisReserve({
-    showLabels: Boolean(item.design?.chartShowGridLabels),
-    scaleMax,
-    format,
-    formatOpts,
-    orientation: "vertical",
-    width: w,
-    height: innerH,
-    customFontSize,
-    scale: scaleMode,
-    measureWidth,
+    showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax: rawScaleMax, format, formatOpts,
+    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
   });
+  const scaleMax = gridAxis.scaleMax;
   const plotX = gridAxis.leftPad;
   const plotW = Math.max(16, w - plotX);
   const slotW = plotW / Math.max(1, catCount);
@@ -301,7 +295,7 @@ export function groupedBarGeometry(
   });
 
   const gridYs = item.design?.chartShowGrid || item.design?.chartShowGridLabels
-    ? barChartGridPositions(plotY, plotH, "vertical")
+    ? barChartGridPositions(plotY, plotH, "vertical", gridAxis.ticks.length ? gridAxis.ticks.map((t) => t.fraction) : undefined)
     : [];
   const refLabel = item.design?.chartRefLabel?.trim() ?? "";
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(innerH * 0.068, 16))));
@@ -367,8 +361,9 @@ export function multiLineGeometry(
   const colors = series.map((s, idx) => resolveSeriesColor(item, s, idx));
   const allValues = series.flatMap((s) => s.values);
   const refValue = item.design?.chartRefValue;
-  const scaleMin = 0;
-  const scaleMax = refValue !== undefined ? Math.max(...allValues, refValue, 0) : Math.max(...allValues, 0);
+  const rawMinData = refValue !== undefined ? Math.min(...allValues, refValue) : Math.min(...allValues);
+  const rawMin = item.design?.chartMin !== undefined ? Math.min(item.design.chartMin, rawMinData) : 0;
+  const rawMax = refValue !== undefined ? Math.max(...allValues, refValue, 0) : Math.max(...allValues, 0);
   const scaleMode = item.design?.chartScale ?? "linear";
   const format = item.design?.chartFormat ?? "number";
   const formatOpts = chartValueFormatOptions(item.design);
@@ -376,8 +371,6 @@ export function multiLineGeometry(
   const fontFamily = item.font ? canvasFont(item.font) : undefined;
   const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
   const legend = buildBottomLegend(item, series, colors);
-
-  const count = series[0].values.length;
   const labels = effectiveChartLabels(item) ?? (item.design?.chartSeries ? null : [...defaultMultiSeriesLabels]);
   const hasLabels = labels !== null;
   const showDots = item.design?.chartShowDots ?? true;
@@ -386,19 +379,13 @@ export function multiLineGeometry(
   const innerH = Math.max(24, h - legend.bandHeight);
   const strokeWidth = Math.max(2, Math.min(8, Math.min(w, innerH) * 0.015 * strokeWeight));
   const dotRadius = showDots ? Math.max(3, strokeWidth * 1.4) : 0;
-
+  const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
   const gridAxis = barChartGridAxisReserve({
-    showLabels: Boolean(item.design?.chartShowGridLabels),
-    scaleMax,
-    format,
-    formatOpts,
-    orientation: "vertical",
-    width: w,
-    height: innerH,
-    customFontSize,
-    scale: scaleMode,
-    measureWidth,
+    showLabels: Boolean(item.design?.chartShowGridLabels), scaleMin: rawMin, scaleMax: rawMax, format, formatOpts,
+    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
   });
+  const scaleMin = gridAxis.scaleMin;
+  const scaleMax = gridAxis.scaleMax;
   const labelFontSize = hasLabels
     ? (customFontSize !== undefined ? Math.max(9, Math.round(customFontSize * 0.92)) : Math.max(10, Math.min(18, Math.round(innerH * 0.08))))
     : 0;
@@ -448,7 +435,7 @@ export function multiLineGeometry(
   }
 
   const gridYs = item.design?.chartShowGrid || item.design?.chartShowGridLabels
-    ? barChartGridPositions(plotY, plotH, "vertical")
+    ? barChartGridPositions(plotY, plotH, "vertical", gridAxis.ticks.length ? gridAxis.ticks.map((t) => t.fraction) : undefined)
     : [plotY, plotY + plotH * 0.5, bottomY];
   const refLabel = item.design?.chartRefLabel?.trim() ?? "";
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(innerH * 0.068, 16))));

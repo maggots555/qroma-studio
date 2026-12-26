@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartMinField } from "./ChartMinField";
 import {
   chartAffixMaxLength,
   chartAxisTextColor,
@@ -346,6 +347,16 @@ export function ChartExtraFields({
       )}
       {isAxisChart && (
         <>
+          {isSparklineStyle(item.style) && (
+            <ChartMinField
+              item={item}
+              minDataValue={Math.min(
+                ...values,
+                ...(design?.chartRefValue !== undefined ? [design.chartRefValue] : []),
+              )}
+              change={change}
+            />
+          )}
           <label className="check">
             <input
               type="checkbox"

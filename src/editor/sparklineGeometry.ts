@@ -92,8 +92,9 @@ export function sparklineGeometry(
   const minVal = Math.min(...values);
   const maxVal = Math.max(...values);
   const refValue = item.design?.chartRefValue;
-  // Incluye la línea de referencia en la escala vertical para garantizar que siempre quede visible.
-  const scaleMin = refValue !== undefined ? Math.min(minVal, refValue) : minVal;
+  // Incluye la línea de referencia y `chartMin` opcional en la escala vertical para que nada se recorte.
+  const rawMin = refValue !== undefined ? Math.min(minVal, refValue) : minVal;
+  const scaleMin = item.design?.chartMin !== undefined ? Math.min(item.design.chartMin, rawMin) : rawMin;
   const scaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
   // Cuando todos los valores son iguales, centra la línea horizontal a mitad del área de dibujo.
   const span = scaleMax - scaleMin;

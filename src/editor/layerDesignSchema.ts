@@ -218,7 +218,10 @@ export const layerDesignSchema = z.strictObject({
     .describe("Formato numérico de los valores mostrados en barChart y sparkline: number (defecto), percent (agrega %) o currency (agrega $).")
     .optional(),
   chartScale: z.enum(chartScales)
-    .describe("Escala de dibujo en barChart y sparkline: linear (defecto) o log (log10(1+x), útil para órdenes de magnitud).")
+    .describe("Escala de dibujo en barChart, sparkline, groupedBar y multiLine: linear (defecto) o log (log10(1+x), útil para órdenes de magnitud).")
+    .optional(),
+  chartMin: number.min(chartLimits.minValue).max(chartLimits.maxValue)
+    .describe("Límite inferior explícito del eje Y en gráficas de líneas (sparkline y multiLine). No aplica a gráficas de barras.")
     .optional(),
   chartPercentSpace: z.boolean()
     .describe("Cuando se muestran porcentajes (chartFormat percent en barChart/sparkline o porcentajes en donutChart), antepone un espacio inseparable antes de % (ej. '40 %' en estilo editorial español).").optional(),

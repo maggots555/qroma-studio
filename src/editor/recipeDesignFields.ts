@@ -72,7 +72,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "timelineLayout", "timelineNumbered", "tableData",
+  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "timelineLayout", "timelineNumbered", "tableData",
   "accentBarSide", "accentBarWidth", "accentBarColor", "accentBarEndColor",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
@@ -217,8 +217,8 @@ export function foldDesignFields(set: Record<string, unknown>) {
     const parsedColors = parseChartColorsString(design.chartColors);
     if (parsedColors) design.chartColors = parsedColors;
   }
-  // Normaliza chartDecimals y chartRefValue si llegaron como texto numérico.
-  for (const numKey of ["chartDecimals", "chartRefValue"] as const) {
+  // Normaliza chartDecimals, chartRefValue y chartMin si llegaron como texto numérico.
+  for (const numKey of ["chartDecimals", "chartRefValue", "chartMin"] as const) {
     if (typeof design[numKey] === "string") {
       const parsed = Number((design[numKey] as string).trim());
       if (Number.isFinite(parsed)) design[numKey] = parsed;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartMinField } from "./ChartMinField";
 import { chartLegendTextColor } from "./chartExtras";
 import { chartScaleLabels, chartScales, type ChartScale } from "./chartScale";
 import { DesignRange } from "./DesignFields";
@@ -157,6 +158,14 @@ export function MultiSeriesFields({
         </>
       ) : (
         <>
+          <ChartMinField
+            item={item}
+            minDataValue={Math.min(
+              ...series.flatMap((entry) => entry.values),
+              ...(design?.chartRefValue !== undefined ? [design.chartRefValue] : []),
+            )}
+            change={change}
+          />
           <label className="check">
             <input
               type="checkbox"

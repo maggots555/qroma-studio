@@ -6511,6 +6511,80 @@ test("editor recorre rejilla de 12 columnas, tabla multilínea, stackedRows y gr
   await expect(page.getByLabel("Escala de la gráfica")).toHaveValue("log");
 });
 
+test("editor configura mínimo fijo del eje Y (chartMin) en multiLine, valida límites y persiste en IndexedDB", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Demo ChartMin", 1600, 900, "#f8fafc"),
+    id: "chartmin-editor-e2e",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 1600, height: 900, color: "#f8fafc" }),
+      layer("graphic", "Lineas Horas", {
+        x: 120,
+        y: 160,
+        width: 1120,
+        height: 360,
+        style: "multiLine",
+        color: "#147D75",
+        font: "Inter Variable",
+        design: {
+          chartSeries: [
+            { label: "EE. UU.", values: [2964, 2998, 1987, 1828], color: "#13202A" },
+            { label: "Alemania", values: [3283, 2934, 2316, 1341], color: "#D94E3B" },
+          ],
+          chartXValues: [1870, 1900, 1950, 2000],
+          chartLabels: ["1870", "1900", "1950", "2000"],
+          chartShowGridLabels: true,
+          chartSuffix: " h",
+        },
+      }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo ChartMin" }).click();
+  await page.getByRole("dialog", { name: "Demo ChartMin" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  await page.getByRole("button", { name: "Lineas Horas", exact: true }).click();
+  await page.getByLabel("Mínimo fijo del eje Y").check();
+  const minInput = page.getByLabel("Valor mínimo del eje Y");
+  await expect(minInput).toHaveValue("1341");
+
+  // Un mínimo superior al menor dato (1341) muestra alerta y no sobreescribe el valor válido.
+  await minInput.fill("1500");
+  await expect(page.getByRole("alert")).toContainText("1341");
+
+  // Al corregir a 1000 se guarda y sobrevive a una recarga completa.
+  await minInput.fill("1000");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo ChartMin" }).click();
+  await page.getByRole("dialog", { name: "Demo ChartMin" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Lineas Horas", exact: true }).click();
+  await expect(page.getByLabel("Mínimo fijo del eje Y")).toBeChecked();
+  await expect(page.getByLabel("Valor mínimo del eje Y")).toHaveValue("1000");
+});
+
 
 
 

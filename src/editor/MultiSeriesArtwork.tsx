@@ -211,6 +211,28 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
           )}
         </Group>
       ))}
+      {geo.gridAxis.minLabel && (
+        <Group key="ml-grid-min">
+          <Line
+            points={[geo.plotX, geo.bottomY, geo.plotX + geo.plotW, geo.bottomY]}
+            stroke={geo.trackColor}
+            strokeWidth={1}
+            opacity={0.7}
+          />
+          <Text
+            x={0}
+            y={geo.bottomY - geo.gridAxis.fontSize * 0.65}
+            width={Math.max(12, geo.gridAxis.leftPad - 6)}
+            text={geo.gridAxis.minLabel}
+            fontFamily={fontFamily}
+            fontSize={geo.gridAxis.fontSize}
+            fill={geo.textColor}
+            opacity={0.78}
+            align="right"
+            wrap="none"
+          />
+        </Group>
+      )}
       {geo.lines.map((line) => (
         <Group key={`ml-line-${line.index}`}>
           <Path

@@ -34,10 +34,12 @@ export function BarChartGridArtwork({
   const showLabels = gridAxis.ticks.length > 0 && gridAxis.fontSize > 0;
   if (!showGrid && !showLabels) return null;
 
+  const fractions = gridAxis.ticks.length > 0 ? gridAxis.ticks.map((t) => t.fraction) : undefined;
   const positions = barChartGridPositions(
     orientation === "vertical" ? plotY : plotX,
     orientation === "vertical" ? plotHeight : plotWidth,
     orientation,
+    fractions,
   );
 
   return (
