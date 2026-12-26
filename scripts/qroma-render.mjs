@@ -511,7 +511,9 @@ export async function writeSeriesComposition(
       }
       if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
       const deckPaths = {};
+      const deckSizes = {};
       const totalLinks = deckSlides.reduce((sum, s) => sum + (s.links?.length ?? 0), 0);
+      const pptxNotesCount = deckSlides.filter((s) => typeof s.notes === "string" && s.notes.trim().length > 0).length;
       const pdfLinks = wantsDeck && (deckFormat === "pdf" || deckFormat === "ambos") ? totalLinks : 0;
       const pptxLinks = wantsDeck && (deckFormat === "pptx" || deckFormat === "ambos") ? totalLinks : 0;
       if (wantsDeck) {
@@ -545,6 +547,7 @@ export async function writeSeriesComposition(
             pendingRenames.push({ from: deckTmp, to: deckPath });
           }
           deckPaths[fmt] = deckPath;
+          deckSizes[fmt] = deckBytes.length;
         }
       }
       if (!owned) {
@@ -558,8 +561,8 @@ export async function writeSeriesComposition(
         directory,
         count: slides.length,
         slides,
-        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks } : {}),
-        ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks } : {}),
+        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks, pdfBytes: deckSizes.pdf } : {}),
+        ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks, pptxBytes: deckSizes.pptx, pptxNotesCount } : {}),
         ...(update ? { updated: true } : {}),
       };
     }, { archive: opened, images });

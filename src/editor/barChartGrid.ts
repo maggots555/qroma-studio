@@ -190,6 +190,8 @@ export function barChartGridAxisReserve(params: {
   scale?: ChartScale;
   /** Cuando es `true` en escala lineal, redondea límites y pasos a múltiplos limpios (`1, 2, 2.5, 5 × 10^n`). */
   useNiceScale?: boolean;
+  /** Cuando es `true`, respeta exactamente `scaleMax` sin inflarlo con el redondeo automático (p. ej. `chartMax: 100`). */
+  lockMax?: boolean;
   measureWidth: (text: string, size: number, bold?: boolean) => number;
 }): BarChartGridAxis {
   const scaleMode = params.scale ?? "linear";
@@ -200,8 +202,8 @@ export function barChartGridAxisReserve(params: {
     return { fontSize: 0, leftPad: 0, bottomBand: 0, scaleMin: rawMin, scaleMax: rawMax, ticks: [] };
   }
 
-  // Determina límites redondeados cuando corresponde (solo en escala lineal y cuando las etiquetas o guías los piden).
-  const shouldNice = Boolean(params.useNiceScale && scaleMode === "linear");
+  // Determina límites redondeados cuando corresponde (solo en escala lineal y sin techo fijado manualmente por `chartMax`).
+  const shouldNice = Boolean(params.useNiceScale && !params.lockMax && scaleMode === "linear");
   const nice = shouldNice ? niceLinearScale(rawMin, rawMax) : null;
   const effMin = nice ? nice.min : rawMin;
   const effMax = nice ? nice.max : rawMax;

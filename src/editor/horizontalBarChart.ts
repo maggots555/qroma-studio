@@ -93,7 +93,10 @@ export function horizontalBarChartGeometry(
   const count = values.length;
   const maxVal = Math.max(...values, 0);
   const refValue = item.design?.chartRefValue;
-  const rawScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  const baseScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  // Respeta un techo manual (`design.chartMax`) en rankings horizontales sin recortar barras ni inflarlo automáticamente.
+  const hasExplicitMax = item.design?.chartMax !== undefined;
+  const rawScaleMax = hasExplicitMax ? Math.max(baseScaleMax, item.design!.chartMax!) : baseScaleMax;
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
@@ -108,7 +111,7 @@ export function horizontalBarChartGeometry(
   const valueFormatOpts = chartValueFormatOptions(item.design);
   const scaleMode = item.design?.chartScale ?? "linear";
   const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
-  // Reserva una banda inferior discreta y redondea el techo en guías lineales.
+  // Reserva una banda inferior discreta y redondea el techo en guías lineales (salvo si `chartMax` lo fija).
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels),
     scaleMax: rawScaleMax,
@@ -120,6 +123,7 @@ export function horizontalBarChartGeometry(
     customFontSize,
     scale: scaleMode,
     useNiceScale,
+    lockMax: hasExplicitMax,
     measureWidth,
   });
   const scaleMax = gridAxis.scaleMax;

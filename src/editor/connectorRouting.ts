@@ -1,14 +1,14 @@
 import type { ConnectorAxis, ConnectorPoint, ConnectorPoints } from "./connectors";
 
 /**
- * Geometría pura de trazado para conectores (`straight`, `elbow`, `chamfer` y `curve`).
+ * Geometría pura de trazado para conectores (`straight`, `elbow`, `chamfer`, `curve` y `bracket`).
  *
  * Centraliza el cálculo de vértices, curvas Bézier cúbicas, muestreo y recorte de extremos
  * para que el lienzo Konva, la caja envolvente (`connectorBounds`) y `qroma_medir` usen
  * exactamente la misma trayectoria sin duplicar fórmulas.
  */
 
-export type ConnectorRoute = "straight" | "elbow" | "chamfer" | "curve";
+export type ConnectorRoute = "straight" | "elbow" | "chamfer" | "curve" | "bracket";
 
 export type ConnectorCubicBezier = {
   p0: ConnectorPoint;
@@ -21,9 +21,17 @@ export type ConnectorRouteInput = {
   route: ConnectorRoute;
   bend: number;
   curve: number;
+  /** Despeje en píxeles de la grapa en U (`route: "bracket"`). Positivo: abajo/derecha; negativo: arriba/izquierda. */
+  bracketOffset?: number;
   startAxis?: ConnectorAxis;
   endAxis?: ConnectorAxis;
 };
+
+/** Límites permitidos (en píxeles del anuncio) para el despeje de una grapa en U (`connector.bracketOffset`). */
+export const connectorBracketOffsetLimits = { min: -400, max: 400 } as const;
+
+/** Despeje por defecto (px) cuando se elige `route: "bracket"` sin especificar `bracketOffset`. */
+export const defaultConnectorBracketOffset = 64;
 
 // Cantidad de segmentos al discretizar una curva Bézier cúbica para dibujo y caja envolvente.
 const curveRenderSegments = 28;
@@ -149,7 +157,7 @@ export function computeConnectorBezier(
 }
 
 /**
- * Calcula los vértices en píxeles del anuncio para cualquier ruta (`straight`, `elbow`, `chamfer` o `curve`).
+ * Calcula los vértices en píxeles del anuncio para cualquier ruta (`straight`, `elbow`, `chamfer`, `curve` o `bracket`).
  * Para `curve` devuelve la polilínea muestreada usada por el dibujo y la caja envolvente.
  */
 export function computeConnectorPath(
@@ -166,6 +174,29 @@ export function computeConnectorPath(
   const dy = end.y - start.y;
   const adx = Math.abs(dx);
   const ady = Math.abs(dy);
+  // La grapa en U (`bracket`) sale perpendicularmente incluso cuando `start` y `end` están alineados en un eje.
+  if (input.route === "bracket") {
+    const offset = input.bracketOffset ?? defaultConnectorBracketOffset;
+    if (Math.abs(offset) < 0.5 || (adx < 0.5 && ady < 0.5)) return [start, end];
+    let rawBracket: ConnectorPoint[];
+    if (adx >= ady) {
+      // Usa el borde más exterior entre ambos extremos para no cruzar ninguna tarjeta aunque estén desfasadas en Y.
+      const railY = offset >= 0 ? Math.max(start.y, end.y) + offset : Math.min(start.y, end.y) + offset;
+      rawBracket = [start, { x: start.x, y: railY }, { x: end.x, y: railY }, end];
+    } else {
+      // En recorridos verticales, positivo abre hacia la derecha y negativo hacia la izquierda.
+      const railX = offset >= 0 ? Math.max(start.x, end.x) + offset : Math.min(start.x, end.x) + offset;
+      rawBracket = [start, { x: railX, y: start.y }, { x: railX, y: end.y }, end];
+    }
+    const clean: ConnectorPoint[] = [rawBracket[0]];
+    for (let i = 1; i < rawBracket.length; i += 1) {
+      const prev = clean[clean.length - 1];
+      if (Math.hypot(rawBracket[i].x - prev.x, rawBracket[i].y - prev.y) >= 0.5 || i === rawBracket.length - 1) {
+        clean.push(rawBracket[i]);
+      }
+    }
+    return clean;
+  }
   // Si el trazo es recto o los extremos ya están alineados en un eje, no hace falta agregar vértices intermedios.
   if (input.route === "straight" || adx < 0.5 || ady < 0.5) return [start, end];
 

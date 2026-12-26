@@ -50,6 +50,8 @@ export const chartDesignKeys = [
   "chartFormat",
   "chartScale",
   "chartMin",
+  "chartMax",
+  "chartValueMode",
   "chartPercentSpace",
   "chartDecimals",
   "chartPrefix",
@@ -84,6 +86,17 @@ export type ChartValueFormatOptions = {
 /** Formatos numéricos disponibles para valores mostrados en `barChart` y `sparkline`. */
 export const chartFormats = ["number", "percent", "currency"] as const;
 export type ChartFormat = (typeof chartFormats)[number];
+
+/** Modos de etiqueta visible dentro de los segmentos de `stackedBar`. */
+export const chartValueModes = ["percent", "value", "both"] as const;
+export type ChartValueMode = (typeof chartValueModes)[number];
+
+/** Etiquetas en español para el selector de modo de valor de `stackedBar` en el inspector. */
+export const chartValueModeLabels: Record<ChartValueMode, string> = {
+  percent: "Porcentaje (65%)",
+  value: "Valor real (39.7 h)",
+  both: "Valor y % (39.7 h · 65%)",
+};
 
 /** Etiquetas en español para el selector de formato numérico en el inspector. */
 export const chartFormatLabels: Record<ChartFormat, string> = {
@@ -216,6 +229,12 @@ export function extendedChartFieldError(
   if (design.chartMin !== undefined && style !== "sparkline" && style !== "multiLine") {
     return { field: "chartMin", message: "chartMin solo se admite en gráficas de líneas (sparkline y multiLine)" };
   }
+  if (design.chartMax !== undefined && style !== "barChart") {
+    return { field: "chartMax", message: "chartMax solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.chartValueMode !== undefined && style !== "stackedBar") {
+    return { field: "chartValueMode", message: "chartValueMode solo se admite en barras apiladas (stackedBar)" };
+  }
   return null;
 }
 
@@ -317,29 +336,34 @@ export function chartValueFormatOptions(design: LayerData["design"]): ChartValue
 }
 
 /**
- * Reparte porcentajes enteros para `donutChart` usando el método de mayor resto (Hamilton),
- * de modo que los sectores positivos siempre sumen exactamente 100 % sin quedarse en 99 % ni pasar a 101 %.
- * Los valores en 0 conservan 0 %. En caso de empate exacto se respeta el índice menor para ser determinista.
+ * Reparte porcentajes usando el método de mayor resto (Hamilton), con precisión configurable
+ * (`decimals` de `0` a `2`), de modo que los sectores positivos siempre sumen exactamente
+ * `100`, `100.0` o `100.00` sin quedarse cortos ni pasarse.
+ * Los valores en 0 conservan 0. En caso de empate exacto se respeta el índice menor para ser determinista.
  */
-export function largestRemainderPercents(values: readonly number[]): number[] {
+export function largestRemainderPercents(values: readonly number[], decimals = 0): number[] {
+  const safeDecimals = Math.max(chartDecimalsLimits.min, Math.min(chartDecimalsLimits.max, Math.round(decimals)));
+  const factor = 10 ** safeDecimals;
+  const targetUnits = 100 * factor;
   const safe = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
   const total = safe.reduce((sum, v) => sum + v, 0);
   if (!(total > 0)) return safe.map(() => 0);
 
-  const exact = safe.map((v) => (v / total) * 100);
-  const floors = exact.map((pct) => Math.floor(pct));
-  let remainder = 100 - floors.reduce((sum, pct) => sum + pct, 0);
+  // Escala los porcentajes a unidades enteras (1, 10 o 100 por punto porcentual) para evitar errores flotantes.
+  const exact = safe.map((v) => (v / total) * targetUnits);
+  const floors = exact.map((units) => Math.floor(units));
+  const remainder = targetUnits - floors.reduce((sum, units) => sum + units, 0);
 
-  // Ordena los índices por su parte fraccionaria descendente para asignar los puntos porcentuales faltantes.
+  // Ordena los índices por su parte fraccionaria descendente para asignar las unidades faltantes.
   const ranked = exact
-    .map((pct, index) => ({ index, frac: pct - floors[index], positive: safe[index] > 0 }))
+    .map((units, index) => ({ index, frac: units - floors[index], positive: safe[index] > 0 }))
     .filter((entry) => entry.positive)
     .sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : a.index - b.index));
 
   for (let i = 0; i < remainder && i < ranked.length; i += 1) {
     floors[ranked[i].index] += 1;
   }
-  return floors;
+  return floors.map((units) => (safeDecimals === 0 ? units : units / factor));
 }
 
 /** Formatea una fracción `0..1` de `donutChart` como porcentaje entero legible (por ejemplo `"44%"`). */

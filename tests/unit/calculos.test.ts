@@ -420,7 +420,7 @@ test("los conectores con codo calculan vértices a 90° y 45° y su caja los inc
 
   // En cajas diminutas y stroke al máximo, los marcos nunca invierten su hueco interior.
   assert.ok(frameThickness(4, 4, 300) < 2);
-  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve"]);
+  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve", "bracket"]);
   assert.deepEqual(stripReflectionDesign({ reflectionOpacity: 0.3, reflectionHeight: 0.2, symbolColor: "#ffffff" }), { symbolColor: "#ffffff" });
   assert.equal(stripReflectionDesign({ reflectionOpacity: 0.3 }), undefined);
 });
@@ -3113,7 +3113,7 @@ test("memeMetadata cubre todos los memes, buscar soporta cláusulas OR y los con
 
 test("conectores con curva suave (route: curve), trayectoria auditable y pistas accionables en LOW_CONTRAST", () => {
   // 1. Contrato de documento y normalización de recetas con alias en español y porcentajes de curve.
-  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve"]);
+  assert.deepEqual(documentContract().connector.routes, ["straight", "elbow", "chamfer", "curve", "bracket"]);
   assert.deepEqual(documentContract().connector.curve, [-1, 1]);
 
   const normalized = normalizeRecipe({

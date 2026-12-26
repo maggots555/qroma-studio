@@ -32,11 +32,12 @@ const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
   dashed: "dashed", guiones: "dashed", discontinua: "dashed", rayas: "dashed",
   dotted: "dotted", punteada: "dotted", puntos: "dotted",
 };
-const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "curve"> = {
+const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "curve" | "bracket"> = {
   straight: "straight", recto: "straight", recta: "straight", directo: "straight",
   elbow: "elbow", codo: "elbow", codo90: "elbow", "90": "elbow", ortogonal: "elbow",
   chamfer: "chamfer", chaflan: "chamfer", bisel: "chamfer", codo45: "chamfer", "45": "chamfer",
   curve: "curve", curva: "curve", suave: "curve", bezier: "curve", arco: "curve", spline: "curve",
+  bracket: "bracket", grapa: "bracket", retorno: "bracket", u: "bracket", uturn: "bracket", lazo: "bracket",
 };
 const qrDotStyleAliases: Record<string, "square" | "rounded" | "dots"> = {
   square: "square", cuadrado: "square", cuadrados: "square", clasico: "square",
@@ -72,7 +73,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "timelineLayout", "timelineNumbered", "tableData",
+  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartMax", "chartValueMode", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "timelineLayout", "timelineNumbered", "tableData",
   "accentBarSide", "accentBarWidth", "accentBarColor", "accentBarEndColor",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
@@ -217,8 +218,8 @@ export function foldDesignFields(set: Record<string, unknown>) {
     const parsedColors = parseChartColorsString(design.chartColors);
     if (parsedColors) design.chartColors = parsedColors;
   }
-  // Normaliza chartDecimals, chartRefValue y chartMin si llegaron como texto numérico.
-  for (const numKey of ["chartDecimals", "chartRefValue", "chartMin"] as const) {
+  // Normaliza chartDecimals, chartRefValue, chartMin y chartMax si llegaron como texto numérico.
+  for (const numKey of ["chartDecimals", "chartRefValue", "chartMin", "chartMax"] as const) {
     if (typeof design[numKey] === "string") {
       const parsed = Number((design[numKey] as string).trim());
       if (Number.isFinite(parsed)) design[numKey] = parsed;
@@ -330,6 +331,10 @@ export function foldDesignFields(set: Record<string, unknown>) {
     if (typeof nextConnector.curve === "number" && Math.abs(nextConnector.curve) > 1 && Math.abs(nextConnector.curve) <= 100) {
       nextConnector.curve = nextConnector.curve / 100;
       changedConnector = true;
+    }
+    if (typeof nextConnector.bracketOffset === "string") {
+      const parsed = Number(nextConnector.bracketOffset.trim().replace(/px$/i, ""));
+      if (Number.isFinite(parsed)) { nextConnector.bracketOffset = parsed; changedConnector = true; }
     }
     if (changedConnector) set.connector = nextConnector;
   }

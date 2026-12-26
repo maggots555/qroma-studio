@@ -29,6 +29,11 @@ const seriesSchema = z.strictObject({
   base: z.record(z.string(), z.unknown()),
   size: z.strictObject({ width: z.number(), height: z.number() }).optional(),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
+  /** Paletas opcionales por tema (`dark`/`light`); se heredan cuando la lámina no fija `palette` propia. */
+  themePalettes: z.strictObject({
+    dark: z.record(z.string(), z.unknown()).nullable().optional(),
+    light: z.record(z.string(), z.unknown()).nullable().optional(),
+  }).optional(),
   tokens: tokenMapSchema.optional(),
   shared: z.array(z.unknown()).default([]),
   /** Capas continuas ubicadas en el lienzo panorámico completo (`0 .. ancho * láminas`). */
@@ -196,8 +201,9 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
       ],
     };
     if (parsed.size !== undefined) rawCombined.size = structuredClone(parsed.size);
-    // La paleta de la lámina (si viene) prevalece sobre la paleta general de la serie.
-    const palette = slide.palette !== undefined ? slide.palette : parsed.palette;
+    // Prioridad de paleta: la de la lámina > la del tema (`themePalettes`) > la general de la serie.
+    const themePalette = slide.theme && parsed.themePalettes ? parsed.themePalettes[slide.theme] : undefined;
+    const palette = slide.palette !== undefined ? slide.palette : (themePalette !== undefined ? themePalette : parsed.palette);
     if (palette !== undefined) rawCombined.palette = structuredClone(palette);
     if (slide.notes !== undefined) rawCombined.notes = slide.notes;
     let combined: Record<string, unknown>;
@@ -269,7 +275,8 @@ export function resolveSeriesPanoramicPalettes(
   if (slideWidth === null) return result;
 
   const slidePalettes = parsed.data.slides.map((slide) => {
-    const raw = slide.palette !== undefined ? slide.palette : parsed.data.palette;
+    const themePalette = slide.theme && parsed.data.themePalettes ? parsed.data.themePalettes[slide.theme] : undefined;
+    const raw = slide.palette !== undefined ? slide.palette : (themePalette !== undefined ? themePalette : parsed.data.palette);
     if (!raw) return null;
     // Resuelve primero los tokens de tema/serie/lámina para que la unión panorámica compare colores hex reales y no literales "$token".
     const tokens = mergeSeriesTokens(parsed.data.tokens, slide.theme, slide.tokens);

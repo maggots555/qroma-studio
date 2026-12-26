@@ -85,7 +85,7 @@ export function connectorLabelGeometry(
 
   const rawPath = connectorPathPoints(item, points);
   const settings = connectorSettings(item);
-  const path = (settings.route === "elbow" || settings.route === "chamfer") && settings.cornerRadius > 0
+  const path = (settings.route === "elbow" || settings.route === "chamfer" || settings.route === "bracket") && settings.cornerRadius > 0
     ? roundPolylinePoints(rawPath, settings.cornerRadius)
     : rawPath;
   const center = polylineArcMidpoint(path);

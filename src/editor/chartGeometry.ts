@@ -156,7 +156,10 @@ export function barChartGeometry(
   const count = values.length;
   const maxVal = Math.max(...values, 0);
   const refValue = item.design?.chartRefValue;
-  const rawScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  const baseScaleMax = refValue !== undefined ? Math.max(maxVal, refValue) : maxVal;
+  // Si se fijó `design.chartMax`, el techo queda bloqueado al menos al valor mayor para no recortar ninguna barra.
+  const hasExplicitMax = item.design?.chartMax !== undefined;
+  const rawScaleMax = hasExplicitMax ? Math.max(baseScaleMax, item.design!.chartMax!) : baseScaleMax;
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
@@ -168,10 +171,10 @@ export function barChartGeometry(
   const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
   const scaleMode = item.design?.chartScale ?? "linear";
   const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
-  // Reserva un carril izquierdo y redondea el techo cuando se activan guías lineales.
+  // Reserva un carril izquierdo y redondea el techo cuando se activan guías lineales (salvo si `chartMax` lo fija).
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax: rawScaleMax, format: valueFormat, formatOpts: valueFormatOpts,
-    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
+    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, useNiceScale, lockMax: hasExplicitMax, measureWidth,
   });
   const scaleMax = gridAxis.scaleMax;
   const plotX = gridAxis.leftPad;
@@ -320,6 +323,24 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
       ctx.addIssue({
         code: "custom", path: ["layers", index, "design", "chartMin"],
         message: `chartMin (${design.chartMin}) debe ser menor que el valor máximo de la gráfica (${maxData})`,
+      });
+      return;
+    }
+  }
+  if (design.chartMax !== undefined) {
+    const values = effectiveChartValues(item);
+    const maxData = design.chartRefValue !== undefined ? Math.max(...values, design.chartRefValue) : Math.max(...values);
+    if (design.chartMax <= 0) {
+      ctx.addIssue({
+        code: "custom", path: ["layers", index, "design", "chartMax"],
+        message: `chartMax (${design.chartMax}) debe ser mayor que 0`,
+      });
+      return;
+    }
+    if (design.chartMax < maxData) {
+      ctx.addIssue({
+        code: "custom", path: ["layers", index, "design", "chartMax"],
+        message: `chartMax (${design.chartMax}) es menor que el valor máximo de la gráfica (${maxData}); usa un valor mayor o igual a ${maxData}`,
       });
       return;
     }

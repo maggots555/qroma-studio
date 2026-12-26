@@ -1,18 +1,24 @@
 import {
   chartAxisTextColor,
   chartLegendTextColor,
+  chartValueFormatOptions,
   contrastInkOnHex,
   customChartColors,
   effectiveChartLabels,
+  formatChartValue,
   largestRemainderPercents,
+  type ChartValueMode,
 } from "./chartExtras";
 import { chartLegendLayout } from "./chartLegendRows";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
+import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 
 /**
  * Geometría pura para `stackedBar` (barra apilada 100 % horizontal o vertical del grupo `Infografía`).
- * Reutiliza `chartValues`, `chartColors`, `chartLabels`, `chartShowValues`, `chartPercentSpace`,
+ * Reutiliza `chartValues`, `chartColors`, `chartLabels`, `chartShowValues`, `chartValueMode`,
+ * `chartFormat`, `chartDecimals`, `chartPrefix`, `chartSuffix`, `chartPercentSpace`,
  * `chartOrientation`, `chartLabelColor`, `chartFontSize` y `frameCut`.
  */
 
@@ -27,6 +33,8 @@ export type StackedBarSegment = {
   value: number;
   percent: number;
   percentText: string;
+  /** Texto efectivo mostrado dentro del segmento según `design.chartValueMode` (`percent`, `value` o `both`). */
+  displayText: string;
   label: string;
   color: string;
   textColor: string;
@@ -64,6 +72,18 @@ export type StackedBarRow = {
 
 const fallbackPalette = ["#1b8a7e", "#f4b92e", "#e8453c", "#172554", "#64748b", "#a855f7"];
 
+/** Formatea el texto visible de un segmento de `stackedBar` según el modo elegido (`percent`, `value` o `both`). */
+function formatSegmentDisplayText(
+  value: number,
+  percentText: string,
+  valueMode: ChartValueMode,
+  item: Pick<LayerData, "design">,
+): string {
+  if (valueMode === "percent") return percentText;
+  const formattedValue = formatChartValue(value, item.design?.chartFormat ?? "number", chartValueFormatOptions(item.design));
+  return valueMode === "value" ? formattedValue : `${formattedValue} (${percentText})`;
+}
+
 /** Construye los segmentos proporcionales (suma exacta 100 %) de una sola barra dentro de su caja. */
 function buildRowSegments(
   values: readonly number[],
@@ -73,14 +93,17 @@ function buildRowSegments(
   barH: number,
   orientation: "horizontal" | "vertical",
   showValues: boolean,
+  valueMode: ChartValueMode,
+  decimals: number,
   valueFontSize: number,
+  fontFamily: string | undefined,
   percentUnit: string,
   labels: readonly string[] | null,
   customColors: readonly string[] | null,
   item: Pick<LayerData, "color" | "design">,
 ): StackedBarSegment[] {
   const total = values.reduce((sum, v) => sum + v, 0);
-  const percents = largestRemainderPercents(values);
+  const percents = largestRemainderPercents(values, decimals);
   const segments: StackedBarSegment[] = [];
   let cursor = 0;
   for (let i = 0; i < values.length; i += 1) {
@@ -97,13 +120,18 @@ function buildRowSegments(
     const width = orientation === "horizontal" ? segLen : barW;
     const height = orientation === "horizontal" ? barH : segLen;
     cursor += segLen;
-    const percentText = `${percents[i]}${percentUnit}`;
-    const showInlineText = showValues && (orientation === "horizontal" ? width >= valueFontSize * 2.5 : height >= valueFontSize * 1.4);
+    const pctBody = decimals > 0 ? percents[i].toFixed(decimals) : String(percents[i]);
+    const percentText = `${pctBody}${percentUnit}`;
+    const displayText = formatSegmentDisplayText(values[i], percentText, valueMode, item);
+    // Mide el texto real en píxeles para que etiquetas largas (p. ej. "39.7 h (65%)") no se desborden en segmentos angostos.
+    const measuredW = showValues ? measureChartTextWidth(displayText, valueFontSize, fontFamily, true) + 12 : 0;
+    const showInlineText = showValues && (orientation === "horizontal" ? width >= Math.max(valueFontSize * 2.5, measuredW) : height >= valueFontSize * 1.4 && width >= measuredW * 0.85);
     segments.push({
       index: i,
       value: values[i],
       percent: percents[i],
       percentText,
+      displayText,
       label: labels?.[i]?.trim() ?? "",
       color,
       textColor: contrastInkOnHex(color),
@@ -118,11 +146,11 @@ function buildRowSegments(
 }
 
 /**
- * Calcula segmentos proporcionales (suma exacta 100 %), modo comparativo multi-fila (`design.stackedRows`)
- * y leyenda compartida opcional (`design.chartShowLegend`, defecto `true` cuando hay `chartLabels`).
+ * Calcula segmentos proporcionales (suma exacta 100 %), modo comparativo multi-fila (`design.stackedRows`),
+ * modo de etiqueta visible (`design.chartValueMode`) y leyenda compartida opcional (`design.chartShowLegend`).
  */
 export function stackedBarGeometry(
-  item: Pick<LayerData, "width" | "height" | "color" | "ink" | "design">,
+  item: Pick<LayerData, "width" | "height" | "color" | "ink" | "design"> & { font?: LayerData["font"] },
 ) {
   const w = Math.max(20, item.width);
   const h = Math.max(12, item.height);
@@ -132,8 +160,11 @@ export function stackedBarGeometry(
     ? multiRows.map((row) => ({ label: row.label, values: row.values.map((v) => Math.max(0, Number.isFinite(v) ? v : 0)) }))
     : [{ label: "", values: fallbackValues.map((v) => Math.max(0, Number.isFinite(v) ? v : 0)) }];
 
+  const valueMode: ChartValueMode = item.design?.chartValueMode ?? "percent";
+  const decimals = item.design?.chartDecimals ?? 0;
+  const fontFamily = item.font ? canvasFont(item.font) : undefined;
   const firstValues = rowSpecs[0].values;
-  const firstPercents = largestRemainderPercents(firstValues);
+  const firstPercents = largestRemainderPercents(firstValues, decimals);
   const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
   const orientation = multiRows ? "horizontal" : (item.design?.chartOrientation ?? "horizontal");
   const labels = effectiveChartLabels(item);
@@ -173,16 +204,19 @@ export function stackedBarGeometry(
   const legendTexts = hasLegend
     ? firstValues.map((value, i) => {
       const lbl = labels?.[i]?.trim() ?? "";
-      const pctText = `${firstPercents[i]}${percentUnit}`;
-      if (!lbl) return pctText;
+      const pctBody = decimals > 0 ? firstPercents[i].toFixed(decimals) : String(firstPercents[i]);
+      const pctText = `${pctBody}${percentUnit}`;
+      const dispText = formatSegmentDisplayText(value, pctText, valueMode, item);
+      if (!lbl) return dispText;
       if (!showValues) return lbl;
-      // En modo multi-fila los porcentajes pueden ocultarse en distintas filas; la leyenda muestra solo el nombre del sector.
+      // En modo multi-fila los valores pueden ocultarse en distintas filas; la leyenda muestra solo el nombre del sector.
       if (multiRows) return lbl;
       const frac = estFirstTotal > 0 ? value / estFirstTotal : 1 / firstValues.length;
+      const measuredW = measureChartTextWidth(dispText, estValueFontSize, fontFamily, true) + 12;
       const estFits = orientation === "horizontal"
-        ? availBarW * frac >= estValueFontSize * 2.5
-        : estBarAreaH * frac >= estValueFontSize * 1.4;
-      return estFits ? lbl : `${lbl} (${pctText})`;
+        ? availBarW * frac >= Math.max(estValueFontSize * 2.5, measuredW)
+        : estBarAreaH * frac >= estValueFontSize * 1.4 && estBarShort >= measuredW * 0.85;
+      return estFits ? lbl : `${lbl} (${dispText})`;
     })
     : [];
 
@@ -207,7 +241,7 @@ export function stackedBarGeometry(
     const rowY = multiRows ? rowIdx * (singleBarH + rowGap) : 0;
     const rowBarH = orientation === "horizontal" ? singleBarH : barAreaH;
     const segments = buildRowSegments(
-      spec.values, barX0, rowY, barW, rowBarH, orientation, showValues, valueFontSize, percentUnit, labels, customColors, item,
+      spec.values, barX0, rowY, barW, rowBarH, orientation, showValues, valueMode, decimals, valueFontSize, fontFamily, percentUnit, labels, customColors, item,
     );
     return {
       index: rowIdx,
@@ -233,8 +267,8 @@ export function stackedBarGeometry(
       const startY = barAreaH + 8;
       return segments.map((seg, i) => {
         const resolvedText = seg.label
-          ? (!multiRows && showValues && !seg.showInlineText ? `${seg.label} (${seg.percentText})` : seg.label)
-          : seg.percentText;
+          ? (!multiRows && showValues && !seg.showInlineText ? `${seg.label} (${seg.displayText})` : seg.label)
+          : seg.displayText;
         return {
           index: seg.index,
           color: seg.color,

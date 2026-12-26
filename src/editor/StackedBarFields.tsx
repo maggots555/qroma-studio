@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { chartValueModeLabels, chartValueModes, type ChartValueMode } from "./chartExtras";
 import { DesignRange } from "./DesignFields";
 import { designLimits } from "./designs";
 import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
@@ -94,6 +95,26 @@ export function StackedBarFields({
           }}
         />
         Mostrar leyenda
+      </label>
+      <label>
+        Etiqueta en segmentos
+        <select
+          aria-label="Etiqueta en segmentos de la barra apilada"
+          value={design?.chartValueMode ?? "percent"}
+          onChange={(event) => {
+            const next = event.target.value as ChartValueMode;
+            const { chartValueMode: _drop, ...rest } = design ?? {};
+            change({
+              design: next === "percent"
+                ? (Object.keys(rest).length ? rest : undefined)
+                : { ...rest, chartValueMode: next },
+            });
+          }}
+        >
+          {chartValueModes.map((mode) => (
+            <option key={mode} value={mode}>{chartValueModeLabels[mode]}</option>
+          ))}
+        </select>
       </label>
       <DesignRange
         label="Esquinas redondeadas"

@@ -110,7 +110,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   } = connectorStroke(item, points);
   const rawPath = connectorPathPoints(item, points);
   const { cornerRadius } = connectorSettings(item);
-  const isRoundedBend = (route === "elbow" || route === "chamfer") && cornerRadius > 0 && rawPath.length >= 3;
+  const isRoundedBend = (route === "elbow" || route === "chamfer" || route === "bracket") && cornerRadius > 0 && rawPath.length >= 3;
   const path = isRoundedBend ? roundPolylinePoints(rawPath, cornerRadius) : rawPath;
   // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
   const lineJoin = path.length > 2 ? "round" : "miter";

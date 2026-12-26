@@ -2,10 +2,12 @@ import { z } from "zod";
 import type { LayerData } from "./model";
 import { connectorCornerLimits } from "./connectorCorners";
 import {
-  computeConnectorBezier, computeConnectorPath, computeConnectorReportPath, pointAlongPathFromEnd,
+  computeConnectorBezier, computeConnectorPath, computeConnectorReportPath, connectorBracketOffsetLimits,
+  defaultConnectorBracketOffset, pointAlongPathFromEnd,
   type ConnectorCubicBezier, type ConnectorRoute, type ConnectorRouteInput,
 } from "./connectorRouting";
 
+export { connectorBracketOffsetLimits, defaultConnectorBracketOffset };
 export type { ConnectorCubicBezier, ConnectorRoute };
 
 // Los extremos guardan proporciones de su propia caja o de la capa identificada por layerId.
@@ -23,7 +25,7 @@ const endpointSchema = z.strictObject({
 });
 
 export const connectorCaps = ["none", "dot", "arrow", "target"] as const;
-export const connectorRoutes = ["straight", "elbow", "chamfer", "curve"] as const;
+export const connectorRoutes = ["straight", "elbow", "chamfer", "curve", "bracket"] as const;
 export const connectorDashes = ["solid", "dashed", "dotted"] as const;
 export const connectorThickness = { min: 0.25, max: 100 };
 export const connectorBendLimits = { min: 0.1, max: 0.9 } as const;
@@ -38,11 +40,13 @@ export const connectorSchema = z.strictObject({
   startCap: z.enum(connectorCaps).optional(),
   endCap: z.enum(connectorCaps).optional(),
   route: z.enum(connectorRoutes)
-    .describe("Trazado del conector: straight (recto), elbow (codo a 90°), chamfer (tramo inicial + diagonal fija a 45°) o curve (curva Bézier suave).").optional(),
+    .describe("Trazado del conector: straight (recto), elbow (codo a 90°), chamfer (tramo inicial + diagonal fija a 45°), curve (curva Bézier suave) o bracket (grapa en U de retorno).").optional(),
   bend: z.number().min(connectorBendLimits.min).max(connectorBendLimits.max)
     .describe("Posición relativa de 0.1 a 0.9 (0.5 por defecto): en elbow ubica el quiebre a 90°; en chamfer ubica la fracción del tramo sobrante (|dx|-|dy|) antes de la diagonal a 45°; en curve ubica el punto de inflexión o pico del arco.").optional(),
   curve: z.number().min(connectorCurveLimits.min).max(connectorCurveLimits.max)
     .describe("Arqueo de -1 a 1 (0 por defecto) cuando route es curve: 0 traza una curva en S tangente a los puertos; positivo arquea hacia arriba/izquierda y negativo hacia abajo/derecha (ideal para arcos o curvas exponenciales).").optional(),
+  bracketOffset: z.number().min(connectorBracketOffsetLimits.min).max(connectorBracketOffsetLimits.max)
+    .describe("Despeje en píxeles (-400 a 400, defecto 64) para route bracket (grapa en U): en horizontal, positivo baja y negativo sube; en vertical, positivo abre a la derecha y negativo a la izquierda.").optional(),
   dash: z.enum(connectorDashes)
     .describe("Patrón del trazo: solid (continuo, defecto), dashed (guiones) o dotted (punteado).").optional(),
   outlineWidth: z.number().min(connectorOutlineLimits.min).max(connectorOutlineLimits.max)
@@ -90,6 +94,7 @@ export function connectorSettings(item: LayerData): Required<z.infer<typeof conn
     route: options?.route ?? "straight",
     bend: options?.bend ?? 0.5,
     curve: options?.curve ?? 0,
+    bracketOffset: options?.bracketOffset ?? defaultConnectorBracketOffset,
     dash: options?.dash ?? "solid",
     outlineWidth: options?.outlineWidth ?? 0,
     outlineColor: options?.outlineColor ?? defaultConnectorOutlineColor,
@@ -241,11 +246,11 @@ export function connectorPoints(
 
 /** Prepara las opciones de trazado y los ejes inferidos de puertos fijos para delegar a `connectorRouting`. */
 function routeInputFor(item: LayerData, points: ConnectorPoints): ConnectorRouteInput {
-  const { route, bend, curve, start: startConfig, end: endConfig } = connectorSettings(item);
+  const { route, bend, curve, bracketOffset, start: startConfig, end: endConfig } = connectorSettings(item);
   // Si no llegaron ejes precalculados (por ejemplo en llamadas directas), se infieren de puertos fijos sin giro.
   const startAxis = points.axes?.start ?? (startConfig.layerId && !startConfig.auto ? edgeAxis(startConfig) : undefined);
   const endAxis = points.axes?.end ?? (endConfig.layerId && !endConfig.auto ? edgeAxis(endConfig) : undefined);
-  return { route, bend, curve, startAxis, endAxis };
+  return { route, bend, curve, bracketOffset, startAxis, endAxis };
 }
 
 /**
@@ -285,10 +290,10 @@ export function connectorStroke(item: LayerData, points: ConnectorPoints) {
     length += seg;
   }
   const arrows = Number(startCap === "arrow") + Number(endCap === "arrow");
-  // En trazos con codo real (elbow/chamfer), las puntas no deben rebasar el primer o último tramo recto.
+  // En trazos con codo real (elbow/chamfer/bracket), las puntas no deben rebasar el primer o último tramo recto.
   // En curvas muestreadas (curve) los segmentos son pequeños pasos de la Bézier, así que la punta usa el largo total.
   let maxEndReach = length / Math.max(1, arrows);
-  if ((route === "elbow" || route === "chamfer") && path.length > 2) {
+  if ((route === "elbow" || route === "chamfer" || route === "bracket") && path.length > 2) {
     if (startCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[0] ?? 0);
     if (endCap === "arrow") maxEndReach = Math.min(maxEndReach, segmentLengths[segmentLengths.length - 1] ?? 0);
   }
@@ -449,6 +454,9 @@ export function scaledConnector(item: LayerData, scale: number) {
   const cornerRadius = settings.cornerRadius > 0
     ? Math.min(connectorCornerLimits.max, Math.max(0, Math.round(settings.cornerRadius * scale * 10) / 10))
     : undefined;
+  const bracketOffset = item.connector?.bracketOffset !== undefined
+    ? Math.max(connectorBracketOffsetLimits.min, Math.min(connectorBracketOffsetLimits.max, Math.round(item.connector.bracketOffset * scale * 10) / 10))
+    : undefined;
   /** Escala la separación exterior del extremo en píxeles respetando los límites del documento v1. */
   const scaleGap = (endpoint: Endpoint | undefined) => endpoint?.gap
     ? { ...endpoint, gap: Math.min(connectorGapLimits.max, Math.max(0.1, Math.round(endpoint.gap * scale * 10) / 10)) }
@@ -462,6 +470,7 @@ export function scaledConnector(item: LayerData, scale: number) {
     thickness,
     ...(outlineWidth !== undefined && { outlineWidth }),
     ...(cornerRadius !== undefined && { cornerRadius }),
+    ...(bracketOffset !== undefined && { bracketOffset }),
   };
 }
 

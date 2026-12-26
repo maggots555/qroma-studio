@@ -145,6 +145,7 @@ export async function exportDeckFromQromaFiles({
       const fallbackFolder = sourceFolder ? basename(sourceFolder) : undefined;
       const finalTitle = resolveDeckOutputTitle(title, ordered, fallbackFolder);
       const deckPaths = {};
+      const deckSizes = {};
 
       for (const fmt of formats) {
         const deck = await inPhase(`empaquetar ${fmt.toUpperCase()}`, () =>
@@ -172,10 +173,12 @@ export async function exportDeckFromQromaFiles({
         );
         const outPath = join(targetDir, deck.fileName);
         const tmpPath = join(targetDir, `.qroma-tmp-${tempToken}-${deck.fileName}`);
+        const deckBytes = Buffer.from(deck.base64, "base64");
         tempFiles.push(tmpPath);
-        await writeFile(tmpPath, Buffer.from(deck.base64, "base64"));
+        await writeFile(tmpPath, deckBytes);
         pendingRenames.push({ from: tmpPath, to: outPath });
         deckPaths[fmt] = outPath;
+        deckSizes[fmt] = deckBytes.length;
       }
 
       // Mueve todos los archivos generados solo cuando el paquete completo quedó escrito sin errores.
@@ -184,6 +187,7 @@ export async function exportDeckFromQromaFiles({
       );
 
       const totalLinks = ordered.reduce((sum, item) => sum + (item.links?.length ?? 0), 0);
+      const pptxNotesCount = ordered.filter((item) => typeof item.notes === "string" && item.notes.trim().length > 0).length;
       const pdfLinks = formats.includes("pdf") ? totalLinks : 0;
       const pptxLinks = formats.includes("pptx") ? totalLinks : 0;
       return {
@@ -199,8 +203,8 @@ export async function exportDeckFromQromaFiles({
           file: item.file,
           ...(item.series ? { series: item.series } : {}),
         })),
-        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks } : {}),
-        ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks } : {}),
+        ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks, pdfBytes: deckSizes.pdf } : {}),
+        ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks, pptxBytes: deckSizes.pptx, pptxNotesCount } : {}),
       };
     }, { archivePaths });
   } catch (error) {

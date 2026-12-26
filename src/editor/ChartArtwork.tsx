@@ -201,7 +201,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
         ))}
         {/* Porcentajes centrados sobre el arco cuando caben dentro del anillo. */}
         {geo.slices.map((slice) => {
-          const insideWidth = Math.max(72, geo.valueFontSize * 4.5);
+          const insideWidth = Math.max(72, geo.valueFontSize * (geo.decimals > 0 ? 5.2 : 4.5));
           return slice.insideText ? (
             <Text
               key={`donut-in-${slice.index}`}

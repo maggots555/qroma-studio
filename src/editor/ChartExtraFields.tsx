@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartMaxField } from "./ChartMaxField";
 import { ChartMinField } from "./ChartMinField";
 import {
   chartAffixMaxLength,
@@ -16,7 +17,8 @@ import {
   seedChartColorsForSeries,
   type ChartFormat,
 } from "./chartExtras";
-import { effectiveChartValues, isBarChartStyle, isSparklineStyle } from "./chartGeometry";
+import { effectiveChartValues, isBarChartStyle, isDonutChartStyle, isSparklineStyle } from "./chartGeometry";
+import { isStackedBarStyle } from "./stackedBarGeometry";
 import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -60,6 +62,9 @@ export function ChartExtraFields({
   const showAnnotations = hasChartTextAnnotations(item);
   const labelColor = chartAxisTextColor(item);
   const isAxisChart = isBarChartStyle(item.style) || isSparklineStyle(item.style);
+  const isDonutOrStacked = isDonutChartStyle(item.style) || isStackedBarStyle(item.style);
+  const stackedUsesValues = isStackedBarStyle(item.style) && (design?.chartValueMode === "value" || design?.chartValueMode === "both");
+  const stackedShowsBoth = isStackedBarStyle(item.style) && design?.chartValueMode === "both";
 
   return (
     <>
@@ -107,7 +112,7 @@ export function ChartExtraFields({
       </label>
       {showAnnotations && (
         <>
-          {design?.chartShowValues && !isAxisChart && (
+          {design?.chartShowValues && !isAxisChart && !stackedUsesValues && (
             <label className="check">
               <input
                 type="checkbox"
@@ -124,7 +129,29 @@ export function ChartExtraFields({
               Espacio antes de % (40 %)
             </label>
           )}
-          {design?.chartShowValues && isAxisChart && (
+          {design?.chartShowValues && isDonutOrStacked && !stackedUsesValues && (
+            <label>
+              Decimales
+              <select
+                aria-label="Decimales de porcentajes"
+                value={design?.chartDecimals === undefined ? "0" : String(design.chartDecimals)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  const { chartDecimals: _drop, ...rest } = design ?? {};
+                  change({
+                    design: raw === "0"
+                      ? (Object.keys(rest).length ? rest : undefined)
+                      : { ...rest, chartDecimals: Number(raw) },
+                  });
+                }}
+              >
+                <option value="0">0 decimales (86%)</option>
+                <option value="1">1 decimal (85.5%)</option>
+                <option value="2">2 decimales (85.50%)</option>
+              </select>
+            </label>
+          )}
+          {design?.chartShowValues && (isAxisChart || stackedUsesValues) && (
             <>
               <label>
                 Formato de valores
@@ -146,7 +173,7 @@ export function ChartExtraFields({
                   ))}
                 </select>
               </label>
-              {design?.chartFormat === "percent" && (
+              {(design?.chartFormat === "percent" || stackedShowsBoth) && (
                 <label className="check">
                   <input
                     type="checkbox"
@@ -224,32 +251,36 @@ export function ChartExtraFields({
                   />
                 </label>
               </div>
-              <label>
-                Textos de valor (opcional)
-                <input
-                  type="text"
-                  aria-label="Textos de valor personalizados"
-                  value={valueLabelsDraft}
-                  placeholder="75 años, 16 años, 7 años, 2 meses"
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setValueLabelsDraft(next);
-                    const parsed = parseChartLabelsInput(next);
-                    if ("error" in parsed) {
-                      setValueLabelsError(parsed.error);
-                      return;
-                    }
-                    setValueLabelsError(null);
-                    const { chartValueLabels: _drop, ...rest } = design ?? {};
-                    change({
-                      design: parsed.labels.length
-                        ? { ...rest, chartValueLabels: parsed.labels }
-                        : (Object.keys(rest).length ? rest : undefined),
-                    });
-                  }}
-                />
-              </label>
-              {valueLabelsError && <p className="field-error" role="alert">{valueLabelsError}</p>}
+              {isAxisChart && (
+                <>
+                  <label>
+                    Textos de valor (opcional)
+                    <input
+                      type="text"
+                      aria-label="Textos de valor personalizados"
+                      value={valueLabelsDraft}
+                      placeholder="75 años, 16 años, 7 años, 2 meses"
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setValueLabelsDraft(next);
+                        const parsed = parseChartLabelsInput(next);
+                        if ("error" in parsed) {
+                          setValueLabelsError(parsed.error);
+                          return;
+                        }
+                        setValueLabelsError(null);
+                        const { chartValueLabels: _drop, ...rest } = design ?? {};
+                        change({
+                          design: parsed.labels.length
+                            ? { ...rest, chartValueLabels: parsed.labels }
+                            : (Object.keys(rest).length ? rest : undefined),
+                        });
+                      }}
+                    />
+                  </label>
+                  {valueLabelsError && <p className="field-error" role="alert">{valueLabelsError}</p>}
+                </>
+              )}
             </>
           )}
           <label className="check">
@@ -347,6 +378,16 @@ export function ChartExtraFields({
       )}
       {isAxisChart && (
         <>
+          {isBarChartStyle(item.style) && (
+            <ChartMaxField
+              item={item}
+              maxDataValue={Math.max(
+                ...values,
+                ...(design?.chartRefValue !== undefined ? [design.chartRefValue] : []),
+              )}
+              change={change}
+            />
+          )}
           {isSparklineStyle(item.style) && (
             <ChartMinField
               item={item}
@@ -388,7 +429,9 @@ export function ChartExtraFields({
                     onChange={(event) => {
                       const next = Number(event.target.value);
                       if (!Number.isFinite(next) || next < 0 || next > 1000000) return;
-                      change({ design: { ...design, chartRefValue: next } });
+                      // Si chartMax está activo y la referencia lo supera, sube chartMax para mantener válido el documento.
+                      const nextMax = design.chartMax !== undefined && next > design.chartMax ? { chartMax: Math.ceil(next) } : {};
+                      change({ design: { ...design, chartRefValue: next, ...nextMax } });
                     }}
                   />
                 </label>

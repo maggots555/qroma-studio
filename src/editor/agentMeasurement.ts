@@ -36,7 +36,7 @@ import { canvasTextNodeName } from "./TextArtwork";
 import { marqueeTextNodeName } from "./TextMarqueeArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
 import { layoutCurvedText } from "./curvedTextLayout";
-import { diagnoseTextShrink, type TextShrinkDiagnosis } from "./textFit";
+import { diagnoseTextShrink, textShrinkSubpixelTolerancePx, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { isTextBalanced } from "./textBalance";
 import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
@@ -357,7 +357,7 @@ export async function measureDocument(
           ...(settings.route === "curve" && settings.curve !== 0 && { curve: settings.curve }),
           ...(settings.dash !== "solid" && { dash: settings.dash }),
           ...(settings.outlineWidth > 0 && { outlineWidth: settings.outlineWidth }),
-          ...(settings.cornerRadius > 0 && (settings.route === "elbow" || settings.route === "chamfer") && { cornerRadius: settings.cornerRadius }),
+          ...(settings.cornerRadius > 0 && (settings.route === "elbow" || settings.route === "chamfer" || settings.route === "bracket") && { cornerRadius: settings.cornerRadius }), ...(settings.route === "bracket" && { bracketOffset: settings.bracketOffset }),
           ...(labelMeasure && {
             label: {
               text: labelMeasure.text,
@@ -385,7 +385,8 @@ export async function measureDocument(
       }
       if (layer.text) {
         const text = layer.text;
-        if (text.requestedFontSize !== null && text.fontSize < text.requestedFontSize) {
+        // Ignora micro-ajustes subpíxel (<= 0.6 px) provocados por el redondeo de métricas de fuente.
+        if (text.requestedFontSize !== null && text.requestedFontSize - text.fontSize > textShrinkSubpixelTolerancePx) {
           // Diagnostica causa (alto, ancho o salto extra de renglón), tamaño sugerido y cajas en los ejes de la capa.
           const diagnosis = diagnoseTextShrink(item, text.fontSize, text.lines.length);
           const recommendedBox = diagnosis?.recommendedBox;

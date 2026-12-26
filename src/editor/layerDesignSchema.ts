@@ -13,6 +13,7 @@ import {
   chartFormats,
   chartLabelMaxLength,
   chartRefLabelMaxLength,
+  chartValueModes,
   donutCenterSubtextMaxLength,
   donutCenterTextMaxLength,
 } from "./chartExtras";
@@ -223,10 +224,16 @@ export const layerDesignSchema = z.strictObject({
   chartMin: number.min(chartLimits.minValue).max(chartLimits.maxValue)
     .describe("Límite inferior explícito del eje Y en gráficas de líneas (sparkline y multiLine). No aplica a gráficas de barras.")
     .optional(),
+  chartMax: number.min(chartLimits.minValue).max(chartLimits.maxValue)
+    .describe("Límite superior explícito del eje en gráficas de barras (barChart). Debe ser mayor o igual al dato más alto.")
+    .optional(),
+  chartValueMode: z.enum(chartValueModes)
+    .describe("En stackedBar, elige qué texto muestran los segmentos: percent (porcentaje, defecto), value (valor numérico real) o both (valor y porcentaje).")
+    .optional(),
   chartPercentSpace: z.boolean()
     .describe("Cuando se muestran porcentajes (chartFormat percent en barChart/sparkline o porcentajes en donutChart), antepone un espacio inseparable antes de % (ej. '40 %' en estilo editorial español).").optional(),
   chartDecimals: number.int().min(chartDecimalsLimits.min).max(chartDecimalsLimits.max)
-    .describe("Cantidad fija de decimales (0, 1 o 2) al mostrar valores en barChart y sparkline. Si se omite, formatea automáticamente.")
+    .describe("Cantidad fija de decimales (0, 1 o 2) al mostrar valores o porcentajes en barChart, sparkline, donutChart y stackedBar. Si se omite, formatea automáticamente.")
     .optional(),
   chartPrefix: z.string().max(chartAffixMaxLength)
     .describe("Prefijo corto opcional (hasta 8 caracteres, ej. '+' o '~') antes de cada valor mostrado en barChart y sparkline.")

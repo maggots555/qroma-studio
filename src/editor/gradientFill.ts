@@ -230,6 +230,16 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.stackedRows;
       changed = true;
     }
+    if (base.chartValueMode !== undefined && patch.design?.chartValueMode === undefined
+      && target.style !== "stackedBar") {
+      delete base.chartValueMode;
+      changed = true;
+    }
+    if (base.chartMax !== undefined && patch.design?.chartMax === undefined
+      && target.style !== "barChart") {
+      delete base.chartMax;
+      changed = true;
+    }
     if (base.chartSeries !== undefined && patch.design?.chartSeries === undefined
       && target.style !== "groupedBar" && target.style !== "multiLine") {
       delete base.chartSeries;

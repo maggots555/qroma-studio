@@ -2,9 +2,9 @@ import { BrandColorChoices } from "./BrandColorChoices";
 import { connectorCornerLimits } from "./connectorCorners";
 import { connectorLabelFontLimits, defaultConnectorLabelFontSize } from "./connectorLabel";
 import {
-  connectorBendLimits, connectorCaps, connectorCurveLimits, connectorDashes, connectorEndpointPatch, connectorFraction,
-  connectorGapLimits, connectorOutlineLimits, connectorPoints, connectorRoutes, connectorSettings, connectorThickness,
-  defaultConnectorOutlineColor, isConnectorTarget,
+  connectorBendLimits, connectorBracketOffsetLimits, connectorCaps, connectorCurveLimits, connectorDashes,
+  connectorEndpointPatch, connectorFraction, connectorGapLimits, connectorOutlineLimits, connectorPoints,
+  connectorRoutes, connectorSettings, connectorThickness, defaultConnectorOutlineColor, isConnectorTarget,
   type ConnectorDash, type ConnectorEnd, type ConnectorPoint,
 } from "./connectors";
 import { ConnectorClearanceNotice } from "./ConnectorClearanceNotice";
@@ -18,7 +18,7 @@ import "./ConnectorFields.css";
 
 // Las etiquetas nombran los remates, trazados, patrones y puertos que el lienzo y el MCP guardan en el documento v1.
 const capLabels = { none: "Sin remate", dot: "Punto", arrow: "Flecha", target: "Mira técnica" };
-const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°", curve: "Curva suave" };
+const routeLabels = { straight: "Recto", elbow: "Codo 90°", chamfer: "Codo 45°", curve: "Curva suave", bracket: "Grapa en U (retorno)" };
 const dashLabels: Record<ConnectorDash, string> = { solid: "Continua", dashed: "Guiones", dotted: "Punteada" };
 const sideLabels: Record<ConnectorSide, string> = {
   auto: "Automático (borde más cercano)",
@@ -58,7 +58,7 @@ export function ConnectorFields({ item, layers, change, palette }: {
         {connectorRoutes.map((value) => <option key={value} value={value}>{routeLabels[value]}</option>)}
       </select>
     </label>
-    {settings.route !== "straight" && (
+    {settings.route !== "straight" && settings.route !== "bracket" && (
       <DesignRange
         label={settings.route === "curve" ? "Posición de la curva" : "Posición del quiebre"}
         value={Math.round(settings.bend * 100)}
@@ -68,7 +68,18 @@ export function ConnectorFields({ item, layers, change, palette }: {
         onChange={(percent) => change({ connector: { bend: percent / 100 } })}
       />
     )}
-    {(settings.route === "elbow" || settings.route === "chamfer") && (
+    {settings.route === "bracket" && (
+      <DesignRange
+        label="Despeje de la grapa"
+        value={Math.round(settings.bracketOffset)}
+        min={connectorBracketOffsetLimits.min}
+        max={connectorBracketOffsetLimits.max}
+        step={4}
+        unit=" px"
+        onChange={(bracketOffset) => change({ connector: { bracketOffset } })}
+      />
+    )}
+    {(settings.route === "elbow" || settings.route === "chamfer" || settings.route === "bracket") && (
       <DesignRange
         label="Suavizado de codo"
         value={Math.round(settings.cornerRadius)}

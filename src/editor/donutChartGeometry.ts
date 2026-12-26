@@ -192,6 +192,7 @@ export function donutChartGeometry(
   const customColors = customChartColors(item);
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
+  const decimals = item.design?.chartDecimals ?? 0;
   const hasLabels = labels !== null;
   const showLegend = Boolean(item.design?.chartShowLegend && (hasLabels || showValues));
   // Cuando la leyenda va abajo, reserva una franja limpia y omite etiquetas radiales externas duplicadas.
@@ -201,11 +202,12 @@ export function donutChartGeometry(
       ? Math.max(10, Math.min(22, Math.round(item.design.chartFontSize * 0.9)))
       : Math.max(11, Math.min(18, Math.round(minSide * 0.048))))
     : 0;
+  const maxPctSample = decimals > 0 ? `${(100).toFixed(decimals)} %` : "100 %";
   const legendPreviewTexts = showLegend
     ? values.map((v, i) => {
       if (v <= 0) return "";
       const label = labels?.[i]?.trim() ?? "";
-      return label ? (showValues ? `${label} (100 %)` : label) : "100 %";
+      return label ? (showValues ? `${label} (${maxPctSample})` : label) : maxPctSample;
     }).filter(Boolean)
     : [];
   const legendMeta = showLegend ? chartLegendLayout(legendPreviewTexts, w, legendFontSize, 14) : null;
@@ -252,8 +254,8 @@ export function donutChartGeometry(
   // 0° arranca arriba (las 12 en punto = -π/2 en Canvas); `design.angle` gira en sentido horario.
   const startOffsetRad = ((item.design?.angle ?? 0) - 90) * (Math.PI / 180);
 
-  // Calcula porcentajes enteros por método de mayor resto para que la suma de sectores positivos sea siempre 100 %.
-  const roundedPercents = showValues ? largestRemainderPercents(values) : [];
+  // Calcula porcentajes por método de mayor resto respetando `chartDecimals` (0..2) para sumar siempre 100 %.
+  const roundedPercents = showValues ? largestRemainderPercents(values, decimals) : [];
   const slices: DonutSlice[] = [];
   if (total > 0) {
     let cursor = startOffsetRad;
@@ -276,7 +278,10 @@ export function donutChartGeometry(
       const color = sliceColor(index, values.length, item.color, endColor, trackColor, gradientFill, highlighted, customColors);
       const label = labels?.[index]?.trim() ?? "";
       const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
-      const percentText = showValues ? `${roundedPercents[index]}${percentUnit}` : "";
+      const pctFormatted = showValues
+        ? (decimals > 0 ? roundedPercents[index].toFixed(decimals) : String(roundedPercents[index]))
+        : "";
+      const percentText = showValues ? `${pctFormatted}${percentUnit}` : "";
 
       // Coloca el porcentaje dentro del anillo cuando tiene suficiente arco y grosor, garantizando
       // contraste automático contra el color real de cada sector (chartLabelColor queda para leyenda y etiquetas externas).
@@ -414,6 +419,7 @@ export function donutChartGeometry(
     highlightColor: endColor,
     hasLabels,
     showValues,
+    decimals,
     labelFontSize,
     valueFontSize,
     textColor: axisTextColor,

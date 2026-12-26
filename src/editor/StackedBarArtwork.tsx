@@ -51,7 +51,7 @@ export function StackedBarArtwork({ item }: { item: LayerData }) {
                     x={seg.x}
                     y={seg.y + (seg.height - geo.valueFontSize * 1.15) / 2}
                     width={seg.width}
-                    text={seg.percentText}
+                    text={seg.displayText}
                     fontFamily={fontFamily}
                     fontSize={geo.valueFontSize}
                     fontStyle="bold"

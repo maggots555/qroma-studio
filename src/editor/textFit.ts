@@ -290,6 +290,12 @@ function mapInnerBoxToLayer(item: LayerData, innerBox: TextBoxRecommendation | n
 }
 
 /**
+ * Tolerancia subpíxel (px) al detectar `TEXT_SHRUNK`: ajustes mínimos por redondeo de métricas
+ * de fuente (p. ej. `0.55 px`) no se reportan como encogido real.
+ */
+export const textShrinkSubpixelTolerancePx = 0.6;
+
+/**
  * Diagnostica por qué una capa de texto o distintivo se encogió (`TEXT_SHRUNK`), reportando su causa
  * (`height`, `width` o `wrap`), los renglones dibujados frente a los del tamaño solicitado,
  * el tamaño de letra recomendado que cabe sin encogerse y las cajas sugeridas (incluyendo el ancho

@@ -121,8 +121,13 @@ function SingleSeriesChartFields({
             const keepHighlight = highlightIndex !== undefined && highlightIndex < parsed.values.length
               ? { chartHighlightIndex: highlightIndex }
               : {};
+            // Si `chartMax` está fijo y un nuevo valor lo supera, lo eleva para evitar un estado inválido.
+            const newMaxData = Math.max(...parsed.values, ...(design?.chartRefValue !== undefined ? [design.chartRefValue] : []));
+            const keepChartMax = design?.chartMax !== undefined && newMaxData > design.chartMax
+              ? { chartMax: Math.ceil(newMaxData) }
+              : {};
             const { chartHighlightIndex: _drop, ...rest } = design ?? {};
-            change({ design: { ...rest, ...keepHighlight, chartValues: parsed.values } });
+            change({ design: { ...rest, ...keepHighlight, ...keepChartMax, chartValues: parsed.values } });
           }}
         />
       </label>
