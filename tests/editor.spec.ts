@@ -6279,7 +6279,7 @@ test("el inspector permite ajustar radio fijo en px (cornerRadius) y notas del o
   const notesArea = notesDetails.getByLabel("Notas del orador");
   const scriptText = "Abrir con el contexto.\nDestacar 5 módulos.";
   await notesArea.fill(scriptText);
-  await expect(notesDetails.locator("summary")).toContainText("caract.");
+  await expect(notesDetails.locator("summary")).toContainText("pal.");
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
 
   // Recarga, reabre y confirma que tanto cornerRadius como notes persistieron en el documento.
@@ -6385,6 +6385,130 @@ test("el inspector permite editar una tabla nativa (encabezados, celdas, filas, 
   await expect(page.getByLabel("Fuente columna 1")).toHaveValue("IBM Plex Mono");
   await expect(page.getByLabel("Insignia texto 1")).toHaveValue("Producción");
   await expect(page.getByLabel("Filas alternas (zebra)")).not.toBeChecked();
+});
+
+test("editor recorre rejilla de 12 columnas, tabla multilínea, stackedRows y groupedBar en escala log con persistencia", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Demo Tandas 2 a 5", 1600, 900, "#f8fafc"),
+    id: "tandas-2-5-editor-e2e",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 1600, height: 900, color: "#f8fafc" }),
+      layer("graphic", "Tabla Auto", {
+        x: 64,
+        y: 64,
+        width: 680,
+        height: 280,
+        style: "table",
+        color: "#0f172a",
+        font: "Inter Variable",
+        design: {
+          endColor: "#ffffff",
+          trackColor: "#cbd5e1",
+          chartLabelColor: "#0f172a",
+          chartFontSize: 18,
+          tableData: {
+            headers: ["Etapa", "Detalle"],
+            rows: [["1760", "Inicio"]],
+          },
+        },
+      }),
+      layer("graphic", "Apilada Multi", {
+        x: 64,
+        y: 400,
+        width: 680,
+        height: 220,
+        style: "stackedBar",
+        color: "#1b8a7e",
+        design: {
+          chartValues: [50, 30, 20],
+          chartLabels: ["Agro", "Industria", "Servicios"],
+          chartShowValues: true,
+        },
+      }),
+      layer("graphic", "Barras Multi", {
+        x: 820,
+        y: 64,
+        width: 700,
+        height: 360,
+        style: "groupedBar",
+        color: "#1b8a7e",
+        font: "Inter Variable",
+        design: {
+          chartSeries: [
+            { label: "2020", values: [10, 100, 1000] },
+            { label: "2026", values: [20, 200, 5000] },
+          ],
+          chartLabels: ["A", "B", "C"],
+        },
+      }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Tandas 2 a 5" }).click();
+  await page.getByRole("dialog", { name: "Demo Tandas 2 a 5" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // Activa y desactiva la rejilla visual de 12 columnas en la barra inferior.
+  const gridButton = page.getByRole("button", { name: "Rejilla de 12 columnas" });
+  await expect(gridButton).toBeVisible();
+  await gridButton.click();
+  await expect(gridButton).toHaveAttribute("aria-pressed", "true");
+
+  // Tabla: activa altura automática, alinea abajo y escribe salto explícito \n.
+  await page.getByRole("button", { name: "Tabla Auto", exact: true }).click();
+  await page.getByLabel("Altura automática por renglones").check();
+  await page.getByLabel("Alineación vertical de celdas").selectOption("bottom");
+  await page.getByLabel("Fila 1 columna 2").fill("Línea 1\nLínea 2");
+
+  // stackedBar: filas comparativas y ocultar leyenda.
+  await page.getByRole("button", { name: "Apilada Multi", exact: true }).click();
+  await page.getByLabel("Filas comparativas de la barra apilada").fill("1800: 74, 10, 16\n2020: 2, 12, 86");
+  await expect(page.getByText("Modo multi-fila: siempre horizontal y con leyenda compartida.")).toBeVisible();
+  await page.getByLabel("Mostrar leyenda").uncheck();
+
+  // groupedBar: editar series y cambiar a escala logarítmica.
+  await page.getByRole("button", { name: "Barras Multi", exact: true }).click();
+  await page.getByLabel("Series de la gráfica multi-serie").fill("2020: 1, 10, 100\n2026: 5, 50, 5000");
+  await page.getByLabel("Escala de la gráfica").selectOption("log");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  // Recarga y confirma persistencia completa en IndexedDB.
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Tandas 2 a 5" }).click();
+  await page.getByRole("dialog", { name: "Demo Tandas 2 a 5" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  await page.getByRole("button", { name: "Tabla Auto", exact: true }).click();
+  await expect(page.getByLabel("Altura automática por renglones")).toBeChecked();
+  await expect(page.getByLabel("Alineación vertical de celdas")).toHaveValue("bottom");
+  await expect(page.getByLabel("Fila 1 columna 2")).toHaveValue("Línea 1\nLínea 2");
+
+  await page.getByRole("button", { name: "Apilada Multi", exact: true }).click();
+  await expect(page.getByLabel("Filas comparativas de la barra apilada")).toHaveValue("1800: 74, 10, 16\n2020: 2, 12, 86");
+  await expect(page.getByLabel("Mostrar leyenda")).not.toBeChecked();
+
+  await page.getByRole("button", { name: "Barras Multi", exact: true }).click();
+  await expect(page.getByLabel("Series de la gráfica multi-serie")).toHaveValue("2020: 1, 10, 100\n2026: 5, 50, 5000");
+  await expect(page.getByLabel("Escala de la gráfica")).toHaveValue("log");
 });
 
 

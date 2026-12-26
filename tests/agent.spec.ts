@@ -8707,6 +8707,176 @@ test("Bloque 4 por MCP: tabla nativa editable (table), TABLE_TIGHT y validación
   }
 });
 
+test("Tandas 2 a 5 por MCP: stackedRows, tabla vertical, speakingTime, layoutGrid, chartScale log, groupedBar/multiLine y enlaces PDF/PPTX", async () => {
+  const client = await connectQroma();
+  const dirs: string[] = [];
+  try {
+    // 1) Catálogo compacto expone los nuevos sub-esquemas y opciones.
+    const schemaRes = await client.callTool({ name: "qroma_catalogo", arguments: { parte: "esquema", compacto: true } });
+    expect(schemaRes.isError).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: {
+        subSchemas: { chartRules: { chartShowLegendOn: string } };
+        layerSet: { design: string[]; values: Record<string, string[]> };
+      };
+    };
+    expect(schemaData.schema.layerSet.design).toContain("stackedRows");
+    expect(schemaData.schema.layerSet.design).toContain("chartSeries");
+    expect(schemaData.schema.layerSet.values["design.chartScale"]).toEqual(["linear", "log"]);
+    expect(schemaData.schema.subSchemas.chartRules.chartShowLegendOn).toBe("donutChart | stackedBar | groupedBar | multiLine");
+
+    // 2) Serie completa cubriendo todas las mejoras nuevas en una sola llamada.
+    const serie = {
+      name: "Suite Tandas MCP",
+      base: { type: "blank", width: 1600, height: 900, color: "#f8fafc" },
+      palette: {
+        colors: ["#f8fafc", "#0f172a", "#1b8a7e", "#f4b92e", "#e8453c", "#64748b", "#cbd5e1", "#ffffff"],
+        fonts: ["Inter Variable"],
+      },
+      slides: [
+        {
+          name: "Gráficas y tabla",
+          notes: "Esta primera lámina valida barras apiladas multi-fila, escala logarítmica y tabla con altura automática.",
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "ApiladaMulti",
+              set: {
+                style: "stackedBar", x: 64, y: 64, width: 700, height: 260, color: "#1b8a7e",
+                design: {
+                  stackedRows: [
+                    { label: "1800", values: [74, 10, 16] },
+                    { label: "2020", values: [2, 12, 86] },
+                  ],
+                  chartLabels: ["Agro", "Industria", "Servicios"],
+                  chartColors: ["#1b8a7e", "#f4b92e", "#0f172a"],
+                  chartShowValues: true,
+                },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "BarrasAgrupadasLog",
+              set: {
+                style: "groupedBar", x: 820, y: 64, width: 716, height: 300, color: "#1b8a7e", font: "Inter Variable",
+                design: {
+                  chartSeries: [
+                    { label: "2020", values: [1, 10, 100], color: "#64748b" },
+                    { label: "2026", values: [10, 100, 1000], color: "#1b8a7e" },
+                  ],
+                  chartLabels: ["A", "B", "C"],
+                  chartScale: "log",
+                  chartShowGridLabels: true,
+                  chartRefValue: 100,
+                  chartRefLabel: "Meta 100",
+                },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "TablaMultilinea",
+              set: {
+                style: "table", x: 64, y: 380, width: 700, height: 150, color: "#0f172a", font: "Inter Variable",
+                design: {
+                  chartFontSize: 18,
+                  tableData: {
+                    headers: ["Año", "Texto apretado"],
+                    rows: [["1800", "Corto"], ["2026", "Uno\nDos\nTres\nCuatro"]],
+                    autoRowHeight: true,
+                    verticalAlign: "top",
+                  },
+                },
+              },
+            },
+            {
+              op: "add", kind: "text", name: "FuenteWiki",
+              set: {
+                text: "https://es.wikipedia.org/wiki/Revoluci%C3%B3n_Industrial_(prueba)",
+                x: 64, y: 780, width: 920, height: 42, font: "Inter Variable", fontSize: 20, ink: "#0f172a",
+              },
+            },
+          ],
+        },
+        {
+          name: "MultiLine y QR",
+          notes: "Segunda lámina con líneas múltiples en escala logarítmica y código QR clicable.",
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "LineasMulti",
+              set: {
+                style: "multiLine", x: 64, y: 120, width: 960, height: 480, color: "#1b8a7e", font: "Inter Variable",
+                design: {
+                  chartSeries: [
+                    { label: "Web", values: [2, 20, 200, 2000], color: "#1b8a7e" },
+                    { label: "IA", values: [1, 10, 100, 5000], color: "#e8453c" },
+                  ],
+                  chartLabels: ["1900", "1950", "2000", "2026"],
+                  chartXValues: [1900, 1950, 2000, 2026],
+                  chartScale: "log",
+                  chartShowGridLabels: true,
+                },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "QrEnlace",
+              set: {
+                style: "qrCode", x: 1200, y: 260, width: 240, height: 240, text: "https://qroma.studio/",
+                color: "#0f172a", design: { trackColor: "#ffffff" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const measuredRes = await client.callTool({ name: "qroma_medir", arguments: { serie, compacto: true } });
+    expect(measuredRes.isError, JSON.stringify(measuredRes.content)).not.toBe(true);
+    const measured = toolData(measuredRes) as {
+      speakingTime?: { words: number; slidesWithNotes: number; totalSlides: number };
+      slides: Array<{
+        layoutGrid?: { columns: number; gutter: number };
+        warnings: Array<{ code: string; truncatedCells?: Array<{ lines?: number; maxLines?: number }> }>;
+      }>;
+    };
+    expect(measured.speakingTime?.slidesWithNotes).toBe(2);
+    expect(measured.speakingTime?.totalSlides).toBe(2);
+    expect((measured.speakingTime?.words ?? 0) > 20).toBe(true);
+    expect(measured.slides[0]?.layoutGrid?.columns).toBe(12);
+    expect(measured.slides[0]?.layoutGrid?.gutter).toBe(24);
+    const tight = measured.slides[0]?.warnings.find((w) => w.code === "TABLE_TIGHT");
+    expect(tight?.truncatedCells?.[0]?.lines).toBe(4);
+    expect((tight?.truncatedCells?.[0]?.maxLines ?? 99) < 4).toBe(true);
+
+    // 3) Exporta PDF + PPTX y verifica paridad real de enlaces clicables en ambos archivos.
+    const composedRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie, formato: "ambos", transicion: "fade" },
+    });
+    expect(composedRes.isError, JSON.stringify(composedRes.content)).not.toBe(true);
+    const composed = toolData(composedRes) as {
+      directory: string;
+      pdf: string;
+      pdfLinks: number;
+      pptx: string;
+      pptxLinks: number;
+    };
+    dirs.push(composed.directory);
+    expect(composed.pdfLinks).toBe(2);
+    expect(composed.pptxLinks).toBe(2);
+
+    const pdfText = (await readFile(composed.pdf)).toString("latin1");
+    expect(pdfText).toContain("/URI (https://es.wikipedia.org/wiki/Revoluci%C3%B3n_Industrial_\\(prueba\\))");
+    expect(pdfText).toContain("/URI (https://qroma.studio/)");
+
+    const pptxZip = unzipSync(await readFile(composed.pptx));
+    const slide1Rels = Buffer.from(pptxZip["ppt/slides/_rels/slide1.xml.rels"]!).toString("utf-8");
+    const slide2Rels = Buffer.from(pptxZip["ppt/slides/_rels/slide2.xml.rels"]!).toString("utf-8");
+    expect(slide1Rels).toContain('TargetMode="External"');
+    expect(slide1Rels).toContain("Revoluci%C3%B3n_Industrial_(prueba)");
+    expect(slide2Rels).toContain("https://qroma.studio/");
+  } finally {
+    await client.close();
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
+  }
+});
+
 
 
 
