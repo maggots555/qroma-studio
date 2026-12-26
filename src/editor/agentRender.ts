@@ -9,8 +9,8 @@ import { buildSlidesPptx, type PptxImageFormat, type PptxTransition } from "./ex
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
-import { clearLightOnDarkWarnings, measureDocument } from "./agentMeasurement";
-import { wrongPaintFieldWarnings } from "./paintFieldWarning";
+import { measureDocument } from "./agentMeasurement";
+import { recipeAuditWarnings } from "./recipeAudit";
 import {
   compactMeasurementReport, countWarningsBySeverity, filterPaletteWarnings, orderMeasurementReport,
   warningsOnlyMeasurementReport,
@@ -60,14 +60,6 @@ function formatMeasurementOutput(
   const full = orderMeasurementReport({ ...report, warnings: visibleWarnings, ...(preview && { preview }) });
   if (warningsOnly) return warningsOnlyMeasurementReport(full);
   return compact ? compactMeasurementReport(full) : full;
-}
-
-/** Reúne los avisos derivados de la receta aplicada (`CLEAR_LIGHT_ON_DARK` y `WRONG_PAINT_FIELD`). */
-async function recipeAuditWarnings(input: unknown, doc: TemplateDocument) {
-  return [
-    ...await clearLightOnDarkWarnings(input, doc),
-    ...wrongPaintFieldWarnings(input, doc),
-  ];
 }
 
 /** Aplica una receta con sus imágenes y devuelve las medidas junto con las claves que conserva el origen. */

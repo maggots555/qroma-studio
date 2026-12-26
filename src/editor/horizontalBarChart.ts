@@ -1,3 +1,4 @@
+import { barChartGridAxisReserve } from "./barChartGrid";
 import { borderDashPattern } from "./badgeBorder";
 import {
   chartAxisTextColor,
@@ -99,13 +100,29 @@ export function horizontalBarChartGeometry(
   const gap = count > 1 ? Math.max(4, Math.min(20, (h / count) * 0.28)) : 0;
   const refFontSize = Math.max(10, Math.min(16, Math.round(Math.min(h * 0.068, 15))));
   const hasRefLabel = refValue !== undefined && Boolean(item.design?.chartRefLabel?.trim());
+  const customFontSize = item.design?.chartFontSize;
+  const fontFamily = item.font ? canvasFont(item.font) : undefined;
+  const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
+  const valueFormat = item.design?.chartFormat ?? "number";
+  const valueFormatOpts = chartValueFormatOptions(item.design);
+  // Reserva una banda inferior discreta para los números de escala cuando `chartShowGridLabels` está activo.
+  const gridAxis = barChartGridAxisReserve({
+    showLabels: Boolean(item.design?.chartShowGridLabels),
+    scaleMax,
+    format: valueFormat,
+    formatOpts: valueFormatOpts,
+    orientation: "horizontal",
+    width: w,
+    height: h,
+    customFontSize,
+    measureWidth,
+  });
   const topPad = hasRefLabel ? refFontSize + 14 : Math.max(2, Math.round(h * 0.03));
-  const bottomPad = Math.max(2, Math.round(h * 0.03));
+  const bottomPad = Math.max(2, Math.round(h * 0.03)) + gridAxis.bottomBand;
   const plotHeight = Math.max(4, h - topPad - bottomPad);
   const barHeight = Math.max(4, (plotHeight - gap * Math.max(0, count - 1)) / Math.max(1, count));
   const rowHeight = barHeight + gap * 0.8;
 
-  const customFontSize = item.design?.chartFontSize;
   const valueFontSize = showValues
     ? (customFontSize !== undefined
       ? Math.round(customFontSize)
@@ -117,10 +134,6 @@ export function horizontalBarChartGeometry(
       : Math.max(10, Math.min(20, Math.round(Math.min(barHeight * 0.54, w * 0.044)))))
     : 0;
 
-  const fontFamily = item.font ? canvasFont(item.font) : undefined;
-  const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
-  const valueFormat = item.design?.chartFormat ?? "number";
-  const valueFormatOpts = chartValueFormatOptions(item.design);
   const formattedValues = showValues ? values.map((v) => formatChartValue(v, valueFormat, valueFormatOpts)) : [];
   const labelTexts = hasLabels ? values.map((_, i) => labels?.[i]?.trim() ?? "") : [];
 
@@ -214,6 +227,7 @@ export function horizontalBarChartGeometry(
     plotX,
     plotWidth,
     plotHeight,
+    gridAxis,
     labelColumnWidth,
     rowHeight,
     showValues,

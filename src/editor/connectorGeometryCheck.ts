@@ -293,6 +293,8 @@ export function buildConnectorObstacles(
       // Omite capas que viven dentro de las tarjetas conectadas para no duplicar el aviso del contenedor.
       if (startHostBox && isChildOfBox(box, startHostBox)) continue;
       if (endHostBox && isChildOfBox(box, endHostBox)) continue;
+      // Omite un contenedor común que encierra a ambos extremos (p. ej. una tarjeta padre con un diagrama interno).
+      if (startHostBox && endHostBox && isChildOfBox(startHostBox, box) && isChildOfBox(endHostBox, box)) continue;
     } else {
       // Si el conector sale desde un punto interior de su propia capa (llamada/pin), atravesarla al salir es intencional.
       const shouldCheck = (isStartHost && checkStartSelf) || (isEndHost && checkEndSelf);

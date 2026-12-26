@@ -19,6 +19,7 @@ import {
 import { photoDuotoneProps } from "./photoDuotone";
 import { photoFramePaperColor } from "./photoFramePaper";
 import { photoOverlayProps, photoStickerProps } from "./photoStyle";
+import { photoShadowDefaults } from "./photoShadow";
 import { defaultTextOutlineColor } from "./textEffects";
 import { hasTextGradient } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
@@ -109,7 +110,11 @@ export function paintedColors(item: LayerData): string[] {
     if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
       add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
     }
-    if ((item.design?.photoShadowOpacity ?? 0) > 0) add(item.design?.photoShadowColor);
+    // La sombra negra neutra por defecto no representa un color creativo del acuerdo; una sombra tintada sí se vigila.
+    if ((item.design?.photoShadowOpacity ?? 0) > 0) {
+      const shadowColor = item.design?.photoShadowColor;
+      if (shadowColor && !sameColor(shadowColor, photoShadowDefaults.color)) add(shadowColor);
+    }
     if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
     return colors;
   }

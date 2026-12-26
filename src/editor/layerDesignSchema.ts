@@ -194,6 +194,9 @@ export const layerDesignSchema = z.strictObject({
   chartShowGrid: z.boolean()
     .describe("En barChart (vertical u horizontal), dibuja líneas guía discretas al 25 %, 50 %, 75 % y 100 % detrás de las barras (defecto false).")
     .optional(),
+  chartShowGridLabels: z.boolean()
+    .describe("En barChart (vertical u horizontal), muestra números de escala junto a las líneas guía al 25 %, 50 %, 75 % y 100 % respetando chartFormat/chartDecimals/prefijo/sufijo (defecto false).")
+    .optional(),
   chartLabelColor: hex
     .describe("Color hexadecimal para las etiquetas y valores mostrados en una gráfica paramétrica.")
     .optional(),

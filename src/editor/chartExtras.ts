@@ -41,6 +41,7 @@ export const chartDesignKeys = [
   "chartLabels",
   "chartShowValues",
   "chartShowGrid",
+  "chartShowGridLabels",
   "chartLabelColor",
   "chartFontSize",
   "chartFormat",
@@ -139,6 +140,7 @@ export function hasChartTextAnnotations(
   item: Pick<LayerData, "design">,
 ): boolean {
   return Boolean(item.design?.chartShowValues)
+    || Boolean(item.design?.chartShowGridLabels)
     || Boolean(item.design?.chartShowPeaks)
     || Boolean(item.design?.chartCenterText?.trim())
     || Boolean(item.design?.chartCenterSubtext?.trim())
@@ -168,6 +170,9 @@ export function extendedChartFieldError(
   }
   if (design.chartShowGrid !== undefined && style !== "barChart") {
     return { field: "chartShowGrid", message: "chartShowGrid solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.chartShowGridLabels !== undefined && style !== "barChart") {
+    return { field: "chartShowGridLabels", message: "chartShowGridLabels solo se admite en gráficas de barras (barChart)" };
   }
   if (design.chartShowPeaks !== undefined && style !== "sparkline") {
     return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };

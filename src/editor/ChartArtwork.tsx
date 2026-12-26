@@ -1,6 +1,6 @@
 import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
 import { barStripePatternCanvas, shouldStripeBar } from "./barStripePattern";
-import { barChartGridPositions } from "./barChartGrid";
+import { BarChartGridArtwork } from "./BarChartGridArtwork";
 import { borderStrokePaintProps } from "./borderGradient";
 import { barChartGeometry, isBarChartStyle, isDonutChartStyle, sparklineGeometry } from "./chartGeometry";
 import { chartValueFormatOptions, contrastInkOnHex } from "./chartExtras";
@@ -62,26 +62,14 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             cornerRadius={[bar.radius, bar.radius, 0, 0]}
           />
         ))}
-        {/* Líneas guía horizontales opcionales (`chartShowGrid: true`) al 25 %, 50 %, 75 % y 100 %. */}
-        {item.design?.chartShowGrid && geo.bars.length > 0 && barChartGridPositions(geo.bars[0].trackY, geo.bars[0].trackHeight, "vertical").map((gy, idx) => (
-          <Line
-            key={`vgrid-${idx}`}
-            points={[0, gy, w, gy]}
-            stroke={geo.trackColor}
-            strokeWidth={1}
-            dash={[4, 4]}
-            opacity={0.32}
-            listening={false}
-          />
-        ))}
-        {/* Línea base horizontal bajo las barras. */}
-        <Line
-          points={[0, geo.baselineY, w, geo.baselineY]}
-          stroke={geo.trackColor}
-          strokeWidth={geo.baselineThickness}
-          opacity={0.45}
-          lineCap="round"
+        {/* Líneas guía y números de escala opcionales (`chartShowGrid` / `chartShowGridLabels`). */}
+        <BarChartGridArtwork
+          orientation="vertical" plotX={geo.plotX} plotY={geo.plotY} plotWidth={geo.plotWidth} plotHeight={geo.plotHeight}
+          trackColor={geo.trackColor} textColor={geo.textColor} fontFamily={fontFamily}
+          showGrid={Boolean(item.design?.chartShowGrid)} gridAxis={geo.gridAxis}
         />
+        {/* Línea base horizontal bajo las barras. */}
+        <Line points={[geo.plotX, geo.baselineY, w, geo.baselineY]} stroke={geo.trackColor} strokeWidth={geo.baselineThickness} opacity={0.45} lineCap="round" />
         {/* Barras de datos reales con color individual, degradado o destaque y borde opcional. */}
         {geo.bars.map((bar) => {
           const stripeTile = shouldStripeBar(item.design?.patternFill, bar.index, item.design?.chartHighlightIndex)
@@ -123,7 +111,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
         {geo.refLine && (
           <Group listening={false}>
             <Line
-              points={[0, geo.refLine.y, w, geo.refLine.y]}
+              points={[geo.plotX, geo.refLine.y, w, geo.refLine.y]}
               stroke={geo.refLine.color}
               strokeWidth={2}
               dash={[8, 6]}

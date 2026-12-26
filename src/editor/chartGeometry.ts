@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { barChartGridAxisReserve } from "./barChartGrid";
 import { borderDashPattern } from "./badgeBorder";
 import {
   chartAxisTextColor,
@@ -164,28 +165,30 @@ export function barChartGeometry(
   const labels = effectiveChartLabels(item);
   const showValues = Boolean(item.design?.chartShowValues);
   const hasLabels = labels !== null;
-
-  // Calcula separación proporcional entre barras (máximo ~32 % del ancho de cada ranura).
-  const gap = count > 1 ? Math.max(4, Math.min(28, (w / count) * 0.28)) : 0;
-  const barWidth = Math.max(4, (w - gap * (count - 1)) / count);
-  const slotWidth = Math.max(barWidth, barWidth + gap * 0.8);
-
-  // Dimensiona tipografía con el tamaño manual si se eligió (`chartFontSize`) o proporcional a la caja y columna.
   const customFontSize = item.design?.chartFontSize;
-  const valueFontSize = showValues
-    ? (customFontSize !== undefined
-      ? Math.round(customFontSize)
-      : Math.max(10, Math.min(22, Math.round(Math.min(h * 0.085, slotWidth * 0.36)))))
-    : 0;
-  const labelFontSize = hasLabels
-    ? (customFontSize !== undefined
-      ? Math.max(8, Math.round(customFontSize * 0.92))
-      : Math.max(10, Math.min(20, Math.round(Math.min(h * 0.08, slotWidth * 0.34)))))
-    : 0;
+
   const valueFormat = item.design?.chartFormat ?? "number";
   const valueFormatOpts = chartValueFormatOptions(item.design);
+  const fontFamily = item.font ? canvasFont(item.font) : undefined;
+  const measureWidth = (text: string, size: number, bold = true) => measureChartTextWidth(text, size, fontFamily, bold);
+  // Reserva un carril izquierdo para los números de escala cuando `chartShowGridLabels` está activo.
+  const gridAxis = barChartGridAxisReserve({
+    showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax, format: valueFormat, formatOpts: valueFormatOpts,
+    orientation: "vertical", width: w, height: h, customFontSize, measureWidth,
+  });
+  const plotX = gridAxis.leftPad;
+  const plotWidth = Math.max(8, w - plotX);
+  const gap = count > 1 ? Math.max(4, Math.min(28, (plotWidth / count) * 0.28)) : 0;
+  const barWidth = Math.max(4, (plotWidth - gap * (count - 1)) / count);
+  const slotWidth = Math.max(barWidth, barWidth + gap * 0.8);
 
   // Reserva bandas superior e inferior solo cuando hay valores o etiquetas activas; si no, conserva las medidas previas.
+  const valueFontSize = showValues
+    ? (customFontSize !== undefined ? Math.round(customFontSize) : Math.max(10, Math.min(22, Math.round(Math.min(h * 0.085, slotWidth * 0.36)))))
+    : 0;
+  const labelFontSize = hasLabels
+    ? (customFontSize !== undefined ? Math.max(8, Math.round(customFontSize * 0.92)) : Math.max(10, Math.min(20, Math.round(Math.min(h * 0.08, slotWidth * 0.34)))))
+    : 0;
   const baselineThickness = Math.max(2, Math.min(4, Math.round(h * 0.015)));
   const valueBand = showValues ? Math.round(valueFontSize * 1.45) + 4 : 0;
   const labelBand = hasLabels ? Math.round(labelFontSize * 1.45) + 6 : 0;
@@ -207,47 +210,28 @@ export function barChartGeometry(
     const rawHeight = value <= 0 ? Math.min(plotHeight, 4) : Math.max(6, plotHeight * ratio);
     const height = Math.max(1, rawHeight - strokeWidth);
     const width = Math.max(1, barWidth - strokeWidth);
-    const x = index * (barWidth + gap) + inset;
+    const x = plotX + index * (barWidth + gap) + inset;
     const y = topPad + (plotHeight - rawHeight) + inset;
     const radius = Math.min(width * cut, height / 2, width / 2);
     const highlighted = highlightIndex === index;
     return {
-      index,
-      value,
-      x,
-      y,
-      width,
-      height,
-      radius,
-      highlighted,
+      index, value, x, y, width, height, radius, highlighted,
       solidColor: resolveChartItemSolidColor(item, index, highlighted),
       label: labels?.[index]?.trim() ?? "",
       valueText: showValues ? formatChartValue(value, valueFormat, valueFormatOpts) : "",
       valueY: Math.max(0, y - valueFontSize * 1.32 - 2),
-      centerX: index * (barWidth + gap) + barWidth / 2,
-      trackY: topPad,
-      trackHeight: plotHeight,
+      centerX: plotX + index * (barWidth + gap) + barWidth / 2,
+      trackY: topPad, trackHeight: plotHeight,
     };
   });
 
   const refFontSize = Math.max(10, Math.min(18, Math.round(Math.min(h * 0.068, 16))));
-  const fontFamily = item.font ? canvasFont(item.font) : undefined;
-  const measureWidth = (text: string, size: number) => measureChartTextWidth(text, size, fontFamily, true);
   const refLine: ChartReferenceLine | null = refValue !== undefined
     ? buildChartRefLine({
       refY: topPad + plotHeight * (1 - Math.max(0, Math.min(1, scaleMax > 0 ? refValue / scaleMax : 0))),
-      refValue,
-      label: item.design?.chartRefLabel?.trim() ?? "",
-      color: item.design?.chartRefColor ?? defaultChartRefColor,
-      fontSize: refFontSize,
-      areaX: 0,
-      areaW: w,
-      minY: 0,
-      maxY: baselineY - 2,
-      maxHeight: h,
-      showValues,
-      valHeight: valueFontSize * 1.2,
-      items: bars,
+      refValue, label: item.design?.chartRefLabel?.trim() ?? "", color: item.design?.chartRefColor ?? defaultChartRefColor,
+      fontSize: refFontSize, areaX: plotX, areaW: plotWidth, minY: 0, maxY: baselineY - 2, maxHeight: h,
+      showValues, valHeight: valueFontSize * 1.2, items: bars,
       valueBoxOf: (bar) => {
         const textW = Math.min(slotWidth, measureWidth(bar.valueText, valueFontSize) + 4);
         return { x: bar.centerX - textW / 2, y: bar.valueY, width: textW, height: valueFontSize * 1.2 };
@@ -259,7 +243,7 @@ export function barChartGeometry(
     : null;
 
   return {
-    bars, baselineY, baselineThickness, slotWidth, showValues, hasLabels, valueFontSize, labelFontSize, labelY, refLine,
+    bars, baselineY, baselineThickness, plotX, plotWidth, plotY: topPad, plotHeight, gridAxis, slotWidth, showValues, hasLabels, valueFontSize, labelFontSize, labelY, refLine,
     textColor: chartAxisTextColor(item),
     trackColor: item.design?.trackColor ?? defaultChartTrackColor,
     highlightColor: item.design?.endColor ?? defaultGradientEnd,

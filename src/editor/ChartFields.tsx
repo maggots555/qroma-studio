@@ -271,7 +271,7 @@ export function ChartFields({
               type="checkbox"
               checked={Boolean(design?.chartShowGrid)}
               onChange={(event) => {
-                const { chartShowGrid: _drop, ...rest } = design ?? {};
+                const { chartShowGrid: _drop, chartShowGridLabels: _dropLabels, ...rest } = design ?? {};
                 change({
                   design: event.target.checked
                     ? { ...rest, chartShowGrid: true }
@@ -280,6 +280,21 @@ export function ChartFields({
               }}
             />
             Líneas guía discretas (25/50/75/100 %)
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.chartShowGridLabels)}
+              onChange={(event) => {
+                const { chartShowGridLabels: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, chartShowGrid: true, chartShowGridLabels: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Números de escala en las guías
           </label>
         </>
       )}

@@ -48,7 +48,7 @@ import { chartInternalWarnings, type ChartInternalWarning } from "./chartWarning
 import { tableWarnings, type TableTightWarning } from "./tableGeometry";
 import { timelineWarnings, type TimelineTightWarning } from "./timelineGeometry";
 import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
-import type { WrongPaintFieldWarning } from "./paintFieldWarning";
+import type { UnknownStyleWarning, WrongPaintFieldWarning } from "./recipeAudit";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
 
@@ -56,7 +56,7 @@ type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
-  | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
+  | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | UnknownStyleWarning | TextCoveredWarning
   | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
