@@ -1,5 +1,8 @@
 import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
+import { layoutChartCallouts } from "./chartCallouts";
+import { ChartCalloutsArtwork } from "./ChartCalloutsArtwork";
 import { contrastInkOnHex } from "./chartExtras";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import {
@@ -274,6 +277,25 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
       {geo.refLine && (
         <MultiSeriesRefLine plotX={geo.plotX} plotW={geo.plotW} refLine={geo.refLine} fontFamily={fontFamily} />
       )}
+      {item.design?.chartCallouts?.length ? (
+        <ChartCalloutsArtwork
+          fontFamily={fontFamily}
+          callouts={layoutChartCallouts(
+            item.design.chartCallouts
+              .map((callout) => {
+                const line = geo.lines[callout.seriesIndex ?? 0];
+                const pt = line?.points[callout.index];
+                if (!line || !pt) return null;
+                return { callout, x: pt.x, y: pt.y, defaultColor: line.color };
+              })
+              .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+            item.width,
+            item.height,
+            Math.max(11, Math.min(16, Math.round(item.height * 0.042))),
+            (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+          )}
+        />
+      ) : null}
       <MultiSeriesLegend items={geo.legendItems} fontFamily={fontFamily} color={geo.legendTextColor} />
     </Group>
   );

@@ -2,7 +2,10 @@ import { Group, Line, Rect, Text } from "react-konva";
 import { barStripePatternCanvas, shouldStripeBar } from "./barStripePattern";
 import { BarChartGridArtwork } from "./BarChartGridArtwork";
 import { borderStrokePaintProps } from "./borderGradient";
+import { layoutChartCallouts } from "./chartCallouts";
+import { ChartCalloutsArtwork } from "./ChartCalloutsArtwork";
 import { contrastInkOnHex } from "./chartExtras";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { shapeFillProps } from "./gradientFill";
 import { horizontalBarChartGeometry } from "./horizontalBarChart";
 import type { LayerData } from "./model";
@@ -160,6 +163,35 @@ export function HorizontalBarChartArtwork({
           />
         ) : null
       ))}
+      {/* Anotaciones nativas (`design.chartCallouts`) evitando tapar cifras de `chartShowValues` en barras horizontales. */}
+      {item.design?.chartCallouts?.length ? (
+        <ChartCalloutsArtwork
+          fontFamily={fontFamily}
+          callouts={layoutChartCallouts(
+            item.design.chartCallouts
+              .map((callout) => {
+                const bar = geo.bars[callout.index];
+                if (!bar) return null;
+                return { callout, x: bar.x + bar.width, y: bar.centerY, defaultColor: bar.solidColor ?? item.color };
+              })
+              .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+            item.width,
+            h,
+            Math.max(11, Math.min(16, Math.round(h * 0.042))),
+            (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+            {
+              avoidBoxes: geo.showValues
+                ? geo.bars
+                  .filter((b) => Boolean(b.valueText))
+                  .map((b) => {
+                    const tw = Math.min(b.valueBoxWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
+                    return { x: b.valueX - 2, y: b.centerY - geo.valueFontSize * 0.65, width: tw, height: geo.valueFontSize * 1.3 };
+                  })
+                : [],
+            },
+          )}
+        />
+      ) : null}
     </Group>
   );
 }

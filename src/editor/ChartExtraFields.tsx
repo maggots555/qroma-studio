@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartCalloutsFields } from "./ChartCalloutsFields";
 import { ChartMaxField } from "./ChartMaxField";
 import { ChartMinField } from "./ChartMinField";
 import {
@@ -18,6 +19,7 @@ import {
   type ChartFormat,
 } from "./chartExtras";
 import { effectiveChartValues, isBarChartStyle, isDonutChartStyle, isSparklineStyle } from "./chartGeometry";
+import { isFunnelChartStyle } from "./funnelChartGeometry";
 import { isStackedBarStyle } from "./stackedBarGeometry";
 import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd } from "./designs";
@@ -61,7 +63,8 @@ export function ChartExtraFields({
   const usesCustomColors = seriesColors !== null;
   const showAnnotations = hasChartTextAnnotations(item);
   const labelColor = chartAxisTextColor(item);
-  const isAxisChart = isBarChartStyle(item.style) || isSparklineStyle(item.style);
+  const isAxisChart = isBarChartStyle(item.style) || isSparklineStyle(item.style) || isFunnelChartStyle(item.style);
+  const supportsCallouts = isBarChartStyle(item.style) || isSparklineStyle(item.style);
   const isDonutOrStacked = isDonutChartStyle(item.style) || isStackedBarStyle(item.style);
   const stackedUsesValues = isStackedBarStyle(item.style) && (design?.chartValueMode === "value" || design?.chartValueMode === "both");
   const stackedShowsBoth = isStackedBarStyle(item.style) && design?.chartValueMode === "both";
@@ -376,7 +379,10 @@ export function ChartExtraFields({
           })}
         </div>
       )}
-      {isAxisChart && (
+      {supportsCallouts && (
+        <ChartCalloutsFields item={item} maxIndex={Math.max(0, values.length - 1)} change={change} />
+      )}
+      {(isBarChartStyle(item.style) || isSparklineStyle(item.style)) && (
         <>
           {isBarChartStyle(item.style) && (
             <ChartMaxField

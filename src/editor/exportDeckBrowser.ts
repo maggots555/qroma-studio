@@ -50,18 +50,23 @@ export async function exportDocumentsToPptx(
     format?: PptxImageFormat;
     quality?: number;
     transition?: PptxTransition;
+    autoAdvanceSeconds?: number;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<Blob> {
   if (!docs.length) throw Error("Selecciona al menos una lámina para exportar a PowerPoint.");
   const format = options.format ?? "jpeg";
   const quality = options.quality ?? exportQualityLimits.default;
-  const transition = options.transition ?? "none";
+  const defaultTransition = options.transition ?? "none";
+  const defaultAutoAdvance = options.autoAdvanceSeconds;
   const slides: PptxSlideInput[] = [];
   for (let i = 0; i < docs.length; i += 1) {
     const doc = docs[i];
     const blob = await renderExportImage(doc, format, quality);
     const links = extractDocumentPdfLinks(doc);
+    // Respeta la transición y el avance guardados en cada lámina sobre los valores globales del diálogo.
+    const slideTransition = doc.series?.transition ?? defaultTransition;
+    const slideAutoAdvance = doc.series?.autoAdvanceSeconds ?? defaultAutoAdvance;
     slides.push({
       image: new Uint8Array(await blob.arrayBuffer()),
       format,
@@ -70,7 +75,8 @@ export async function exportDocumentsToPptx(
       name: doc.name,
       ...(doc.notes && { notes: doc.notes }),
       ...(links.length && { links }),
-      ...(transition !== "none" && { transition }),
+      ...(slideTransition !== "none" && { transition: slideTransition }),
+      ...(slideAutoAdvance !== undefined && { autoAdvanceSeconds: slideAutoAdvance }),
     });
     options.onProgress?.(i + 1, docs.length);
   }
@@ -90,6 +96,7 @@ export async function downloadDeckExport(
     quality?: number;
     pptxImageFormat?: PptxImageFormat;
     transition?: PptxTransition;
+    autoAdvanceSeconds?: number;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<void> {
@@ -102,6 +109,7 @@ export async function downloadDeckExport(
         format: options.pptxImageFormat ?? "jpeg",
         quality,
         transition: options.transition ?? "none",
+        autoAdvanceSeconds: options.autoAdvanceSeconds,
         onProgress: options.onProgress,
       });
   download(deckExportFileName(title, format), blob);

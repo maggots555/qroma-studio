@@ -496,8 +496,8 @@ export async function writeSeriesComposition(
             width: design.width,
             height: design.height,
             name: design.name,
-            ...(design.notes ? { notes: design.notes } : {}),
-            ...(design.links?.length ? { links: design.links } : {}),
+            ...(design.notes ? { notes: design.notes } : {}), ...(design.links?.length ? { links: design.links } : {}),
+            ...(item.series?.transition ? { transition: item.series.transition } : {}), ...(item.series?.autoAdvanceSeconds ? { autoAdvanceSeconds: item.series.autoAdvanceSeconds } : {}),
           });
         }
         slides.push({

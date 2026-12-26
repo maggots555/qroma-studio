@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandColorChoices } from "./BrandColorChoices";
+import { ChartCalloutsFields } from "./ChartCalloutsFields";
 import { ChartMinField } from "./ChartMinField";
 import { chartLegendTextColor } from "./chartExtras";
 import { chartScaleLabels, chartScales, type ChartScale } from "./chartScale";
@@ -188,6 +189,12 @@ export function MultiSeriesFields({
             value={design?.stroke ?? 100}
             unit=" %"
             onChange={(stroke) => change({ design: { ...design, stroke } })}
+          />
+          <ChartCalloutsFields
+            item={item}
+            maxIndex={Math.max(0, (series[0]?.values.length ?? 1) - 1)}
+            allowSeries
+            change={change}
           />
         </>
       )}

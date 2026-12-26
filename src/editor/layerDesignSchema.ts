@@ -17,6 +17,7 @@ import {
   donutCenterSubtextMaxLength,
   donutCenterTextMaxLength,
 } from "./chartExtras";
+import { chartCalloutsSchema } from "./chartCallouts";
 import { chartLimits } from "./chartGeometry";
 import { chartOrientations } from "./horizontalBarChart";
 import { designLimits } from "./designs";
@@ -272,6 +273,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Muestra u oculta la leyenda horizontal compacta debajo de donutChart (defecto false) y stackedBar (defecto true cuando hay chartLabels).").optional(),
   stackedRows: stackedRowsSchema
     .describe("En stackedBar, dibuja varias filas comparativas 100 % apiladas (2 a 8 objetos { label, values }) compartiendo chartColors y una sola leyenda.").optional(),
+  chartCallouts: chartCalloutsSchema
+    .describe("Anotaciones nativas (1..6 objetos { index, label, seriesIndex?, color?, side? }) ancladas a puntos reales en barChart, sparkline y multiLine.").optional(),
   chartLegendColor: hex
     .describe("Color hexadecimal independiente para el texto de la leyenda exterior en donutChart, stackedBar y pictogramChart (hereda chartLabelColor si se omite).").optional(),
   chartXValues: z.array(number)

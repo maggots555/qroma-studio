@@ -61,8 +61,8 @@ export function isDonutChartStyle(style: string): style is "donutChart" {
 }
 
 /** Comprueba si el estilo es una gráfica paramétrica con datos reales. */
-export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" | "groupedBar" | "multiLine" {
-  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart" || isMultiSeriesStyle(style);
+export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" | "groupedBar" | "multiLine" | "funnelChart" {
+  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart" || style === "funnelChart" || isMultiSeriesStyle(style);
 }
 
 /** Devuelve los valores efectivos de la gráfica, recurriendo al ejemplo por defecto si aún no se fijaron. */
@@ -72,6 +72,7 @@ export function effectiveChartValues(item: Pick<LayerData, "style" | "design">):
   if (isDonutChartStyle(item.style)) return [42, 28, 18, 12];
   if (item.style === "stackedBar") return [42, 33, 25];
   if (item.style === "pictogramChart") return [40, 60];
+  if (item.style === "funnelChart") return [100, 62, 34, 18];
   return isSparklineStyle(item.style) ? defaultSparklineValues : defaultBarChartValues;
 }
 
@@ -280,7 +281,7 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
   if (item.kind !== "graphic" || item.assetId || !isChartStyle(item.style)) {
     ctx.addIssue({
       code: "custom", path: ["layers", index, "design", chartField],
-      message: "Usa los ajustes de datos de gráfica solo en barChart, groupedBar, sparkline, multiLine, donutChart, stackedBar o pictogramChart sin imagen",
+      message: "Usa los ajustes de datos de gráfica solo en barChart, groupedBar, sparkline, multiLine, donutChart, stackedBar, pictogramChart o funnelChart sin imagen",
     });
     return;
   }
@@ -343,6 +344,39 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
         message: `chartMax (${design.chartMax}) es menor que el valor máximo de la gráfica (${maxData}); usa un valor mayor o igual a ${maxData}`,
       });
       return;
+    }
+  }
+  if (design.chartCallouts?.length) {
+    const isMulti = item.style === "multiLine" && Boolean(design.chartSeries?.length);
+    for (let ci = 0; ci < design.chartCallouts.length; ci += 1) {
+      const callout = design.chartCallouts[ci];
+      if (isMulti) {
+        const sIdx = callout.seriesIndex ?? 0;
+        const series = design.chartSeries![sIdx];
+        if (!series) {
+          ctx.addIssue({
+            code: "custom", path: ["layers", index, "design", "chartCallouts", ci, "seriesIndex"],
+            message: `chartCallouts[${ci}].seriesIndex (${sIdx}) supera las ${design.chartSeries!.length} series disponibles`,
+          });
+          return;
+        }
+        if (callout.index >= series.values.length) {
+          ctx.addIssue({
+            code: "custom", path: ["layers", index, "design", "chartCallouts", ci, "index"],
+            message: `chartCallouts[${ci}].index (${callout.index}) supera los ${series.values.length} puntos de la serie`,
+          });
+          return;
+        }
+      } else {
+        const values = effectiveChartValues(item);
+        if (callout.index >= values.length) {
+          ctx.addIssue({
+            code: "custom", path: ["layers", index, "design", "chartCallouts", ci, "index"],
+            message: `chartCallouts[${ci}].index (${callout.index}) supera los ${values.length} valores de la gráfica`,
+          });
+          return;
+        }
+      }
     }
   }
   if (design.chartHighlightIndex !== undefined) {

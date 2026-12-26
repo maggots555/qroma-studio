@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  findInvalidTableCellStyle,
+  resolveTableCellStyle,
+  tableCellStylesSchema,
+} from "./tableCellStyles";
 import { resolveHighlightIndex, resolveTableHighlightPalette, type TableHighlightPalette } from "./tableHighlight";
 import { approxTableTextWidth, computeAutoTableRowHeights, estimateWrappedLines } from "./tableWrapping";
 import { contrastRatio } from "./readability";
@@ -57,6 +62,7 @@ export const tableDataSchema = z.strictObject({
   columnBold: z.array(z.boolean()).min(tableLimits.minCols).max(tableLimits.maxCols).optional(),
   columnFonts: z.array(z.string().min(1).max(64)).min(tableLimits.minCols).max(tableLimits.maxCols).optional(),
   badges: z.array(tableBadgeSchema).max(tableLimits.maxBadges).optional(),
+  cellStyles: tableCellStylesSchema.optional(),
   zebra: z.boolean().optional(),
   /** Reparte la altura de filas proporcionalmente a sus renglones envueltos (respetando `\n`). */
   autoRowHeight: z.boolean().optional(),
@@ -166,6 +172,8 @@ export type TableCellBox = {
   align: TableColumnAlign;
   bold: boolean;
   font: LayerData["font"];
+  fill?: string;
+  ink?: string;
   badge?: { color: string; ink: string };
 };
 
@@ -346,13 +354,18 @@ export function tableGeometry(item: Pick<LayerData, "width" | "height" | "color"
       cells: Array.from({ length: colCount }, (_, colIdx) => {
         const text = row[colIdx] ?? "";
         const badge = matchTableBadge(text, data.badges);
+        const cellStyle = resolveTableCellStyle(data.cellStyles, rowIdx, colIdx);
+        const cellFill = cellStyle?.color;
+        const cellInk = cellStyle?.ink ?? (cellFill ? autoTableInk(cellFill) : undefined);
         return {
           x: colX[colIdx],
           width: colWidths[colIdx],
           text,
           align: colAlignAt(colIdx),
-          bold: colBoldAt(colIdx) || Boolean(badge),
+          bold: cellStyle?.bold ?? (colBoldAt(colIdx) || Boolean(badge)),
           font: colFontAt(colIdx),
+          ...(cellFill ? { fill: cellFill } : {}),
+          ...(cellInk ? { ink: cellInk } : {}),
           ...(badge ? { badge } : {}),
         };
       }),
@@ -460,6 +473,14 @@ export function validateTableDesign(
         }
       }
     }
+  }
+  const invalidCell = findInvalidTableCellStyle(data.cellStyles, data.rows.length, cols);
+  if (invalidCell) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "design", "tableData", "cellStyles", invalidCell.index, invalidCell.field],
+      message: invalidCell.message,
+    });
   }
 }
 

@@ -160,6 +160,8 @@ export async function exportDeckFromQromaFiles({
                   name: item.name,
                   ...(item.notes ? { notes: item.notes } : {}),
                   ...(item.links?.length ? { links: item.links } : {}),
+                  ...(item.series?.transition ? { transition: item.series.transition } : {}),
+                  ...(item.series?.autoAdvanceSeconds ? { autoAdvanceSeconds: item.series.autoAdvanceSeconds } : {}),
                 })),
                 fmt,
                 finalTitle,

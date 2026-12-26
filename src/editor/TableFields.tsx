@@ -1,4 +1,5 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { TableCellStylesFields } from "./TableCellStylesFields";
 import { cornerRadiusLimits } from "./cornerRadius";
 import { DesignRange } from "./DesignFields";
 import { fontNames, type LayerData, type PaletteAgreement } from "./model";
@@ -36,8 +37,16 @@ export function TableFields({
   const textColor = design?.chartLabelColor ?? autoTableInk(bodyBg);
   const colCount = data.headers.length;
 
-  /** Guarda una copia actualizada de `design.tableData`. */
+  /** Guarda una copia actualizada de `design.tableData`, podando estilos de celda que queden fuera de rango. */
   function commitData(next: TableData) {
+    if (next.cellStyles?.length) {
+      const valid = next.cellStyles.filter((entry) => entry.row < next.rows.length && entry.col < next.headers.length);
+      if (valid.length !== next.cellStyles.length) {
+        const { cellStyles: _drop, ...rest } = next;
+        change({ design: { ...design, tableData: valid.length ? { ...rest, cellStyles: valid } : rest } });
+        return;
+      }
+    }
     change({ design: { ...design, tableData: next } });
   }
 
@@ -405,6 +414,17 @@ export function TableFields({
           Agregar insignia
         </button>
       </fieldset>
+
+      <TableCellStylesFields
+        itemId={item.id}
+        cellStyles={data.cellStyles}
+        rowCount={data.rows.length}
+        colCount={colCount}
+        onChange={(nextCellStyles) => {
+          const { cellStyles: _drop, ...rest } = data;
+          commitData(nextCellStyles?.length ? { ...rest, cellStyles: nextCellStyles } : rest);
+        }}
+      />
 
       {data.rows.map((row, rowIdx) => (
         <fieldset key={`row-${rowIdx}`}>

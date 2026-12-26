@@ -1,4 +1,5 @@
 import { z, ZodError } from "zod";
+import { pptxAutoAdvanceLimits, pptxTransitions } from "./deckSourcePlan";
 import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "./recipeErrorContext";
@@ -22,6 +23,10 @@ const slideSchema = z.strictObject({
   paletteExtend: z.array(z.string().trim().min(1).max(64)).min(1).max(4).optional(),
   /** Notas del orador de esta lámina (hasta 4000 caracteres); se guardan en su `.qroma` y se exportan al `.pptx`. */
   notes: z.string().max(speakerNotesLimit).nullable().optional(),
+  /** Transición OOXML opcional propia de esta lámina al exportar a PowerPoint `.pptx`. */
+  transition: z.enum(pptxTransitions).optional(),
+  /** Segundos opcionales para avanzar automáticamente a la siguiente diapositiva en `.pptx`. */
+  autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional(),
 });
 
 const seriesSchema = z.strictObject({
@@ -40,6 +45,10 @@ const seriesSchema = z.strictObject({
   panoramic: z.array(z.unknown()).default([]),
   /** Si es true, la hoja de contacto de `qroma_medir` une las láminas borde con borde sin márgenes. */
   stripPreview: z.boolean().optional(),
+  /** Transición OOXML por defecto para todas las láminas al exportar a `.pptx` (si la lámina no fija una propia). */
+  transition: z.enum(pptxTransitions).optional(),
+  /** Tiempo de avance automático por defecto (segundos) para `.pptx` (si la lámina no fija uno propio). */
+  autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional(),
   slides: z.array(slideSchema).min(2).max(MAX_SERIES_SLIDES),
 });
 
@@ -228,12 +237,20 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
       errors.push(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
       return;
     }
+    const slideTransition = slide.transition ?? parsed.transition;
+    const slideAutoAdvance = slide.autoAdvanceSeconds ?? parsed.autoAdvanceSeconds;
     expanded.push({
       index,
       name,
       slug: slideFileSlug(name, index),
       sharedCount: parsed.shared.length,
-      series: { id: seriesId, name: seriesName, order: index + 1 },
+      series: {
+        id: seriesId,
+        name: seriesName,
+        order: index + 1,
+        ...(slideTransition !== undefined ? { transition: slideTransition } : {}),
+        ...(slideAutoAdvance !== undefined ? { autoAdvanceSeconds: slideAutoAdvance } : {}),
+      },
       recipe: normalized,
     });
   });

@@ -123,40 +123,43 @@ export function TableArtwork({ item }: { item: LayerData }) {
             {highlightColumn !== null && highlightPalette && (
               <Rect x={highlightedColX} y={row.y} width={highlightedColW} height={row.height + 0.5} fill={highlightPalette.tintFill} opacity={highlightRow === rowIdx ? 0.55 : 0.72} />
             )}
-            {row.cells.map((cell, colIdx) =>
-              cell.badge ? (
-                <TableBadgeCell
-                  key={`td-${rowIdx}-${colIdx}`}
-                  cell={cell}
-                  rowY={row.y}
-                  rowHeight={row.height}
-                  padX={padX}
-                  fontSize={geo.bodyFontSize}
-                  verticalAlign={geo.verticalAlign}
-                />
-              ) : (() => {
-                const padY = tableBodyPadY(geo.verticalAlign, geo.bodyFontSize, row.height);
-                return (
-                  <Text
-                    key={`td-${rowIdx}-${colIdx}`}
-                    x={cell.x + padX}
-                    y={row.y + padY}
-                    width={Math.max(4, cell.width - padX * 2)}
-                    height={Math.max(8, row.height - padY * 2)}
-                    text={cell.text}
-                    fontFamily={canvasFont(cell.font)}
+            {row.cells.map((cell, colIdx) => (
+              <Group key={`td-${rowIdx}-${colIdx}`}>
+                {cell.fill && (
+                  <Rect x={cell.x} y={row.y} width={cell.width} height={row.height + 0.5} fill={cell.fill} />
+                )}
+                {cell.badge ? (
+                  <TableBadgeCell
+                    cell={cell}
+                    rowY={row.y}
+                    rowHeight={row.height}
+                    padX={padX}
                     fontSize={geo.bodyFontSize}
-                    fontStyle={cell.bold ? "bold" : "normal"}
-                    fill={geo.textColor}
-                    align={cell.align}
                     verticalAlign={geo.verticalAlign}
-                    lineHeight={1.15}
-                    wrap="word"
-                    ellipsis
                   />
-                );
-              })(),
-            )}
+                ) : (() => {
+                  const padY = tableBodyPadY(geo.verticalAlign, geo.bodyFontSize, row.height);
+                  return (
+                    <Text
+                      x={cell.x + padX}
+                      y={row.y + padY}
+                      width={Math.max(4, cell.width - padX * 2)}
+                      height={Math.max(8, row.height - padY * 2)}
+                      text={cell.text}
+                      fontFamily={canvasFont(cell.font)}
+                      fontSize={geo.bodyFontSize}
+                      fontStyle={cell.bold ? "bold" : "normal"}
+                      fill={cell.ink ?? geo.textColor}
+                      align={cell.align}
+                      verticalAlign={geo.verticalAlign}
+                      lineHeight={1.15}
+                      wrap="word"
+                      ellipsis
+                    />
+                  );
+                })()}
+              </Group>
+            ))}
             <Line points={[0, row.y, width, row.y]} stroke={borderColor} strokeWidth={1} opacity={0.85} />
           </Group>
         ))}

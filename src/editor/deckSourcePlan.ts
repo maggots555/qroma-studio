@@ -40,7 +40,7 @@ export type DeckSourceMeta = {
   width: number;
   height: number;
   createdAt?: string;
-  series?: DeckSourceSeries;
+  series?: DeckSourceSeries & { transition?: PptxTransition; autoAdvanceSeconds?: number };
 };
 
 const naturalCollator = new Intl.Collator("es-MX", { numeric: true, sensitivity: "base" });
@@ -91,6 +91,21 @@ export function resolvePptxImageFormat(raw: unknown): DeckPptxImageFormat {
   if (raw === undefined) return "jpeg";
   if (raw === "jpeg" || raw === "png") return raw;
   throw Error("Formato de imagen para PowerPoint inválido. Usa jpeg o png.");
+}
+
+/** Límites sanos en segundos para avance automático opcional por diapositiva en PowerPoint (`.pptx`). */
+export const pptxAutoAdvanceLimits = { min: 0.5, max: 300 } as const;
+
+/** Valida el tiempo de avance automático en segundos (`0.5..300`) o devuelve `undefined` si se omite. */
+export function resolvePptxAutoAdvanceSeconds(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    throw Error(`El avance automático debe ser un número entre ${pptxAutoAdvanceLimits.min} y ${pptxAutoAdvanceLimits.max} segundos.`);
+  }
+  if (raw < pptxAutoAdvanceLimits.min || raw > pptxAutoAdvanceLimits.max) {
+    throw Error(`El avance automático debe estar entre ${pptxAutoAdvanceLimits.min} y ${pptxAutoAdvanceLimits.max} segundos.`);
+  }
+  return Math.round(raw * 10) / 10;
 }
 
 /** Valida la transición de diapositiva opcional para PowerPoint (`none`, `fade`, `push` o `wipe`). */

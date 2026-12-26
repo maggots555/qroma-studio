@@ -73,7 +73,7 @@ const designKeys = new Set([
   "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
-  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartMax", "chartValueMode", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "timelineLayout", "timelineNumbered", "tableData",
+  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartMax", "chartValueMode", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "chartCallouts", "timelineLayout", "timelineNumbered", "tableData",
   "accentBarSide", "accentBarWidth", "accentBarColor", "accentBarEndColor",
   "bubbleTailSide", "bubbleTailOffset",
   "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",

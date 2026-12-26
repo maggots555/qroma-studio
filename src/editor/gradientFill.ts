@@ -247,8 +247,14 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     }
     if (base.chartScale !== undefined && patch.design?.chartScale === undefined
       && target.style !== "barChart" && target.style !== "sparkline"
-      && target.style !== "groupedBar" && target.style !== "multiLine") {
+      && target.style !== "groupedBar" && target.style !== "multiLine"
+      && target.style !== "funnelChart") {
       delete base.chartScale;
+      changed = true;
+    }
+    if (base.chartCallouts !== undefined && patch.design?.chartCallouts === undefined
+      && target.style !== "barChart" && target.style !== "sparkline" && target.style !== "multiLine") {
+      delete base.chartCallouts;
       changed = true;
     }
     if (changed) design = base;

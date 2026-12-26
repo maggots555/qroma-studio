@@ -59,7 +59,12 @@ function roundClean(value: number, step: number): number {
  * 3 y 6 intervalos con el menor espacio sobrante por encima de `maxVal` y debajo de `minVal`.
  * Así evita cifras incómodas como `820.8 h` o `23.7% / 4 = 5.925%`.
  */
-export function niceLinearScale(minVal: number, maxVal: number, targetSegments = 4): NiceLinearScale {
+export function niceLinearScale(
+  minVal: number,
+  maxVal: number,
+  targetSegments = 4,
+  lockMin = false,
+): NiceLinearScale {
   const safeMin = Number.isFinite(minVal) ? minVal : 0;
   const safeMax = Number.isFinite(maxVal) ? maxVal : 0;
   const range = safeMax - safeMin;
@@ -79,9 +84,11 @@ export function niceLinearScale(minVal: number, maxVal: number, targetSegments =
     for (const mantissa of mantissas) {
       const step = mantissa * scale;
       if (!(step > 0)) continue;
-      // Ancla en 0 cuando el mínimo ya es 0 para no desplazar la base de las barras.
-      const niceMin = safeMin <= 0 ? 0 : roundClean(Math.floor(safeMin / step) * step, step);
-      const niceMax = roundClean(Math.ceil(safeMax / step) * step, step);
+      // Ancla en 0 cuando el mínimo ya es 0, o conserva exactamente `safeMin` cuando `chartMin` fue fijado.
+      const niceMin = lockMin ? safeMin : (safeMin <= 0 ? 0 : roundClean(Math.floor(safeMin / step) * step, step));
+      const niceMax = lockMin
+        ? roundClean(niceMin + Math.ceil((safeMax - niceMin) / step) * step, step)
+        : roundClean(Math.ceil(safeMax / step) * step, step);
       const count = Math.round((niceMax - niceMin) / step);
       if (count < 2 || count > 7) continue;
 
@@ -190,6 +197,8 @@ export function barChartGridAxisReserve(params: {
   scale?: ChartScale;
   /** Cuando es `true` en escala lineal, redondea límites y pasos a múltiplos limpios (`1, 2, 2.5, 5 × 10^n`). */
   useNiceScale?: boolean;
+  /** Cuando es `true`, respeta exactamente `scaleMin` sin bajarlo con el redondeo automático (p. ej. `chartMin: 50`). */
+  lockMin?: boolean;
   /** Cuando es `true`, respeta exactamente `scaleMax` sin inflarlo con el redondeo automático (p. ej. `chartMax: 100`). */
   lockMax?: boolean;
   measureWidth: (text: string, size: number, bold?: boolean) => number;
@@ -204,7 +213,7 @@ export function barChartGridAxisReserve(params: {
 
   // Determina límites redondeados cuando corresponde (solo en escala lineal y sin techo fijado manualmente por `chartMax`).
   const shouldNice = Boolean(params.useNiceScale && !params.lockMax && scaleMode === "linear");
-  const nice = shouldNice ? niceLinearScale(rawMin, rawMax) : null;
+  const nice = shouldNice ? niceLinearScale(rawMin, rawMax, 4, Boolean(params.lockMin)) : null;
   const effMin = nice ? nice.min : rawMin;
   const effMax = nice ? nice.max : rawMax;
   const span = effMax - effMin;

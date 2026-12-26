@@ -382,7 +382,10 @@ export function multiLineGeometry(
   const useNiceScale = Boolean(item.design?.chartShowGrid || item.design?.chartShowGridLabels);
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels), scaleMin: rawMin, scaleMax: rawMax, format, formatOpts,
-    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
+    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale,
+    // Si la receta fijó `chartMin`, no baja el límite inferior por debajo de ese piso al redondear los ticks.
+    lockMin: item.design?.chartMin !== undefined,
+    measureWidth,
   });
   const scaleMin = gridAxis.scaleMin;
   const scaleMax = gridAxis.scaleMax;

@@ -177,6 +177,11 @@ export function paintedColors(item: LayerData): string[] {
     if ((item.style === "donutChart" || item.style === "stackedBar" || item.style === "pictogramChart" || item.style === "groupedBar" || item.style === "multiLine") && item.design?.chartLegendColor) {
       add(item.design.chartLegendColor);
     }
+    if ((item.style === "barChart" || item.style === "sparkline" || item.style === "multiLine") && item.design?.chartCallouts?.length) {
+      for (const callout of item.design.chartCallouts) {
+        if (callout.color) add(callout.color);
+      }
+    }
     if (isTimelineStyle(item.style)) {
       if (item.design?.trackColor) add(item.design.trackColor);
       if (item.design?.chartLabelColor) add(item.design.chartLabelColor);
@@ -192,6 +197,10 @@ export function paintedColors(item: LayerData): string[] {
       for (const badge of item.design?.tableData?.badges ?? []) {
         add(badge.color);
         if (badge.ink) add(badge.ink);
+      }
+      for (const cellStyle of item.design?.tableData?.cellStyles ?? []) {
+        if (cellStyle.color) add(cellStyle.color);
+        if (cellStyle.ink) add(cellStyle.ink);
       }
     }
     if (isDimensionLineStyle(item.style) && item.text.trim()) {

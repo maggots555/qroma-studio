@@ -25,6 +25,8 @@ export type PptxSlideInput = {
   notes?: string;
   /** Transición OOXML opcional al entrar a esta diapositiva (`none`, `fade`, `push`, `wipe`). */
   transition?: PptxTransition;
+  /** Segundos opcionales para avanzar automáticamente a la siguiente diapositiva (`advTm` en OOXML). */
+  autoAdvanceSeconds?: number;
   /** Zonas clicables opcionales (en píxeles con origen arriba-izquierda) convertidas a hipervínculos OOXML. */
   links?: readonly PdfLinkAnnotation[];
 };
@@ -186,12 +188,14 @@ function themeXml(): string {
     `</a:theme>`;
 }
 
-/** Genera el nodo `<p:transition>` ECMA-376 para animar el cambio a la diapositiva. */
-function slideTransitionXml(transition: PptxTransition = "none"): string {
-  if (transition === "fade") return `<p:transition spd="med"><p:fade/></p:transition>`;
-  if (transition === "push") return `<p:transition spd="med"><p:push dir="l"/></p:transition>`;
-  if (transition === "wipe") return `<p:transition spd="med"><p:wipe dir="r"/></p:transition>`;
-  return "";
+/** Genera el nodo `<p:transition>` ECMA-376 para animar el cambio y/o avance automático (`advTm`). */
+function slideTransitionXml(transition: PptxTransition = "none", autoAdvanceSeconds?: number): string {
+  const hasAuto = typeof autoAdvanceSeconds === "number" && Number.isFinite(autoAdvanceSeconds) && autoAdvanceSeconds > 0;
+  const advAttr = hasAuto ? ` advTm="${Math.round(autoAdvanceSeconds * 1000)}"` : "";
+  if (transition === "fade") return `<p:transition spd="med"${advAttr}><p:fade/></p:transition>`;
+  if (transition === "push") return `<p:transition spd="med"${advAttr}><p:push dir="l"/></p:transition>`;
+  if (transition === "wipe") return `<p:transition spd="med"${advAttr}><p:wipe dir="r"/></p:transition>`;
+  return hasAuto ? `<p:transition${advAttr}/>` : "";
 }
 
 /**
@@ -240,6 +244,7 @@ function slideXml(
   rect: { x: number; y: number; cx: number; cy: number },
   transition: PptxTransition = "none",
   linkShapesXml = "",
+  autoAdvanceSeconds?: number,
 ): string {
   const safeTitle = escapeXml(title);
   // Según ECMA-376, <p:transition> va justo después de <p:clrMapOvr>.
@@ -261,7 +266,7 @@ function slideXml(
     `</p:spTree>` +
     `</p:cSld>` +
     `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
-    slideTransitionXml(transition) +
+    slideTransitionXml(transition, autoAdvanceSeconds) +
     `</p:sld>`;
 }
 
@@ -421,7 +426,7 @@ export function buildSlidesPptx(slides: readonly PptxSlideInput[], title = "Pres
       nextLinkIndex += 1;
     }
     files[`ppt/slides/slide${index}.xml`] = strToU8(
-      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect, slide.transition ?? "none", linkShapes.join("")),
+      slideXml("rId2", slide.name ?? `Lámina ${index}`, rect, slide.transition ?? "none", linkShapes.join(""), slide.autoAdvanceSeconds),
     );
     files[`ppt/slides/_rels/slide${index}.xml.rels`] = strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +

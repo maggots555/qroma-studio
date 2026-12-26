@@ -1,5 +1,8 @@
 import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
+import { layoutChartCallouts } from "./chartCallouts";
+import { ChartCalloutsArtwork } from "./ChartCalloutsArtwork";
 import { chartValueFormatOptions, contrastInkOnHex } from "./chartExtras";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { defaultGradientEnd } from "./designs";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
@@ -199,6 +202,25 @@ export function SparklineArtwork({
           />
         </Group>
       ))}
+      {/* Anotaciones nativas (`design.chartCallouts`) ancladas a los nodos de la tendencia. */}
+      {item.design?.chartCallouts?.length ? (
+        <ChartCalloutsArtwork
+          fontFamily={fontFamily}
+          callouts={layoutChartCallouts(
+            item.design.chartCallouts
+              .map((callout) => {
+                const pt = geo.points[callout.index];
+                if (!pt) return null;
+                return { callout, x: pt.x, y: pt.y, defaultColor: pt.solidColor ?? item.color };
+              })
+              .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+            w,
+            h,
+            Math.max(11, Math.min(16, Math.round(h * 0.048))),
+            (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+          )}
+        />
+      ) : null}
     </Group>
   );
 }

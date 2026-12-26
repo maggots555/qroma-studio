@@ -28,6 +28,7 @@ export const infographicGraphicStyles = [
   "donutChart",
   "stackedBar",
   "pictogramChart",
+  "funnelChart",
   "timeline",
   "table",
   "blobSoft",
@@ -206,6 +207,14 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 64,
     // Vista previa para la galería: matriz de puntos/figuras en dos filas.
     path: "M12 6A10 10 0 1 1 12 26A10 10 0 1 1 12 6Z M42 6A10 10 0 1 1 42 26A10 10 0 1 1 42 6Z M72 6A10 10 0 1 1 72 26A10 10 0 1 1 72 6Z M102 6A10 10 0 1 1 102 26A10 10 0 1 1 102 6Z M12 38A10 10 0 1 1 12 58A10 10 0 1 1 12 38Z M42 38A10 10 0 1 1 42 58A10 10 0 1 1 42 38Z M72 38A10 10 0 1 1 72 58A10 10 0 1 1 72 38Z M102 38A10 10 0 1 1 102 58A10 10 0 1 1 102 38Z",
+  },
+  funnelChart: {
+    name: "Embudo (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 88,
+    // Vista previa para la galería: tres trapecios apilados simulando caída/retención entre etapas.
+    path: "M4 6H116L98 28H22Z M25 34H95L80 56H40Z M43 62H77L70 84H50Z",
   },
   timeline: {
     name: "Línea de tiempo",

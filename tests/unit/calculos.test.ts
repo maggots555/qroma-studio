@@ -1529,8 +1529,8 @@ test("resolveAddLayerIndex ubica capas nuevas por defecto o relativas con before
   assert.throws(() => resolveAddLayerIndex(stack, "graphic", 9, "before"), /fuera de la lista/);
 });
 
-test("los 22 gráficos de naturaleza, infografía, astronomía, datos, tablas y formas orgánicas están registrados en graphics y admiten borde", () => {
-  assert.equal(infographicGraphicStyles.length, 24);
+test("los 25 gráficos de naturaleza, infografía, astronomía, datos, tablas y formas orgánicas están registrados en graphics y admiten borde", () => {
+  assert.equal(infographicGraphicStyles.length, 25);
   for (const style of infographicGraphicStyles) {
     const entry = graphics[style];
     assert.ok(entry, `Falta el gráfico ${style}`);

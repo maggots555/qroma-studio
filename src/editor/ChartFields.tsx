@@ -17,6 +17,7 @@ import {
 import { chartLegendTextColor, donutCenterSubtextMaxLength, donutCenterTextMaxLength } from "./chartExtras";
 import { defaultGradientEnd, designLimits } from "./designs";
 import { defaultDonutThickness } from "./donutChartGeometry";
+import { isFunnelChartStyle } from "./funnelChartGeometry";
 import { chartScaleLabels, chartScales, type ChartScale } from "./chartScale";
 import { chartOrientationLabels, chartOrientations, type ChartOrientation } from "./horizontalBarChart";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -91,6 +92,7 @@ function SingleSeriesChartFields({
   const isDonut = isDonutChartStyle(item.style);
   const isStacked = isStackedBarStyle(item.style);
   const isPictogram = isPictogramChartStyle(item.style);
+  const isFunnel = isFunnelChartStyle(item.style);
   const trackLabel = isBar
     ? "Color de pistas y base"
     : isDonut
@@ -132,7 +134,7 @@ function SingleSeriesChartFields({
         />
       </label>
       {error && <small role="alert">{error}</small>}
-      {(isBar || isSpark) && (
+      {(isBar || isSpark || isFunnel) && (
         <label>
           Escala
           <select

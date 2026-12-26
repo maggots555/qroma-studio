@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pptxAutoAdvanceLimits, pptxTransitions } from "./deckSourcePlan";
 
 /** Límites compartidos para identificar y ordenar láminas pertenecientes a una misma serie. */
 export const seriesOrderLimits = { min: 1, max: 999 } as const;
@@ -14,6 +15,10 @@ export const documentSeriesSchema = z.strictObject({
     .describe("Nombre visible de la serie o presentación."),
   order: z.number().int().min(seriesOrderLimits.min).max(seriesOrderLimits.max)
     .describe("Posición de la lámina dentro de la serie, empezando en 1."),
+  transition: z.enum(pptxTransitions).optional()
+    .describe("Transición OOXML opcional al entrar a esta diapositiva en PowerPoint."),
+  autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional()
+    .describe("Segundos opcionales para avanzar automáticamente en PowerPoint."),
 });
 
 export type DocumentSeries = z.infer<typeof documentSeriesSchema>;

@@ -70,6 +70,7 @@ export const chartDesignKeys = [
   "chartLegendColor",
   "chartXValues",
   "stackedRows",
+  "chartCallouts",
   "pictogramShape",
   "patternFill",
   "chartHighlightIndex",
@@ -220,11 +221,14 @@ export function extendedChartFieldError(
   if (design.chartCenterSubtext !== undefined && style !== "donutChart") {
     return { field: "chartCenterSubtext", message: "chartCenterSubtext solo se admite en gráficas de dona (donutChart)" };
   }
-  if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline") {
-    return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart y sparkline" };
+  if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline" && style !== "funnelChart") {
+    return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart, sparkline y funnelChart" };
   }
-  if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline" && style !== "groupedBar" && style !== "multiLine") {
-    return { field: "chartScale", message: "chartScale solo se admite en barChart, sparkline, groupedBar y multiLine" };
+  if (design.chartScale !== undefined && style !== "barChart" && style !== "sparkline" && style !== "groupedBar" && style !== "multiLine" && style !== "funnelChart") {
+    return { field: "chartScale", message: "chartScale solo se admite en barChart, sparkline, groupedBar, multiLine y funnelChart" };
+  }
+  if (design.chartCallouts !== undefined && style !== "barChart" && style !== "sparkline" && style !== "multiLine") {
+    return { field: "chartCallouts", message: "chartCallouts solo se admite en barChart, sparkline y multiLine" };
   }
   if (design.chartMin !== undefined && style !== "sparkline" && style !== "multiLine") {
     return { field: "chartMin", message: "chartMin solo se admite en gráficas de líneas (sparkline y multiLine)" };

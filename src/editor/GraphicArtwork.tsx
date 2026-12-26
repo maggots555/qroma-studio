@@ -8,6 +8,8 @@ import { ChartArtwork } from "./ChartArtwork";
 import { isChartStyle } from "./chartGeometry";
 import { DimensionLineArtwork } from "./DimensionLineArtwork";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
+import { FunnelChartArtwork } from "./FunnelChartArtwork";
+import { isFunnelChartStyle } from "./funnelChartGeometry";
 import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
@@ -238,6 +240,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isStackedBarStyle(style)) return <StackedBarArtwork item={item} />;
   if (isMultiSeriesStyle(style)) return <MultiSeriesArtwork item={item} />;
   if (isPictogramChartStyle(style)) return <PictogramChartArtwork item={item} />;
+  if (isFunnelChartStyle(style)) return <FunnelChartArtwork item={item} />;
   if (isChartStyle(style)) return <ChartArtwork item={item} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.

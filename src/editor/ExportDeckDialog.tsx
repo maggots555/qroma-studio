@@ -7,6 +7,7 @@ import {
   moveSlideOrder,
   type DeckExportFormat,
 } from "./exportDeck";
+import { pptxAutoAdvanceLimits } from "./deckSourcePlan";
 import { downloadDeckExport } from "./exportDeckBrowser";
 import { exportQualityLimits } from "./exportFormat";
 import type { PptxImageFormat, PptxTransition } from "./exportPptx";
@@ -31,6 +32,7 @@ export function ExportDeckDialog({
   const [format, setFormat] = useState<DeckExportFormat>("pdf");
   const [pptxImageFormat, setPptxImageFormat] = useState<PptxImageFormat>("jpeg");
   const [transition, setTransition] = useState<PptxTransition>("none");
+  const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
   const [quality, setQuality] = useState<number>(exportQualityLimits.default);
   const [orderedIds, setOrderedIds] = useState<string[]>(() => slides.map((doc) => doc.id));
   const [included, setIncluded] = useState<Set<string>>(() => new Set(slides.map((doc) => doc.id)));
@@ -78,11 +80,20 @@ export function ExportDeckDialog({
     setError("");
     setProgress(`Preparando lámina 1 de ${selectedSlides.length}…`);
     try {
+      const trimmedAdvance = autoAdvanceInput.trim();
+      const parsedAdvance = trimmedAdvance ? Number(trimmedAdvance) : undefined;
+      if (parsedAdvance !== undefined && (!Number.isFinite(parsedAdvance) || parsedAdvance < pptxAutoAdvanceLimits.min || parsedAdvance > pptxAutoAdvanceLimits.max)) {
+        setError(`El avance automático debe estar entre ${pptxAutoAdvanceLimits.min} y ${pptxAutoAdvanceLimits.max} segundos.`);
+        setBusy(false);
+        setProgress("");
+        return;
+      }
       await downloadDeckExport(selectedSlides, format, {
         title: title.trim() || initialTitle || "Presentación",
         quality,
         pptxImageFormat,
         transition,
+        autoAdvanceSeconds: parsedAdvance,
         onProgress: (done, total) => {
           if (done < total) setProgress(`Preparando lámina ${done + 1} de ${total}…`);
           else setProgress(`Empaquetando archivo ${meta.label}…`);
@@ -164,6 +175,20 @@ export function ExportDeckDialog({
                   <option value="push">Empuje (push)</option>
                   <option value="wipe">Barrido (wipe)</option>
                 </select>
+              </label>
+              <label>
+                Avance automático (s, opcional)
+                <input
+                  type="number"
+                  aria-label="Avance automático en segundos"
+                  disabled={busy}
+                  min={pptxAutoAdvanceLimits.min}
+                  max={pptxAutoAdvanceLimits.max}
+                  step="0.5"
+                  placeholder="Manual"
+                  value={autoAdvanceInput}
+                  onChange={(event) => setAutoAdvanceInput(event.target.value)}
+                />
               </label>
             </>
           )}

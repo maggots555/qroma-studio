@@ -95,6 +95,8 @@ export async function packSeriesDeck(
     height: number;
     name?: string;
     notes?: string;
+    transition?: PptxTransition;
+    autoAdvanceSeconds?: number;
     links?: readonly PdfLinkAnnotation[];
   }[],
   format: "pdf" | "pptx",
@@ -130,7 +132,8 @@ export async function packSeriesDeck(
             name: s.name,
             ...(s.notes ? { notes: s.notes } : {}),
             ...(s.links?.length ? { links: s.links } : {}),
-            ...(transition !== "none" ? { transition } : {}),
+            ...(s.transition !== undefined ? { transition: s.transition } : (transition !== "none" ? { transition } : {})),
+            ...(s.autoAdvanceSeconds !== undefined ? { autoAdvanceSeconds: s.autoAdvanceSeconds } : {}),
           };
         }),
         title,

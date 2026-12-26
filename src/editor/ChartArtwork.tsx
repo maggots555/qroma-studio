@@ -1,10 +1,12 @@
-import { Circle, Group, Line, Path, Rect, Text } from "react-konva";
+import { Group, Line, Path, Rect, Text } from "react-konva";
 import { barStripePatternCanvas, shouldStripeBar } from "./barStripePattern";
 import { BarChartGridArtwork } from "./BarChartGridArtwork";
 import { borderStrokePaintProps } from "./borderGradient";
+import { layoutChartCallouts } from "./chartCallouts";
+import { ChartCalloutsArtwork } from "./ChartCalloutsArtwork";
 import { barChartGeometry, isBarChartStyle, isDonutChartStyle } from "./chartGeometry";
 import { contrastInkOnHex } from "./chartExtras";
-import { defaultGradientEnd } from "./designs";
+import { measureChartTextWidth } from "./chartRefLabel";
 import { donutChartGeometry } from "./donutChartGeometry";
 import { canvasFont } from "./fonts";
 import { shapeFillProps } from "./gradientFill";
@@ -169,6 +171,37 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             />
           ) : null
         ))}
+        {/* Anotaciones nativas (`design.chartCallouts`) evitando tapar cifras de `chartShowValues` y bordes. */}
+        {item.design?.chartCallouts?.length ? (
+          <ChartCalloutsArtwork
+            fontFamily={fontFamily}
+            callouts={layoutChartCallouts(
+              item.design.chartCallouts
+                .map((callout) => {
+                  const bar = geo.bars[callout.index];
+                  if (!bar) return null;
+                  // Si la cifra está impresa justo arriba de la barra, ancla encima de ella para no tacharla.
+                  const anchorY = geo.showValues && bar.valueText ? Math.max(8, bar.valueY - 4) : bar.y;
+                  return { callout, x: bar.centerX, y: anchorY, defaultColor: bar.solidColor ?? item.color };
+                })
+                .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+              w,
+              h,
+              Math.max(11, Math.min(16, Math.round(h * 0.042))),
+              (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+              {
+                avoidBoxes: geo.showValues
+                  ? geo.bars
+                    .filter((b) => Boolean(b.valueText))
+                    .map((b) => {
+                      const tw = Math.min(geo.slotWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
+                      return { x: b.centerX - tw / 2, y: b.valueY - 2, width: tw, height: geo.valueFontSize + 6 };
+                    })
+                  : [],
+              },
+            )}
+          />
+        ) : null}
       </Group>
     );
   }
