@@ -1,4 +1,5 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { connectorCornerLimits } from "./connectorCorners";
 import { connectorLabelFontLimits, defaultConnectorLabelFontSize } from "./connectorLabel";
 import {
   connectorBendLimits, connectorCaps, connectorCurveLimits, connectorDashes, connectorEndpointPatch, connectorFraction,
@@ -65,6 +66,16 @@ export function ConnectorFields({ item, layers, change, palette }: {
         max={Math.round(connectorBendLimits.max * 100)}
         unit=" %"
         onChange={(percent) => change({ connector: { bend: percent / 100 } })}
+      />
+    )}
+    {(settings.route === "elbow" || settings.route === "chamfer") && (
+      <DesignRange
+        label="Suavizado de codo"
+        value={Math.round(settings.cornerRadius)}
+        min={connectorCornerLimits.min}
+        max={connectorCornerLimits.max}
+        unit=" px"
+        onChange={(cornerRadius) => change({ connector: { cornerRadius } })}
       />
     )}
     {settings.route === "curve" && (

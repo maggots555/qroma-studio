@@ -3,6 +3,7 @@ import { defaultGradientEnd, gradientAngleOf } from "./designs";
 import { acceptsBackdropBlur } from "./backdropBlur";
 import { acceptsBadgeBorder, isBorderedGraphicStyle } from "./badgeBorder";
 import { acceptsContainerPadding } from "./badgeLayout";
+import { acceptsCardAccentBar } from "./cardAccentBar";
 import { acceptsCornerRadius } from "./cornerRadius";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { firstChartDesignField, stripChartDesignFields } from "./chartExtras";
@@ -211,6 +212,19 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       }
     }
     if (changed) design = base;
+  }
+  // Al cambiar de plain a otro estilo o adjuntar imagen, limpia accentBar* para mantener válido el documento.
+  if (
+    (item.design?.accentBarSide !== undefined
+      || item.design?.accentBarWidth !== undefined
+      || item.design?.accentBarColor !== undefined)
+    && patch.design?.accentBarSide === undefined
+    && patch.design?.accentBarWidth === undefined
+    && patch.design?.accentBarColor === undefined
+    && !acceptsCardAccentBar(target)
+  ) {
+    const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, ...rest } = design ?? item.design;
+    design = rest;
   }
   // Al cambiar de plain/table/photoRounded a un estilo que no admite radio fijo en píxeles, limpia cornerRadius.
   if (item.design?.cornerRadius !== undefined && patch.design?.cornerRadius === undefined && !acceptsCornerRadius(target)) {

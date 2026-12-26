@@ -2,6 +2,7 @@ import { z } from "zod";
 import { arcArrowheads, arcLimits } from "./arcGeometry";
 import { backdropBlurLimits } from "./backdropBlur";
 import { badgeBorderDashes, badgeBorderLimits } from "./badgeBorder";
+import { accentBarLimits, accentBarSides } from "./cardAccentBar";
 import { containerPaddingLimits } from "./badgeLayout";
 import { cornerRadiusLimits } from "./cornerRadius";
 import { bubbleTailOffsetLimits, bubbleTailSides } from "./bubbleGeometry";
@@ -40,7 +41,7 @@ import { textShadowOffsetLimits } from "./textEffects";
 import { textHighlightLimits } from "./textHighlight";
 import { textVerticalAligns } from "./textVerticalAlign";
 import { tableDataSchema } from "./tableGeometry";
-import { timelineItemSchema, timelineLimits, timelineOrientations } from "./timelineGeometry";
+import { timelineItemSchema, timelineLayouts, timelineLimits, timelineOrientations } from "./timelineGeometry";
 
 const number = z.number();
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -254,6 +255,14 @@ export const layerDesignSchema = z.strictObject({
     .describe("Lista de 2 a 6 hitos ({ date, title, detail?, color? }) para la forma timeline.").optional(),
   timelineOrientation: z.enum(timelineOrientations)
     .describe("Orientación de una línea de tiempo timeline: horizontal (defecto) o vertical.").optional(),
+  timelineLayout: z.enum(timelineLayouts)
+    .describe("Disposición en timeline horizontal: single (todos abajo, defecto) o alternate (alterna arriba y abajo para dar doble ancho de lectura).").optional(),
+  accentBarSide: z.enum(accentBarSides)
+    .describe("Borde de la franja de acento en tarjetas rectangulares plain sin imagen: top, left, right o bottom.").optional(),
+  accentBarWidth: number.min(accentBarLimits.min).max(accentBarLimits.max)
+    .describe("Grosor en píxeles (1 a 32, defecto 4) de la franja de acento en tarjetas plain.").optional(),
+  accentBarColor: hex
+    .describe("Color hexadecimal de la franja de acento en tarjetas plain (hereda badgeBorderColor o ink si se omite).").optional(),
   tableData: tableDataSchema
     .describe("Datos y estilo de columna ({ headers, rows, columnWidths?, columnAligns?, zebra?, headerInk? }) para la tabla nativa style \"table\".").optional(),
   // Los globos de diálogo, pensamiento y grito orientan su cola por lado y posición porcentual.

@@ -21,6 +21,15 @@ export function TimelineArtwork({ item }: { item: LayerData }) {
       />
       {geo.nodes.map((node) => (
         <Group key={`tl-${node.index}`}>
+          {node.tickPoints && (
+            <Line
+              points={node.tickPoints}
+              stroke={node.color}
+              strokeWidth={2}
+              lineCap="round"
+              opacity={0.55}
+            />
+          )}
           <Circle
             x={node.nodeX}
             y={node.nodeY}

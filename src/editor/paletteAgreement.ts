@@ -1,4 +1,5 @@
 import { acceptsBadgeBorder } from "./badgeBorder";
+import { acceptsCardAccentBar } from "./cardAccentBar";
 import { hasChartTextAnnotations } from "./chartExtras";
 import { isChartStyle } from "./chartGeometry";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
@@ -105,6 +106,9 @@ export function paintedColors(item: LayerData): string[] {
       add(item.design?.badgeBorderColor ?? item.ink);
       add(item.design?.badgeBorderEndColor);
     }
+    if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
+      add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
+    }
     if ((item.design?.photoShadowOpacity ?? 0) > 0) add(item.design?.photoShadowColor);
     if ((item.shapeShadow ?? 0) > 0) add(item.design?.shapeShadowColor);
     return colors;
@@ -135,6 +139,9 @@ export function paintedColors(item: LayerData): string[] {
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
       add(item.design?.badgeBorderEndColor);
+    }
+    if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
+      add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
     }
   } else {
     // Las tramas y patrones tecnológicos pintan con tinta (`ink`); íconos, formas y diagonales pintan con relleno (`color`).
@@ -181,6 +188,9 @@ export function paintedColors(item: LayerData): string[] {
     if ((item.design?.badgeBorderWidth ?? 0) > 0 && acceptsBadgeBorder(item)) {
       add(item.design?.badgeBorderColor ?? item.ink);
       add(item.design?.badgeBorderEndColor);
+    }
+    if (acceptsCardAccentBar(item) && item.design?.accentBarSide) {
+      add(item.design?.accentBarColor ?? item.design?.badgeBorderColor ?? item.ink);
     }
     if (isConnector(item) && (item.connector?.outlineWidth ?? 0) > 0) {
       add(item.connector?.outlineColor ?? defaultConnectorOutlineColor);

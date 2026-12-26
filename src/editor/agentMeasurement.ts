@@ -6,6 +6,7 @@ import { bubbleOverlapWarnings, type BubbleOverlapWarning } from "./bubbleOverla
 import { bubbleTextEdgeWarnings, type BubbleTextEdgeWarning } from "./bubbleTextEdgeWarning";
 import { connectorCrossingWarnings, type ConnectorCrossingWarning } from "./connectorClearance";
 import { connectorLabelGeometry } from "./connectorLabel";
+import { connectorLabelTightWarnings, type ConnectorLabelTightWarning } from "./connectorLabelWarning";
 import { connectorBounds, connectorPoints, connectorReportPath, connectorSettings, isConnector, type ConnectorPoint, type ConnectorRoute } from "./connectors";
 import { measuredRuleLine, type MeasuredRuleLine } from "./ruleLineGeometry";
 import { groupLayers } from "./layerGroups";
@@ -55,7 +56,7 @@ type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
-  | ConnectorCrossingWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
+  | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | TextCoveredWarning
   | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
@@ -98,6 +99,7 @@ type MeasuredLayer = {
     curve?: number;
     dash?: "solid" | "dashed" | "dotted";
     outlineWidth?: number;
+    cornerRadius?: number;
     points?: ConnectorPoint[];
     controlPoints?: [ConnectorPoint, ConnectorPoint];
     label?: { text: string; bounds: Bounds; fontSize: number; pillFill: string; textColor: string };
@@ -355,6 +357,7 @@ export async function measureDocument(
           ...(settings.route === "curve" && settings.curve !== 0 && { curve: settings.curve }),
           ...(settings.dash !== "solid" && { dash: settings.dash }),
           ...(settings.outlineWidth > 0 && { outlineWidth: settings.outlineWidth }),
+          ...(settings.cornerRadius > 0 && (settings.route === "elbow" || settings.route === "chamfer") && { cornerRadius: settings.cornerRadius }),
           ...(labelMeasure && {
             label: {
               text: labelMeasure.text,
@@ -443,6 +446,7 @@ export async function measureDocument(
     for (const entry of layers) delete entry.clipToIndex;
     warnings.push(...bubbleOverlapWarnings(doc, layers));
     warnings.push(...connectorCrossingWarnings(doc, layers));
+    warnings.push(...connectorLabelTightWarnings(doc, layers));
     warnings.push(...chartInternalWarnings(doc));
     warnings.push(...timelineWarnings(doc));
     warnings.push(...tableWarnings(doc, { measureText: measureQromaTextWidth }));

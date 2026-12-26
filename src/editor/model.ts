@@ -4,6 +4,7 @@ import { backgroundDesigns, badgeDesigns, brandDesigns, hasBrandArtwork, photoFr
 import { graphicStyles } from "./graphics";
 import { acceptsWordStyles, textWords, wordUnderlineStyles } from "./wordStyles";
 import { validateContainerPadding } from "./badgeLayout";
+import { validateCardAccentBar } from "./cardAccentBar";
 import { validateCornerRadius } from "./cornerRadius";
 import { connectorSchema, isConnector, isConnectorTarget, remapConnector, scaledConnector } from "./connectors";
 import { acceptsShapeShadow, shapeShadowLimits } from "./shapeShadow";
@@ -296,6 +297,7 @@ export const documentSchema = z
       validateLayerClip(item, index, layers, ctx);
       validateLayerFlip(item, index, ctx);
       validateContainerPadding(item, index, ctx);
+      validateCardAccentBar(item, index, ctx);
       validateCornerRadius(item, index, ctx);
       validateRuleLine(item, index, ctx);
       validatePhotoFade(item, index, ctx);

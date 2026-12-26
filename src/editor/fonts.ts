@@ -1,8 +1,16 @@
-import type { LayerData, TemplateDocument } from "./model";
+import { hasChartTextAnnotations } from "./chartExtras";
+import { isConnector } from "./connectors";
 import { hasBrandArtwork } from "./designs";
+import { isDimensionLineStyle } from "./dimensionLineGeometry";
+import type { LayerData, TemplateDocument } from "./model";
 import { publicUrl } from "./publicUrl";
 import { isTableStyle, tableFontNames } from "./tableGeometry";
+import { isTimelineStyle } from "./timelineGeometry";
 import { canvasFontSpec, hasItalicFace } from "./typography";
+
+// Estilos de gráficas paramétricas que dibujan etiquetas o valores con `canvasFont(layer.font)`.
+// Se mantiene aquí como conjunto local para evitar importación circular con `chartGeometry.ts`.
+const chartStyleNames = new Set(["barChart", "sparkline", "donutChart", "stackedBar", "pictogramChart"]);
 
 type CanvasFamily = {
   family: string;
@@ -197,27 +205,89 @@ function registerFace(font: LayerData["font"], weight: string, style: string): P
   return registerFontFile(family, weight, style, `${filePrefix}-${fileWeight}${suffix}.woff2`);
 }
 
+/** Solicitud tipográfica que `ensureDocumentFonts` debe cargar y confirmar antes de dibujar gráficos con texto. */
+export type GraphicFontRequest = {
+  font: LayerData["font"];
+  bold: boolean;
+  size: number;
+  sample: string;
+  /** Etiqueta en español para contextualizar un error si la fuente no carga. */
+  kindLabel: string;
+};
+
+/**
+ * Reúne las fuentes necesarias para capas gráficas paramétricas visibles (sin imagen) que dibujan texto
+ * con `layer.font` dentro de Konva: `timeline`, `connector` con etiqueta, `dimensionLine` con medida,
+ * gráficas con anotaciones textuales y tablas nativas `table`.
+ *
+ * Evita que una lámina sin capas `text` libres caiga silenciosamente a una fuente serif o monospace del sistema.
+ */
+export function parametricGraphicFontRequests(doc: Pick<TemplateDocument, "layers">): GraphicFontRequest[] {
+  const requests: GraphicFontRequest[] = [];
+  const availableFamilies = Object.keys(canvasFamilies);
+  for (const layer of doc.layers) {
+    if (!layer.visible || layer.kind !== "graphic" || layer.assetId) continue;
+    if (isTableStyle(layer.style)) {
+      const size = layer.design?.chartFontSize ?? 18;
+      for (const fontName of tableFontNames(layer, availableFamilies)) {
+        requests.push({ font: fontName, bold: false, size, sample: "Aa0", kindLabel: "la tabla" });
+        requests.push({ font: fontName, bold: true, size, sample: "Aa0", kindLabel: "la tabla" });
+      }
+      continue;
+    }
+    if (isTimelineStyle(layer.style)) {
+      // Timeline pinta fechas y títulos en negrita y detalles en peso regular.
+      const size = layer.design?.chartFontSize ?? 16;
+      requests.push({ font: layer.font, bold: false, size, sample: "Aa0", kindLabel: "la línea de tiempo" });
+      requests.push({ font: layer.font, bold: true, size, sample: "Aa0", kindLabel: "la línea de tiempo" });
+      continue;
+    }
+    if (isConnector(layer) && layer.text.trim()) {
+      requests.push({
+        font: layer.font,
+        bold: Boolean(layer.bold),
+        size: Math.max(10, layer.fontSize || 13),
+        sample: layer.text.trim(),
+        kindLabel: "el conector",
+      });
+      continue;
+    }
+    if (isDimensionLineStyle(layer.style) && layer.text.trim()) {
+      requests.push({
+        font: layer.font,
+        bold: Boolean(layer.bold),
+        size: Math.max(10, layer.fontSize || 13),
+        sample: layer.text.trim(),
+        kindLabel: "la línea de cota",
+      });
+      continue;
+    }
+    if (chartStyleNames.has(layer.style) && (hasChartTextAnnotations(layer) || Boolean(layer.design?.chartRefLabel?.trim()))) {
+      // Las gráficas pueden mezclar etiquetas regulares con valores/centros en negrita.
+      const size = layer.design?.chartFontSize ?? 16;
+      requests.push({ font: layer.font, bold: false, size, sample: "Aa0%", kindLabel: "la gráfica" });
+      requests.push({ font: layer.font, bold: true, size, sample: "Aa0%", kindLabel: "la gráfica" });
+    }
+  }
+  return requests;
+}
+
 /**
  * Espera a que el navegador tenga lista la fuente de cada texto visible, máscara tipográfica activa
- * o tabla nativa `table` (incluida cada fuente declarada en `tableData.columnFonts`).
+ * o capa gráfica paramétrica que dibuje texto (`table`, `timeline`, `connector`, `dimensionLine` o gráficas).
  * Carga únicamente las familias usadas por esas capas (más Arial si hay wordmark) para que una familia
  * ajena no bloquee el diseño. Si falta alguna fuente usada, lanza error y no se genera el PNG.
  */
 export async function ensureDocumentFonts(doc: TemplateDocument) {
   const textLayers = documentTextLayersForFonts(doc);
-  const tableLayers = doc.layers.filter((layer) => layer.visible && layer.kind === "graphic" && !layer.assetId && isTableStyle(layer.style));
-  if (!textLayers.length && !tableLayers.length) return;
+  const graphicFontRequests = parametricGraphicFontRequests(doc);
+  if (!textLayers.length && !graphicFontRequests.length) return;
   const requiredFonts = new Set<LayerData["font"]>();
   for (const layer of textLayers) {
     requiredFonts.add(layer.style === "wordmark" ? "Arial" : layer.font);
   }
-  const tableFontRequests: { font: LayerData["font"]; bold: boolean; size: number; sample: string }[] = [];
-  for (const layer of tableLayers) {
-    for (const fontName of tableFontNames(layer, Object.keys(canvasFamilies))) {
-      requiredFonts.add(fontName);
-      tableFontRequests.push({ font: fontName, bold: false, size: layer.design?.chartFontSize ?? 18, sample: "Aa0" });
-      tableFontRequests.push({ font: fontName, bold: true, size: layer.design?.chartFontSize ?? 18, sample: "Aa0" });
-    }
+  for (const req of graphicFontRequests) {
+    requiredFonts.add(req.font);
   }
   const entries = [...requiredFonts].flatMap(facesForFont);
   await registerSymbolFallbacks();
@@ -231,11 +301,11 @@ export async function ensureDocumentFonts(doc: TemplateDocument) {
         );
       }
     }),
-    ...tableFontRequests.map(async (req) => {
+    ...graphicFontRequests.map(async (req) => {
       const loaded = await document.fonts.load(canvasFontSpec(canvasFont(req.font), req.bold, req.size), req.sample);
       if (!loaded.length) {
         throw Error(
-          `La fuente ${canvasFont(req.font)} no está lista. No se exporta el PNG para no cambiar la tabla.`,
+          `La fuente ${canvasFont(req.font)} no está lista. No se exporta el PNG para no cambiar ${req.kindLabel}.`,
         );
       }
     }),

@@ -4,6 +4,9 @@ import { ChartFields } from "./ChartFields";
 import { isDonutChartStyle } from "./chartGeometry";
 import { DesignRange } from "./DesignFields";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
+import {
+  acceptsCardAccentBar, accentBarLimits, accentBarSideLabels, accentBarSides, defaultAccentBarWidth, type AccentBarSide,
+} from "./cardAccentBar";
 import { defaultGradientEnd, designLimits, gradientAngleOf } from "./designs";
 import { acceptsBadgeGradient } from "./gradientFill";
 import { acceptsHandDrawn } from "./handDrawnBorder";
@@ -110,6 +113,64 @@ export function GraphicFillFields({ item, change, palette }: {
     <TimelineFields item={item} change={change} palette={palette} />
     <TableFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
+    {acceptsCardAccentBar(item) && (
+      <>
+        <label>
+          Franja de acento
+          <select
+            aria-label="Franja de acento de la tarjeta"
+            value={design?.accentBarSide ?? ""}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const { accentBarSide: _s, accentBarWidth: _w, accentBarColor: _c, ...rest } = design ?? {};
+              if (!raw) {
+                change({ design: Object.keys(rest).length ? rest : undefined });
+                return;
+              }
+              const side = raw as AccentBarSide;
+              change({
+                design: {
+                  ...rest,
+                  accentBarSide: side,
+                  accentBarWidth: design?.accentBarWidth ?? defaultAccentBarWidth,
+                  ...(design?.accentBarColor ? { accentBarColor: design.accentBarColor } : {}),
+                },
+              });
+            }}
+          >
+            <option value="">Ninguna</option>
+            {accentBarSides.map((side) => (
+              <option key={side} value={side}>{accentBarSideLabels[side]}</option>
+            ))}
+          </select>
+        </label>
+        {design?.accentBarSide && (
+          <>
+            <DesignRange
+              label="Grosor de franja"
+              {...accentBarLimits}
+              value={design.accentBarWidth ?? defaultAccentBarWidth}
+              unit=" px"
+              onChange={(accentBarWidth) => change({ design: { ...design, accentBarWidth } })}
+            />
+            <label className="color-line">
+              Color de franja
+              <input
+                type="color"
+                aria-label="Color de franja de acento"
+                value={design.accentBarColor ?? design.badgeBorderColor ?? item.ink}
+                onChange={(event) => change({ design: { ...design, accentBarColor: event.target.value } })}
+              />
+            </label>
+            <BrandColorChoices
+              value={design.accentBarColor ?? design.badgeBorderColor ?? item.ink}
+              palette={palette}
+              onPick={(accentBarColor) => change({ design: { ...design, accentBarColor } })}
+            />
+          </>
+        )}
+      </>
+    )}
     {gradientAvailable && <>
       <label>
         Relleno de la forma

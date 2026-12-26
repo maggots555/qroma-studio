@@ -8,7 +8,7 @@ const shoutRatios = bubbleContentRatios("shoutBubble");
 // La primera oración resume el dato esencial para `compacto: true`; las siguientes amplían detalles en `recurso` y modo completo.
 export const shapeNotes: Record<string, string> = {
   arrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
-  connector: "Conector (connect). 0..1; thickness (px, no strokeWidth), route, curve, dash, outlineWidth, target; text opcional con pastilla automática (fontSize y design.trackColor opcionales).",
+  connector: "Conector (connect). 0..1; thickness (px, no strokeWidth), route, curve, cornerRadius (0..60 px en elbow/chamfer), dash, outlineWidth, target; text opcional con pastilla automática (fontSize y design.trackColor opcionales).",
   curvedArrow: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   chevrons: "Derecha. Para girar sobre su centro sin desplazar la caja usa pivot: 'center' en add/edit o la operación rotate (defecto center).",
   ribbon: "Texto aparte.",
@@ -38,7 +38,7 @@ export const shapeNotes: Record<string, string> = {
   donutChart: "Dona (chartValues). Usa design.chartValues (2 a 12 números >= 0), color (o design.gradientFill + design.endColor), design.chartColors (1..12 hex por sector), design.chartLabels (1..12 etiquetas radiales), design.chartShowValues (true para porcentajes exactos que siempre suman 100 %), design.chartShowLegend (true para leyenda horizontal adaptativa debajo del anillo), design.chartPercentSpace (true para '40 %'), design.chartCenterText/chartCenterSubtext (dato central opcional dentro del anillo), design.chartFontSize (8..64 px opcional), design.chartLabelColor, design.chartHighlightIndex (0..11, destaca y separa un sector), design.arcThickness (8..80 %, grosor del anillo), design.angle (0..360° de inicio) y design.trackColor (pista y escalones).",
   stackedBar: "Apilada 100 % (chartValues). Usa design.chartValues, chartOrientation, chartColors, chartLabels, chartShowValues, chartPercentSpace, chartFontSize, chartLabelColor, chartHighlightIndex y frameCut.",
   pictogramChart: "Pictograma (chartValues, density). Usa design.chartValues, density (4..50), pictogramShape (person, circle, square, star), color, trackColor, chartColors, chartLabels, chartShowValues y chartPercentSpace.",
-  timeline: "Timeline (timelineItems). Usa design.timelineItems (2..6), timelineOrientation (horizontal/vertical), trackColor, chartLabelColor y chartFontSize; emite TIMELINE_TIGHT.",
+  timeline: "Timeline (timelineItems). Usa design.timelineItems (2..6), timelineOrientation (horizontal/vertical), timelineLayout (single/alternate en horizontal), trackColor, chartLabelColor y chartFontSize; emite TIMELINE_TIGHT.",
   table: "Tabla editable (tableData). Usa design.tableData ({ headers: 2..8, rows: 1..12, columnWidths?, columnAligns?, columnBold?, columnFonts?, badges?: [{ match, color, ink? }], zebra?, headerInk?, highlightColumn?, highlightRow? }), color (encabezado), endColor (fondo filas), trackColor (líneas), chartLabelColor (texto), chartFontSize y cornerRadius (px); emite TABLE_TIGHT (incluye celdas truncadas con truncatedCells).",
   blobWave: "Nube (contentBox). Para franja inferior de borde a borde, extiéndela o combínala con backgroundSplit.",
   handArrow: "Derecha. Flecha curva hecha a mano; usa design.flip, design.flipY o rotation con pivot center para cambiar de dirección.",

@@ -5,10 +5,13 @@ import type { LayerData, PaletteAgreement } from "./model";
 import {
   effectiveTimelineItems,
   isTimelineStyle,
+  timelineLayoutLabels,
+  timelineLayouts,
   timelineLimits,
   timelineOrientationLabels,
   timelineOrientations,
   type TimelineItem,
+  type TimelineLayout,
   type TimelineOrientation,
 } from "./timelineGeometry";
 
@@ -56,6 +59,28 @@ export function TimelineFields({
           ))}
         </select>
       </label>
+      {orientation === "horizontal" && (
+        <label>
+          Disposición horizontal
+          <select
+            aria-label="Disposición de línea de tiempo"
+            value={design?.timelineLayout ?? "single"}
+            onChange={(event) => {
+              const next = event.target.value as TimelineLayout;
+              const { timelineLayout: _drop, ...rest } = design ?? {};
+              change({
+                design: next === "single"
+                  ? (Object.keys(rest).length ? rest : undefined)
+                  : { ...rest, timelineLayout: next },
+              });
+            }}
+          >
+            {timelineLayouts.map((opt) => (
+              <option key={opt} value={opt}>{timelineLayoutLabels[opt]}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="color-line">
         Color de línea guía
         <input

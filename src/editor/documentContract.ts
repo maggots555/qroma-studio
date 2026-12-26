@@ -157,6 +157,8 @@ function designContract(shape: Record<string, Readable>) {
   let chartOrientation: string[] | null = null;
   let pictogramShape: string[] | null = null;
   let timelineOrientation: string[] | null = null;
+  let timelineLayout: string[] | null = null;
+  let accentBarSide: string[] | null = null;
   const booleans: string[] = [];
   for (const [key, schema] of Object.entries(shape)) {
     const inner = open(schema);
@@ -178,6 +180,8 @@ function designContract(shape: Record<string, Readable>) {
     else if (inner.type === "enum" && key === "chartOrientation") chartOrientation = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "pictogramShape") pictogramShape = enumOptions(schema, key);
     else if (inner.type === "enum" && key === "timelineOrientation") timelineOrientation = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "timelineLayout") timelineLayout = enumOptions(schema, key);
+    else if (inner.type === "enum" && key === "accentBarSide") accentBarSide = enumOptions(schema, key);
     else if (inner.type === "boolean") booleans.push(key);
     else if (inner.type === "array" && inner.element) {
       const elem = open(inner.element);
@@ -193,11 +197,11 @@ function designContract(shape: Record<string, Readable>) {
     }
     else throw Error(`Campo de design sin clasificar: ${key} (${inner.type}).`);
   }
-  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !pictogramShape || !timelineOrientation || !booleans.includes("flip")) {
-    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato, la orientación, la figura del pictograma o la orientación de la línea de tiempo.");
+  if (!density || !arcArrowheads || !bubbleTailSide || !photoFilter || !photoFadeSide || !verticalAlign || !shadowStyle || !badgeBorderDash || !lineDash || !qrDotStyle || !qrLogoShape || !qrLogoFit || !chartFormat || !chartOrientation || !pictogramShape || !timelineOrientation || !timelineLayout || !accentBarSide || !booleans.includes("flip")) {
+    throw Error("Al diseño le falta la densidad, el giro, las puntas del arco, la cola del globo, el filtro o desvanecimiento de foto, la alineación vertical, el estilo de sombra, el estilo del borde, el estilo de línea, las opciones de código QR, el formato, la orientación, la figura del pictograma, la orientación/disposición de la línea de tiempo o la franja de acento.");
   }
   return {
-    colors, density, intervals, arrays, objects, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, pictogramShape, timelineOrientation, booleans,
+    colors, density, intervals, arrays, objects, arcArrowheads, bubbleTailSide, photoFilter, photoFadeSide, verticalAlign, shadowStyle, badgeBorderDash, lineDash, qrDotStyle, qrLogoShape, qrLogoFit, chartFormat, chartOrientation, pictogramShape, timelineOrientation, timelineLayout, accentBarSide, booleans,
     fields: Object.keys(shape),
   };
 }
@@ -222,6 +226,7 @@ function connectorContract(shape: Record<string, Readable>) {
     curve: bounds(shape.curve, "connector.curve"),
     dashes: enumOptions(shape.dash, "connector.dash"),
     outlineWidth: bounds(shape.outlineWidth, "connector.outlineWidth"),
+    cornerRadius: bounds(shape.cornerRadius, "connector.cornerRadius"),
     gap: startGap,
     fields: Object.keys(shape),
   };

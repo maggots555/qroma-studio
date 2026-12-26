@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { LayerData } from "./model";
 import { acceptsLayerBlend } from "./layerBlend";
 import { acceptsShapeShadow } from "./shapeShadow";
+import { connectorCornerLimits } from "./connectorCorners";
 import {
   computeConnectorBezier, computeConnectorPath, computeConnectorReportPath, pointAlongPathFromEnd,
   type ConnectorCubicBezier, type ConnectorRoute, type ConnectorRouteInput,
@@ -50,6 +51,8 @@ export const connectorSchema = z.strictObject({
     .describe("Grosor del borde exterior tipo cómic en píxeles del anuncio (0 lo apaga, máximo 16).").optional(),
   outlineColor: z.string().regex(/^#[0-9a-f]{6}$/i)
     .describe("Color hexadecimal del borde exterior del conector cuando outlineWidth es mayor que 0.").optional(),
+  cornerRadius: z.number().min(connectorCornerLimits.min).max(connectorCornerLimits.max)
+    .describe("Radio de suavizado en píxeles para los vértices de codos elbow y chamfer (0 = esquina recta, máximo 60).").optional(),
 });
 
 export type ConnectorDash = (typeof connectorDashes)[number];
@@ -92,6 +95,7 @@ export function connectorSettings(item: LayerData): Required<z.infer<typeof conn
     dash: options?.dash ?? "solid",
     outlineWidth: options?.outlineWidth ?? 0,
     outlineColor: options?.outlineColor ?? defaultConnectorOutlineColor,
+    cornerRadius: options?.cornerRadius ?? 0,
   };
 }
 
@@ -444,6 +448,9 @@ export function scaledConnector(item: LayerData, scale: number) {
   const outlineWidth = settings.outlineWidth > 0
     ? Math.min(connectorOutlineLimits.max, Math.max(0.1, Math.round(settings.outlineWidth * scale * 10) / 10))
     : undefined;
+  const cornerRadius = settings.cornerRadius > 0
+    ? Math.min(connectorCornerLimits.max, Math.max(0, Math.round(settings.cornerRadius * scale * 10) / 10))
+    : undefined;
   /** Escala la separación exterior del extremo en píxeles respetando los límites del documento v1. */
   const scaleGap = (endpoint: Endpoint | undefined) => endpoint?.gap
     ? { ...endpoint, gap: Math.min(connectorGapLimits.max, Math.max(0.1, Math.round(endpoint.gap * scale * 10) / 10)) }
@@ -456,6 +463,7 @@ export function scaledConnector(item: LayerData, scale: number) {
     ...(end && { end }),
     thickness,
     ...(outlineWidth !== undefined && { outlineWidth }),
+    ...(cornerRadius !== undefined && { cornerRadius }),
   };
 }
 

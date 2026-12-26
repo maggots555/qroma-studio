@@ -3,6 +3,7 @@ import { arcPath, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
+import { cardAccentBarGeometry } from "./cardAccentBar";
 import { ChartArtwork } from "./ChartArtwork";
 import { isChartStyle } from "./chartGeometry";
 import { DimensionLineArtwork } from "./DimensionLineArtwork";
@@ -119,9 +120,29 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
         {...borderProps}
         {...shadow}
       />;
-    if (!halftone) return mainShape;
+    const accentBar = !handPath ? cardAccentBarGeometry(item, rectW, rectH, inset) : null;
+    const accentOverlay = accentBar ? (
+      <Group
+        listening={false}
+        clipFunc={(ctx) => {
+          ctx.beginPath();
+          if (radius > 0) ctx.roundRect(inset, inset, rectW, rectH, radius);
+          else ctx.rect(inset, inset, rectW, rectH);
+          ctx.closePath();
+        }}
+      >
+        <Rect
+          x={accentBar.x}
+          y={accentBar.y}
+          width={accentBar.width}
+          height={accentBar.height}
+          fill={accentBar.color}
+        />
+      </Group>
+    ) : null;
+    if (!halftone && !accentOverlay) return mainShape;
     return <Group>
-      <HalftoneRectShadow
+      {halftone && <HalftoneRectShadow
         x={inset}
         y={inset}
         width={rectW}
@@ -130,8 +151,9 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
         pathData={handPath}
         strength={item.shapeShadow ?? 0}
         color={item.design?.shapeShadowColor}
-      />
+      />}
       {mainShape}
+      {accentOverlay}
     </Group>;
   }
   if (isProgressBarStyle(style)) {

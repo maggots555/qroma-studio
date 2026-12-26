@@ -1,5 +1,6 @@
 import { contrastInkOnHex } from "./chartExtras";
-import { connectorPathPoints, isConnector, type ConnectorPoint, type ConnectorPoints } from "./connectors";
+import { roundPolylinePoints } from "./connectorCorners";
+import { connectorPathPoints, connectorSettings, isConnector, type ConnectorPoint, type ConnectorPoints } from "./connectors";
 import type { LayerData } from "./model";
 
 /**
@@ -82,7 +83,11 @@ export function connectorLabelGeometry(
   const text = item.text.replace(/\s+/g, " ").trim();
   if (!text) return null;
 
-  const path = connectorPathPoints(item, points);
+  const rawPath = connectorPathPoints(item, points);
+  const settings = connectorSettings(item);
+  const path = (settings.route === "elbow" || settings.route === "chamfer") && settings.cornerRadius > 0
+    ? roundPolylinePoints(rawPath, settings.cornerRadius)
+    : rawPath;
   const center = polylineArcMidpoint(path);
   const rawSize = item.fontSize > 0 ? item.fontSize : defaultConnectorLabelFontSize;
   const fontSize = Math.max(connectorLabelFontLimits.min, Math.min(connectorLabelFontLimits.max, Math.round(rawSize)));

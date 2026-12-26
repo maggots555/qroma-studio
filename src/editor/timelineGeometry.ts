@@ -20,6 +20,15 @@ export const timelineOrientationLabels: Record<TimelineOrientation, string> = {
   vertical: "Vertical",
 };
 
+/** Disposición de los hitos cuando `timeline` está en orientación horizontal. */
+export const timelineLayouts = ["single", "alternate"] as const;
+export type TimelineLayout = (typeof timelineLayouts)[number];
+
+export const timelineLayoutLabels: Record<TimelineLayout, string> = {
+  single: "Una fila (debajo del eje)",
+  alternate: "Alternada (arriba y abajo)",
+};
+
 export const timelineLimits = {
   minItems: 2,
   maxItems: 6,
@@ -68,6 +77,10 @@ export type TimelineNodeLayout = {
   dateFontSize: number;
   titleFontSize: number;
   detailFontSize: number;
+  /** En `timelineLayout: "alternate"`, indica si el bloque se coloca arriba o abajo del eje horizontal. */
+  side?: "above" | "below";
+  /** Segmento guía corto opcional que une el círculo con su bloque de texto en modo alternado. */
+  tickPoints?: [number, number, number, number];
 };
 
 /**
@@ -119,6 +132,7 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
     });
     return {
       orientation,
+      layout: "single" as TimelineLayout,
       linePoints: [nodeX, nodes[0].nodeY, nodeX, nodes[nodes.length - 1].nodeY],
       lineColor,
       strokeWidth,
@@ -129,13 +143,84 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
     };
   }
 
-  // Orientación horizontal: línea superior con nodos espaciados y bloques de texto debajo de cada hito.
+  // Orientación horizontal: línea superior (single) o centrada con hitos alternados arriba/abajo (alternate).
+  const layout: TimelineLayout = item.design?.timelineLayout === "alternate" ? "alternate" : "single";
   const nodeRadius = Math.max(5, Math.min(14, Math.round(Math.min(w / n, h) * 0.08)));
   const strokeWidth = Math.max(2, Math.min(8, Math.round(nodeRadius * 0.35)));
   const colW = w / n;
+  const minFont = w < 180 ? 7 : 12;
+
+  if (layout === "alternate" && w >= 180) {
+    const lineY = Math.round(h / 2);
+    const tickLen = Math.max(10, Math.min(24, Math.round(h * 0.075)));
+    const halfBand = Math.max(24, lineY - nodeRadius - tickLen - 6);
+    const dateFontSize = baseFontSize ?? Math.max(minFont, Math.min(19, Math.round(Math.min(colW * 0.14, halfBand * 0.3))));
+    const titleFontSize = Math.max(minFont - 1, Math.min(21, Math.round(dateFontSize * 0.98)));
+    const detailFontSize = Math.max(minFont - 1, Math.min(17, Math.round(dateFontSize * 0.85)));
+    // Calcula el ancho útil y el margen lateral juntos para que cada bloque quede
+    // centrado exactamente sobre su punto y guía vertical sin salirse del recuadro
+    // ni chocar con el hito vecino del mismo lado.
+    const marginX = 8;
+    const sameSideGap = Math.min(16, Math.max(6, colW * 0.12));
+    const maxNoOverlapWidth = n >= 3
+      ? (2 * (w - marginX * 2) - sameSideGap * (n - 1)) / (n + 1)
+      : w - marginX * 2;
+    const targetTextWidth = n >= 3 ? colW * 1.45 : Math.min(colW * 0.9, (w - marginX * 2) * 0.45);
+    const textWidth = Math.max(60, Math.min(w - marginX * 2, targetTextWidth, maxNoOverlapWidth));
+    // Al reservar la mitad de textWidth en cada extremo, los nodos externos no se
+    // desplazan respecto a su propia línea guía.
+    const padX = n > 1
+      ? Math.max(nodeRadius + 20, Math.min(w * 0.35, textWidth / 2 + marginX))
+      : w / 2;
+    const spanX = Math.max(1, w - padX * 2);
+    const nodes: TimelineNodeLayout[] = items.map((entry, index) => {
+      const nodeX = n > 1 ? padX + (index / (n - 1)) * spanX : w / 2;
+      const side: "above" | "below" = index % 2 === 0 ? "above" : "below";
+      const hasDetail = Boolean(entry.detail?.trim());
+      const approxLines = hasDetail && entry.detail!.length * detailFontSize * 0.54 > textWidth ? 2 : 1;
+      const blockH = dateFontSize * 1.24 + titleFontSize * 1.32 + (hasDetail ? detailFontSize * 1.2 * approxLines : 0);
+      const rawTextX = nodeX - textWidth / 2;
+      const textX = Math.max(4, Math.min(w - textWidth - 4, rawTextX));
+      const textY = side === "above"
+        ? Math.max(2, lineY - nodeRadius - tickLen - 4 - blockH)
+        : Math.min(h - blockH - 2, lineY + nodeRadius + tickLen + 4);
+      const tickPoints: [number, number, number, number] = side === "above"
+        ? [nodeX, lineY - nodeRadius, nodeX, lineY - nodeRadius - tickLen]
+        : [nodeX, lineY + nodeRadius, nodeX, lineY + nodeRadius + tickLen];
+      return {
+        index,
+        date: entry.date,
+        title: entry.title,
+        detail: entry.detail ?? "",
+        color: entry.color ?? item.color,
+        nodeX,
+        nodeY: lineY,
+        textX,
+        textY,
+        textWidth,
+        textAlign: "center",
+        dateFontSize,
+        titleFontSize,
+        detailFontSize,
+        side,
+        tickPoints,
+      };
+    });
+    return {
+      orientation,
+      layout,
+      linePoints: [nodes[0].nodeX, lineY, nodes[nodes.length - 1].nodeX, lineY],
+      lineColor,
+      strokeWidth,
+      nodeRadius,
+      textColor,
+      nodes,
+      slotSize: textWidth,
+    };
+  }
+
   const lineY = Math.max(nodeRadius + 4, Math.min(h * 0.28, nodeRadius + 20));
   // Permite fuente más pequeña en miniaturas del catálogo (< 180 px) para no truncar nombres.
-  const minFont = w < 180 ? 7 : 12;
   const dateFontSize = baseFontSize ?? Math.max(minFont, Math.min(20, Math.round(Math.min(colW * 0.14, h * 0.16))));
   const titleFontSize = Math.max(minFont - 1, Math.min(22, Math.round(dateFontSize * 0.98)));
   const detailFontSize = Math.max(Math.max(6, minFont - 1), Math.min(18, Math.round(dateFontSize * 0.86)));
@@ -162,6 +247,7 @@ export function timelineGeometry(item: Pick<LayerData, "width" | "height" | "col
   });
   return {
     orientation,
+    layout: "single" as TimelineLayout,
     linePoints: [nodes[0].nodeX, lineY, nodes[nodes.length - 1].nodeX, lineY],
     lineColor,
     strokeWidth,
@@ -209,7 +295,7 @@ export function timelineWarnings(doc: TemplateDocument): TimelineTightWarning[] 
   return warnings;
 }
 
-/** Valida dentro de `documentSchema` que `timelineItems` / `timelineOrientation` solo se guarden en `style: "timeline"`. */
+/** Valida dentro de `documentSchema` que los campos `timeline*` solo se guarden en `style: "timeline"`. */
 export function validateTimelineDesign(item: LayerData, index: number, ctx: z.RefinementCtx) {
   const design = item.design;
   if (!design) return;
@@ -217,13 +303,15 @@ export function validateTimelineDesign(item: LayerData, index: number, ctx: z.Re
     ? "timelineItems"
     : design.timelineOrientation !== undefined
       ? "timelineOrientation"
-      : null;
+      : design.timelineLayout !== undefined
+        ? "timelineLayout"
+        : null;
   if (!field) return;
   if (item.kind !== "graphic" || item.assetId || !isTimelineStyle(item.style)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", field],
-      message: "Usa timelineItems y timelineOrientation únicamente en gráficos con style timeline sin imagen",
+      message: "Usa timelineItems, timelineOrientation y timelineLayout únicamente en gráficos con style timeline sin imagen",
     });
   }
 }

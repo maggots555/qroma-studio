@@ -1,6 +1,7 @@
 import { Arrow, Circle, Group, Line, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { measureQromaTextWidth } from "./canvasTextMeasure";
+import { roundPolylinePoints } from "./connectorCorners";
 import { connectorLabelGeometry } from "./connectorLabel";
 import {
   connectorDashArray, connectorPathPoints, connectorSettings, connectorStroke, targetCapRadii,
@@ -107,12 +108,15 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   const {
     thickness, startCap, endCap, route, dash, outlineWidth, outlineColor, length, pointerLength, pointerWidth, dotRadius,
   } = connectorStroke(item, points);
-  const path = connectorPathPoints(item, points);
+  const rawPath = connectorPathPoints(item, points);
+  const { cornerRadius } = connectorSettings(item);
+  const isRoundedBend = (route === "elbow" || route === "chamfer") && cornerRadius > 0 && rawPath.length >= 3;
+  const path = isRoundedBend ? roundPolylinePoints(rawPath, cornerRadius) : rawPath;
   // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
   const lineJoin = path.length > 2 ? "round" : "miter";
 
-  // El conector sólido sin borde, curva ni mira técnica conserva el nodo Arrow directo para máxima compatibilidad.
-  if (route !== "curve" && dash === "solid" && !(outlineWidth > 0) && startCap !== "target" && endCap !== "target") {
+  // El conector sólido sin borde, curva, codo redondeado ni mira técnica conserva el nodo Arrow directo.
+  if (route !== "curve" && !isRoundedBend && dash === "solid" && !(outlineWidth > 0) && startCap !== "target" && endCap !== "target") {
     const flatPoints = path.flatMap((point) => [point.x, point.y]);
     return <>
       <Arrow points={flatPoints}
@@ -141,7 +145,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
     : endCap === "target" ? targetRing : 0;
   const hasBothTrimmed = startTrim > 0 && endTrim > 0;
   let drawShaft = true;
-  if (route === "curve" || startCap === "target" || endCap === "target") {
+  if (route === "curve" || isRoundedBend || startCap === "target" || endCap === "target") {
     // Acota el recorte en conectores diminutos para evitar que el trazo se invierta o cruce la mira opuesta.
     const capBudget = hasBothTrimmed ? length * 0.45 : length * 0.85;
     if (startTrim > 0 && shaft.length >= 2) {
@@ -166,8 +170,8 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   }
   const flatShaft = shaft.flatMap((point) => [point.x, point.y]);
   const dashPattern = connectorDashArray(dash, thickness, outlineWidth);
-  const startRef = route === "curve" ? pointAlongPathFromEnd(path, true, pointerLength) : path[1];
-  const endRef = route === "curve" ? pointAlongPathFromEnd(path, false, pointerLength) : path[path.length - 2];
+  const startRef = route === "curve" || isRoundedBend ? pointAlongPathFromEnd(path, true, pointerLength) : path[1];
+  const endRef = route === "curve" || isRoundedBend ? pointAlongPathFromEnd(path, false, pointerLength) : path[path.length - 2];
   const startTri = startCap === "arrow" && startRef
     ? arrowTriangle(path[0], startRef, pointerLength, pointerWidth) : null;
   const endTri = endCap === "arrow" && endRef
