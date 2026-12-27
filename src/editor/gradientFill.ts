@@ -202,7 +202,7 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       changed = true;
     }
     if (base.chartCenterText !== undefined || base.chartCenterSubtext !== undefined) {
-      if (target.style !== "donutChart") {
+      if (target.style !== "donutChart" && target.style !== "progressRing") {
         if (patch.design?.chartCenterText === undefined) {
           delete base.chartCenterText;
           changed = true;
@@ -215,13 +215,13 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     }
     if (base.chartLegendColor !== undefined && patch.design?.chartLegendColor === undefined
       && target.style !== "donutChart" && target.style !== "stackedBar" && target.style !== "pictogramChart"
-      && target.style !== "groupedBar" && target.style !== "multiLine") {
+      && target.style !== "groupedBar" && target.style !== "multiLine" && target.style !== "waffleChart" && target.style !== "dumbbellChart") {
       delete base.chartLegendColor;
       changed = true;
     }
     if (base.chartShowLegend !== undefined && patch.design?.chartShowLegend === undefined
       && target.style !== "donutChart" && target.style !== "stackedBar"
-      && target.style !== "groupedBar" && target.style !== "multiLine") {
+      && target.style !== "groupedBar" && target.style !== "multiLine" && target.style !== "waffleChart" && target.style !== "dumbbellChart") {
       delete base.chartShowLegend;
       changed = true;
     }
@@ -240,8 +240,19 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
       delete base.chartMax;
       changed = true;
     }
+    if (base.chartTickStep !== undefined && patch.design?.chartTickStep === undefined
+      && target.style !== "barChart" && target.style !== "groupedBar" && target.style !== "multiLine" && target.style !== "dumbbellChart") {
+      delete base.chartTickStep;
+      changed = true;
+    }
+    if (base.chartCompact !== undefined && patch.design?.chartCompact === undefined
+      && target.style !== "barChart" && target.style !== "sparkline" && target.style !== "funnelChart"
+      && target.style !== "stackedBar" && target.style !== "groupedBar" && target.style !== "multiLine" && target.style !== "dumbbellChart") {
+      delete base.chartCompact;
+      changed = true;
+    }
     if (base.chartSeries !== undefined && patch.design?.chartSeries === undefined
-      && target.style !== "groupedBar" && target.style !== "multiLine") {
+      && target.style !== "groupedBar" && target.style !== "multiLine" && target.style !== "dumbbellChart") {
       delete base.chartSeries;
       changed = true;
     }

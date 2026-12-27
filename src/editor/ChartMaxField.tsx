@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { chartTickStepLimits } from "./chartExtras";
 import { chartLimits } from "./chartLimits";
 import type { LayerData } from "./model";
 
@@ -78,6 +79,29 @@ export function ChartMaxField({
         </label>
       )}
       {error && <small role="alert">{error}</small>}
+      <label>
+        Paso de eje (opcional)
+        <input
+          type="number"
+          aria-label="Paso entre marcas del eje"
+          min={chartTickStepLimits.min}
+          max={chartTickStepLimits.max}
+          step="any"
+          placeholder="Automático"
+          value={design?.chartTickStep ?? ""}
+          onChange={(event) => {
+            const raw = event.target.value;
+            const { chartTickStep: _drop, ...rest } = design ?? {};
+            if (!raw.trim()) {
+              change({ design: Object.keys(rest).length ? rest : undefined });
+              return;
+            }
+            const parsed = Number(raw);
+            if (!Number.isFinite(parsed) || parsed < chartTickStepLimits.min || parsed > chartTickStepLimits.max) return;
+            change({ design: { ...rest, chartTickStep: parsed } });
+          }}
+        />
+      </label>
     </>
   );
 }

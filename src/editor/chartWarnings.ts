@@ -1,3 +1,4 @@
+import { chartCalloutWarningsForLayer, type ChartCalloutOverlapWarning } from "./chartCalloutWarnings";
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
@@ -53,7 +54,8 @@ export type ChartValueLabelOverlapWarning = {
 export type ChartInternalWarning =
   | ChartRefLabelOverlapWarning
   | ChartRefLineValueOverlapWarning
-  | ChartValueLabelOverlapWarning;
+  | ChartValueLabelOverlapWarning
+  | ChartCalloutOverlapWarning;
 
 /** Redondea una medida en píxeles a una décima para mantener mensajes limpios en el JSON. */
 function round1(value: number): number {
@@ -260,6 +262,7 @@ export function chartInternalWarnings(doc: Pick<TemplateDocument, "layers">): Ch
   const warnings: ChartInternalWarning[] = [];
   for (const [index, item] of doc.layers.entries()) {
     warnings.push(...chartInternalWarningsForLayer(item, index));
+    warnings.push(...chartCalloutWarningsForLayer(item, index));
   }
   return warnings;
 }

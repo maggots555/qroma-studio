@@ -10,7 +10,10 @@ import { canvasFontSpec, hasItalicFace } from "./typography";
 
 // Estilos de gráficas paramétricas que dibujan etiquetas o valores con `canvasFont(layer.font)`.
 // Se mantiene aquí como conjunto local para evitar importación circular con `chartGeometry.ts`.
-const chartStyleNames = new Set(["barChart", "groupedBar", "sparkline", "multiLine", "donutChart", "stackedBar", "pictogramChart"]);
+const chartStyleNames = new Set([
+  "barChart", "groupedBar", "sparkline", "multiLine", "dumbbellChart",
+  "donutChart", "stackedBar", "pictogramChart", "funnelChart", "progressRing", "waffleChart",
+]);
 
 type CanvasFamily = {
   family: string;

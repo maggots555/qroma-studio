@@ -124,6 +124,7 @@ export function horizontalBarChartGeometry(
     scale: scaleMode,
     useNiceScale,
     lockMax: hasExplicitMax,
+    tickStep: item.design?.chartTickStep,
     measureWidth,
   });
   const scaleMax = gridAxis.scaleMax;

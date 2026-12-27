@@ -30,12 +30,30 @@
 
 .export-deck-slide {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
+}
+
+.export-deck-slide-timing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.export-deck-slide-timing select,
+.export-deck-slide-timing input {
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  min-height: 26px;
+}
+
+.export-deck-slide-timing input {
+  width: 68px;
 }
 
 .export-deck-slide:hover {

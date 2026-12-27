@@ -21,6 +21,7 @@ import {
 import { effectiveChartValues, isBarChartStyle, isDonutChartStyle, isSparklineStyle } from "./chartGeometry";
 import { isFunnelChartStyle } from "./funnelChartGeometry";
 import { isStackedBarStyle } from "./stackedBarGeometry";
+import { isWaffleChartStyle } from "./waffleChartGeometry";
 import { DesignRange } from "./DesignFields";
 import { defaultGradientEnd } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -65,7 +66,7 @@ export function ChartExtraFields({
   const labelColor = chartAxisTextColor(item);
   const isAxisChart = isBarChartStyle(item.style) || isSparklineStyle(item.style) || isFunnelChartStyle(item.style);
   const supportsCallouts = isBarChartStyle(item.style) || isSparklineStyle(item.style);
-  const isDonutOrStacked = isDonutChartStyle(item.style) || isStackedBarStyle(item.style);
+  const isDonutOrStacked = isDonutChartStyle(item.style) || isStackedBarStyle(item.style) || isWaffleChartStyle(item.style);
   const stackedUsesValues = isStackedBarStyle(item.style) && (design?.chartValueMode === "value" || design?.chartValueMode === "both");
   const stackedShowsBoth = isStackedBarStyle(item.style) && design?.chartValueMode === "both";
 
@@ -213,6 +214,22 @@ export function ChartExtraFields({
                   <option value="1">1 decimal</option>
                   <option value="2">2 decimales</option>
                 </select>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={design?.chartCompact !== false}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    const { chartCompact: _drop, ...rest } = design ?? {};
+                    change({
+                      design: checked
+                        ? (Object.keys(rest).length ? rest : undefined)
+                        : { ...rest, chartCompact: false },
+                    });
+                  }}
+                />
+                Abreviar miles (1k / 1M)
               </label>
               <div className="chart-affix-row">
                 <label>

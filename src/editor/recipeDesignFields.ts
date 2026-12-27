@@ -1,89 +1,24 @@
 import { parseChartColorsString, parseChartLabelsInput } from "./chartExtras";
 import { normalizeRotationPivot } from "./layerRotation";
+import {
+  bubbleTailSideAliases,
+  chartOrientationAliases,
+  connectorDashAliases,
+  connectorRouteAliases,
+  designKeys,
+  endColorAliases,
+  middleColorAliases,
+  photoFadeSideAliases,
+  photoFilterAliases,
+  qrDotStyleAliases,
+  qrLogoFitAliases,
+  qrLogoShapeAliases,
+  shadowStyleAliases,
+  startColorAliases,
+  verticalAlignAliases,
+} from "./recipeDesignAliases";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 import type { LayerData } from "./model";
-
-const verticalAlignAliases: Record<string, "top" | "middle" | "bottom"> = {
-  top: "top", arriba: "top", start: "top",
-  middle: "middle", center: "middle", centro: "middle", medio: "middle",
-  bottom: "bottom", abajo: "bottom", end: "bottom",
-};
-const bubbleTailSideAliases: Record<string, "bottom" | "top" | "left" | "right" | "none"> = {
-  bottom: "bottom", abajo: "bottom",
-  top: "top", arriba: "top",
-  left: "left", izquierda: "left",
-  right: "right", derecha: "right",
-  none: "none", ninguna: "none", "sin cola": "none", sincola: "none",
-};
-const photoFadeSideAliases: Record<string, "none" | "bottom" | "top" | "left" | "right" | "radial"> = {
-  none: "none", ninguno: "none", ninguna: "none", apagado: "none",
-  bottom: "bottom", abajo: "bottom", inferior: "bottom",
-  top: "top", arriba: "top", superior: "top",
-  left: "left", izquierda: "left", izquierdo: "left",
-  right: "right", derecha: "right", derecho: "right",
-  radial: "radial", vineta: "radial", centro: "radial", circular: "radial",
-};
-const shadowStyleAliases: Record<string, "soft" | "hard"> = {
-  soft: "soft", suave: "soft", difuminada: "soft", blur: "soft",
-  hard: "hard", dura: "hard", solida: "hard", comic: "hard", brutal: "hard",
-};
-const connectorDashAliases: Record<string, "solid" | "dashed" | "dotted"> = {
-  solid: "solid", continua: "solid", solida: "solid", normal: "solid",
-  dashed: "dashed", guiones: "dashed", discontinua: "dashed", rayas: "dashed",
-  dotted: "dotted", punteada: "dotted", puntos: "dotted",
-};
-const connectorRouteAliases: Record<string, "straight" | "elbow" | "chamfer" | "curve" | "bracket"> = {
-  straight: "straight", recto: "straight", recta: "straight", directo: "straight",
-  elbow: "elbow", codo: "elbow", codo90: "elbow", "90": "elbow", ortogonal: "elbow",
-  chamfer: "chamfer", chaflan: "chamfer", bisel: "chamfer", codo45: "chamfer", "45": "chamfer",
-  curve: "curve", curva: "curve", suave: "curve", bezier: "curve", arco: "curve", spline: "curve",
-  bracket: "bracket", grapa: "bracket", retorno: "bracket", u: "bracket", uturn: "bracket", lazo: "bracket",
-};
-const qrDotStyleAliases: Record<string, "square" | "rounded" | "dots"> = {
-  square: "square", cuadrado: "square", cuadrados: "square", clasico: "square",
-  rounded: "rounded", redondeado: "rounded", redondeados: "rounded", suave: "rounded",
-  dots: "dots", punto: "dots", puntos: "dots", circular: "dots", circulos: "dots",
-};
-const qrLogoShapeAliases: Record<string, "rounded" | "circle"> = {
-  rounded: "rounded", cuadrado: "rounded", redondeado: "rounded", redondeada: "rounded",
-  circle: "circle", circulo: "circle", circular: "circle", redondo: "circle", redonda: "circle",
-};
-const qrLogoFitAliases: Record<string, "contain" | "cover"> = {
-  contain: "contain", ajustar: "contain", contener: "contain", completo: "contain", entero: "contain",
-  cover: "cover", llenar: "cover", cubrir: "cover", recortar: "cover", rellenar: "cover",
-};
-const chartOrientationAliases: Record<string, "vertical" | "horizontal"> = {
-  vertical: "vertical", columnas: "vertical", columna: "vertical", v: "vertical",
-  horizontal: "horizontal", ranking: "horizontal", barras: "horizontal", h: "horizontal",
-};
-const photoFilterAliases: Record<string, string> = {
-  risografia: "risograph", riso: "risograph", semitono: "risograph", halftone: "risograph",
-  duotono: "duotone", byn: "bw", blanco: "bw", calido: "warm", frio: "cool", contraste: "contrast",
-};
-
-// El segundo color no vive en la capa. El documento lo guarda dentro de design.
-const designKeys = new Set([
-  "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
-  "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "verticalAlign", "decorative", "textBalance", "padding",
-  "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
-  "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "cornerRadius", "reflectionOpacity", "reflectionHeight",
-  "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
-  "photoBrightness", "photoContrast", "photoSaturation",
-  "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
-  "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
-  "blur", "backdropBlur",
-  "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartMax", "chartValueMode", "chartDecimals", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "chartCallouts", "timelineLayout", "timelineNumbered", "tableData",
-  "accentBarSide", "accentBarWidth", "accentBarColor", "accentBarEndColor",
-  "bubbleTailSide", "bubbleTailOffset",
-  "arcStart", "arcSweep", "arcThickness", "arcArrowheads", "flip", "flipY",
-]);
-const endColorAliases = new Set([
-  "colorb", "color2", "secondarycolor", "secondary", "endcolor", "gradientend", "colorend", "tocolor", "stop2",
-]);
-const middleColorAliases = new Set(["colorc", "color3", "tertiarycolor", "middlecolor"]);
-// El relleno sólido y el primer color de un degradado se guardan en el color principal de la capa.
-const startColorAliases = new Set(["colora", "color1", "primarycolor", "startcolor", "fill"]);
 
 /**
  * Acomoda los colores de la receta. fill y el color inicial van en set.color,

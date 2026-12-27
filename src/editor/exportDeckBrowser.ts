@@ -3,6 +3,10 @@ import { exportQualityLimits } from "./exportFormat";
 import { renderExportImage } from "./exportImage";
 import { buildSlidesPdf, type PdfSlideInput } from "./exportPdf";
 import { buildSlidesPptx, type PptxImageFormat, type PptxSlideInput, type PptxTransition } from "./exportPptx";
+import {
+  resolveEffectiveSlidePptxTiming,
+  type SlidePptxTimingOverride,
+} from "./slidePptxTiming";
 import type { TemplateDocument } from "./model";
 import { extractDocumentPdfLinks } from "./pdfLinks";
 import { download } from "./storage";
@@ -51,6 +55,7 @@ export async function exportDocumentsToPptx(
     quality?: number;
     transition?: PptxTransition;
     autoAdvanceSeconds?: number;
+    slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<Blob> {
@@ -64,9 +69,12 @@ export async function exportDocumentsToPptx(
     const doc = docs[i];
     const blob = await renderExportImage(doc, format, quality);
     const links = extractDocumentPdfLinks(doc);
-    // Respeta la transición y el avance guardados en cada lámina sobre los valores globales del diálogo.
-    const slideTransition = doc.series?.transition ?? defaultTransition;
-    const slideAutoAdvance = doc.series?.autoAdvanceSeconds ?? defaultAutoAdvance;
+    // Prioridad: override por lámina en el diálogo > metadato en `doc.series` > valor global del diálogo.
+    const { transition: slideTransition, autoAdvanceSeconds: slideAutoAdvance } = resolveEffectiveSlidePptxTiming(
+      options.slideOverrides?.[doc.id],
+      doc.series,
+      { transition: defaultTransition, autoAdvanceSeconds: defaultAutoAdvance },
+    );
     slides.push({
       image: new Uint8Array(await blob.arrayBuffer()),
       format,
@@ -97,6 +105,7 @@ export async function downloadDeckExport(
     pptxImageFormat?: PptxImageFormat;
     transition?: PptxTransition;
     autoAdvanceSeconds?: number;
+    slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<void> {
@@ -110,6 +119,7 @@ export async function downloadDeckExport(
         quality,
         transition: options.transition ?? "none",
         autoAdvanceSeconds: options.autoAdvanceSeconds,
+        slideOverrides: options.slideOverrides,
         onProgress: options.onProgress,
       });
   download(deckExportFileName(title, format), blob);

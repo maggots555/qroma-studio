@@ -180,6 +180,67 @@ export function barChartGridTicks(
     });
 }
 
+/** Límite superior de marcas generadas con `chartTickStep` manual para evitar rejillas ilegibles. */
+const maxManualTicks = 12;
+
+/**
+ * Calcula pasos limpios (`1, 2, 2.5, 5 × 10^n`) dentro de `[minVal, maxVal]` cuando `lockMax`
+ * impide inflar el techo (p. ej. `0..650` elige paso `200` → `200, 400, 600` en vez de `162.5, 487.5`).
+ */
+export function niceStepTicksWithin(minVal: number, maxVal: number, targetSegments = 4): number[] {
+  const span = maxVal - minVal;
+  if (!(span > 0)) return [];
+  const baseExp = Math.floor(Math.log10(span / Math.max(1, targetSegments)));
+  const mantissas = [1, 2, 2.5, 5] as const;
+  let bestStep = 0;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let exp = baseExp - 1; exp <= baseExp + 1; exp += 1) {
+    const scale = 10 ** exp;
+    for (const mantissa of mantissas) {
+      const step = mantissa * scale;
+      if (!(step > 0)) continue;
+      const count = Math.floor((span + step * 1e-9) / step);
+      if (count < 2 || count > 6) continue;
+      const remainderRatio = Math.abs(span - count * step) / span;
+      // Favorece divisores exactos del rango y un conteo cercano a 3–5 marcas limpias.
+      const countPenalty = Math.abs(count - targetSegments) * 0.1;
+      const mantissaPenalty = mantissa === 2.5 ? 0.04 : 0;
+      const score = remainderRatio * 1.4 + countPenalty + mantissaPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestStep = step;
+      }
+    }
+  }
+  if (!(bestStep > 0)) return [];
+  const values: number[] = [];
+  const maxSteps = Math.floor((span + bestStep * 1e-9) / bestStep);
+  for (let i = 1; i <= maxSteps; i += 1) {
+    const v = roundClean(minVal + bestStep * i, bestStep);
+    if (v > minVal && v <= maxVal + bestStep * 1e-9) values.push(Math.min(maxVal, v));
+  }
+  return values;
+}
+
+/**
+ * Calcula los valores de marca en `[minVal, maxVal]` usando un paso explícito (`chartTickStep`),
+ * limitado a `maxManualTicks` para evitar saturar el eje en rangos enormes con pasos pequeños.
+ */
+export function explicitStepTicks(minVal: number, maxVal: number, step: number): number[] {
+  const span = maxVal - minVal;
+  if (!(span > 0) || !(step > 0) || !Number.isFinite(step)) return [];
+  const totalCount = Math.floor((span + step * 1e-9) / step);
+  const stride = totalCount > maxManualTicks ? Math.ceil(totalCount / maxManualTicks) : 1;
+  const effectiveStep = step * stride;
+  const count = Math.min(maxManualTicks, Math.floor((span + effectiveStep * 1e-9) / effectiveStep));
+  const values: number[] = [];
+  for (let i = 1; i <= count; i += 1) {
+    const v = roundClean(minVal + effectiveStep * i, effectiveStep);
+    if (v > minVal && v <= maxVal + effectiveStep * 1e-9) values.push(Math.min(maxVal, v));
+  }
+  return values;
+}
+
 /**
  * Calcula los límites efectivos (`scaleMin`/`scaleMax`), las marcas de escala "redondas"
  * y el margen exacto (`leftPad` en vertical, `bottomBand` en horizontal) para evitar cualquier colisión.
@@ -201,6 +262,8 @@ export function barChartGridAxisReserve(params: {
   lockMin?: boolean;
   /** Cuando es `true`, respeta exactamente `scaleMax` sin inflarlo con el redondeo automático (p. ej. `chartMax: 100`). */
   lockMax?: boolean;
+  /** Paso explícito opcional entre marcas del eje lineal (`design.chartTickStep`). */
+  tickStep?: number;
   measureWidth: (text: string, size: number, bold?: boolean) => number;
 }): BarChartGridAxis {
   const scaleMode = params.scale ?? "linear";
@@ -212,15 +275,24 @@ export function barChartGridAxisReserve(params: {
   }
 
   // Determina límites redondeados cuando corresponde (solo en escala lineal y sin techo fijado manualmente por `chartMax`).
-  const shouldNice = Boolean(params.useNiceScale && !params.lockMax && scaleMode === "linear");
+  const hasExplicitStep = Boolean(params.tickStep && params.tickStep > 0 && scaleMode === "linear");
+  const shouldNice = Boolean(params.useNiceScale && !params.lockMax && !hasExplicitStep && scaleMode === "linear");
   const nice = shouldNice ? niceLinearScale(rawMin, rawMax, 4, Boolean(params.lockMin)) : null;
   const effMin = nice ? nice.min : rawMin;
   const effMax = nice ? nice.max : rawMax;
   const span = effMax - effMin;
 
+  // Cuando el paso es explícito o el techo está bloqueado (`chartMax`), elige marcas redondas dentro de `[effMin, effMax]`.
+  const lockedStepValues = hasExplicitStep
+    ? explicitStepTicks(effMin, effMax, params.tickStep!)
+    : (params.useNiceScale && params.lockMax && scaleMode === "linear")
+      ? niceStepTicksWithin(effMin, effMax)
+      : null;
+  const customValues = nice ? nice.values : (lockedStepValues?.length ? lockedStepValues : null);
+
   if (!params.showLabels) {
-    const hiddenTicks = nice && span > 0
-      ? nice.values.map((val) => ({ fraction: (val - effMin) / span, value: val, label: "" }))
+    const hiddenTicks = customValues && span > 0
+      ? customValues.map((val) => ({ fraction: (val - effMin) / span, value: val, label: "" }))
       : [];
     return { fontSize: 0, leftPad: 0, bottomBand: 0, scaleMin: effMin, scaleMax: effMax, ticks: hiddenTicks };
   }
@@ -229,20 +301,20 @@ export function barChartGridAxisReserve(params: {
   const fontSize = barChartGridLabelFontSize(refSize, params.customFontSize);
   const rawFormatOpts = params.formatOpts;
   const formatTick = (value: number, opts = rawFormatOpts) => formatChartValue(value, params.format, opts);
-  const rawNiceLabels = nice && span > 0 ? nice.values.map((value) => formatTick(value)) : [];
+  const rawNiceLabels = customValues && span > 0 ? customValues.map((value) => formatTick(value)) : [];
   const rawMinLabel = effMin > 0 ? formatTick(effMin) : undefined;
   // Si `chartDecimals: 0` redondea dos marcas vecinas al mismo texto (ej. `1.5k` y `2k` → `"2k"`),
   // usa formato automático en los ticks para que el eje nunca muestre etiquetas repetidas.
   const allNiceLabels = rawMinLabel ? [rawMinLabel, ...rawNiceLabels] : rawNiceLabels;
-  const hasDuplicateTickLabel = nice !== null
+  const hasDuplicateTickLabel = customValues !== null
     && rawFormatOpts?.decimals !== undefined
     && new Set(allNiceLabels).size < allNiceLabels.length;
   const axisFormatOpts = hasDuplicateTickLabel
     ? { ...rawFormatOpts, decimals: undefined }
     : rawFormatOpts;
 
-  const ticks = nice && span > 0
-    ? nice.values.map((value) => ({
+  const ticks = customValues && span > 0
+    ? customValues.map((value) => ({
       fraction: (value - effMin) / span,
       value,
       label: formatTick(value, axisFormatOpts),

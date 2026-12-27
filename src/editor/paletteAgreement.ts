@@ -166,7 +166,7 @@ export function paintedColors(item: LayerData): string[] {
     if (isChartStyle(item.style) && item.design?.chartColors?.length) {
       for (const chartColor of item.design.chartColors) add(chartColor);
     }
-    if ((item.style === "groupedBar" || item.style === "multiLine") && item.design?.chartSeries?.length) {
+    if ((item.style === "groupedBar" || item.style === "multiLine" || item.style === "dumbbellChart") && item.design?.chartSeries?.length) {
       for (const entry of item.design.chartSeries) {
         if (entry.color) add(entry.color);
       }
@@ -174,7 +174,7 @@ export function paintedColors(item: LayerData): string[] {
     if (isChartStyle(item.style) && hasChartTextAnnotations(item) && item.design?.chartLabelColor) {
       add(item.design.chartLabelColor);
     }
-    if ((item.style === "donutChart" || item.style === "stackedBar" || item.style === "pictogramChart" || item.style === "groupedBar" || item.style === "multiLine") && item.design?.chartLegendColor) {
+    if ((item.style === "donutChart" || item.style === "stackedBar" || item.style === "pictogramChart" || item.style === "groupedBar" || item.style === "multiLine" || item.style === "waffleChart" || item.style === "dumbbellChart") && item.design?.chartLegendColor) {
       add(item.design.chartLegendColor);
     }
     if ((item.style === "barChart" || item.style === "sparkline" || item.style === "multiLine") && item.design?.chartCallouts?.length) {

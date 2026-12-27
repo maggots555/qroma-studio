@@ -29,6 +29,9 @@ export const infographicGraphicStyles = [
   "stackedBar",
   "pictogramChart",
   "funnelChart",
+  "dumbbellChart",
+  "progressRing",
+  "waffleChart",
   "timeline",
   "table",
   "blobSoft",
@@ -215,6 +218,30 @@ export const infographicGraphics: Record<InfographicGraphicStyle, InfographicGra
     height: 88,
     // Vista previa para la galería: tres trapecios apilados simulando caída/retención entre etapas.
     path: "M4 6H116L98 28H22Z M25 34H95L80 56H40Z M43 62H77L70 84H50Z",
+  },
+  dumbbellChart: {
+    name: "Mancuernas / brecha (datos)",
+    group: "Infografía",
+    width: 120,
+    height: 76,
+    // Vista previa para la galería: tres filas horizontales conectando dos puntos extremos (brecha).
+    path: "M16 14H84V20H16Z M16 7A10 10 0 1 1 16 27A10 10 0 1 1 16 7Z M84 7A10 10 0 1 1 84 27A10 10 0 1 1 84 7Z M34 36H104V42H34Z M34 29A10 10 0 1 1 34 49A10 10 0 1 1 34 29Z M104 29A10 10 0 1 1 104 49A10 10 0 1 1 104 29Z M24 58H68V64H24Z M24 51A10 10 0 1 1 24 71A10 10 0 1 1 24 51Z M68 51A10 10 0 1 1 68 71A10 10 0 1 1 68 51Z",
+  },
+  progressRing: {
+    name: "Anillo KPI (datos)",
+    group: "Infografía",
+    width: 100,
+    height: 100,
+    // Vista previa para la galería: arco circular grueso representando un indicador porcentual compacto.
+    path: "M50 8A42 42 0 1 1 16 74L26 66A30 30 0 1 0 50 20Z",
+  },
+  waffleChart: {
+    name: "Cuadrícula waffle (datos)",
+    group: "Infografía",
+    width: 100,
+    height: 100,
+    // Vista previa para la galería: matriz 4×4 de celdas redondeadas simulando un waffle editorial 10×10.
+    path: "M6 6H24V24H6Z M29 6H47V24H29Z M52 6H70V24H52Z M75 6H93V24H75Z M6 29H24V47H6Z M29 29H47V47H29Z M52 29H70V47H52Z M75 29H93V47H75Z M6 52H24V70H6Z M29 52H47V70H29Z M52 52H70V70H52Z M75 52H93V70H75Z M6 75H24V93H6Z M29 75H47V93H29Z M52 75H70V93H52Z M75 75H93V93H75Z",
   },
   timeline: {
     name: "Línea de tiempo",

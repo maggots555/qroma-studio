@@ -17,6 +17,9 @@ export const chartLabelMaxLength = 24;
 /** Cantidad máxima de elementos permitidos en series, colores y etiquetas de gráficas. */
 export const chartSeriesMaxItems = 12;
 
+/** Límites permitidos para el paso manual del eje lineal (`design.chartTickStep`). */
+export const chartTickStepLimits = { min: 0.01, max: 1_000_000 } as const;
+
 /** Límites permitidos para los decimales fijos mostrados en `barChart` y `sparkline` (`design.chartDecimals`). */
 export const chartDecimalsLimits = { min: 0, max: 2 } as const;
 
@@ -51,9 +54,11 @@ export const chartDesignKeys = [
   "chartScale",
   "chartMin",
   "chartMax",
+  "chartTickStep",
   "chartValueMode",
   "chartPercentSpace",
   "chartDecimals",
+  "chartCompact",
   "chartPrefix",
   "chartSuffix",
   "chartRefValue",
@@ -79,6 +84,7 @@ export const chartDesignKeys = [
 /** Opciones de formato de valores compartidas por `barChartGeometry` y `sparklineGeometry`. */
 export type ChartValueFormatOptions = {
   decimals?: number;
+  compact?: boolean;
   prefix?: string;
   suffix?: string;
   percentSpace?: boolean;
@@ -190,11 +196,11 @@ export function extendedChartFieldError(
   if (design.patternFill !== undefined && style !== "barChart") {
     return { field: "patternFill", message: "patternFill solo se admite en gráficas de barras (barChart)" };
   }
-  if (design.chartShowGrid !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine") {
-    return { field: "chartShowGrid", message: "chartShowGrid solo se admite en barChart, groupedBar y multiLine" };
+  if (design.chartShowGrid !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine" && style !== "dumbbellChart") {
+    return { field: "chartShowGrid", message: "chartShowGrid solo se admite en barChart, groupedBar, multiLine y dumbbellChart" };
   }
-  if (design.chartShowGridLabels !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine") {
-    return { field: "chartShowGridLabels", message: "chartShowGridLabels solo se admite en barChart, groupedBar y multiLine" };
+  if (design.chartShowGridLabels !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine" && style !== "dumbbellChart") {
+    return { field: "chartShowGridLabels", message: "chartShowGridLabels solo se admite en barChart, groupedBar, multiLine y dumbbellChart" };
   }
   if (design.chartShowPeaks !== undefined && style !== "sparkline") {
     return { field: "chartShowPeaks", message: "chartShowPeaks solo se admite en gráficas de tendencia (sparkline)" };
@@ -202,24 +208,24 @@ export function extendedChartFieldError(
   if (design.chartXValues !== undefined && style !== "sparkline" && style !== "multiLine") {
     return { field: "chartXValues", message: "chartXValues solo se admite en sparkline y multiLine" };
   }
-  if (design.chartShowLegend !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "groupedBar" && style !== "multiLine") {
-    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en donutChart, stackedBar, groupedBar y multiLine" };
+  if (design.chartShowLegend !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "groupedBar" && style !== "multiLine" && style !== "waffleChart" && style !== "dumbbellChart") {
+    return { field: "chartShowLegend", message: "chartShowLegend solo se admite en donutChart, stackedBar, groupedBar, multiLine, waffleChart y dumbbellChart" };
   }
   const stackedError = stackedRowsValidationError(style, design.stackedRows);
   if (stackedError) {
     return { field: "stackedRows", message: stackedError };
   }
-  if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart" && style !== "groupedBar" && style !== "multiLine") {
-    return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar, pictogramChart, groupedBar y multiLine)" };
+  if (design.chartLegendColor !== undefined && style !== "donutChart" && style !== "stackedBar" && style !== "pictogramChart" && style !== "groupedBar" && style !== "multiLine" && style !== "waffleChart" && style !== "dumbbellChart") {
+    return { field: "chartLegendColor", message: "chartLegendColor solo se admite en gráficas con leyenda exterior (donutChart, stackedBar, pictogramChart, groupedBar, multiLine, waffleChart y dumbbellChart)" };
   }
   if (design.pictogramShape !== undefined && style !== "pictogramChart") {
     return { field: "pictogramShape", message: "pictogramShape solo se admite en gráficas pictóricas (pictogramChart)" };
   }
-  if (design.chartCenterText !== undefined && style !== "donutChart") {
-    return { field: "chartCenterText", message: "chartCenterText solo se admite en gráficas de dona (donutChart)" };
+  if (design.chartCenterText !== undefined && style !== "donutChart" && style !== "progressRing") {
+    return { field: "chartCenterText", message: "chartCenterText solo se admite en donutChart y progressRing" };
   }
-  if (design.chartCenterSubtext !== undefined && style !== "donutChart") {
-    return { field: "chartCenterSubtext", message: "chartCenterSubtext solo se admite en gráficas de dona (donutChart)" };
+  if (design.chartCenterSubtext !== undefined && style !== "donutChart" && style !== "progressRing") {
+    return { field: "chartCenterSubtext", message: "chartCenterSubtext solo se admite en donutChart y progressRing" };
   }
   if (design.chartValueLabels !== undefined && style !== "barChart" && style !== "sparkline" && style !== "funnelChart") {
     return { field: "chartValueLabels", message: "chartValueLabels solo se admite en barChart, sparkline y funnelChart" };
@@ -230,11 +236,17 @@ export function extendedChartFieldError(
   if (design.chartCallouts !== undefined && style !== "barChart" && style !== "sparkline" && style !== "multiLine") {
     return { field: "chartCallouts", message: "chartCallouts solo se admite en barChart, sparkline y multiLine" };
   }
-  if (design.chartMin !== undefined && style !== "sparkline" && style !== "multiLine") {
-    return { field: "chartMin", message: "chartMin solo se admite en gráficas de líneas (sparkline y multiLine)" };
+  if (design.chartMin !== undefined && style !== "sparkline" && style !== "multiLine" && style !== "dumbbellChart") {
+    return { field: "chartMin", message: "chartMin solo se admite en sparkline, multiLine y dumbbellChart" };
   }
   if (design.chartMax !== undefined && style !== "barChart") {
     return { field: "chartMax", message: "chartMax solo se admite en gráficas de barras (barChart)" };
+  }
+  if (design.chartTickStep !== undefined && style !== "barChart" && style !== "groupedBar" && style !== "multiLine" && style !== "dumbbellChart") {
+    return { field: "chartTickStep", message: "chartTickStep solo se admite en barChart, groupedBar, multiLine y dumbbellChart" };
+  }
+  if (design.chartCompact !== undefined && style !== "barChart" && style !== "sparkline" && style !== "funnelChart" && style !== "stackedBar" && style !== "groupedBar" && style !== "multiLine" && style !== "dumbbellChart") {
+    return { field: "chartCompact", message: "chartCompact solo se admite en gráficas con valores numéricos (barChart, sparkline, funnelChart, stackedBar, groupedBar, multiLine y dumbbellChart)" };
   }
   if (design.chartValueMode !== undefined && style !== "stackedBar") {
     return { field: "chartValueMode", message: "chartValueMode solo se admite en barras apiladas (stackedBar)" };
@@ -310,7 +322,13 @@ export function formatChartValue(
   const sign = negative ? "-" : "";
   const abs = Math.abs(value);
   let body: string;
-  if (abs >= 1_000_000) {
+  if (options.compact === false) {
+    // Desactiva sufijos `k`/`M` y agrega separador de miles fijo para notación consistente (ej. `1,000.0` junto a `620.0`).
+    const fixedBody = formatNumberBody(abs, decimals);
+    const [intPart, fracPart] = fixedBody.split(".");
+    const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    body = fracPart !== undefined ? `${groupedInt}.${fracPart}` : groupedInt;
+  } else if (abs >= 1_000_000) {
     const scaled = abs / 1_000_000;
     body = `${formatNumberBody(scaled, decimals)}M`;
   } else if (abs >= 10_000) {
@@ -333,6 +351,7 @@ export function formatChartValue(
 export function chartValueFormatOptions(design: LayerData["design"]): ChartValueFormatOptions {
   return {
     ...(design?.chartDecimals !== undefined ? { decimals: design.chartDecimals } : {}),
+    ...(design?.chartCompact !== undefined ? { compact: design.chartCompact } : {}),
     ...(design?.chartPrefix ? { prefix: design.chartPrefix } : {}),
     ...(design?.chartSuffix ? { suffix: design.chartSuffix } : {}),
     ...(design?.chartPercentSpace ? { percentSpace: true } : {}),

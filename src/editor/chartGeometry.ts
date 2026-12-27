@@ -61,8 +61,8 @@ export function isDonutChartStyle(style: string): style is "donutChart" {
 }
 
 /** Comprueba si el estilo es una gráfica paramétrica con datos reales. */
-export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" | "groupedBar" | "multiLine" | "funnelChart" {
-  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart" || style === "funnelChart" || isMultiSeriesStyle(style);
+export function isChartStyle(style: string): style is "barChart" | "sparkline" | "donutChart" | "stackedBar" | "pictogramChart" | "groupedBar" | "multiLine" | "dumbbellChart" | "funnelChart" | "progressRing" | "waffleChart" {
+  return isBarChartStyle(style) || isSparklineStyle(style) || isDonutChartStyle(style) || style === "stackedBar" || style === "pictogramChart" || style === "funnelChart" || style === "progressRing" || style === "waffleChart" || isMultiSeriesStyle(style);
 }
 
 /** Devuelve los valores efectivos de la gráfica, recurriendo al ejemplo por defecto si aún no se fijaron. */
@@ -73,6 +73,8 @@ export function effectiveChartValues(item: Pick<LayerData, "style" | "design">):
   if (item.style === "stackedBar") return [42, 33, 25];
   if (item.style === "pictogramChart") return [40, 60];
   if (item.style === "funnelChart") return [100, 62, 34, 18];
+  if (item.style === "waffleChart") return [64, 36];
+  if (item.style === "progressRing") return [68.5, 31.5];
   return isSparklineStyle(item.style) ? defaultSparklineValues : defaultBarChartValues;
 }
 
@@ -175,7 +177,7 @@ export function barChartGeometry(
   // Reserva un carril izquierdo y redondea el techo cuando se activan guías lineales (salvo si `chartMax` lo fija).
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax: rawScaleMax, format: valueFormat, formatOpts: valueFormatOpts,
-    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, useNiceScale, lockMax: hasExplicitMax, measureWidth,
+    orientation: "vertical", width: w, height: h, customFontSize, scale: scaleMode, useNiceScale, lockMax: hasExplicitMax, tickStep: item.design?.chartTickStep, measureWidth,
   });
   const scaleMax = gridAxis.scaleMax;
   const plotX = gridAxis.leftPad;
@@ -281,7 +283,7 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
   if (item.kind !== "graphic" || item.assetId || !isChartStyle(item.style)) {
     ctx.addIssue({
       code: "custom", path: ["layers", index, "design", chartField],
-      message: "Usa los ajustes de datos de gráfica solo en barChart, groupedBar, sparkline, multiLine, donutChart, stackedBar, pictogramChart o funnelChart sin imagen",
+      message: "Usa los ajustes de datos de gráfica solo en barChart, groupedBar, sparkline, multiLine, dumbbellChart, donutChart, stackedBar, pictogramChart, funnelChart, progressRing o waffleChart sin imagen",
     });
     return;
   }
@@ -308,7 +310,9 @@ export function validateChartDesign(item: LayerData, index: number, ctx: z.Refin
     }
   }
   if (design.chartMin !== undefined) {
-    const values = item.style === "multiLine" && design.chartSeries?.length
+    // En gráficas multi-serie que admiten `chartMin` (`multiLine` y `dumbbellChart`), el mínimo real
+    // proviene de todas sus series; usar `effectiveChartValues` caería a la serie simple por defecto (38..96).
+    const values = (item.style === "multiLine" || item.style === "dumbbellChart") && design.chartSeries?.length
       ? design.chartSeries.flatMap((s) => s.values)
       : effectiveChartValues(item);
     const minData = design.chartRefValue !== undefined ? Math.min(...values, design.chartRefValue) : Math.min(...values);

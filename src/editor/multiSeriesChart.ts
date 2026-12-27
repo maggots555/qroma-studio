@@ -47,7 +47,7 @@ export const defaultMultiSeriesColors = [
 /** Esquema estricto de una serie individual dentro de `design.chartSeries`. */
 export const chartSeriesItemSchema = z.strictObject({
   label: z.string().trim().min(1, "Cada serie requiere un nombre.").max(multiSeriesLimits.labelMaxLength),
-  values: z.array(z.number().finite().min(chartLimits.minValue).max(chartLimits.maxValue))
+  values: z.array(z.number().min(chartLimits.minValue).max(chartLimits.maxValue))
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems),
   color: hex.optional(),
@@ -77,8 +77,8 @@ export function isMultiLineStyle(style: string): style is "multiLine" {
   return style === "multiLine";
 }
 
-export function isMultiSeriesStyle(style: string): style is "groupedBar" | "multiLine" {
-  return isGroupedBarStyle(style) || isMultiLineStyle(style);
+export function isMultiSeriesStyle(style: string): style is "groupedBar" | "multiLine" | "dumbbellChart" {
+  return isGroupedBarStyle(style) || isMultiLineStyle(style) || style === "dumbbellChart";
 }
 
 /** Devuelve las series efectivas de una capa multi-serie (o la muestra inicial). */
@@ -99,14 +99,21 @@ export function formatChartSeriesInput(series: readonly ChartSeriesItem[] | unde
 export function parseChartSeriesInput(
   raw: string,
   previous?: readonly ChartSeriesItem[],
+  exactSeries?: number,
 ): { series: ChartSeriesItem[] } | { error: string } {
   const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (!lines.length) return { error: `Escribe al menos ${multiSeriesLimits.minSeries} series (formato: «2020: 32, 48, 41»).` };
-  if (lines.length < multiSeriesLimits.minSeries) {
-    return { error: `Incluye al menos ${multiSeriesLimits.minSeries} series para comparar.` };
-  }
-  if (lines.length > multiSeriesLimits.maxSeries) {
-    return { error: `Usa como máximo ${multiSeriesLimits.maxSeries} series.` };
+  if (exactSeries !== undefined) {
+    if (lines.length !== exactSeries) {
+      return { error: `Usa exactamente ${exactSeries} series (formato: «Mujeres: 22.5, 60.5, 94.9»).` };
+    }
+  } else {
+    if (!lines.length) return { error: `Escribe al menos ${multiSeriesLimits.minSeries} series (formato: «2020: 32, 48, 41»).` };
+    if (lines.length < multiSeriesLimits.minSeries) {
+      return { error: `Incluye al menos ${multiSeriesLimits.minSeries} series para comparar.` };
+    }
+    if (lines.length > multiSeriesLimits.maxSeries) {
+      return { error: `Usa como máximo ${multiSeriesLimits.maxSeries} series.` };
+    }
   }
   const series: ChartSeriesItem[] = [];
   let expectedCount: number | null = null;
@@ -146,7 +153,10 @@ export function chartSeriesValidationError(
 ): string | null {
   if (!series) return null;
   if (!isMultiSeriesStyle(style)) {
-    return "chartSeries solo se admite en gráficas multi-serie (groupedBar y multiLine)";
+    return "chartSeries solo se admite en gráficas multi-serie (groupedBar, multiLine y dumbbellChart)";
+  }
+  if (style === "dumbbellChart" && series.length !== 2) {
+    return `dumbbellChart requiere exactamente 2 series en chartSeries (recibió ${series.length}).`;
   }
   const expected = series[0]?.values.length ?? 0;
   for (let i = 1; i < series.length; i += 1) {
@@ -238,7 +248,8 @@ export function groupedBarGeometry(
 
   const gridAxis = barChartGridAxisReserve({
     showLabels: Boolean(item.design?.chartShowGridLabels), scaleMax: rawScaleMax, format, formatOpts,
-    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale, measureWidth,
+    orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale,
+    tickStep: item.design?.chartTickStep, measureWidth,
   });
   const scaleMax = gridAxis.scaleMax;
   const plotX = gridAxis.leftPad;
@@ -385,6 +396,7 @@ export function multiLineGeometry(
     orientation: "vertical", width: w, height: innerH, customFontSize, scale: scaleMode, useNiceScale,
     // Si la receta fijó `chartMin`, no baja el límite inferior por debajo de ese piso al redondear los ticks.
     lockMin: item.design?.chartMin !== undefined,
+    tickStep: item.design?.chartTickStep,
     measureWidth,
   });
   const scaleMin = gridAxis.scaleMin;

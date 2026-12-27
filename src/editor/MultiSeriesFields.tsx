@@ -4,6 +4,7 @@ import { ChartCalloutsFields } from "./ChartCalloutsFields";
 import { ChartMinField } from "./ChartMinField";
 import { chartLegendTextColor } from "./chartExtras";
 import { chartScaleLabels, chartScales, type ChartScale } from "./chartScale";
+import { isDumbbellChartStyle } from "./dumbbellChartGeometry";
 import { DesignRange } from "./DesignFields";
 import { designLimits } from "./designs";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -15,9 +16,9 @@ import {
 } from "./multiSeriesChart";
 
 /**
- * Controles del inspector para las gráficas multi-serie `groupedBar` y `multiLine`.
- * Permite editar varias series en formato `"Nombre: v1, v2, v3"`, elegir escala lineal o
- * logarítmica, controlar la leyenda compartida y ajustar opciones propias de barras o líneas.
+ * Controles del inspector para las gráficas multi-serie `groupedBar`, `multiLine` y `dumbbellChart`.
+ * Permite editar varias series en formato `"Nombre: v1, v2, v3"`, elegir escala cuando corresponde,
+ * controlar la leyenda compartida y mostrar únicamente los ajustes válidos para cada estilo.
  */
 export function MultiSeriesFields({
   item,
@@ -34,6 +35,7 @@ export function MultiSeriesFields({
   const [seriesDraft, setSeriesDraft] = useState(formattedSeries);
   const [seriesError, setSeriesError] = useState<string | null>(null);
   const isGrouped = isGroupedBarStyle(item.style);
+  const isDumbbell = isDumbbellChartStyle(item.style);
 
   useEffect(() => {
     setSeriesDraft(formattedSeries);
@@ -43,16 +45,16 @@ export function MultiSeriesFields({
   return (
     <>
       <label>
-        Series (una por línea)
+        {isDumbbell ? "Series (exactamente 2, una por línea)" : "Series (una por línea)"}
         <textarea
           rows={3}
           aria-label="Series de la gráfica multi-serie"
           value={seriesDraft}
-          placeholder={"2020: 32, 48, 41, 64\n2026: 45, 72, 68, 92"}
+          placeholder={isDumbbell ? "Mujeres: 22.5, 60.5, 94.9\nHombres: 77.5, 81.2, 95.8" : "2020: 32, 48, 41, 64\n2026: 45, 72, 68, 92"}
           onChange={(event) => {
             const next = event.target.value;
             setSeriesDraft(next);
-            const parsed = parseChartSeriesInput(next, design?.chartSeries);
+            const parsed = parseChartSeriesInput(next, design?.chartSeries, isDumbbell ? 2 : undefined);
             if ("error" in parsed) {
               setSeriesError(parsed.error);
               return;
@@ -63,26 +65,28 @@ export function MultiSeriesFields({
         />
       </label>
       {seriesError && <small role="alert">{seriesError}</small>}
-      <label>
-        Escala
-        <select
-          aria-label="Escala de la gráfica"
-          value={design?.chartScale ?? "linear"}
-          onChange={(event) => {
-            const next = event.target.value as ChartScale;
-            const { chartScale: _drop, ...rest } = design ?? {};
-            change({
-              design: next === "linear"
-                ? (Object.keys(rest).length ? rest : undefined)
-                : { ...rest, chartScale: next },
-            });
-          }}
-        >
-          {chartScales.map((opt) => (
-            <option key={opt} value={opt}>{chartScaleLabels[opt]}</option>
-          ))}
-        </select>
-      </label>
+      {!isDumbbell && (
+        <label>
+          Escala
+          <select
+            aria-label="Escala de la gráfica"
+            value={design?.chartScale ?? "linear"}
+            onChange={(event) => {
+              const next = event.target.value as ChartScale;
+              const { chartScale: _drop, ...rest } = design ?? {};
+              change({
+                design: next === "linear"
+                  ? (Object.keys(rest).length ? rest : undefined)
+                  : { ...rest, chartScale: next },
+              });
+            }}
+          >
+            {chartScales.map((opt) => (
+              <option key={opt} value={opt}>{chartScaleLabels[opt]}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="check">
         <input
           type="checkbox"
@@ -131,7 +135,30 @@ export function MultiSeriesFields({
         />
         Números de escala en las guías
       </label>
-      {isGrouped ? (
+      {isDumbbell ? (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(design?.chartShowValues)}
+              onChange={(event) => {
+                const { chartShowValues: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, chartShowValues: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Mostrar valores y brecha Δ
+          </label>
+          <ChartMinField
+            item={item}
+            minDataValue={Math.min(...series.slice(0, 2).flatMap((entry) => entry.values))}
+            change={change}
+          />
+        </>
+      ) : isGrouped ? (
         <>
           <label className="check">
             <input

@@ -8,6 +8,10 @@ import {
   type DeckExportFormat,
 } from "./exportDeck";
 import { pptxAutoAdvanceLimits } from "./deckSourcePlan";
+import {
+  ExportDeckSlideTiming,
+  type SlidePptxTimingOverride,
+} from "./ExportDeckSlideTiming";
 import { downloadDeckExport } from "./exportDeckBrowser";
 import { exportQualityLimits } from "./exportFormat";
 import type { PptxImageFormat, PptxTransition } from "./exportPptx";
@@ -33,6 +37,7 @@ export function ExportDeckDialog({
   const [pptxImageFormat, setPptxImageFormat] = useState<PptxImageFormat>("jpeg");
   const [transition, setTransition] = useState<PptxTransition>("none");
   const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
+  const [slideOverrides, setSlideOverrides] = useState<Record<string, SlidePptxTimingOverride>>({});
   const [quality, setQuality] = useState<number>(exportQualityLimits.default);
   const [orderedIds, setOrderedIds] = useState<string[]>(() => slides.map((doc) => doc.id));
   const [included, setIncluded] = useState<Set<string>>(() => new Set(slides.map((doc) => doc.id)));
@@ -94,6 +99,7 @@ export function ExportDeckDialog({
         pptxImageFormat,
         transition,
         autoAdvanceSeconds: parsedAdvance,
+        slideOverrides,
         onProgress: (done, total) => {
           if (done < total) setProgress(`Preparando lámina ${done + 1} de ${total}…`);
           else setProgress(`Empaquetando archivo ${meta.label}…`);
@@ -228,6 +234,23 @@ export function ExportDeckDialog({
                     {doc.width} × {doc.height} px
                   </span>
                 </span>
+                {format === "pptx" && (
+                  <ExportDeckSlideTiming
+                    slideNumber={index + 1}
+                    slideName={doc.name}
+                    disabled={busy}
+                    value={slideOverrides[doc.id]}
+                    seriesTiming={doc.series}
+                    onChange={(next) => {
+                      setSlideOverrides((current) => {
+                        const copy = { ...current };
+                        if (next) copy[doc.id] = next;
+                        else delete copy[doc.id];
+                        return copy;
+                      });
+                    }}
+                  />
+                )}
                 <div className="export-deck-slide-actions">
                   <button
                     type="button"

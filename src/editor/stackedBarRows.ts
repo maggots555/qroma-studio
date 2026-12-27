@@ -19,7 +19,7 @@ export const stackedRowLimits = {
 /** Esquema estricto de cada fila en `design.stackedRows`. */
 export const stackedRowSchema = z.strictObject({
   label: z.string().trim().min(1, "Cada fila requiere una etiqueta.").max(stackedRowLimits.labelMaxLength),
-  values: z.array(z.number().finite().min(chartLimits.minValue).max(chartLimits.maxValue))
+  values: z.array(z.number().min(chartLimits.minValue).max(chartLimits.maxValue))
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems),
 });

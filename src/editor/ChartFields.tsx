@@ -31,6 +31,8 @@ import {
 import { parseSparklineXValuesInput } from "./sparklineScale";
 import { isMultiSeriesStyle } from "./multiSeriesChart";
 import { MultiSeriesFields } from "./MultiSeriesFields";
+import { ProgressRingFields } from "./ProgressRingFields";
+import { isProgressRingStyle } from "./progressRingGeometry";
 import { isStackedBarStyle } from "./stackedBarGeometry";
 import { StackedBarFields } from "./StackedBarFields";
 
@@ -51,6 +53,9 @@ export function ChartFields({
   if (!isChartStyle(item.style)) return null;
   if (isMultiSeriesStyle(item.style)) {
     return <MultiSeriesFields item={item} change={change} palette={palette} />;
+  }
+  if (isProgressRingStyle(item.style)) {
+    return <ProgressRingFields item={item} change={change} palette={palette} />;
   }
   return <SingleSeriesChartFields item={item} change={change} palette={palette} />;
 }

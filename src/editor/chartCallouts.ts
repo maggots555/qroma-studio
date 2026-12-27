@@ -199,6 +199,7 @@ export function layoutChartCallouts(
   const pillH = Math.round(safeFont * 1.45 + 6);
   const gap = Math.max(16, Math.round(safeFont * 1.35));
   const avoidBoxes = options.avoidBoxes ?? [];
+  const pinBoxes: ChartCalloutAvoidBox[] = anchors.map((a) => ({ x: a.x - 9, y: a.y - 9, width: 18, height: 18 }));
   const placed: ChartCalloutAvoidBox[] = [];
 
   return anchors.map((entry, idx) => {
@@ -214,7 +215,11 @@ export function layoutChartCallouts(
     let best: { pillX: number; pillY: number; endX: number; endY: number; score: number } | null = null;
     for (let sIdx = 0; sIdx < candidates.length; sIdx += 1) {
       const candidate = placePillForSide(candidates[sIdx], x, y, pillW, pillH, gap, width, height);
-      const anchorOverlap = rectOverlapArea(candidate.pillX, candidate.pillY, pillW, pillH, x - 9, y - 9, 18, 18);
+      // Evita tapar tanto el pin propio como los marcadores circulares de otros callouts.
+      const pinOverlap = pinBoxes.reduce(
+        (sum, box, pIdx) => sum + rectOverlapArea(candidate.pillX, candidate.pillY, pillW, pillH, box.x, box.y, box.width, box.height) * (pIdx === idx ? 2 : 1),
+        0,
+      );
       const avoidOverlap = avoidBoxes.reduce(
         (sum, box) => sum + rectOverlapArea(candidate.pillX, candidate.pillY, pillW, pillH, box.x, box.y, box.width, box.height),
         0,
@@ -223,8 +228,8 @@ export function layoutChartCallouts(
         (sum, box) => sum + rectOverlapArea(candidate.pillX, candidate.pillY, pillW, pillH, box.x, box.y, box.width, box.height),
         0,
       );
-      // Prioriza cero colisiones con el pin propio, cifras visibles y otras pastillas; desempata por lado preferido.
-      const score = anchorOverlap * 100 + avoidOverlap * 10 + siblingOverlap * 5 + candidate.clampShift * 0.1 + sIdx * 1;
+      // Prioriza cero colisiones con marcadores, cifras visibles y otras pastillas; desempata por lado preferido.
+      const score = pinOverlap * 50 + avoidOverlap * 10 + siblingOverlap * 5 + candidate.clampShift * 0.1 + sIdx * 1;
       if (!best || score < best.score) {
         best = { pillX: candidate.pillX, pillY: candidate.pillY, endX: candidate.endX, endY: candidate.endY, score };
       }
