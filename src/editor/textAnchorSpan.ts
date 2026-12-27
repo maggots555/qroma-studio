@@ -13,12 +13,16 @@ export type MeasuredLocalWord = {
   height: number;
 };
 
-/** Selector de tramo de texto admitido por `anchor`: índice de palabra, frase consecutiva o renglón escrito. */
+/** Objetivo tipográfico calculado desde las palabras realmente dibujadas (`ink` o `lastLine`). */
+export type TextTargetMode = "ink" | "lastLine";
+
+/** Selector de tramo de texto admitido por `anchor`: índice de palabra, frase consecutiva, renglón escrito o área dibujada. */
 export type TextSpanSelector = {
   word?: number;
   match?: string;
   occurrence?: number;
   line?: number;
+  textTarget?: TextTargetMode;
 };
 
 /** Redondea una medida en píxeles a centésimas para evitar ruido de punto flotante. */
@@ -26,9 +30,12 @@ function roundPx(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** Indica si el selector pide un tramo de texto concreto (`word`, `match` o `line`). */
+/** Indica si el selector pide un tramo de texto concreto (`word`, `match`, `line` o `textTarget`). */
 export function hasTextSpanSelector(selector: TextSpanSelector): boolean {
-  return selector.word !== undefined || selector.match !== undefined || selector.line !== undefined;
+  return selector.word !== undefined
+    || selector.match !== undefined
+    || selector.line !== undefined
+    || selector.textTarget !== undefined;
 }
 
 /**
@@ -42,9 +49,10 @@ export function validateTextSpanSelector(
     Number(selector.word !== undefined) +
     Number(selector.match !== undefined) +
     Number(selector.line !== undefined) +
+    Number(selector.textTarget !== undefined) +
     Number(selector.zone !== undefined);
   if (count > 1) {
-    throw Error("Usa solo un selector entre word, match, line o zone en el mismo anclaje.");
+    throw Error("Usa solo un selector entre word, match, line, textTarget o zone en el mismo anclaje.");
   }
   if (selector.occurrence !== undefined && selector.match === undefined) {
     throw Error("occurrence solo se usa junto con match.");
@@ -53,7 +61,9 @@ export function validateTextSpanSelector(
 
 /**
  * Resuelve la caja envolvente local (en píxeles internos de `item`) de una palabra (`word`),
- * una frase consecutiva (`match` + `occurrence` opcional) o un renglón escrito (`line`).
+ * una frase consecutiva (`match` + `occurrence` opcional), un renglón escrito (`line`),
+ * el bloque de tinta visible completo (`textTarget: "ink"`) o el último renglón dibujado
+ * (`textTarget: "lastLine"`).
  * Reutiliza `resolveStyleWordIndices` de `wordStyles.ts` para que `anchor` y `style-word`
  * interpreten exactamente igual mayúsculas, puntuación en bordes y saltos de línea.
  */
@@ -64,22 +74,36 @@ export function resolveTextSpanLocalBox(
 ): Bounds {
   validateTextSpanSelector(selector);
   if (!acceptsWordStyles(item)) {
-    throw Error("word, match y line solo se usan cuando la referencia es texto o distintivo sin imagen.");
+    throw Error("word, match, line y textTarget solo se usan cuando la referencia es texto o distintivo sin imagen.");
   }
-  const indices = resolveStyleWordIndices(item.text, {
-    index: selector.word,
-    match: selector.match,
-    occurrence: selector.occurrence,
-    line: selector.line,
-  });
-  const byIndex = new Map(words.map((entry) => [entry.index, entry]));
-  const matched: MeasuredLocalWord[] = [];
-  for (const index of indices) {
-    const found = byIndex.get(index);
-    if (!found) {
-      throw Error(`La capa «${item.name}» no tiene la palabra ${index} visible en su caja.`);
+  let matched: MeasuredLocalWord[] = [];
+  if (selector.textTarget !== undefined) {
+    if (!words.length) {
+      throw Error(`La capa «${item.name}» no tiene palabras visibles para medir ${selector.textTarget}.`);
     }
-    matched.push(found);
+    if (selector.textTarget === "ink") {
+      // Toma el envolvente exacto de todas las palabras dibujadas, descartando el aire vacío de la caja.
+      matched = [...words];
+    } else {
+      // El último renglón dibujado respeta tanto saltos manuales como el ajuste automático de línea.
+      const lastLine = Math.max(...words.map((entry) => entry.line));
+      matched = words.filter((entry) => entry.line === lastLine);
+    }
+  } else {
+    const indices = resolveStyleWordIndices(item.text, {
+      index: selector.word,
+      match: selector.match,
+      occurrence: selector.occurrence,
+      line: selector.line,
+    });
+    const byIndex = new Map(words.map((entry) => [entry.index, entry]));
+    for (const index of indices) {
+      const found = byIndex.get(index);
+      if (!found) {
+        throw Error(`La capa «${item.name}» no tiene la palabra ${index} visible en su caja.`);
+      }
+      matched.push(found);
+    }
   }
   const minX = Math.min(...matched.map((entry) => entry.x));
   const minY = Math.min(...matched.map((entry) => entry.y));

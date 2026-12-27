@@ -2,7 +2,7 @@ import { estimateFitFontSize } from "./bubbleTextEdgeWarning";
 import { cutoutContentSpecOf } from "./cutoutContentBox";
 import type { Bounds } from "./layerLayout";
 import type { LayerData, TemplateDocument } from "./model";
-import { hasShapeContentBox } from "./shapeContentBox";
+import { hasShapeContentBox, layerContentZones } from "./shapeContentBox";
 import { boxOverlapSize } from "./textCoverageWarning";
 
 /**
@@ -113,7 +113,11 @@ export function cutoutContentOverflowWarnings(
     const cutoutDoc = doc.layers[cutout.index];
     if (!cutoutDoc || !isAuditableContainer(cutoutDoc, cutout, canvasArea) || !cutout.contentBox) continue;
 
-    const safeBox = cutout.contentBox;
+    const defaultSafeBox = cutout.contentBox;
+    const contentZones = layerContentZones(cutoutDoc);
+    const zoneList = contentZones
+      ? Object.values(contentZones).filter((zone): zone is Bounds => Boolean(zone))
+      : [];
     const outerBox = cutout.opaqueBounds ?? cutout.bounds;
 
     for (const candidate of measuredLayers) {
@@ -139,6 +143,11 @@ export function cutoutContentOverflowWarnings(
       const overlap = boxOverlapSize(box, outerBox);
       const overlapRatio = (overlap.width * overlap.height) / Math.max(1, box.width * box.height);
       if (overlapRatio < minInsideCutoutAreaRatio) continue;
+
+      // En formas compuestas (ej. ticket con main y stub), audita contra la zona interior que contiene al centro.
+      const safeBox = zoneList.find((zone) =>
+        cx >= zone.x && cx <= zone.x + zone.width && cy >= zone.y && cy <= zone.y + zone.height,
+      ) ?? defaultSafeBox;
 
       const left = Math.max(0, safeBox.x - box.x);
       const top = Math.max(0, safeBox.y - box.y);

@@ -53,7 +53,7 @@ export function spatialLayoutWarnings(
   connectorNodes: ReadonlyMap<number, Konva.Node>,
   curvedWordGlyphs: ReadonlyMap<string, readonly Bounds[]>,
 ): SpatialLayoutWarning[] {
-  const coveredWarnings = coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs);
+  const coveredWarnings = coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs, doc);
   const warnings: SpatialLayoutWarning[] = [
     ...coveredWarnings,
     ...subtleProximityWarnings(doc, layers, coveredWarnings),

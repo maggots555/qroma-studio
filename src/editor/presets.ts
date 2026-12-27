@@ -7,6 +7,12 @@ import { serviceResourcePreset } from "./serviceResourcePreset";
 import { comicMemePoster, memePoster, quotePoster } from "./posterPresets";
 import { beforeAfterMemePreset, expectationRealityMemePreset, faceOffMemePreset } from "./memePresets";
 import { concertPoster, eventInvitation, eventStory } from "./editorialPresets";
+import {
+  keepsakeFilmNightPreset,
+  keepsakeOvalRingPreset,
+  keepsakePhotoboothStripPreset,
+  keepsakePolaroidCoverPreset,
+} from "./keepsakePresets";
 import { presentationCoverPreset, presentationDataPreset, presentationProcessPreset } from "./presentationPresets";
 
 /** Relaciona las fotografías instaladas con sus archivos públicos para la vista y la exportación. */
@@ -138,5 +144,9 @@ export function presets(): TemplateDocument[] {
     presentationCoverPreset(),
     presentationDataPreset(),
     presentationProcessPreset(),
+    keepsakePolaroidCoverPreset(),
+    keepsakeOvalRingPreset(),
+    keepsakeFilmNightPreset(),
+    keepsakePhotoboothStripPreset(),
   ];
 }

@@ -39,7 +39,7 @@ import {
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { expandSeriesRecipe, formatAggregatedSeriesErrors, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesSharedLayerNames, seriesWantsStripPreview } from "./seriesComposition";
-import { photoSeriesToneWarnings } from "./photoSeriesTone";
+import { seriesArtDirectionWarnings } from "./seriesLayoutRhythm";
 import { groupSharedPaletteWarnings } from "./seriesPaletteSummary";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
@@ -457,7 +457,7 @@ export async function measureSeries(
     measuredSlides.map((entry) => ({ index: entry.item.index + 1, warnings: entry.warnings })),
     sharedLayerNames,
   );
-  const toneWarnings = photoSeriesToneWarnings(
+  const toneWarnings = seriesArtDirectionWarnings(
     measuredSlides.map((entry) => ({ index: entry.item.index + 1, doc: entry.doc, layers: entry.report.layers })),
   );
   const sharedWarnings = [...grouped.sharedWarnings, ...toneWarnings];

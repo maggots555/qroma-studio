@@ -13,7 +13,7 @@ import { anchorPhotoVisibleBox, type AnchorOpaqueMap } from "./anchorBounds";
 import { projectRotatedAnchorPatch, unrotatedLocalTarget } from "./anchorRotation";
 import {
   anchorSpanTargetWidth, hasTextSpanSelector, resolveTextSpanLocalBox, validateTextSpanSelector,
-  type TextSpanSelector,
+  type TextSpanSelector, type TextTargetMode,
 } from "./textAnchorSpan";
 import { layoutCurvedText } from "./curvedTextLayout";
 import { hasCurvedText } from "./textCurve";
@@ -228,7 +228,7 @@ export function anchorLayerPatch(
   item: LayerData,
   target: LayerData,
   layers: readonly LayerData[],
-  { side, place = "outside", gap = 0, word, match, occurrence, line, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0, matchRotation = false, opaqueMap }: {
+  { side, place = "outside", gap = 0, word, match, occurrence, line, textTarget, zone, fit = false, fitWidth = false, offsetX = 0, offsetY = 0, matchRotation = false, opaqueMap }: {
     side: InsetSide;
     place?: AnchorPlace;
     gap?: number;
@@ -236,6 +236,7 @@ export function anchorLayerPatch(
     match?: string;
     occurrence?: number;
     line?: number;
+    textTarget?: TextTargetMode;
     zone?: ContentZoneName;
     fit?: boolean;
     fitWidth?: boolean;
@@ -251,7 +252,7 @@ export function anchorLayerPatch(
   }
   if (fit && fitWidth) throw Error("No combines fit con fitWidth: fit ya ajusta ancho y alto.");
   if (place === "inside" && gap < 0) throw Error("El margen interior (gap) con place inside debe ser mayor o igual a 0.");
-  const spanSelector: TextSpanSelector = { word, match, occurrence, line };
+  const spanSelector: TextSpanSelector = { word, match, occurrence, line, textTarget };
   validateTextSpanSelector({ ...spanSelector, zone });
   if (zone !== undefined && place !== "inside") throw Error("zone solo se usa con place inside.");
   // Con matchRotation activo, resuelve la caja dentro del marco local sin rotar de `target` y al final proyecta el giro.

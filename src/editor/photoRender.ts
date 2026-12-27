@@ -241,12 +241,14 @@ export function renderFramedPhotoSurface(
     decorativeFrame?: DecorativePhotoFrameStyle | null;
     /** Color de papel opcional (`design.trackColor`) pintado detrás de la imagen dentro del marco recortado. */
     framePaperColor?: string | null;
+    /** Etiqueta o número corto opcional impreso en el margen del rollo `photoFilm`. */
+    filmLabel?: string | null;
   },
 ): HTMLCanvasElement {
   const {
     frameWidth, frameHeight, drawX, drawY, drawWidth, drawHeight,
     flipX, flipY, clipFunc, borderSticker, cardBorder = null, blur = 0, vignette = null, fade = null,
-    decorativeFrame = null, framePaperColor = null,
+    decorativeFrame = null, framePaperColor = null, filmLabel = null,
   } = options;
   const safeW = Math.max(1, frameWidth);
   const safeH = Math.max(1, frameHeight);
@@ -303,7 +305,7 @@ export function renderFramedPhotoSurface(
 
   if (decorativeFrame) {
     // Los marcos Polaroid y película 35 mm pintan su propio soporte físico (tintable con trackColor) y su ventana interior.
-    drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette, framePaperColor);
+    drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette, framePaperColor, filmLabel);
   } else {
     // Si el marco recortado lleva fondo de papel, rellena toda la silueta antes de dibujar la imagen transparente.
     if (framePaperColor) {

@@ -44,7 +44,7 @@ export function AnchorFields({
   const [fit, setFit] = useState(false);
   const [fitWidth, setFitWidth] = useState(false);
   const [matchRotation, setMatchRotation] = useState(false);
-  // Guarda "" (toda la capa), un índice de palabra ("0", "1"...) o un renglón ("line:0", "line:1"...).
+  // Guarda "" (toda la capa), "target:ink", "target:lastLine", un índice de palabra ("0", "1"...) o un renglón ("line:0"...).
   const [word, setWord] = useState("");
   const [phrase, setPhrase] = useState("");
   const [zone, setZone] = useState<ContentZoneName | "">("");
@@ -112,9 +112,11 @@ export function AnchorFields({
   /** Aplica el anclaje una sola vez. Escribe X e Y (sumando el desfase fino) y el tamaño si aplica fit o fitWidth. */
   function apply() {
     const match = trimmedPhrase || undefined;
-    const isLine = !match && word.startsWith("line:");
+    const isTarget = !match && word.startsWith("target:");
+    const textTarget = isTarget ? (word.slice("target:".length) as "ink" | "lastLine") : undefined;
+    const isLine = !match && !isTarget && word.startsWith("line:");
     const line = isLine ? Number(word.slice("line:".length)) : undefined;
-    const chosenWord = !match && !isLine && word !== "" ? Number(word) : undefined;
+    const chosenWord = !match && !isTarget && !isLine && word !== "" ? Number(word) : undefined;
     onMove(anchorLayerPatch(item, target, layers, {
       side,
       place,
@@ -122,6 +124,7 @@ export function AnchorFields({
       word: chosenWord,
       match,
       line,
+      textTarget,
       zone: activeZone,
       fit: effectiveFit,
       fitWidth: effectiveFitWidth,
@@ -230,6 +233,10 @@ export function AnchorFields({
               }}
             >
               <option value="">Toda la capa</option>
+              <optgroup label="Área dibujada">
+                <option value="target:ink">Texto visible (sin aire de caja)</option>
+                <option value="target:lastLine">Último renglón dibujado</option>
+              </optgroup>
               {lineRanges.length > 1 && (
                 <optgroup label="Renglones">
                   {lineRanges.map((entry) => (

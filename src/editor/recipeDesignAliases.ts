@@ -68,6 +68,12 @@ export const chartOrientationAliases: Record<string, "vertical" | "horizontal"> 
   horizontal: "horizontal", ranking: "horizontal", barras: "horizontal", h: "horizontal",
 };
 
+export const tapePatternAliases: Record<string, "stripes" | "polka" | "grain"> = {
+  stripes: "stripes", rayas: "stripes", rayado: "stripes", diagonal: "stripes", diagonales: "stripes",
+  polka: "polka", lunares: "polka", puntos: "polka", puntitos: "polka", dots: "polka",
+  grain: "grain", fibra: "grain", papel: "grain", grano: "grain", paper: "grain",
+};
+
 export const textRingShapeAliases: Record<string, "circle" | "ellipse"> = {
   circle: "circle", circulo: "circle", circular: "circle", redondo: "circle",
   ellipse: "ellipse", elipse: "ellipse", eliptico: "ellipse", ovalo: "ellipse", ovalado: "ellipse", oval: "ellipse",
@@ -84,7 +90,7 @@ export const photoFilterAliases: Record<string, string> = {
 /** Claves válidas de `layer.design` que el normalizador mueve desde `set` hacia `set.design`. */
 export const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
-  "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
+  "progress", "segments", "trackColor", "tapePattern", "filmLabel", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "textRingShape", "textRingRepeat", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "cornerRadius", "reflectionOpacity", "reflectionHeight",

@@ -3,6 +3,7 @@ import { localBoxOnLayer, type Bounds } from "./layerLayout";
 import type { LayerData, TemplateDocument } from "./model";
 import { photoCropBox } from "./photoCrop";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
+import { shapeFrameOverlapSize } from "./photoShapeGeometry";
 import { photoStickerInset } from "./photoStyle";
 import { boxOverlapSize } from "./textCoverageWarning";
 
@@ -261,7 +262,9 @@ export function photoKeepZoneWarnings(
       if (!rawLayerBlocksZone(rawCover)) continue;
 
       const coverBox = cover.opaqueBounds ?? cover.bounds;
-      const overlap = boxOverlapSize(zone.bounds, coverBox);
+      const overlap = rawCover && !cover.opaqueBounds
+        ? shapeFrameOverlapSize(rawCover, coverBox, zone.bounds)
+        : boxOverlapSize(zone.bounds, coverBox);
       if (overlap.width < photoKeepZoneLimits.minCoverPx || overlap.height < photoKeepZoneLimits.minCoverPx) continue;
       const coveredPercent = roundTwo(((overlap.width * overlap.height) / zoneArea) * 100);
       if (coveredPercent < photoKeepZoneLimits.minCoverPercent) continue;

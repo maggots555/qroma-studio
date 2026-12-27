@@ -162,9 +162,10 @@ export function PhotoArtwork({
       fade: photoFade,
       decorativeFrame,
       framePaperColor,
+      filmLabel: l.design?.filmLabel ?? null,
     });
   }, [
-    image, stickerSurface, usesFramedBuffer, decorativeFrame, framePaperColor, l.width, l.fit,
+    image, stickerSurface, usesFramedBuffer, decorativeFrame, framePaperColor, l.design?.filmLabel, l.width, l.fit,
     box?.height, box?.x, box?.y, box?.width, box?.imageHeight,
     windowBox?.x, windowBox?.y, windowBox?.width, windowBox?.imageHeight,
     cutoutBox?.x, cutoutBox?.y, cutoutBox?.width, cutoutBox?.imageHeight,

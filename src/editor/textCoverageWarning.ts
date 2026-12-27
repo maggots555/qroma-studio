@@ -1,6 +1,9 @@
 import type Konva from "konva";
 import { connectorCoversWord } from "./connectorCoverage";
 import type { Bounds } from "./layerLayout";
+import type { LayerData, TemplateDocument } from "./model";
+import { rotatedCoverOverlapsWord } from "./orientedBox";
+import { shapeFrameOverlapSize } from "./photoShapeGeometry";
 
 // Un filete o un subrayado que apenas roza la caja no es una tapa. Ocho píxeles en cada eje sí lo son.
 const coverMinimumPx = 8;
@@ -50,13 +53,15 @@ export function boxOverlapSize(a: Bounds, b: Bounds) {
 /**
  * Avisa cuando una capa dibujada encima tapa una palabra.
  * Una placa o una retícula que quedó detrás no avisa: el texto se pinta después y se lee.
- * En recortes transparentes compara contra `opaqueBounds` para evitar falsos positivos por aire vacío,
- * y en palabras curvas (`curvedWordGlyphs`) exige cruce real con al menos un glifo dibujado.
+ * En recortes transparentes compara contra `opaqueBounds`, en marcos fotográficos curvos o biselados
+ * (`photoOval`, `photoRound`, `photoArch`, `photoRounded`, `photoChamfer`) usa su máscara real cuando se
+ * proporciona `doc`, y en palabras curvas (`curvedWordGlyphs`) exige cruce real con al menos un glifo.
  */
 export function coveredTextWarnings(
   layers: readonly MeasuredTextCoverageLayer[],
   connectors: ReadonlyMap<number, Konva.Node>,
   curvedWordGlyphs?: ReadonlyMap<string, readonly Bounds[]>,
+  doc?: Pick<TemplateDocument, "layers">,
 ): TextCoveredWarning[] {
   const warnings: TextCoveredWarning[] = [];
   for (const textLayer of layers) {
@@ -72,15 +77,27 @@ export function coveredTextWarnings(
         // Una capa recortada dentro de este texto (`clipTo`) actúa como su relleno visual y no lo cubre por error.
         if (cover.clipToIndex === textLayer.index) continue;
         const coverBox = cover.opaqueBounds ?? cover.bounds;
-        const overlap = boxOverlapSize(box, coverBox);
+        const rawCover: LayerData | undefined = doc?.layers[cover.index];
+        const rawText: LayerData | undefined = doc?.layers[textLayer.index];
+        const useFrameMask = Boolean(rawCover && !cover.opaqueBounds);
+        const overlap = useFrameMask
+          ? shapeFrameOverlapSize(rawCover!, coverBox, box)
+          : boxOverlapSize(box, coverBox);
         if (overlap.width < coverMinimumPx || overlap.height < coverMinimumPx) continue;
+        // En capas giradas con el mismo ángulo o capa girada sobre texto recto, SAT evita falsos positivos por AABB.
+        if (rawText && rawCover && !cover.opaqueBounds && !glyphBoxes?.length) {
+          const satHit = rotatedCoverOverlapsWord(rawText, box, rawCover, coverMinimumPx);
+          if (satHit === false) continue;
+        }
         // En palabras curvas o en anillo 360°, la AABB de la palabra abarca aire interior: exige tocar al menos un glifo real.
         let reportedOverlap = overlap;
         if (glyphBoxes?.length) {
           let bestArea = -1;
           let bestOverlap: { width: number; height: number } | null = null;
           for (const gbox of glyphBoxes) {
-            const gOverlap = boxOverlapSize(gbox, coverBox);
+            const gOverlap = useFrameMask
+              ? shapeFrameOverlapSize(rawCover!, coverBox, gbox)
+              : boxOverlapSize(gbox, coverBox);
             const minW = Math.min(coverMinimumPx, gbox.width * 0.5);
             const minH = Math.min(coverMinimumPx, gbox.height * 0.5);
             if (gOverlap.width < minW || gOverlap.height < minH) continue;

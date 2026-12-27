@@ -136,7 +136,8 @@ export function decorationBehindTextWarnings(
       if (!rawLayer || !rawLayer.visible || rawLayer.opacity < minCutoutOpacity) continue;
       if (cutout.clipToIndex === textLayer.index || textLayer.clipToIndex === cutout.index) continue;
 
-      const isPhotoCutout = cutout.kind === "photo" && Boolean(cutout.opaqueBounds);
+      // Una Polaroid ofrece su propia franja de papel inferior (`caption`), nunca es ruido detrás de su pie.
+      const isPhotoCutout = cutout.kind === "photo" && Boolean(cutout.opaqueBounds) && rawLayer.style !== "photoPolaroid";
       const isVectorOrnament = isDecorativeVectorCandidate(rawLayer, cutout);
       if (!isPhotoCutout && !isVectorOrnament) continue;
 

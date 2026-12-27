@@ -43,6 +43,7 @@ import { stackedRowsSchema } from "./stackedBarRows";
 import { ruleLineDashes } from "./ruleLineGeometry";
 import { shapeBlurLimits } from "./shapeBlur";
 import { shadowStyles } from "./shapeShadow";
+import { filmLabelMaxLength, tapePatterns } from "./stationeryPatterns";
 import { textCurveLimits } from "./textCurve";
 import { textShadowOffsetLimits } from "./textEffects";
 import { textHighlightLimits } from "./textHighlight";
@@ -75,6 +76,10 @@ export const layerDesignSchema = z.strictObject({
   activeSegmentColor: hex
     .describe("Color hexadecimal opcional para resaltar el segmento activo (el último con llenado > 0) en una barra progressBar segmentada (segments >= 2).").optional(),
   trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas, tarjeta con zona de silencio en qrCode (defecto #ffffff) o color de papel/marco en marcos fotográficos recortados y decorativos (photoPolaroid, photoFilm; no plain).").optional(),
+  tapePattern: z.enum(tapePatterns)
+    .describe("Trama táctil opcional para cinta washi (style washiTape): stripes (rayas diagonales), polka (lunares) o grain (fibra de papel).").optional(),
+  filmLabel: z.string().trim().min(1).max(filmLabelMaxLength)
+    .describe("Etiqueta o número corto opcional impreso en el margen de un fotograma de película 35 mm (style photoFilm; hasta 16 caracteres, ej. '05A' o 'VERANO 400').").optional(),
   qrDotStyle: z.enum(qrDotStyles)
     .describe("Estilo visual de los módulos y esquinas (ojos) de un código QR (style qrCode): square (cuadrados clásicos, defecto), rounded (redondeados) o dots (puntos circulares).").optional(),
   qrLogoAssetId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)

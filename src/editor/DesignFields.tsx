@@ -23,6 +23,7 @@ import { PhotoFramePaperField } from "./PhotoFramePaperField";
 import { defaultHalftoneAngle } from "./editorialPatterns";
 import { speedLinesDefaults } from "./speedLinesGeometry";
 import { isBubbleStyle } from "./bubbleGeometry";
+import { StationeryFields } from "./StationeryFields";
 import { TextHighlightFields } from "./TextHighlightFields";
 import { TextHollowField } from "./TextHollowField";
 import { TextRingFields } from "./TextRingFields";
@@ -326,6 +327,7 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
       </label>
     </>}
     {isTicketStyle(item.style) && <TicketFields item={item} change={change} palette={palette} />}
+    <StationeryFields item={item} change={change} />
     {item.style === "spotlight" && (
       <DesignRange label="Suavidad del foco" {...designLimits.balance} value={item.design?.balance ?? 40} unit=" %"
         onChange={(balance) => change({ design: { ...item.design, balance } })} />

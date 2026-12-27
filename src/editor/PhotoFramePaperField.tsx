@@ -6,6 +6,7 @@ import {
   defaultColorForPhotoFrame,
   photoFramePaperColor,
 } from "./photoFramePaper";
+import { filmLabelMaxLength } from "./stationeryPatterns";
 
 /**
  * Control del inspector para activar y elegir el color de fondo de papel (`design.trackColor`)
@@ -61,6 +62,27 @@ export function PhotoFramePaperField({
             onPick={(trackColor) => change({ design: { ...item.design, trackColor } })}
           />
         </>
+      )}
+      {item.style === "photoFilm" && (
+        <label>
+          Número o etiqueta de película
+          <input
+            type="text"
+            aria-label="Etiqueta de película"
+            placeholder="Ej. 05A o VERANO 400"
+            maxLength={filmLabelMaxLength}
+            value={item.design?.filmLabel ?? ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (!value.trim()) {
+                const { filmLabel: _drop, ...rest } = item.design ?? {};
+                change({ design: Object.keys(rest).length ? rest : undefined });
+                return;
+              }
+              change({ design: { ...item.design, filmLabel: value } });
+            }}
+          />
+        </label>
       )}
     </>
   );

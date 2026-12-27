@@ -22,6 +22,8 @@ export function anchorChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
       .describe("Con match, número de coincidencia desde 1 (por defecto 1)."),
     line: z.number().int().min(0).max(999).optional()
       .describe("Índice del renglón escrito (separado por saltos de línea, desde 0) en el texto de referencia."),
+    textTarget: z.enum(["ink", "lastLine"]).optional()
+      .describe("Área real dibujada del texto de referencia: ink (todas las palabras sin aire de la caja) o lastLine (último renglón dibujado, ideal para handUnderline con fitWidth)."),
     zone: z.enum(contentZoneNames).optional()
       .describe("Zona interior nombrada de una forma compuesta con place inside: main/stub en ticket o window/caption en polaroidFrame."),
     side: z.enum(["left", "right", "top", "bottom", "center"])
@@ -64,12 +66,13 @@ export function anchorChangeSchema<TRef extends z.ZodType>(layerRef: TRef) {
         Number(change.word !== undefined) +
         Number(change.match !== undefined) +
         Number(change.line !== undefined) +
+        Number(change.textTarget !== undefined) +
         Number(change.zone !== undefined);
       if (selectorCount > 1) {
         ctx.addIssue({
           code: "custom",
-          message: "Usa solo un selector entre word, match, line o zone en el mismo anclaje.",
-          path: [change.zone ? "zone" : change.line !== undefined ? "line" : "match"],
+          message: "Usa solo un selector entre word, match, line, textTarget o zone en el mismo anclaje.",
+          path: [change.zone ? "zone" : change.textTarget ? "textTarget" : change.line !== undefined ? "line" : "match"],
         });
       }
       if (change.occurrence !== undefined && change.match === undefined) {

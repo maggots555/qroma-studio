@@ -15,6 +15,7 @@ import {
   qrLogoShapeAliases,
   shadowStyleAliases,
   startColorAliases,
+  tapePatternAliases,
   textRingShapeAliases,
   verticalAlignAliases,
 } from "./recipeDesignAliases";
@@ -232,6 +233,11 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.chartOrientation === "string") {
     const mapped = chartOrientationAliases[fold(design.chartOrientation)];
     if (mapped) design.chartOrientation = mapped;
+  }
+  // Acepta alias en español para la trama táctil opcional de cinta washi (rayas / lunares / fibra).
+  if (typeof design.tapePattern === "string") {
+    const mapped = tapePatternAliases[fold(design.tapePattern)];
+    if (mapped) design.tapePattern = mapped;
   }
   // Acepta alias en español para la forma del anillo tipográfico textRing (circulo / ovalo / elipse).
   if (typeof design.textRingShape === "string") {

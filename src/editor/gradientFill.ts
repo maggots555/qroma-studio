@@ -193,6 +193,15 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     const { textRingUprightBottom: _r1, textRingShape: _r2, textRingRepeat: _r3, ...rest } = { ...item.design, ...design };
     design = rest;
   }
+  // Limpia tapePattern al salir de washiTape y filmLabel al salir de photoFilm para conservar documentos válidos.
+  if (item.design?.tapePattern !== undefined && patch.design?.tapePattern === undefined && target.style !== "washiTape") {
+    const { tapePattern: _tp, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  if (item.design?.filmLabel !== undefined && patch.design?.filmLabel === undefined && target.style !== "photoFilm") {
+    const { filmLabel: _fl, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
   // Al cambiar entre tipos de gráfica paramétrica, limpia campos exclusivos del tipo anterior.
   if (target.kind === "graphic" && !target.assetId && isChartStyle(target.style)) {
     const base = { ...item.design, ...design };

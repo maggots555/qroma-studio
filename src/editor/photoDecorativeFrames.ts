@@ -207,6 +207,7 @@ export function drawDecorativePhotoFrame(
   drawPhotoInWindow: (windowWidth: number, windowHeight: number) => void,
   vignette: PhotoVignetteConfig | null,
   frameColor?: string | null,
+  filmLabel?: string | null,
 ) {
   const layout = decorativePhotoLayout(style, width, height);
   const { window: win, outerRadius } = layout;
@@ -288,6 +289,27 @@ export function drawDecorativePhotoFrame(
       for (const hole of layout.sprockets) {
         traceRoundedRect(ctx, hole);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Imprime la etiqueta o número de negativo opcional (ej. "05A") en el margen libre entre la ventana y el borde.
+    const cleanLabel = filmLabel?.trim();
+    if (cleanLabel) {
+      ctx.save();
+      ctx.fillStyle = palette.filmGuide;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (layout.filmOrientation === "edges") {
+        const fontSize = Math.max(8, Math.min(13, win.y * 0.22));
+        ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillText(cleanLabel.toUpperCase(), win.x + win.width / 2, win.y + win.height + (height - (win.y + win.height)) * 0.86);
+      } else {
+        // En fotogramas verticales aprovecha el borde inferior bajo la ventana, dejando intactas las perforaciones.
+        const bottomMargin = height - (win.y + win.height);
+        const fontSize = Math.max(8, Math.min(14, bottomMargin * 0.52));
+        ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillText(cleanLabel.toUpperCase(), win.x + win.width / 2, win.y + win.height + bottomMargin * 0.54);
       }
       ctx.restore();
     }

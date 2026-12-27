@@ -35,6 +35,7 @@ import { rectBorderGeometry, rectCornerRadius } from "./rectDesign";
 import { isRuleLineStyle, ruleLineGeometry } from "./ruleLineGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { speedLinesPath } from "./speedLinesGeometry";
+import { washiPatternCanvas, waxSealHighlightPath, waxSealShadowArcPath } from "./stationeryPatterns";
 import { MultiSeriesArtwork } from "./MultiSeriesArtwork";
 import { isMultiSeriesStyle } from "./multiSeriesChart";
 import { StackedBarArtwork } from "./StackedBarArtwork";
@@ -338,7 +339,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   const signedScaleX = flipX ? -scaleX : scaleX;
   const signedScaleY = flipY ? -scaleY : scaleY;
   // La forma está ampliada para llenar la capa. El degradado usa su caja local y la sombra compensa esa escala.
-  return <Path
+  const basePath = <Path
     data={path}
     x={flipX ? w - inset : inset}
     y={flipY ? h - inset : inset}
@@ -354,4 +355,54 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
     })}
     {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: signedScaleX, y: signedScaleY }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
   />;
+  if (style === "washiTape" && item.design?.tapePattern) {
+    // Superpone una trama táctil repetible recortada exactamente al contorno rasgado de la cinta washi.
+    const patternTile = washiPatternCanvas(item.design.tapePattern, item.color);
+    if (patternTile) {
+      return <Group>
+        {basePath}
+        <Path
+          data={path}
+          x={flipX ? w - inset : inset}
+          y={flipY ? h - inset : inset}
+          scaleX={signedScaleX}
+          scaleY={signedScaleY}
+          fillPatternImage={patternTile as unknown as HTMLImageElement}
+          fillPatternRepeat="repeat"
+          fillPatternScaleX={1 / Math.max(0.1, scaleX)}
+          fillPatternScaleY={1 / Math.max(0.1, scaleY)}
+          listening={false}
+        />
+      </Group>;
+    }
+  }
+  if (style === "waxSeal") {
+    // Añade un arco de brillo superior-izquierdo y sombra interior inferior-derecha para simular cera prensada.
+    return <Group>
+      {basePath}
+      <Path
+        data={waxSealHighlightPath}
+        x={flipX ? w - inset : inset}
+        y={flipY ? h - inset : inset}
+        scaleX={signedScaleX}
+        scaleY={signedScaleY}
+        stroke="rgba(255, 255, 255, 0.28)"
+        strokeWidth={2.2}
+        lineCap="round"
+        listening={false}
+      />
+      <Path
+        data={waxSealShadowArcPath}
+        x={flipX ? w - inset : inset}
+        y={flipY ? h - inset : inset}
+        scaleX={signedScaleX}
+        scaleY={signedScaleY}
+        stroke="rgba(20, 10, 16, 0.22)"
+        strokeWidth={2.2}
+        lineCap="round"
+        listening={false}
+      />
+    </Group>;
+  }
+  return basePath;
 }
