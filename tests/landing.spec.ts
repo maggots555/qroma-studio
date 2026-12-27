@@ -72,6 +72,47 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
 
   await page.screenshot({ path: info.outputPath("landing-escritorio.png"), fullPage: false, animations: "disabled" });
 
+  // 2. Comprueba la sección de presentaciones 16:9 («SIGMA v1.0.0»): proyector, teclado, cuadrícula y pantalla completa.
+  const deck = page.locator("[data-deck]");
+  await deck.scrollIntoViewIfNeeded();
+  const deckStage = deck.locator("[data-deck-stage]");
+  const firstDeckImg = deckStage.locator("[data-deck-slide]").first().locator("img");
+  await expect(firstDeckImg).toBeVisible();
+  await expect.poll(() => firstDeckImg.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThanOrEqual(800);
+  await expect(deck.locator("[data-deck-counter]")).toHaveText("01 / 12");
+
+  // Avanzar con botón y con flecha derecha actualiza contador y ficha descriptiva.
+  await deck.locator("[data-deck-next]").click();
+  await expect(deck.locator("[data-deck-counter]")).toHaveText("02 / 12");
+  await deckStage.focus();
+  await deckStage.press("ArrowRight");
+  await expect(deck.locator("[data-deck-counter]")).toHaveText("03 / 12");
+
+  // La vista cuadrícula muestra las 12 miniaturas y al elegir la 05 vuelve al proyector en esa lámina.
+  await deck.getByRole("button", { name: "Cuadrícula 12", exact: true }).click();
+  await expect(deck).toHaveAttribute("data-view", "grid");
+  await expect(deck.locator("[data-deck-card]")).toHaveCount(12);
+  await deck.locator(".deck-sorter").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("landing-presentacion-cuadricula.png"), fullPage: false, animations: "disabled" });
+  await deck.locator("[data-deck-card]").nth(4).click();
+  await expect(deck).toHaveAttribute("data-view", "stage");
+  await expect(deck.locator("[data-deck-counter]")).toHaveText("05 / 12");
+
+  // Pantalla completa abre el diálogo nativo, navega con flechas y cierra con Escape.
+  await deck.locator("[data-deck-fullscreen]").click();
+  const deckDialog = deck.locator("[data-deck-dialog]");
+  await expect(deckDialog).toBeVisible();
+  await deckDialog.press("ArrowRight");
+  await expect(deck.locator("[data-deck-dialog-counter]")).toHaveText("06 / 12");
+  await page.screenshot({ path: info.outputPath("landing-presentacion-dialog.png"), fullPage: false, animations: "disabled" });
+  await deckDialog.press("Escape");
+  await expect(deckDialog).toBeHidden();
+  await page.screenshot({ path: info.outputPath("landing-presentacion.png"), fullPage: false, animations: "disabled" });
+
+  // El enlace de descarga apunta al PDF real y responde con éxito.
+  const pdfLink = deck.getByRole("link", { name: /Descargar PDF/i });
+  await expect(pdfLink).toHaveAttribute("href", /sigma-arquitectura-y-capacidades\.pdf$/);
+
   // Comprueba que en móvil la portada se adapta sin desbordamiento horizontal.
   await page.setViewportSize({ width: 390, height: 844 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

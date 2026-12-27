@@ -4,6 +4,7 @@ import "./Landing.css";
 import "./LandingHero.css";
 import "./LandingSections.css";
 import LandingShowcase from "./LandingShowcase.astro";
+import LandingDeck from "./LandingDeck.astro";
 
 const editorHref = publicUrl("/editor/");
 const logoHref = publicUrl("/qroma.svg");
@@ -20,6 +21,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
       </a>
       <nav class="landing-links" aria-label="Secciones de presentación">
         <a href="#mundos">Ejemplos</a>
+        <a href="#presentaciones">Presentaciones</a>
         <a href="#como-funciona">Cómo funciona</a>
         <a href="#funciones">Funciones</a>
         <a href="#privacidad">Guardado local</a>
@@ -83,7 +85,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
           <ul class="landing-hero-meta" aria-label="Características principales">
             <li>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-              PNG a resolución completa y paquetes .qroma
+              PNG, PDF, PPTX y paquetes .qroma
             </li>
             <li>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
@@ -149,6 +151,8 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
     </section>
 
     <LandingShowcase />
+
+    <LandingDeck />
 
     <section id="como-funciona" class="landing-section">
       <div class="landing-wrap" data-reveal>
@@ -323,7 +327,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
             </span>
             <h3>CLI y servidor MCP local</h3>
             <p>
-              Si clonas el repositorio, puedes componer, medir y comparar diseños por terminal o conectar el servidor MCP a tu agente de código usando el mismo motor.
+              Si clonas el repositorio, puedes componer, medir, comparar diseños y exportar presentaciones PDF o PPTX por terminal o desde el servidor MCP usando el mismo motor.
             </p>
           </article>
         </div>

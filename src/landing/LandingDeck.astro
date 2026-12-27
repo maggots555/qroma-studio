@@ -1,0 +1,259 @@
+---
+/**
+ * Sección «Presentaciones 16:9» de la portada de Qroma Studio.
+ *
+ * Exhibe las 12 láminas reales de «SIGMA v1.0.0 — Arquitectura y Capacidades» compuestas
+ * 100 % en Qroma. A diferencia de la galería vertical 4:5 («Siete mundos»), este bloque
+ * funciona como un proyector panorámico pausado por defecto, con vista de cuadrícula (12),
+ * pantalla completa en `<dialog>` nativo y descarga directa del PDF.
+ *
+ * No usa React: Astro entrega el HTML completo y `deckViewer.ts` añade la interactividad.
+ */
+import { publicUrl } from "../editor/publicUrl";
+import { deckAssetFolder, deckPdfFile, deckSlides } from "./deckSlides";
+import "./LandingDeck.css";
+import "./LandingDeckMeta.css";
+import "./LandingDeckSorter.css";
+
+const total = deckSlides.length;
+const first = deckSlides[0];
+const pdfHref = publicUrl(`${deckAssetFolder}/${deckPdfFile}`);
+
+/**
+ * Convierte la posición (0, 1, 2…) al formato de dos cifras («01», «02»…).
+ *
+ * @param index Posición de la lámina empezando en cero.
+ * @returns Número formateado con dos dígitos empezando en «01».
+ */
+function twoDigits(index: number): string {
+  return String(index + 1).padStart(2, "0");
+}
+---
+
+<section
+  id="presentaciones"
+  class="landing-section deck"
+  data-deck
+  data-view="stage"
+  data-autoplay="off"
+  data-hold="true"
+  style={`--deck-a: ${first.glowA}; --deck-b: ${first.glowB};`}
+>
+  <div class="deck-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="deck-header">
+      <div class="landing-section-head deck-head">
+        <span class="deck-eyebrow">
+          <span class="deck-eyebrow-dot" aria-hidden="true"></span>
+          Presentaciones · 16:9 exportable a PDF y PPTX
+        </span>
+        <h2>De una idea a un <span class="deck-gradient-text">deck listo para presentar</span></h2>
+        <p>
+          Ejemplo real de 12 láminas panorámicas (<code>1920 × 1080</code>) con ritmo alternado oscuro y claro, diagramas, gráficas, tablas y código QR nativo. Todo salió del mismo motor de Qroma y se exporta directo a PDF o PowerPoint (<code>.pptx</code>).
+        </p>
+      </div>
+      <div class="deck-view-switch" role="group" aria-label="Modo de visualización de la presentación">
+        <button type="button" class="deck-view-btn" data-deck-view-btn="stage" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8" /><path d="M12 18v3" /></svg>
+          Proyector
+        </button>
+        <button type="button" class="deck-view-btn" data-deck-view-btn="grid" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+          Cuadrícula {total}
+        </button>
+      </div>
+    </div>
+
+    {/* Vista proyector 16:9 */}
+    <div class="deck-stage-wrap">
+      <div
+        class="deck-stage"
+        data-deck-stage
+        tabindex="0"
+        role="region"
+        aria-roledescription="presentación"
+        aria-label="Presentación SIGMA v1.0.0. Usa flechas izquierda y derecha para navegar, F para pantalla completa y G para cuadrícula."
+      >
+        {deckSlides.map((slide, index) => (
+          <figure
+            class="deck-slide"
+            data-deck-slide
+            data-glow-a={slide.glowA}
+            data-glow-b={slide.glowB}
+            data-title={`${twoDigits(index)} / ${twoDigits(total - 1)} · ${slide.title}`}
+            data-active={index === 0 ? "true" : "false"}
+            aria-hidden={index === 0 ? "false" : "true"}
+          >
+            <img
+              src={publicUrl(`${deckAssetFolder}/${slide.slug}.webp`)}
+              alt={slide.alt}
+              width="1600"
+              height="900"
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+            />
+          </figure>
+        ))}
+        <button type="button" class="deck-arrow deck-arrow-prev" data-deck-prev aria-label="Lámina anterior">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+        <button type="button" class="deck-arrow deck-arrow-next" data-deck-next aria-label="Lámina siguiente">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+      </div>
+
+      {/* Barra de control inferior: avance opcional, 12 segmentos, contador y pantalla completa */}
+      <div class="deck-controls">
+        <div class="deck-controls-left">
+          <button type="button" class="deck-icon-btn" data-deck-play aria-pressed="false" aria-label="Activar avance automático">
+            <svg class="deck-icon-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            <svg class="deck-icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z" /></svg>
+          </button>
+          <div class="deck-progress" aria-hidden="true">
+            {deckSlides.map((_, index) => (
+              <span class="deck-progress-seg" data-deck-seg data-state={index === 0 ? "active" : "next"}><i></i></span>
+            ))}
+          </div>
+          <span class="deck-counter" data-deck-counter>01 / {twoDigits(total - 1)}</span>
+        </div>
+        <div class="deck-controls-right">
+          <span class="deck-hint">Usa ← → · F · G</span>
+          <button type="button" class="deck-full-btn" data-deck-fullscreen aria-label="Ver presentación en pantalla completa">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /></svg>
+            <span>Pantalla completa</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    {/* Vista cuadrícula (clasificador de 12 diapositivas para ver el ritmo oscuro/claro) */}
+    <div class="deck-sorter" aria-label="Cuadrícula de las 12 láminas de la presentación">
+      {deckSlides.map((slide, index) => (
+        <button
+          type="button"
+          class="deck-sorter-card"
+          data-deck-card
+          data-tone={slide.tone}
+          aria-current={index === 0 ? "true" : "false"}
+          aria-label={`Abrir lámina ${index + 1}: ${slide.title}`}
+        >
+          <div class="deck-sorter-thumb">
+            <img
+              src={publicUrl(`${deckAssetFolder}/${slide.slug}-mini.webp`)}
+              alt=""
+              width="384"
+              height="216"
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+            />
+            <span class="deck-tone-badge">{slide.tone === "dark" ? "Oscura" : "Clara"}</span>
+          </div>
+          <div class="deck-sorter-meta">
+            <strong>{twoDigits(index)}</strong>
+            <span>{slide.section.split(" · ")[0]}</span>
+          </div>
+        </button>
+      ))}
+    </div>
+
+    {/* Ficha compacta de la lámina activa y descarga directa del PDF */}
+    <div class="deck-meta-card">
+      <div class="deck-info" data-deck-info aria-live="off">
+        {deckSlides.map((slide, index) => (
+          <article class="deck-detail" data-deck-detail hidden={index !== 0}>
+            <span class="deck-kicker">
+              <strong>{twoDigits(index)}</strong> / {twoDigits(total - 1)} · {slide.section}
+            </span>
+            <h3>{slide.title}</h3>
+            <p>{slide.summary}</p>
+            <ul class="deck-chips" aria-label="Capacidades de Qroma presentes en esta lámina">
+              {slide.techniques.map((technique) => <li>{technique}</li>)}
+            </ul>
+          </article>
+        ))}
+      </div>
+      <div class="deck-download-box">
+        <span class="deck-download-title">SIGMA v1.0.0 · 12 láminas</span>
+        <p>Exporta presentaciones desde el navegador (<strong>PDF / PPTX</strong>) o por terminal y MCP con <code>qroma_presentar</code>.</p>
+        <div class="deck-download-actions">
+          <a class="landing-btn landing-btn-primary" href={pdfHref} download="SIGMA-v1.0.0-Arquitectura-y-Capacidades.pdf">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+            Descargar PDF (3.3 MB)
+          </a>
+          <a class="landing-btn landing-btn-secondary" href={pdfHref} target="_blank" rel="noopener">
+            Abrir PDF
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {/* Tira de 12 miniaturas 16:9 */}
+    <div class="deck-rail" aria-label="Selector rápido de láminas">
+      {deckSlides.map((slide, index) => (
+        <button
+          type="button"
+          class="deck-thumb"
+          data-deck-thumb
+          data-tone={slide.tone}
+          aria-current={index === 0 ? "true" : "false"}
+          aria-label={`Ver lámina ${index + 1}: ${slide.section}`}
+        >
+          <img
+            src={publicUrl(`${deckAssetFolder}/${slide.slug}-mini.webp`)}
+            alt=""
+            width="384"
+            height="216"
+            loading="lazy"
+            decoding="async"
+            draggable="false"
+          />
+          <span class="deck-thumb-num" aria-hidden="true">{twoDigits(index)}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+
+  {/* Visor de pantalla completa nativo (<dialog>) compatible con escritorio y móvil */}
+  <dialog class="deck-dialog" data-deck-dialog aria-label="Presentación SIGMA en pantalla completa">
+    <div class="deck-dialog-shell">
+      <div class="deck-dialog-bar">
+        <span class="deck-dialog-caption" data-deck-dialog-caption>{`01 / ${twoDigits(total - 1)} · ${first.title}`}</span>
+        <div class="deck-dialog-bar-actions">
+          <span class="deck-counter" data-deck-dialog-counter>01 / {twoDigits(total - 1)}</span>
+          <button type="button" class="deck-dialog-close" data-deck-dialog-close aria-label="Cerrar pantalla completa">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="deck-dialog-stage">
+        <img
+          data-deck-dialog-img
+          src={publicUrl(`${deckAssetFolder}/${first.slug}.webp`)}
+          alt={first.alt}
+          width="1600"
+          height="900"
+        />
+        <button type="button" class="deck-dialog-arrow deck-dialog-prev" data-deck-dialog-prev aria-label="Lámina anterior">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+        <button type="button" class="deck-dialog-arrow deck-dialog-next" data-deck-dialog-next aria-label="Lámina siguiente">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+      </div>
+    </div>
+  </dialog>
+</section>
+
+<script>
+  import { initDeckViewer } from "./deckViewer";
+
+  /** Arranca el visor panorámico respetando la preferencia de menos movimiento del dispositivo. */
+  const root = document.querySelector<HTMLElement>("[data-deck]");
+  if (root) {
+    initDeckViewer(root, {
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    });
+  }
+</script>
