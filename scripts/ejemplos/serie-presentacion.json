@@ -1,0 +1,471 @@
+{
+  "name": "Pulso 2026",
+  "base": {
+    "type": "blank",
+    "width": 1600,
+    "height": 900,
+    "color": "#0f172a"
+  },
+  "themePalettes": {
+    "dark": {
+      "colors": ["#0f172a", "#1e293b", "#f8fafc", "#38bdf8", "#f59e0b", "#94a3b8"],
+      "fonts": ["Bricolage Grotesque", "Inter Variable"]
+    },
+    "light": {
+      "colors": ["#f8fafc", "#ffffff", "#0f172a", "#0284c7", "#d97706", "#cbd5e1"],
+      "fonts": ["Bricolage Grotesque", "Inter Variable"]
+    }
+  },
+  "tokens": {
+    "brand": "PULSO STUDIO · RESUMEN 2026"
+  },
+  "transition": "fade",
+  "shared": [
+    {
+      "op": "add",
+      "kind": "graphic",
+      "name": "Progreso serie",
+      "set": {
+        "style": "progressBar",
+        "x": 96,
+        "y": 48,
+        "width": 260,
+        "height": 10,
+        "color": "$accent",
+        "design": {
+          "segments": 3,
+          "progress": "$progreso",
+          "activeSegmentColor": "$accent",
+          "trackColor": "$track",
+          "frameCut": 50
+        }
+      }
+    },
+    {
+      "op": "add",
+      "kind": "text",
+      "name": "Marca pie",
+      "set": {
+        "x": 96,
+        "y": 826,
+        "width": 620,
+        "height": 28,
+        "text": "$brand",
+        "font": "Inter Variable",
+        "fontSize": 18,
+        "bold": true,
+        "align": "left",
+        "ink": "$muted",
+        "design": {
+          "tracking": 2
+        }
+      }
+    },
+    {
+      "op": "add",
+      "kind": "text",
+      "name": "Contador lámina",
+      "set": {
+        "x": 1344,
+        "y": 826,
+        "width": 160,
+        "height": 28,
+        "text": "$numPad / $total",
+        "font": "Inter Variable",
+        "fontSize": 18,
+        "bold": true,
+        "align": "right",
+        "ink": "$muted"
+      }
+    }
+  ],
+  "slides": [
+    {
+      "name": "Portada",
+      "theme": "dark",
+      "tokens": {
+        "accent": "#38bdf8",
+        "track": "#1e293b",
+        "muted": "#f8fafc"
+      },
+      "notes": "Bienvenida breve: en tres láminas resumimos el cierre de brechas de desempeño y la hoja de ruta para el próximo año.",
+      "changes": [
+        {
+          "op": "add",
+          "kind": "background",
+          "name": "Aurora portada",
+          "after": "Fondo",
+          "set": {
+            "style": "backgroundAurora",
+            "x": 0,
+            "y": 0,
+            "width": 1600,
+            "height": 900,
+            "color": "#0f172a",
+            "design": {
+              "middleColor": "#1e293b",
+              "endColor": "#38bdf8",
+              "angle": 215,
+              "balance": 36
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "badge",
+          "name": "Pastilla trimestre",
+          "set": {
+            "style": "plain",
+            "x": 96,
+            "y": 176,
+            "width": 280,
+            "height": 46,
+            "text": "INFORME TRIMESTRAL",
+            "font": "Inter Variable",
+            "fontSize": 17,
+            "bold": true,
+            "color": "#1e293b",
+            "ink": "#38bdf8",
+            "design": {
+              "cornerRadius": 400,
+              "badgeBorderWidth": 1,
+              "badgeBorderColor": "#38bdf8",
+              "tracking": 2
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Título portada",
+          "set": {
+            "x": 96,
+            "y": 254,
+            "width": 1220,
+            "height": 260,
+            "text": "Resultados que aceleran la operación en 2026",
+            "font": "Bricolage Grotesque",
+            "fontSize": 92,
+            "bold": true,
+            "align": "left",
+            "ink": "#f8fafc",
+            "design": {
+              "leading": 1.05,
+              "textBalance": true
+            }
+          }
+        },
+        {
+          "op": "style-word",
+          "layer": "Título portada",
+          "match": "aceleran",
+          "set": {
+            "ink": "#38bdf8",
+            "underline": "solid",
+            "underlineColor": "#f59e0b"
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Subtítulo portada",
+          "set": {
+            "x": 96,
+            "y": 546,
+            "width": 980,
+            "height": 110,
+            "text": "Comparativa de eficiencia por equipo, brechas cerradas frente al año anterior y próximos hitos confirmados.",
+            "font": "Inter Variable",
+            "fontSize": 30,
+            "bold": false,
+            "align": "left",
+            "ink": "#f8fafc",
+            "opacity": 0.85,
+            "design": {
+              "leading": 1.35,
+              "textBalance": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Brecha de desempeño",
+      "theme": "light",
+      "tokens": {
+        "accent": "#0284c7",
+        "track": "#cbd5e1",
+        "muted": "#0f172a"
+      },
+      "transition": "push",
+      "notes": "Destacar que el mayor salto ocurrió en entregas a tiempo y automatización, reduciendo retrabajo en todas las áreas.",
+      "changes": [
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Fondo claro",
+          "after": "Fondo",
+          "set": {
+            "style": "plain",
+            "x": 0,
+            "y": 0,
+            "width": 1600,
+            "height": 900,
+            "color": "#f8fafc",
+            "locked": true
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Título brecha",
+          "set": {
+            "x": 96,
+            "y": 96,
+            "width": 1180,
+            "height": 76,
+            "text": "Salto de desempeño entre 2025 y 2026",
+            "font": "Bricolage Grotesque",
+            "fontSize": 56,
+            "bold": true,
+            "align": "left",
+            "ink": "#0f172a"
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Tarjeta mancuernas",
+          "set": {
+            "style": "plain",
+            "x": 96,
+            "y": 200,
+            "width": 980,
+            "height": 560,
+            "color": "#ffffff",
+            "shapeShadow": 0.12,
+            "design": {
+              "cornerRadius": 24,
+              "badgeBorderWidth": 1,
+              "badgeBorderColor": "#cbd5e1"
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Gráfica brecha",
+          "set": {
+            "style": "dumbbellChart",
+            "x": 132,
+            "y": 236,
+            "width": 908,
+            "height": 488,
+            "color": "#d97706",
+            "ink": "#0f172a",
+            "font": "Inter Variable",
+            "design": {
+              "chartSeries": [
+                { "label": "2025", "values": [54, 48, 61, 42], "color": "#d97706" },
+                { "label": "2026", "values": [88, 82, 91, 79], "color": "#0284c7" }
+              ],
+              "chartLabels": ["Entregas", "Automatización", "Calidad", "Respuesta"],
+              "chartShowValues": true,
+              "chartFormat": "percent",
+              "chartPercentSpace": true,
+              "chartShowGrid": true,
+              "chartShowGridLabels": true,
+              "chartMin": 30,
+              "chartTickStep": 20,
+              "chartShowLegend": true,
+              "chartLabelColor": "#0f172a",
+              "chartLegendColor": "#0f172a",
+              "trackColor": "#cbd5e1",
+              "chartFontSize": 20
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Nota clave",
+          "set": {
+            "style": "plain",
+            "x": 1116,
+            "y": 200,
+            "width": 388,
+            "height": 340,
+            "color": "#ffffff",
+            "shapeShadow": 0.1,
+            "design": {
+              "cornerRadius": 20,
+              "handDrawn": true,
+              "badgeBorderWidth": 3,
+              "badgeBorderColor": "#0284c7"
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Cifra nota",
+          "set": {
+            "x": 1152,
+            "y": 236,
+            "width": 316,
+            "height": 84,
+            "text": "+34 pts",
+            "font": "Bricolage Grotesque",
+            "fontSize": 64,
+            "bold": true,
+            "align": "left",
+            "ink": "#0284c7"
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Texto nota",
+          "set": {
+            "x": 1152,
+            "y": 332,
+            "width": 316,
+            "height": 176,
+            "text": "Mejora promedio en las cuatro métricas tras unificar plantillas y revisión automática.",
+            "font": "Inter Variable",
+            "fontSize": 24,
+            "bold": false,
+            "align": "left",
+            "ink": "#0f172a",
+            "design": {
+              "leading": 1.35,
+              "textBalance": true
+            }
+          }
+        },
+        {
+          "op": "fit-container",
+          "layer": "Nota clave",
+          "layers": ["Cifra nota", "Texto nota"],
+          "padding": 36
+        }
+      ]
+    },
+    {
+      "name": "Hoja de ruta",
+      "theme": "dark",
+      "tokens": {
+        "accent": "#38bdf8",
+        "track": "#1e293b",
+        "muted": "#f8fafc"
+      },
+      "notes": "Cerrar invitando a escanear el QR o abrir el enlace directo en el PDF/PPTX para consultar el tablero completo.",
+      "changes": [
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Título ruta",
+          "set": {
+            "x": 96,
+            "y": 96,
+            "width": 1120,
+            "height": 76,
+            "text": "Hoja de ruta confirmada",
+            "font": "Bricolage Grotesque",
+            "fontSize": 56,
+            "bold": true,
+            "align": "left",
+            "ink": "#f8fafc"
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Línea de tiempo",
+          "set": {
+            "style": "timeline",
+            "x": 96,
+            "y": 212,
+            "width": 1408,
+            "height": 340,
+            "color": "#38bdf8",
+            "ink": "#f8fafc",
+            "font": "Inter Variable",
+            "design": {
+              "timelineOrientation": "horizontal",
+              "timelineLayout": "alternate",
+              "timelineNumbered": true,
+              "trackColor": "#94a3b8",
+              "chartLabelColor": "#f8fafc",
+              "chartFontSize": 20,
+              "timelineItems": [
+                { "date": "T1 2026", "title": "Base unificada", "detail": "Catálogo y paleta compartida", "color": "#38bdf8" },
+                { "date": "T2 2026", "title": "Gráficas nativas", "detail": "KPIs y brechas en una capa", "color": "#f59e0b" },
+                { "date": "T3 2026", "title": "Series y PPTX", "detail": "Exportación con enlaces", "color": "#38bdf8" },
+                { "date": "T4 2026", "title": "Escala abierta", "detail": "Plantillas comunitarias", "color": "#f59e0b" }
+              ]
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "Tarjeta cierre",
+          "set": {
+            "style": "plain",
+            "x": 96,
+            "y": 592,
+            "width": 1408,
+            "height": 188,
+            "color": "#1e293b",
+            "design": {
+              "cornerRadius": 24,
+              "accentBarSide": "left",
+              "accentBarWidth": 8,
+              "accentBarColor": "#38bdf8"
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "text",
+          "name": "Texto cierre",
+          "set": {
+            "x": 140,
+            "y": 628,
+            "width": 1080,
+            "height": 116,
+            "text": "Consulta el repositorio abierto y descarga la presentación completa:\nhttps://ejemplo.org/pulso-2026",
+            "font": "Inter Variable",
+            "fontSize": 26,
+            "bold": false,
+            "align": "left",
+            "ink": "#f8fafc",
+            "design": {
+              "leading": 1.4
+            }
+          }
+        },
+        {
+          "op": "add",
+          "kind": "graphic",
+          "name": "QR cierre",
+          "set": {
+            "style": "qrCode",
+            "x": 1324,
+            "y": 616,
+            "width": 140,
+            "height": 140,
+            "text": "https://ejemplo.org/pulso-2026",
+            "color": "#0f172a",
+            "design": {
+              "trackColor": "#f8fafc",
+              "frameCut": 10,
+              "qrDotStyle": "rounded"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
