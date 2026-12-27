@@ -140,7 +140,7 @@ export const layerDesignSchema = z.strictObject({
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
     .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso, códigos QR (acotado al 30 %) y distintivos plain.").optional(),
   cornerRadius: number.min(cornerRadiusLimits.min).max(cornerRadiusLimits.max)
-    .describe("Radio fijo de esquina en píxeles del diseño (0 a 400 px, acotado a la mitad del lado más corto) para rectángulos plain, distintivos plain sin imagen y fotos con marco photoRounded. Cuando se indica, manda sobre frameCut.").optional(),
+    .describe("Radio fijo de esquina en píxeles del diseño (0 a 400 px, acotado a la mitad del lado más corto) para rectángulos plain, tablas table, distintivos plain sin imagen (no en badgeSquare) y fotos con marco photoRounded. Cuando se indica, manda sobre frameCut.").optional(),
   // El reflejo conserva el interruptor booleano en la capa y guarda aquí su opacidad y altura proporcionales.
   reflectionOpacity: number.min(reflectionOpacityLimits.min).max(reflectionOpacityLimits.max)
     .describe("Opacidad inicial del reflejo de una foto, de 0.05 a 0.8 (defecto 0.22).").optional(),
@@ -209,12 +209,12 @@ export const layerDesignSchema = z.strictObject({
   chartLabels: z.array(z.string().max(chartLabelMaxLength))
     .min(1)
     .max(chartLimits.maxItems)
-    .describe("Etiquetas cortas opcionales (1 a 12 textos de hasta 24 caracteres) por dato en barChart, donutChart y sparkline.")
+    .describe(`Etiquetas opcionales (1 a 12 textos de hasta ${chartLabelMaxLength} caracteres) por dato en gráficas paramétricas.`)
     .optional(),
   chartValueLabels: z.array(z.string().max(chartLabelMaxLength))
     .min(1)
     .max(chartLimits.maxItems)
-    .describe("Textos personalizados opcionales (1 a 12 de hasta 24 caracteres, ej. '2 meses') para reemplazar la cifra visible en barChart y sparkline sin cambiar la escala numérica.")
+    .describe(`Textos personalizados opcionales (1 a 12 de hasta ${chartLabelMaxLength} caracteres, ej. '2 meses') para reemplazar la cifra visible en barChart, sparkline y funnelChart sin cambiar la escala numérica.`)
     .optional(),
   chartShowValues: z.boolean()
     .describe("Muestra los valores numéricos (o porcentajes en donutChart) directamente sobre la gráfica (defecto false).")

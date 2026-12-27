@@ -374,6 +374,18 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       color: "módulos oscuros (#rrggbb)",
     },
   },
+  backgroundAurora: {
+    fields: {
+      middleColor: "#rrggbb? (halo secundario)",
+      endColor: "#rrggbb? (halo principal más luminoso)",
+      angle: `${angleRange} (defecto 45°; gira en sentido horario: 0° endColor abajo-derecha, 45° abajo, 90° abajo-izquierda, 180° arriba-izquierda, 270° arriba-derecha)`,
+      balance: "number? (10..90 %, defecto 55 %; difusión y alcance de los halos)",
+    },
+    layerFields: {
+      color: "color base del lienzo (#rrggbb)",
+    },
+    note: "Para evitar LOW_CONTRAST, gira angle para alejar el foco de endColor de textos con color similar.",
+  },
 };
 
 /**

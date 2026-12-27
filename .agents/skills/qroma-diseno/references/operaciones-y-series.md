@@ -147,7 +147,7 @@ Envía `serie` en lugar de `receta` a `qroma_medir` y `qroma_componer`:
 
 - Guarda la receta o serie en un `.json` local y pasa `archivo: "<ruta-absoluta.json>"` a `qroma_medir` y `qroma_componer` (evita reenviar el JSON entero en cada iteración; usa ruta absoluta en MCP).
 - **Láminas puntuales**: pasa `laminas: [4]` (o `--laminas 2,4` en consola) para medir o re-exportar solo esas láminas conservando su numeración (`04-...`).
-- **Reemplazo en sitio**: combina `directorio` + `actualizar: true` (o `--actualizar`) en `qroma_componer` para sobrescribir directamente en esa carpeta sin crear subcarpetas nuevas.
+- **Reemplazo en sitio**: combina `directorio` + `actualizar: true` (o `--actualizar`) en `qroma_componer` para sobrescribir directamente en esa carpeta sin crear subcarpetas nuevas. Si además pasas `laminas` junto con `formato: "pdf" | "pptx" | "ambos"`, tras actualizar esas láminas re-empaqueta automáticamente el PDF/PPTX completo con todos los `.qroma` de la carpeta.
 - **Exportar presentación**:
   - Directo en `qroma_componer`: `formato: "pdf" | "pptx" | "ambos"`, más `calidad` (`60..100`, defecto `92`), `imagenPptx` (`"jpeg"` | `"png"`) y `transicion` (`"none"` | `"fade"` | `"push"` | `"wipe"`).
   - Re-empaquetar sin volver a renderizar o unir tandas de más de 12 láminas (hasta 100 `.qroma`): llama **`qroma_presentar`** con `directorio` o `archivos`, `formato`, y opcionalmente `orden` (`"auto"` | `"serie"` | `"archivo"` | `"explicito"`), `titulo`, `salida`, `calidad`, `imagenPptx` y `transicion`.

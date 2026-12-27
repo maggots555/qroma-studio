@@ -11,8 +11,8 @@ Todas estas formas viven en `kind: "graphic"` (sin imagen) y se configuran en `s
 | `chartValues` | 2 a 12 números `>= 0` (`barChart`, `sparkline`, `donutChart`, `stackedBar`, `pictogramChart`, `funnelChart`, `waffleChart`). |
 | `chartSeries` | 2 a 6 series `{ label, values, color? }` con igual número de datos (`groupedBar`, `multiLine` y 2 series en `dumbbellChart`). |
 | `chartColors` | 1 a 12 colores hex individuales por barra, sector, celda o nodo. |
-| `chartLabels` | 1 a 12 etiquetas cortas (hasta 24 caracteres). |
-| `chartValueLabels` | 1 a 12 textos personalizados (hasta 24 caracteres, ej. `"2 meses"`) que reemplazan la cifra visible sin alterar la escala (`barChart`, `sparkline`, `funnelChart`). |
+| `chartLabels` | 1 a 12 etiquetas (hasta 36 caracteres). |
+| `chartValueLabels` | 1 a 12 textos personalizados (hasta 36 caracteres, ej. `"2 meses"`) que reemplazan la cifra visible sin alterar la escala (`barChart`, `sparkline`, `funnelChart`). |
 | `chartShowValues` | Muestra valores numéricos o porcentajes sobre la gráfica (en `progressRing` muestra el complemento restante). |
 | `chartFormat` | `"number"` (defecto), `"percent"` (agrega `%`) o `"currency"` (agrega `$`). |
 | `chartScale` | `"linear"` (defecto) o `"log"` (`log10(1+x)`, compara órdenes de magnitud incluso con `0`) en `barChart`, `sparkline`, `groupedBar`, `multiLine` y `funnelChart`. |

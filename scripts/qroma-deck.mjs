@@ -9,10 +9,16 @@ import {
   resolveDeckQuality,
   resolvePptxImageFormat,
   resolvePptxTransition,
+  shouldRepackDirectoryDeckOnPartialUpdate,
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
-import { freshOutputDirectory, resolveExistingDirectory, withRenderer } from "./qroma-render.mjs";
+import {
+  freshOutputDirectory,
+  resolveExistingDirectory,
+  withRenderer,
+  writeSeriesComposition,
+} from "./qroma-render.mjs";
 
 /**
  * Comprueba que cada ruta exista, sea un archivo regular y termine en `.qroma`.
@@ -214,4 +220,67 @@ export async function exportDeckFromQromaFiles({
     await Promise.all(tempFiles.map((file) => rm(file, { force: true })));
     throw error;
   }
+}
+
+/**
+ * Compone una serie en PNG y `.qroma` y, cuando se combina `update: true` con un subconjunto
+ * parcial de `slides` y `deckFormat`, re-empaqueta automáticamente el PDF y/o PowerPoint (`.pptx`)
+ * completo leyendo todos los `.qroma` actualizados de la carpeta destino mediante el mismo motor
+ * de `exportDeckFromQromaFiles`.
+ */
+export async function composeSeriesWithDeck(input, options = {}) {
+  const totalSlideCount = input && typeof input === "object" && Array.isArray(input.slides)
+    ? input.slides.length
+    : undefined;
+  const repackFullDirectory = shouldRepackDirectoryDeckOnPartialUpdate({
+    update: Boolean(options.update),
+    deckFormat: options.deckFormat,
+    selectedSlides: options.slides,
+    totalSlideCount,
+  });
+
+  if (!repackFullDirectory) {
+    return writeSeriesComposition(input, options);
+  }
+
+  // Valida las opciones de presentación antes de renderizar láminas para fallar rápido si algo viene mal.
+  parseDeckExportFormats(options.deckFormat);
+  resolveDeckQuality(options.quality);
+  resolvePptxImageFormat(options.pptxImageFormat);
+  resolvePptxTransition(options.transition);
+
+  // Primero actualiza atómicamente los pares `.png` + `.qroma` solicitados sin emitir un deck parcial.
+  const composed = await writeSeriesComposition(input, {
+    ...options,
+    deckFormat: undefined,
+  });
+
+  // Con la carpeta ya actualizada, re-empaqueta el deck completo respetando el orden de la serie.
+  const seriesTitle = input && typeof input === "object" && typeof input.name === "string" && input.name.trim()
+    ? input.name.trim()
+    : undefined;
+  const deck = await exportDeckFromQromaFiles({
+    directory: composed.directory,
+    format: options.deckFormat,
+    title: seriesTitle,
+    quality: options.quality,
+    pptxImageFormat: options.pptxImageFormat,
+    transition: options.transition,
+    order: "auto",
+  });
+
+  return {
+    ...composed,
+    ...(deck.pdf ? { pdf: deck.pdf, pdfLinks: deck.pdfLinks, pdfBytes: deck.pdfBytes } : {}),
+    ...(deck.pptx
+      ? {
+          pptx: deck.pptx,
+          pptxLinks: deck.pptxLinks,
+          pptxBytes: deck.pptxBytes,
+          pptxNotesCount: deck.pptxNotesCount,
+        }
+      : {}),
+    deckSlideCount: deck.count,
+    deckOrderBy: deck.orderBy,
+  };
 }

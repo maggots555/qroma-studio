@@ -176,3 +176,26 @@ export function resolveDeckOutputTitle(
   if (cleanFolder) return cleanFolder.slice(0, 120);
   return "Presentación";
 }
+
+/**
+ * Decide si una composición parcial de serie (`laminas`) con `actualizar: true` y `formato`
+ * debe re-empaquetar el PDF/PPTX completo leyendo todos los `.qroma` de la carpeta destino,
+ * en lugar de generar una presentación incompleta con solo las láminas recién renderizadas.
+ */
+export function shouldRepackDirectoryDeckOnPartialUpdate({
+  update,
+  deckFormat,
+  selectedSlides,
+  totalSlideCount,
+}: {
+  update: boolean;
+  deckFormat?: string;
+  selectedSlides?: readonly number[];
+  totalSlideCount?: number;
+}): boolean {
+  if (!update || !deckFormat) return false;
+  if (!Array.isArray(selectedSlides) || selectedSlides.length === 0) return false;
+  // Si se actualizó un subconjunto menor al total de la serie (o el total no viene en la entrada),
+  // re-empaquetamos toda la carpeta para mantener el PDF/PPTX sincronizado con las demás láminas.
+  return totalSlideCount === undefined || selectedSlides.length < totalSlideCount;
+}

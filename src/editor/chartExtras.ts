@@ -11,8 +11,8 @@ import { parseHexRgb } from "./photoDuotone";
  * lienzo Konva, el inspector, las recetas JSON y el acuerdo de paleta compartan exactamente los mismos datos.
  */
 
-/** Longitud máxima de cada etiqueta corta en `design.chartLabels` para conservar legibilidad en la gráfica. */
-export const chartLabelMaxLength = 24;
+/** Longitud máxima de cada etiqueta en `design.chartLabels` y `chartValueLabels` (holgada para leyendas en español). */
+export const chartLabelMaxLength = 36;
 
 /** Cantidad máxima de elementos permitidos en series, colores y etiquetas de gráficas. */
 export const chartSeriesMaxItems = 12;

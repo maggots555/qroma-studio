@@ -28,12 +28,12 @@ Referencia de propiedades en `design`, estilos especiales y catálogos de formas
 - **Esquinas y relleno interior**:
   - `padding` (`0..400` px en `badge` y rectángulos `plain` sin imagen, descontando `badgeBorderWidth`).
   - `frameCut` (`1..50 %` proporcional al lado corto en fotos, `plain`, `progressBar`, `qrCode` hasta `30 %` y distintivos `plain`).
-  - `cornerRadius` (`0..400` px fijos en rectángulos `plain`, distintivos `plain` sin imagen y fotos `photoRounded`; **para pastillas tipo pill usa `400`, no `999`**; manda sobre `frameCut` y se acota a la mitad del lado más corto).
+  - `cornerRadius` (`0..400` px fijos en rectángulos `plain`, tablas `table`, distintivos `plain` sin imagen y fotos `photoRounded` —**no en `badgeSquare`**; **para pastillas tipo pill usa `400`, no `999`**; manda sobre `frameCut` y se acota a la mitad del lado más corto).
 - **Franja de acento** (tarjetas `plain` sin imagen): `accentBarSide` (`"top" | "left" | "right" | "bottom"`), `accentBarWidth` (`1..32` px, defecto `4`), `accentBarColor` y `accentBarEndColor` (degradado opcional a lo largo del borde, recortado al radio de esquina).
 - **Contorno hecho a mano**: `design.handDrawn: true` en rectángulos `plain` y distintivos `plain`/`badgeSquare` sin imagen (trazo orgánico determinista por capa).
 - **Degradados y fondos aurora**:
   - `gradientFill: true` + `endColor` (+ `middleColor` en `gradientTrio`) + `angle` (grados).
-  - En `background`, `style: "backgroundAurora"` dibuja una malla multicolor orgánica en una sola capa con `color` (base), `middleColor`, `endColor`, `angle` (`0..360°`, defecto `45°`) y `balance` (`10..90 %`, defecto `55 %`).
+  - En `background`, `style: "backgroundAurora"` dibuja una malla multicolor orgánica en una sola capa con `color` (base), `middleColor`, `endColor`, `angle` (`0..360°`, defecto `45°`; gira en sentido horario: `0°` sitúa el foco principal `endColor` abajo-derecha, `45°` abajo, `90°` abajo-izquierda, `180°` arriba-izquierda y `270°` arriba-derecha) y `balance` (`10..90 %`, defecto `55 %`).
 - **Desenfoque y vidrio esmerilado**:
   - `blur` (`0..120` px) en formas gráficas sin imagen (excepto conectores) y fotos —halos ambientales, aurora/mesh o profundidad de campo.
   - `backdropBlur` (`0..60` px) en rectángulos `plain`, globos, formas cerradas rellenas y distintivos `plain`/`badgeSquare` sin imagen —desenfoca al 100 % lo dibujado detrás mientras `opacity` regula el tinte encima (*glassmorphism*).

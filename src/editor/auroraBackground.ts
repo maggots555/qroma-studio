@@ -60,8 +60,14 @@ function mixHex(a: string, b: string, t: number): string {
 
 /**
  * Calcula los 4 halos orgánicos y colores efectivos de una capa `background` con `style: "backgroundAurora"`.
- * Rotar `design.angle` gira toda la constelación alrededor del centro del lienzo y ajustar `design.balance`
- * regula el alcance de cada foco (desde halos definidos hasta una atmósfera envolvente).
+ * Rotar `design.angle` gira toda la constelación en sentido horario alrededor del centro del lienzo:
+ * - `0°`: foco principal (`endColor`, opacidad `0.90`) abajo-derecha y `middleColor` arriba-izquierda.
+ * - `45°` (defecto): `endColor` abajo y `middleColor` arriba.
+ * - `90°`: `endColor` abajo-izquierda y `middleColor` arriba-derecha.
+ * - `180°`: `endColor` arriba-izquierda y `middleColor` abajo-derecha.
+ * - `270°`: `endColor` arriba-derecha y `middleColor` abajo-izquierda.
+ * Ajustar `design.balance` (`10..90 %`) regula el alcance de cada foco (desde halos concentrados hasta
+ * una atmósfera envolvente).
  */
 export function auroraBackgroundGeometry(
   item: Pick<LayerData, "width" | "height" | "color" | "design">,

@@ -45,7 +45,7 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 
 ### 5. Componer y exportar
 - Llama `qroma_componer` con la receta/serie ya corregida (y la misma lista `imagenes` si usaste archivos locales; quedan incrustados en el `.qroma`).
-- Pasa `directorio` para guardar dentro de una carpeta existente (si se omite, crea una subcarpeta en Descargas del sistema). Combina `directorio` + `actualizar: true` (y `laminas: [...]` en series) para sobrescribir en sitio sin crear subcarpetas nuevas.
+- Pasa `directorio` para guardar dentro de una carpeta existente (si se omite, crea una subcarpeta en Descargas del sistema). Combina `directorio` + `actualizar: true` (y `laminas: [...]` en series) para sobrescribir en sitio sin crear subcarpetas nuevas; si además pasas `formato: "pdf" | "pptx" | "ambos"`, re-empaqueta automáticamente la presentación completa con todos los `.qroma` de esa carpeta.
 - Para presentaciones, usa `formato: "pdf" | "pptx" | "ambos"` en `qroma_componer`, o llama **`qroma_presentar`** sobre `directorio` o `archivos` (hasta 100 `.qroma`) para re-empaquetar sin volver a renderizar o unir varias tandas.
 
 ### 6. Revisión visual obligatoria y entrega
@@ -59,7 +59,7 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 - **Bloqueos**: `align`, `distribute` y `transform-layers` fallan si alguna capa está bloqueada. Acomoda primero y bloquea después.
 - **Retoque `clear-light`**: nunca lo uses si `background` es `dark` (dispara `CLEAR_LIGHT_ON_DARK` y borra luces) ni si es `transparent` (ya viene recortado).
 - **Recortes transparentes**: usa `fit: "contain"` (evita `cover` salvo que quieras recortar la figura). `photoZoom: 1` conserva la proporción 1:1 de `opaqueBounds`; el `crop.photoZoom` de la ficha llena la caja sin aire vacío.
-- **Pastillas tipo pill**: usa `design.cornerRadius: 400`, **nunca `999`** (el máximo del esquema es `400` y se acota a la mitad del lado corto).
+- **Pastillas y `cornerRadius`**: usa `design.cornerRadius: 400`, **nunca `999`** (el máximo del esquema es `400` y se acota a la mitad del lado corto). Solo aplica a rectángulos/distintivos `plain` sin imagen, tablas `table` y fotos `photoRounded` (**no en `badgeSquare`** ni en globos).
 - **Conectores**: `connector` va directo en `set.connector` (junto a `style: "connector"`), **no** en `set.design`, y el grosor es `thickness` (px), **no** `strokeWidth`.
 - **Grosor de `ruleLine`**: `design.stroke` es porcentaje (`1..300 %`), **no** píxeles (`100 % = 25 %` del lado corto, mín. `2 px`).
 - **Fondos dentro de `slides[].changes` en series**: cuando una lámina agregue fondos, degradados, `techGrid` o marcas de agua, usa **`after: "Fondo"`** para no tapar encabezados, contadores ni `progressBar` de `shared`.

@@ -1,6 +1,6 @@
 import { arcSettings } from "./arcGeometry";
 import { currentBrandKit } from "./brandKit";
-import { graphicStylePaint, techDesigns } from "./designs";
+import { backgroundDesigns, graphicStylePaint, techDesigns } from "./designs";
 import { diagonalBandStyles, diagonalDesigns } from "./diagonals";
 import { graphics, isGraphicStyle } from "./graphics";
 import { blank, layer, type LayerData } from "./model";
@@ -46,6 +46,10 @@ type StyleSample = ResourceCard & {
 const diagonalNames = new Map<string, string>(diagonalDesigns.map((design) => [design.id, design.name]));
 const diagonalStyles = new Map<string, string>(diagonalBandStyles.map((id) => [id, diagonalNames.get(id) ?? id]));
 const patterns = new Map<string, (typeof techDesigns)[number]>(techDesigns.map((design) => [design.id, design]));
+// Estilos de fondo distintos de `plain` (que ya vive en `graphics` como placa) consultables por `recurso`.
+const backgroundStyles = new Map<string, string>(
+  backgroundDesigns.filter((design) => design.id !== "plain").map((design) => [design.id, design.label]),
+);
 
 /** Encoge una caja para que su lado largo no pase de la miniatura, sin estirar un dibujo chico. */
 function thumbnailBox(width: number, height: number) {
@@ -120,6 +124,20 @@ export async function resourceCard(id: string): Promise<ResourceCard> {
       note: sampleNote,
     };
   }
+  const backgroundLabel = backgroundStyles.get(id);
+  if (backgroundLabel) {
+    const subSchema = designSubSchemaOf(id);
+    return {
+      id,
+      label: backgroundLabel,
+      kind: "style",
+      width: thumbnailSide,
+      height: thumbnailSide,
+      paint: "color",
+      note: [shapeNotes[id], subSchema?.note, sampleNote].filter(Boolean).join(" "),
+      ...(subSchema && { subSchema }),
+    };
+  }
   throw Error(`El recurso «${id}» no está en el catálogo.`);
 }
 
@@ -149,10 +167,27 @@ async function imageThumbnail(card: ResourceCard) {
   return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
 }
 
-/** Dibuja una forma con el mismo lienzo del anuncio, en una caja de una sola capa. */
+/** Dibuja una forma o un estilo de fondo con el mismo lienzo del anuncio, en una caja de una sola capa. */
 async function styleThumbnail(card: StyleSample) {
   const box = previewBox(card.width, card.height);
   const doc = blank("Muestra", box.width, box.height);
+  if (backgroundStyles.has(card.id)) {
+    // Los estilos de fondo se renderizan directamente sobre la capa `background` con tonos contrastados de muestra.
+    doc.layers = [
+      layer("background", card.label, {
+        width: box.width,
+        height: box.height,
+        style: card.id as LayerData["style"],
+        color: "#14181f",
+        design: {
+          middleColor: "#1f2633",
+          endColor: "#38bdf8",
+          ...(card.design ?? {}),
+        },
+      }),
+    ];
+    return blobToBase64(await renderPNG(doc));
+  }
   doc.layers = [
     layer("background", "Fondo de muestra", {
       width: box.width, height: box.height, color: samplePaper, locked: true,

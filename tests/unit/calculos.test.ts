@@ -4790,7 +4790,7 @@ test("mejoras creativas: chartColors/chartLabels/chartShowValues, marcos photoSt
   assert.ok(contract.styles.includes("photoBlob"));
   assert.deepEqual(contract.design.intervals.photoVignette, [0, 1]);
   assert.deepEqual(contract.design.arrays.chartColors, { string: {} });
-  assert.deepEqual(contract.design.arrays.chartLabels, { string: { maxLength: 24 } });
+  assert.deepEqual(contract.design.arrays.chartLabels, { string: { maxLength: 36 } });
   assert.ok(contract.design.booleans.includes("chartShowValues"));
   assert.ok(contract.design.colors.includes("chartLabelColor"));
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { diagnostic, errorMessage, inPhase, traceTool } from "./qroma-diagnostics.mjs";
-import { exportDeckFromQromaFiles } from "./qroma-deck.mjs";
+import { composeSeriesWithDeck, exportDeckFromQromaFiles } from "./qroma-deck.mjs";
 import { inspectLocalImages } from "./qroma-image-inspect.mjs";
 import { readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
@@ -32,7 +32,7 @@ async function main() {
   ]), "Si falta un paquete, ejecuta pnpm install --frozen-lockfile en Qroma.");
   const {
     compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog,
-    readMeasurement, readSeriesMeasurement, writeComposition, writeSeriesComposition,
+    readMeasurement, readSeriesMeasurement, writeComposition,
   } = renderer;
   const server = new McpServer({ name: "qroma", version: serverVersion });
   const pending = new Set();
@@ -177,7 +177,7 @@ async function main() {
       serie: serie.optional(),
       archivo: archivo.optional(),
       laminas: laminas.optional(),
-      formato: z.enum(["pdf", "pptx", "ambos"]).optional().describe("Solo con serie (o archivo de serie): además de PNG y .qroma, exporta la presentación completa en pdf, pptx o ambos."),
+      formato: z.enum(["pdf", "pptx", "ambos"]).optional().describe("Solo con serie (o archivo de serie): además de PNG y .qroma, exporta la presentación completa en pdf, pptx o ambos. Si se combina con directorio + actualizar: true + laminas, re-empaqueta automáticamente la presentación completa con todos los .qroma de la carpeta."),
       calidad: z.number().int().min(60).max(100).optional().describe("Con formato: calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
       imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: z.enum(["none", "fade", "push", "wipe"]).optional().describe("Con formato: transición OOXML opcional en PowerPoint (none, fade, push o wipe)."),
@@ -199,7 +199,7 @@ async function main() {
     }
     const images = await readLocalImages(imagenes);
     if (isSeries) {
-      return result(await writeSeriesComposition(payload, {
+      return result(await composeSeriesWithDeck(payload, {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion,
       }));
