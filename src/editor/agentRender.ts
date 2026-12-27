@@ -38,7 +38,9 @@ import {
 } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
-import { expandSeriesRecipe, formatAggregatedSeriesErrors, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesWantsStripPreview } from "./seriesComposition";
+import { expandSeriesRecipe, formatAggregatedSeriesErrors, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesSharedLayerNames, seriesWantsStripPreview } from "./seriesComposition";
+import { photoSeriesToneWarnings } from "./photoSeriesTone";
+import { groupSharedPaletteWarnings } from "./seriesPaletteSummary";
 export { compositionCatalog } from "./agentComposition";
 export { compareArchives } from "./agentComparison";
 export { inspectAgentImages } from "./agentImageInspect";
@@ -411,12 +413,13 @@ export async function measureSeries(
   // Calcula las uniones y extensiones de paleta desde la serie completa para que `laminas: [n]` las respete.
   const panoramicPalettes = resolveSeriesPanoramicPalettes(input);
   const slideExtendedColors = resolveSeriesSlideExtendedColors(input);
+  const sharedLayerNames = seriesSharedLayerNames(input);
   const stripPreview = seriesWantsStripPreview(input);
   // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
   const localIds = await stageAgentImages(imageSources, archive);
-  const slides = [], sheetEntries: SeriesContactEntry[] = [], composeErrors: string[] = [];
+  const sheetEntries: SeriesContactEntry[] = [], composeErrors: string[] = [];
   // Compone y valida todas las láminas antes de medir o renderizar vistas previas para no desperdiciar PNG si otra lámina falla.
   const composedDocs: Array<{ item: (typeof expanded)[number]; doc: TemplateDocument }> = [];
   for (const item of expanded) {
@@ -427,25 +430,45 @@ export async function measureSeries(
     }
   }
   if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
-  let totalWarnings = 0, totalIssues = 0, totalInfo = 0, slideWidth = 1080, slideHeight = 1080;
+  let slideWidth = 1080, slideHeight = 1080;
+  const measuredSlides: Array<{
+    item: (typeof expanded)[number];
+    doc: TemplateDocument;
+    report: Awaited<ReturnType<typeof measureDocument>>;
+    warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
+  }> = [];
   for (const { item, doc } of composedDocs) {
     slideWidth = doc.width; slideHeight = doc.height;
-    let report: Awaited<ReturnType<typeof measureDocument>>;
-    let warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
     try {
-      report = await measureDocument(doc, originalLayerIds, {
+      const report = await measureDocument(doc, originalLayerIds, {
         layerPaletteOverrides: panoramicPalettes.get(item.index),
         extendedColors: slideExtendedColors.get(item.index),
       });
-      warnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
+      const rawWarnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
+      const warnings = noPalette ? filterPaletteWarnings(rawWarnings) : rawWarnings;
+      measuredSlides.push({ item, doc, report, warnings });
     } catch (error) {
       composeErrors.push(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
-      continue;
     }
-    const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
+  }
+  if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
+  // Agrupa los avisos repetidos de paleta originados en capas `shared` y detecta fotos fuera de tono en la serie.
+  const grouped = groupSharedPaletteWarnings(
+    measuredSlides.map((entry) => ({ index: entry.item.index + 1, warnings: entry.warnings })),
+    sharedLayerNames,
+  );
+  const toneWarnings = photoSeriesToneWarnings(
+    measuredSlides.map((entry) => ({ index: entry.item.index + 1, doc: entry.doc, layers: entry.report.layers })),
+  );
+  const sharedWarnings = [...grouped.sharedWarnings, ...toneWarnings];
+  const slides = [];
+  let totalWarnings = sharedWarnings.length, totalIssues = 0, totalInfo = sharedWarnings.length;
+  for (let pos = 0; pos < measuredSlides.length; pos += 1) {
+    const { item, doc, report } = measuredSlides[pos];
+    const visibleWarnings = grouped.slides[pos].warnings;
     const counts = countWarningsBySeverity(visibleWarnings);
     totalWarnings += counts.total; totalIssues += counts.issueCount; totalInfo += counts.infoCount;
-    if (includePreview && !composeErrors.length) {
+    if (includePreview) {
       sheetEntries.push({
         label: `${String(item.index + 1).padStart(2, "0")} · ${doc.name}`,
         preview: await previewOf(await renderPNG(doc)),
@@ -463,7 +486,6 @@ export async function measureSeries(
       ...formatted,
     });
   }
-  if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
   const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
@@ -478,6 +500,7 @@ export async function measureSeries(
     totalWarnings,
     totalIssues,
     totalInfo,
+    ...(sharedWarnings.length ? { sharedWarnings } : {}),
     ...(speakingTime.words > 0 ? { speakingTime } : {}),
     slides,
     ...(preview ? { preview } : {}),

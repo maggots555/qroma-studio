@@ -22,6 +22,7 @@ const paletteSummaryNote = `${paletteColorLimits.min}–${paletteColorLimits.max
 // Formas cuyo nombre ya describe su función; sus notas detalladas siguen disponibles en `recurso` y modo completo.
 const selfExplanatoryCompactNotes = new Set([
   "frame", "ovalFrame", "photoCorners", "spotlight", "speedLines", "polaroidFrame", "progressBar", "ratingStars", "blobWave",
+  "handHeart", "handUnderline", "waxSeal", "washiTape",
 ]);
 
 type CatalogStyleEntry = {

@@ -1,8 +1,9 @@
 import { BrandColorChoices } from "./BrandColorChoices";
 import type { LayerData, PaletteAgreement } from "./model";
+import { isDecorativePhotoFrame } from "./photoDecorativeFrames";
 import {
   acceptsPhotoFramePaper,
-  defaultPhotoFramePaperColor,
+  defaultColorForPhotoFrame,
   photoFramePaperColor,
 } from "./photoFramePaper";
 
@@ -23,7 +24,8 @@ export function PhotoFramePaperField({
   if (!acceptsPhotoFramePaper(item)) return null;
   const current = photoFramePaperColor(item);
   const enabled = current !== null;
-  const pickerValue = current ?? defaultPhotoFramePaperColor;
+  const decorative = isDecorativePhotoFrame(item.style);
+  const pickerValue = current ?? defaultColorForPhotoFrame(item.style);
 
   return (
     <>
@@ -40,15 +42,15 @@ export function PhotoFramePaperField({
             change({ design: Object.keys(rest).length ? rest : undefined });
           }}
         />
-        Fondo de papel del marco
+        {decorative ? "Color personalizado del marco" : "Fondo de papel del marco"}
       </label>
       {enabled && (
         <>
           <label className="color-line">
-            Color del papel
+            {decorative ? "Color del marco" : "Color del papel"}
             <input
               type="color"
-              aria-label="Color del papel"
+              aria-label={decorative ? "Color del marco" : "Color del papel"}
               value={pickerValue}
               onChange={(event) => change({ design: { ...item.design, trackColor: event.target.value } })}
             />

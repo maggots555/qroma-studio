@@ -180,9 +180,17 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     const { qrDotStyle: _qd, qrLogoAssetId: _qa, qrLogoSize: _qs, qrLogoShape: _qh, qrLogoFit: _qf, ...rest } = { ...item.design, ...design };
     design = rest;
   }
-  // Al cambiar de textRing a otro estilo de texto o capa, limpia textRingUprightBottom para mantener válido el documento.
-  if (item.design?.textRingUprightBottom !== undefined && patch.design?.textRingUprightBottom === undefined && !isTextRing(target)) {
-    const { textRingUprightBottom: _ring, ...rest } = { ...item.design, ...design };
+  // Al cambiar de textRing a otro estilo de texto o capa, limpia sus campos exclusivos para mantener válido el documento.
+  if (
+    (item.design?.textRingUprightBottom !== undefined
+      || item.design?.textRingShape !== undefined
+      || item.design?.textRingRepeat !== undefined)
+    && patch.design?.textRingUprightBottom === undefined
+    && patch.design?.textRingShape === undefined
+    && patch.design?.textRingRepeat === undefined
+    && !isTextRing(target)
+  ) {
+    const { textRingUprightBottom: _r1, textRingShape: _r2, textRingRepeat: _r3, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   // Al cambiar entre tipos de gráfica paramétrica, limpia campos exclusivos del tipo anterior.

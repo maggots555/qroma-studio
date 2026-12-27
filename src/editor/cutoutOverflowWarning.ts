@@ -2,24 +2,33 @@ import { estimateFitFontSize } from "./bubbleTextEdgeWarning";
 import { cutoutContentSpecOf } from "./cutoutContentBox";
 import type { Bounds } from "./layerLayout";
 import type { LayerData, TemplateDocument } from "./model";
+import { hasShapeContentBox } from "./shapeContentBox";
 import { boxOverlapSize } from "./textCoverageWarning";
 
 /**
- * Detector puro de desbordamiento sobre recortes de collage con superficie escribible
+ * Detector puro de desbordamiento sobre superficies escribibles con `contentBox`
  * (`CUTOUT_CONTENT_OVERFLOW`, `severity: "info"`).
  *
- * Reutiliza las cajas seguras medidas píxel a píxel en `cutoutContentBox.ts` (`studio-nota-adhesiva`,
- * `studio-hoja-papel-cuadriculado`, `studio-papel-rasgado`, `studio-garabato-alto-letrero`,
- * `studio-garabato-monito-plan` y `studio-sello-lacre`) para avisar cuando un texto, distintivo o
- * gráfico compacto colocado *encima* del recorte invade su borde irregular o rasgado.
+ * Reutiliza las cajas seguras medidas en `cutoutContentBox.ts` (recortes de collage como
+ * `studio-nota-adhesiva`, `studio-hoja-papel-cuadriculado`, `studio-papel-rasgado`, etc.) y en
+ * `shapeContentBox.ts` (formas vectoriales contenedor como `waxSeal`, `washiTape`, `ticket`,
+ * `ribbon`, `circle`, `handCircle`, `arch`, `blobSoft`, etc.) para avisar cuando un texto,
+ * distintivo o gráfico compacto colocado *encima* rebasa su borde útil.
  */
 
 // Mínimo desbordamiento en píxeles para reportar un roce real (evita ruido por redondeos de 1–2 px).
 const minOverflowPx = 3;
-// Fracción mínima del área de la capa contenida dentro del recorte para considerarla puesta intencionalmente encima.
+// Fracción mínima del área de la capa contenida dentro del contenedor para considerarla puesta intencionalmente encima.
 const minInsideCutoutAreaRatio = 0.5;
+// Opacidad mínima de una forma vectorial para tratarla como contenedor sólido (evita marcas de agua tenues).
+const minGraphicContainerOpacity = 0.25;
+// Difuminado máximo (en píxeles) para considerar una forma como contenedor rígido; arriba de eso es un halo ambiental.
+const maxGraphicContainerBlurPx = 16;
+// Descarta formas gigantes (>= 75 % del lienzo) que actúan como fondo general y no como sello o etiqueta.
+const maxGraphicContainerCanvasRatio = 0.75;
 // Excluye marcos cuya contentBox es una ventana transparente para fotos en lugar de una superficie de papel/sello.
 const excludedCutoutIds = new Set(["studio-marco-instantaneo"]);
+const excludedGraphicContainerStyles = new Set(["polaroidFrame"]);
 
 /** Vista mínima de una capa ya medida para auditar desbordamientos sobre recortes de collage. */
 export type MeasuredCutoutLayer = {
@@ -64,20 +73,45 @@ function roundBox(box: Bounds): Bounds {
 }
 
 /**
+ * Determina si una capa actúa como contenedor escribible auditable (recorte de collage o forma vectorial
+ * con `contentBox`), excluyendo ventanas de fotos, marcas de agua casi transparentes y fondos gigantes.
+ */
+function isAuditableContainer(
+  layerDoc: LayerData,
+  measured: MeasuredCutoutLayer,
+  canvasArea: number | null,
+): boolean {
+  if (!layerDoc.visible || layerDoc.opacity <= 0 || !measured.contentBox) return false;
+  if (layerDoc.kind === "photo") {
+    return Boolean(layerDoc.assetId && !excludedCutoutIds.has(layerDoc.assetId) && cutoutContentSpecOf(layerDoc.assetId));
+  }
+  if (layerDoc.kind === "graphic") {
+    if (!hasShapeContentBox(layerDoc) || excludedGraphicContainerStyles.has(layerDoc.style)) return false;
+    if (layerDoc.opacity < minGraphicContainerOpacity) return false;
+    // Un halo o nube fuertemente difuminada (`design.blur >= 16`) funciona como atmósfera de fondo, no como borde de texto.
+    if ((layerDoc.design?.blur ?? 0) >= maxGraphicContainerBlurPx) return false;
+    if (canvasArea !== null && measured.bounds.width * measured.bounds.height >= canvasArea * maxGraphicContainerCanvasRatio) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
  * Detecta capas de texto, distintivo o gráfico compacto dibujadas delante de un recorte de collage
- * con `contentBox` definido cuyo bloque visible se sale más de `3 px` de la superficie útil.
+ * o una forma vectorial contenedor con `contentBox` cuyo bloque visible se sale más de `3 px` de la superficie útil.
  */
 export function cutoutContentOverflowWarnings(
-  doc: Pick<TemplateDocument, "layers">,
+  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "width" | "height">>,
   measuredLayers: readonly MeasuredCutoutLayer[],
 ): CutoutContentOverflowWarning[] {
   const warnings: CutoutContentOverflowWarning[] = [];
+  const canvasArea = doc.width && doc.height ? Math.max(1, doc.width * doc.height) : null;
 
   for (const cutout of measuredLayers) {
     const cutoutDoc = doc.layers[cutout.index];
-    if (!cutoutDoc || !cutoutDoc.visible || cutoutDoc.opacity <= 0 || cutoutDoc.kind !== "photo") continue;
-    if (!cutoutDoc.assetId || excludedCutoutIds.has(cutoutDoc.assetId)) continue;
-    if (!cutoutContentSpecOf(cutoutDoc.assetId) || !cutout.contentBox) continue;
+    if (!cutoutDoc || !isAuditableContainer(cutoutDoc, cutout, canvasArea) || !cutout.contentBox) continue;
 
     const safeBox = cutout.contentBox;
     const outerBox = cutout.opaqueBounds ?? cutout.bounds;

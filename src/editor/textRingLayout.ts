@@ -4,7 +4,14 @@ import type { Bounds } from "./layerLayout";
 import type { LayerData } from "./model";
 import type { CurvedGlyph, CurvedLine, CurvedTextLayout, CurvedWord } from "./curvedTextLayout";
 import { curvePointAtAngle, rotatedGlyphBounds, unionBounds } from "./textCurve";
-import { isTextRingUprightBottom, textRingStartAngle } from "./textRing";
+import { isTextRingRepeat, isTextRingUprightBottom, textRingShapeOf, textRingStartAngle } from "./textRing";
+import {
+  buildRingArcTable,
+  computeRingRepeatCount,
+  endsWithRingSeparator,
+  ringDistanceAtAngle,
+  sampleRingPath,
+} from "./textRingEllipse";
 import { canvasFontSpec } from "./typography";
 import { resolveWordStyles, type WordUnderlineStyle } from "./wordStyles";
 
@@ -74,6 +81,9 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
   const leading = item.design?.leading ?? defaultLineHeight;
   const startAngleRad = (textRingStartAngle(item.design) * Math.PI) / 180;
   const uprightBottom = isTextRingUprightBottom(item.design);
+  const ringShape = textRingShapeOf(item.design);
+  const isEllipse = ringShape === "ellipse";
+  const autoRepeat = isTextRingRepeat(item.design);
   const runs = ringRuns(item);
   const largest = runs.reduce((size, run) => Math.max(size, run.requestedSize), item.fontSize);
   ringMeasuring ??= document.createElement("canvas").getContext("2d")!;
@@ -86,7 +96,7 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
   const minSide = Math.max(4, Math.min(item.width, item.height));
   const halfSide = minSide / 2;
 
-  /** Distribuye las palabras alrededor de los 360° a una escala de fuente dada (`0..1`). */
+  /** Distribuye las palabras alrededor de los 360° (circular o elíptico) a una escala de fuente dada (`0..1`). */
   function arrange(scale: number) {
     const memo = new Map<string, GlyphMetric>();
     /** Mide cada carácter una sola vez por intento. */
@@ -110,62 +120,150 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
         kind: "word";
         run: RingRun;
         fontSize: number;
+        /** Índice de copia en `textRingRepeat` (`-1` para separadores fijos como `•` o `★`). */
+        repGroup?: number;
         chars: Array<{ char: string; advance: number; ascent: number; descent: number }>;
       };
 
-    const pieces: MeasuredPiece[] = [];
+    /** Convierte una lista de corridas `RingRun` en piezas medidas y acumula métricas de altura y longitud. */
     let maxFontSize = item.fontSize * scale;
     let maxAscent = maxFontSize * 0.78;
     let maxDescent = maxFontSize * 0.22;
-    let charCount = 0;
-    let spaceCount = 0;
-    let naturalLength = 0;
 
-    // Quita espacios sueltos al principio o final; el espacio de cierre se añade una sola vez al cerrar el anillo.
+    const measureRunList = (list: readonly RingRun[]) => {
+      const measured: MeasuredPiece[] = [];
+      let length = 0;
+      let chars = 0;
+      let spaces = 0;
+      for (const run of list) {
+        const fontSize = run.requestedSize * scale;
+        const extraTracking = fontSize * tracking;
+        if (run.index < 0) {
+          const spaceW = Math.max(1, measureGlyph(" ", run.bold, run.italic, fontSize).width + extraTracking);
+          measured.push({ kind: "space", advance: spaceW });
+          length += spaceW;
+          spaces += 1;
+          continue;
+        }
+        const glyphList = Array.from(run.text).map((char) => {
+          const metric = measureGlyph(char, run.bold, run.italic, fontSize);
+          maxFontSize = Math.max(maxFontSize, fontSize);
+          maxAscent = Math.max(maxAscent, metric.ascent);
+          maxDescent = Math.max(maxDescent, metric.descent);
+          chars += 1;
+          const advance = metric.width + extraTracking;
+          length += advance;
+          return { char, advance, ascent: metric.ascent, descent: metric.descent };
+        });
+        measured.push({ kind: "word", run, fontSize, chars: glyphList });
+      }
+      return { measured, length, chars, spaces };
+    };
+
+    // Quita espacios sueltos al principio o final; el espacio de cierre se añade una sola vez por vuelta.
     const trimmedRuns = runs.slice();
     while (trimmedRuns.length && trimmedRuns[0].index < 0) trimmedRuns.shift();
     while (trimmedRuns.length && trimmedRuns[trimmedRuns.length - 1].index < 0) trimmedRuns.pop();
 
-    for (const run of trimmedRuns) {
-      const fontSize = run.requestedSize * scale;
-      const extraTracking = fontSize * tracking;
-      if (run.index < 0) {
-        const spaceW = measureGlyph(" ", run.bold, run.italic, fontSize).width + extraTracking;
-        pieces.push({ kind: "space", advance: Math.max(1, spaceW) });
-        naturalLength += Math.max(1, spaceW);
-        spaceCount += 1;
-        continue;
-      }
-      const chars = Array.from(run.text).map((char) => {
-        const metric = measureGlyph(char, run.bold, run.italic, fontSize);
-        maxFontSize = Math.max(maxFontSize, fontSize);
-        maxAscent = Math.max(maxAscent, metric.ascent);
-        maxDescent = Math.max(maxDescent, metric.descent);
-        charCount += 1;
-        const advance = metric.width + extraTracking;
-        naturalLength += advance;
-        return { char, advance, ascent: metric.ascent, descent: metric.descent };
-      });
-      pieces.push({ kind: "word", run, fontSize, chars });
-    }
-
-    // Espacio de cierre entre la última y la primera palabra del anillo para que nunca se peguen al dar la vuelta.
+    const baseMeasured = measureRunList(trimmedRuns);
     const baseFont = item.fontSize * scale;
-    const closingSpace = pieces.length > 0
-      ? Math.max(1, measureGlyph(" ", item.bold, item.italic ?? false, baseFont).width + baseFont * tracking)
-      : 0;
-    if (pieces.length > 0) {
-      naturalLength += closingSpace;
+    const baseSpaceW = Math.max(1, measureGlyph(" ", item.bold, item.italic ?? false, baseFont).width + baseFont * tracking);
+
+    // Define el contorno exacto (círculo inscrito en el lado corto o elipse adaptada a width × height).
+    const baselineRadius = Math.max(4, halfSide - maxAscent - 2);
+    const rx = Math.max(4, item.width / 2 - maxAscent - 2);
+    const ry = Math.max(4, item.height / 2 - maxAscent - 2);
+    const arcTable = isEllipse ? buildRingArcTable(cx, cy, rx, ry) : null;
+    const circumference = arcTable ? arcTable.perimeter : 2 * Math.PI * baselineRadius;
+    const radiusTooTight = (arcTable ? Math.min(rx, ry) : baselineRadius) < maxFontSize * 0.9;
+
+    // En modo `textRingRepeat`, repite la frase automáticamente hasta llenar el perímetro con separador armónico.
+    let pieces: MeasuredPiece[] = baseMeasured.measured;
+    let charCount = baseMeasured.chars;
+    let spaceCount = baseMeasured.spaces;
+    let naturalLength = baseMeasured.length;
+    let lineText = trimmedRuns.map((run) => run.text).join("");
+
+    if (autoRepeat && trimmedRuns.length > 0) {
+      const hasTrailingSep = endsWithRingSeparator(lineText);
+      const sepGap = Math.max(baseSpaceW * 1.4, maxFontSize * 0.65);
+      const bulletMetric = hasTrailingSep ? null : measureGlyph("•", item.bold, false, baseFont);
+      const bulletAdvance = bulletMetric ? bulletMetric.width + baseFont * tracking : 0;
+      const unitSpan = baseMeasured.length + (hasTrailingSep ? 0 : sepGap + bulletAdvance);
+      const repeatCount = computeRingRepeatCount(circumference * 0.96, unitSpan, sepGap);
+      if (repeatCount > 1) {
+        const expandedPieces: MeasuredPiece[] = [];
+        const expandedTexts: string[] = [];
+        let nextWordIndex = 0;
+        let totalLen = 0;
+        let totalChars = 0;
+        let totalSpaces = 0;
+        for (let rep = 0; rep < repeatCount; rep += 1) {
+          const isSepText = (text: string) => !/[\p{L}\p{N}]/u.test(text);
+          for (const piece of baseMeasured.measured) {
+            if (piece.kind === "space") {
+              expandedPieces.push({ kind: "space", advance: piece.advance });
+              totalLen += piece.advance;
+              totalSpaces += 1;
+            } else {
+              // Asigna un índice único secuencial por copia y conserva `repGroup` para no partir frases en el ecuador.
+              expandedPieces.push({
+                kind: "word",
+                run: { ...piece.run, index: nextWordIndex++ },
+                fontSize: piece.fontSize,
+                repGroup: isSepText(piece.run.text) ? -1 : rep,
+                chars: piece.chars,
+              });
+              totalLen += piece.chars.reduce((sum, g) => sum + g.advance, 0);
+              totalChars += piece.chars.length;
+            }
+          }
+          expandedTexts.push(lineText);
+          if (!hasTrailingSep && bulletMetric) {
+            expandedPieces.push({ kind: "space", advance: sepGap });
+            totalLen += sepGap;
+            totalSpaces += 1;
+            const sepAdvance = Math.max(1, bulletAdvance);
+            expandedPieces.push({
+              kind: "word",
+              run: {
+                text: "•",
+                index: nextWordIndex++,
+                ink: item.ink,
+                bold: item.bold,
+                italic: false,
+                requestedSize: item.fontSize,
+              },
+              fontSize: baseFont,
+              repGroup: -1,
+              chars: [{ char: "•", advance: sepAdvance, ascent: bulletMetric.ascent, descent: bulletMetric.descent }],
+            });
+            totalLen += sepAdvance;
+            totalChars += 1;
+            expandedTexts.push("•");
+          }
+          expandedPieces.push({ kind: "space", advance: sepGap });
+          totalLen += sepGap;
+          totalSpaces += 1;
+        }
+        pieces = expandedPieces;
+        charCount = totalChars;
+        spaceCount = totalSpaces;
+        naturalLength = totalLen;
+        lineText = expandedTexts.join(" ");
+      } else if (pieces.length > 0) {
+        naturalLength += baseSpaceW;
+        spaceCount += 1;
+      }
+    } else if (pieces.length > 0) {
+      // Espacio de cierre entre la última y la primera palabra del anillo para que nunca se peguen al dar la vuelta.
+      naturalLength += baseSpaceW;
       spaceCount += 1;
     }
 
-    // El radio de línea base deja espacio exterior exactamente para `maxAscent` + 2 px de respiro dentro de la caja.
-    const baselineRadius = Math.max(4, halfSide - maxAscent - 2);
-    const circumference = 2 * Math.PI * baselineRadius;
-    const radiusTooTight = baselineRadius < maxFontSize * 0.9;
     const collides = radiusTooTight || naturalLength > circumference * 0.96;
 
-    // Distribuye el sobrante de circunferencia de manera armónica: primero un ligero tracking uniforme y luego en espacios.
+    // Distribuye el sobrante de perímetro de manera armónica: primero un ligero tracking uniforme y luego en espacios.
     const spare = Math.max(0, circumference - naturalLength);
     let extraPerChar = 0;
     let extraPerSpace = 0;
@@ -181,10 +279,13 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
       }
     }
 
-    // Coloca el punto inicial en `startAngleRad` (0° arriba al centro, avanzando en sentido horario).
-    let cursorPhi = startAngleRad;
+    // Avanza en distancia real (`cursorDist`) a lo largo del perímetro para que círculo y elipse sean uniformes.
+    const startDist = arcTable ? ringDistanceAtAngle(arcTable, startAngleRad) : startAngleRad * baselineRadius;
+    let cursorDist = startDist;
     type PlacedSlot = {
       piece: Extract<MeasuredPiece, { kind: "word" }>;
+      startDist: number;
+      endDist: number;
       startPhi: number;
       endPhi: number;
       spanLength: number;
@@ -192,93 +293,131 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
     };
     const placedSlots: PlacedSlot[] = [];
 
+    const angleAtDist = (dist: number) =>
+      arcTable ? sampleRingPath(arcTable, dist).angle : dist / baselineRadius;
+
     for (const piece of pieces) {
       if (piece.kind === "space") {
-        cursorPhi += (piece.advance + extraPerSpace) / baselineRadius;
+        cursorDist += piece.advance + extraPerSpace;
         continue;
       }
-      const wordStartPhi = cursorPhi;
+      const wordStartDist = cursorDist;
       let spanLength = 0;
       for (const glyph of piece.chars) {
         const stepAdvance = glyph.advance + extraPerChar;
         spanLength += stepAdvance;
-        cursorPhi += stepAdvance / baselineRadius;
+        cursorDist += stepAdvance;
       }
-      const wordEndPhi = cursorPhi;
-      const wordMidPhi = (wordStartPhi + wordEndPhi) / 2;
+      const wordEndDist = cursorDist;
+      const midDist = (wordStartDist + wordEndDist) / 2;
+      const wordMidPhi = angleAtDist(midDist);
       // Las palabras cuyo centro cae en la mitad inferior (cos < -0.08, aprox. 95°..265°) se orientan derechas si se activó uprightBottom.
       const isBottom = uprightBottom && Math.cos(wordMidPhi) < -0.08;
-      placedSlots.push({ piece, startPhi: wordStartPhi, endPhi: wordEndPhi, spanLength, isBottom });
+      placedSlots.push({
+        piece,
+        startDist: wordStartDist,
+        endDist: wordEndDist,
+        startPhi: angleAtDist(wordStartDist),
+        endPhi: angleAtDist(wordEndDist),
+        spanLength,
+        isBottom,
+      });
     }
 
-    // Cuando un bloque contiguo de palabras queda en la mitad inferior con lectura derecha,
-    // reordena sus ranuras de izquierda a derecha dentro del mismo tramo angular para que la frase no se lea al revés.
-    // Los separadores simbólicos (p. ej. •, ★, ·) en los extremos de la corrida se dejan fijos para no juntarlos con otro separador.
+    // Cuando un bloque queda en la mitad inferior con lectura derecha, reordena sus ranuras de
+    // izquierda a derecha dentro del mismo tramo de perímetro. En `textRingRepeat`, decide e invierte
+    // cada frase repetida completa (`repGroup`) para no partir copias ni duplicar palabras en el ecuador.
     if (uprightBottom) {
       const isSeparatorToken = (text: string) => !/[\p{L}\p{N}]/u.test(text);
-      let i = 0;
-      while (i < placedSlots.length) {
-        if (!placedSlots[i].isBottom) {
-          i += 1;
-          continue;
+      const reorderSlotRun = (runSlots: PlacedSlot[]) => {
+        if (runSlots.length < 2) return;
+        const totalRunStart = runSlots[0].startDist;
+        const totalRunEnd = runSlots[runSlots.length - 1].endDist;
+        const totalWordsDist = runSlots.reduce((sum, s) => sum + (s.endDist - s.startDist), 0);
+        const gapDist = Math.max(0, (totalRunEnd - totalRunStart - totalWordsDist) / (runSlots.length - 1));
+        let distCursor = totalRunEnd;
+        for (let k = 0; k < runSlots.length; k += 1) {
+          const slot = runSlots[k];
+          const spanDist = slot.endDist - slot.startDist;
+          slot.endDist = distCursor;
+          slot.startDist = distCursor - spanDist;
+          slot.startPhi = angleAtDist(slot.startDist);
+          slot.endPhi = angleAtDist(slot.endDist);
+          distCursor = slot.startDist - gapDist;
         }
-        let j = i;
-        while (j + 1 < placedSlots.length && placedSlots[j + 1].isBottom) j += 1;
-        let startIdx = i;
-        let endIdx = j;
-        while (startIdx < endIdx && isSeparatorToken(placedSlots[startIdx].piece.run.text)) startIdx += 1;
-        while (endIdx > startIdx && isSeparatorToken(placedSlots[endIdx].piece.run.text)) endIdx -= 1;
-        if (endIdx > startIdx) {
-          const runSlots = placedSlots.slice(startIdx, endIdx + 1);
-          const totalRunStart = runSlots[0].startPhi;
-          const totalRunEnd = runSlots[runSlots.length - 1].endPhi;
-          const totalWordsRad = runSlots.reduce((sum, s) => sum + (s.endPhi - s.startPhi), 0);
-          const gapRad = Math.max(0, (totalRunEnd - totalRunStart - totalWordsRad) / (runSlots.length - 1));
-          // El primer slot en sentido horario está más a la derecha en la mitad inferior; al invertir
-          // sus posiciones angulares, la primera palabra queda a la izquierda y se lee naturalmente.
-          let phiCursor = totalRunEnd;
-          for (let k = 0; k < runSlots.length; k += 1) {
-            const slot = runSlots[k];
-            const widthRad = slot.endPhi - slot.startPhi;
-            slot.endPhi = phiCursor;
-            slot.startPhi = phiCursor - widthRad;
-            phiCursor = slot.startPhi - gapRad;
+      };
+
+      const hasRepGroups = placedSlots.some((s) => s.piece.repGroup !== undefined && s.piece.repGroup >= 0);
+      if (hasRepGroups) {
+        const groups = new Map<number, PlacedSlot[]>();
+        for (const slot of placedSlots) {
+          const gid = slot.piece.repGroup ?? -1;
+          if (gid < 0) {
+            slot.isBottom = false;
+            continue;
           }
+          const bucket = groups.get(gid);
+          if (bucket) bucket.push(slot);
+          else groups.set(gid, [slot]);
         }
-        i = j + 1;
+        for (const groupSlots of groups.values()) {
+          const midGroupDist = (groupSlots[0].startDist + groupSlots[groupSlots.length - 1].endDist) / 2;
+          const groupIsBottom = Math.cos(angleAtDist(midGroupDist)) < -0.08;
+          for (const slot of groupSlots) slot.isBottom = groupIsBottom;
+          if (groupIsBottom) reorderSlotRun(groupSlots);
+        }
+      } else {
+        let i = 0;
+        while (i < placedSlots.length) {
+          if (!placedSlots[i].isBottom) {
+            i += 1;
+            continue;
+          }
+          let j = i;
+          while (j + 1 < placedSlots.length && placedSlots[j + 1].isBottom) j += 1;
+          let startIdx = i;
+          let endIdx = j;
+          while (startIdx < endIdx && isSeparatorToken(placedSlots[startIdx].piece.run.text)) startIdx += 1;
+          while (endIdx > startIdx && isSeparatorToken(placedSlots[endIdx].piece.run.text)) endIdx -= 1;
+          if (endIdx > startIdx) reorderSlotRun(placedSlots.slice(startIdx, endIdx + 1));
+          i = j + 1;
+        }
       }
     }
 
     const glyphs: CurvedGlyph[] = [];
     const words: CurvedWord[] = [];
     const allGlyphBoxes: Bounds[] = [];
-    // Radio medio de las letras superiores para alinear visualmente la mitad inferior derecha al mismo anillo.
-    const bandCenterRadius = baselineRadius + (maxAscent - maxDescent) / 2;
+    const bandMidOffset = (maxAscent - maxDescent) / 2;
+    const bandCenterRadius = baselineRadius + bandMidOffset;
 
     for (const slot of placedSlots) {
-      const { piece, startPhi: wordStartPhi, endPhi: wordEndPhi, isBottom } = slot;
+      const { piece, startDist: wordStartDist, endDist: wordEndDist, startPhi: wordStartPhi, endPhi: wordEndPhi, isBottom } = slot;
       const wordBoxes: Bounds[] = [];
       const samplePoints: Array<{ x: number; y: number }> = [];
       let wordAscent = 0;
       let wordDescent = 0;
-      // En modo normal avanza de startPhi → endPhi (horario); en mitad inferior derecha avanza de endPhi → startPhi (izquierda a derecha).
-      let phi = isBottom ? wordEndPhi : wordStartPhi;
+      let dist = isBottom ? wordEndDist : wordStartDist;
 
       for (const glyph of piece.chars) {
         const stepAdvance = glyph.advance + extraPerChar;
-        const deltaPhi = stepAdvance / baselineRadius;
-        const midPhi = isBottom ? phi - deltaPhi / 2 : phi + deltaPhi / 2;
-        const pos = isBottom
-          // Desplaza la línea base hacia afuera en la mitad inferior para centrar la letra en el mismo círculo medio.
+        const midDist = isBottom ? dist - stepAdvance / 2 : dist + stepAdvance / 2;
+        const pos = arcTable
           ? (() => {
+            const outerOffset = isBottom ? bandMidOffset + (glyph.ascent - glyph.descent) / 2 : 0;
+            const pt = sampleRingPath(arcTable, midDist, outerOffset);
+            return { x: pt.x, y: pt.y, rotation: isBottom ? pt.rotation - Math.PI : pt.rotation };
+          })()
+          : (() => {
+            const midPhi = midDist / baselineRadius;
+            if (!isBottom) return curvePointAtAngle(cx, cy, baselineRadius, midPhi, true);
             const outerR = bandCenterRadius + (glyph.ascent - glyph.descent) / 2;
             return {
               x: cx + outerR * Math.sin(midPhi),
               y: cy - outerR * Math.cos(midPhi),
               rotation: midPhi - Math.PI,
             };
-          })()
-          : curvePointAtAngle(cx, cy, baselineRadius, midPhi, true);
+          })();
         const box = rotatedGlyphBounds(pos.x, pos.y, glyph.advance, glyph.ascent, glyph.descent, pos.rotation);
         wordBoxes.push(box);
         allGlyphBoxes.push(box);
@@ -304,7 +443,7 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
           fontSize: piece.fontSize,
           ...(piece.run.shadowColor && { shadowColor: piece.run.shadowColor }),
         });
-        phi = isBottom ? phi - deltaPhi : phi + deltaPhi;
+        dist = isBottom ? dist - stepAdvance : dist + stepAdvance;
       }
 
       const midShift = (wordAscent - wordDescent) / 2;
@@ -339,9 +478,9 @@ export function layoutTextRing(item: LayerData, fitToBox = true): CurvedTextLayo
 
     const bounds = allGlyphBoxes.length ? unionBounds(allGlyphBoxes) : { x: cx, y: cy, width: 0, height: 0 };
     const line: CurvedLine = {
-      text: trimmedRuns.map((run) => run.text).join(""),
+      text: lineText,
       width: naturalLength,
-      radius: baselineRadius,
+      radius: arcTable ? (rx + ry) / 2 : baselineRadius,
       centerX: cx,
       centerY: cy,
       bounds,

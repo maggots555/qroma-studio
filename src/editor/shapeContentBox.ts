@@ -51,6 +51,10 @@ const shapeContentFractions = {
   ticket: { x: 0.12, y: 0.1, width: 0.59, height: 0.8 },
   // Cinta adhesiva: evita los bordes dentados en los extremos izquierdo y derecho.
   tapeStrip: { x: 0.08, y: 0.14, width: 0.84, height: 0.72 },
+  // Sello de lacre tintable: disco central liso dentro del surco interior.
+  waxSeal: { x: 0.27, y: 0.27, width: 0.46, height: 0.46 },
+  // Cinta washi ligera: franja segura entre los extremos rasgados.
+  washiTape: { x: 0.08, y: 0.16, width: 0.84, height: 0.68 },
   // Marco polaroid: ventana transparente principal (x 8..92, y 8..88 en viewBox 100×116).
   polaroidFrame: { x: 0.08, y: 0.07, width: 0.84, height: 0.69 },
   // Formas orgánicas: rectángulo interior seguro alejado de las hendiduras y esquinas vacías de sus curvas.

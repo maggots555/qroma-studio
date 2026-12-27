@@ -2,6 +2,7 @@ import type { LayerData } from "./model";
 import type { NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoCropBox } from "./photoCrop";
 import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorativeFrames";
+import type { MeasuredPhotoKeepZone } from "./photoKeepZones";
 import { photoStickerInset } from "./photoStyle";
 
 /**
@@ -39,6 +40,8 @@ export type MeasuredPhoto = {
   croppedPercent: number;
   /** Colores hex dominantes extraídos de la foto en OKLab (cuando la imagen tiene píxeles opacos). */
   dominantColors?: string[];
+  /** Zonas protegidas proyectadas a píxeles del anuncio cuando la capa declara `design.photoKeepZones`. */
+  keepZones?: MeasuredPhotoKeepZone[];
 };
 
 /** Avisos informativos sobre resolución insuficiente o recorte excesivo de una capa `photo`. */

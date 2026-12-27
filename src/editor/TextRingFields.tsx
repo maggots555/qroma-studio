@@ -3,11 +3,18 @@ import { designLimits, textDesigns } from "./designs";
 import type { LayerData } from "./model";
 import { acceptsTextCurve, textCurveLimits } from "./textCurve";
 import { isTextMarquee } from "./textMarquee";
-import { isTextRing, isTextRingUprightBottom, textRingStartAngle } from "./textRing";
+import {
+  isTextRing,
+  isTextRingRepeat,
+  isTextRingUprightBottom,
+  textRingShapeOf,
+  textRingStartAngle,
+  type TextRingShape,
+} from "./textRing";
 
 /**
  * Controles del inspector para alternar una capa de texto entre bloque recto/en arco (`plain`),
- * sello tipográfico circular 360° (`textRing`) y banda repetida continua (`textMarquee`).
+ * sello tipográfico circular/elíptico 360° (`textRing`) y banda repetida continua (`textMarquee`).
  */
 export function TextRingFields({
   item,
@@ -21,6 +28,7 @@ export function TextRingFields({
   const ring = isTextRing(item);
   const marquee = isTextMarquee(item);
   const activeStyle = marquee ? "textMarquee" : ring ? "textRing" : "plain";
+  const ringShape = textRingShapeOf(design);
 
   return (
     <>
@@ -33,10 +41,15 @@ export function TextRingFields({
             const next = textDesigns.find(({ id }) => id === event.target.value)?.id;
             if (!next) return;
             if (next === "textRing" || next === "textMarquee") {
-              // Al pasar a sello circular 360° o banda repetida limpia textCurve para evitar estado residual.
-              const { textCurve: _drop, textRingUprightBottom, ...rest } = design ?? {};
-              const nextDesign = next === "textRing" && textRingUprightBottom !== undefined
-                ? { ...rest, textRingUprightBottom }
+              // Al pasar a sello 360° o banda repetida limpia textCurve para evitar estado residual.
+              const { textCurve: _drop, textRingUprightBottom, textRingShape, textRingRepeat, ...rest } = design ?? {};
+              const nextDesign = next === "textRing"
+                ? {
+                  ...rest,
+                  ...(textRingUprightBottom !== undefined && { textRingUprightBottom }),
+                  ...(textRingShape !== undefined && { textRingShape }),
+                  ...(textRingRepeat !== undefined && { textRingRepeat }),
+                }
                 : rest;
               change({
                 style: next,
@@ -44,7 +57,7 @@ export function TextRingFields({
               });
               return;
             }
-            const { textRingUprightBottom: _dropRing, ...rest } = design ?? {};
+            const { textRingUprightBottom: _d1, textRingShape: _d2, textRingRepeat: _d3, ...rest } = design ?? {};
             change({ style: "plain", design: Object.keys(rest).length ? rest : undefined });
           }}
         >
@@ -55,6 +68,25 @@ export function TextRingFields({
       </label>
       {ring ? (
         <>
+          <label>
+            Forma del anillo
+            <select
+              aria-label="Forma del anillo"
+              value={ringShape}
+              onChange={(event) => {
+                const nextShape = event.target.value as TextRingShape;
+                const { textRingShape: _drop, ...rest } = design ?? {};
+                change({
+                  design: nextShape === "ellipse"
+                    ? { ...rest, textRingShape: "ellipse" }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            >
+              <option value="circle">Círculo</option>
+              <option value="ellipse">Óvalo / elipse</option>
+            </select>
+          </label>
           <DesignRange
             label="Ángulo inicial del sello"
             {...designLimits.angle}
@@ -63,6 +95,21 @@ export function TextRingFields({
             unit="°"
             onChange={(angle) => change({ design: { ...design, angle } })}
           />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={isTextRingRepeat(design)}
+              onChange={(event) => {
+                const { textRingRepeat: _drop, ...rest } = design ?? {};
+                change({
+                  design: event.target.checked
+                    ? { ...rest, textRingRepeat: true }
+                    : (Object.keys(rest).length ? rest : undefined),
+                });
+              }}
+            />
+            Repetir frase automáticamente
+          </label>
           <label className="check">
             <input
               type="checkbox"

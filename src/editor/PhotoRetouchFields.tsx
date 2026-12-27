@@ -6,6 +6,7 @@ import {
   reflectionOpacityLimits,
   reflectionSettings,
 } from "./photoReflection";
+import { PhotoKeepZonesFields } from "./PhotoKeepZonesFields";
 import { PhotoStyleFields } from "./PhotoStyleFields";
 
 /**
@@ -65,14 +66,17 @@ export function PhotoRetouchFields({ item, patch, retouch, palette }: {
       )}
       {item.kind === "photo" && (
         // El deslizador muestra un porcentaje. El documento guarda la misma fuerza de 0 a 1 que usa la receta.
-        <DesignRange
-          label="Sombra de apoyo"
-          value={Math.round((item.contactShadow ?? 0) * 100)}
-          min={contactShadowLimits.min * 100}
-          max={contactShadowLimits.max * 100}
-          unit=" %"
-          onChange={(percent) => patch({ contactShadow: percent / 100 })}
-        />
+        <>
+          <DesignRange
+            label="Sombra de apoyo"
+            value={Math.round((item.contactShadow ?? 0) * 100)}
+            min={contactShadowLimits.min * 100}
+            max={contactShadowLimits.max * 100}
+            unit=" %"
+            onChange={(percent) => patch({ contactShadow: percent / 100 })}
+          />
+          <PhotoKeepZonesFields item={item} patch={patch} />
+        </>
       )}
     </>
   );

@@ -23,6 +23,7 @@ import { chartLimits } from "./chartGeometry";
 import { chartOrientations } from "./horizontalBarChart";
 import { designLimits } from "./designs";
 import { photoFadeLimits, photoFadeSides } from "./photoFade";
+import { photoKeepZonesSchema } from "./photoKeepZones";
 import { photoVignetteLimits } from "./photoVignette";
 import {
   photoFilterIntensityLimits,
@@ -73,7 +74,7 @@ export const layerDesignSchema = z.strictObject({
     .describe("Número de bloques iguales de una barra de progreso (style progressBar), de 1 (continua, defecto) a 12 (segmentada estilo historias).").optional(),
   activeSegmentColor: hex
     .describe("Color hexadecimal opcional para resaltar el segmento activo (el último con llenado > 0) en una barra progressBar segmentada (segments >= 2).").optional(),
-  trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas, tarjeta con zona de silencio en qrCode (defecto #ffffff) o fondo de papel en marcos fotográficos recortados (no plain, photoPolaroid ni photoFilm).").optional(),
+  trackColor: hex.describe("Color hexadecimal de la pista de fondo en progressBar/ratingStars/gráficas, tarjeta con zona de silencio en qrCode (defecto #ffffff) o color de papel/marco en marcos fotográficos recortados y decorativos (photoPolaroid, photoFilm; no plain).").optional(),
   qrDotStyle: z.enum(qrDotStyles)
     .describe("Estilo visual de los módulos y esquinas (ojos) de un código QR (style qrCode): square (cuadrados clásicos, defecto), rounded (redondeados) o dots (puntos circulares).").optional(),
   qrLogoAssetId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
@@ -97,7 +98,11 @@ export const layerDesignSchema = z.strictObject({
   textCurve: number.min(textCurveLimits.min).max(textCurveLimits.max)
     .describe("Curvatura del texto en arco, de -100 (sonrisa hacia abajo) a 100 (bóveda hacia arriba). 0 lo deja recto.").optional(),
   textRingUprightBottom: z.boolean()
-    .describe("En sellos circulares 360° (style textRing), orienta la mitad inferior para leerse derecha de izquierda a derecha en vez de quedar de cabeza (defecto false).").optional(),
+    .describe("En sellos 360° (style textRing), orienta la mitad inferior para leerse derecha de izquierda a derecha en vez de quedar de cabeza (defecto false).").optional(),
+  textRingShape: z.enum(["circle", "ellipse"])
+    .describe("En sellos 360° (style textRing), elige contorno circular (circle, defecto) u ovalado adaptado a width × height (ellipse).").optional(),
+  textRingRepeat: z.boolean()
+    .describe("En sellos 360° (style textRing), repite la frase automáticamente con separador • para llenar el perímetro sin huecos grandes (defecto false).").optional(),
   verticalAlign: z.enum(textVerticalAligns)
     .describe("Alineación vertical dentro de la caja de texto o distintivo: top, middle o bottom.").optional(),
   decorative: z.boolean()
@@ -141,7 +146,7 @@ export const layerDesignSchema = z.strictObject({
   photoOverlayOpacity: number.min(photoOverlayLimits.min).max(photoOverlayLimits.max)
     .describe("Opacidad del velo de color sobre una foto, de 0 (apagado) a 1.").optional(),
   photoFilter: z.enum(photoFilters)
-    .describe("Acabado de color en una foto: none, bw, warm, cool, contrast, duotone o risograph (semitono rotado con tinta en photoOverlayColor, papel en endColor, density 3..60 y angle 0..360°).").optional(),
+    .describe("Acabado de color en una foto: none, bw, warm, cool, contrast, warmFilm, pastelInstant, editorialMatte, duotone o risograph (semitono rotado con tinta en photoOverlayColor, papel en endColor, density 3..60 y angle 0..360°).").optional(),
   photoFilterIntensity: number.min(photoFilterIntensityLimits.min).max(photoFilterIntensityLimits.max)
     .describe("Intensidad del acabado photoFilter en una foto, de 0 (apagado) a 1 (efecto completo, defecto 1).").optional(),
   photoBrightness: number.min(photoToneLimits.min).max(photoToneLimits.max)
@@ -158,6 +163,10 @@ export const layerDesignSchema = z.strictObject({
   // Viñeteado fotográfico suave hacia las esquinas dentro del marco o silueta de la foto (0 apagado, 1 máximo).
   photoVignette: number.min(photoVignetteLimits.min).max(photoVignetteLimits.max)
     .describe("Intensidad del viñeteado fotográfico suave hacia las esquinas en una foto, de 0 (apagado) a 1.").optional(),
+  // Zonas rectangulares normalizadas (0..1) a mantener visibles sin recortes ni capas encima.
+  photoKeepZones: photoKeepZonesSchema
+    .describe("Zonas protegidas normalizadas (0..1 sobre la foto original) como rostros o texto real; qroma_medir avisa PHOTO_ZONE_CROPPED o PHOTO_ZONE_COVERED si se pierden o se tapan.")
+    .optional(),
   // El borde tipo sticker rodea la silueta real de una foto recortada o su marco geométrico en píxeles del anuncio.
   photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
     .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),

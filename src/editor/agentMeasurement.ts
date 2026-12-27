@@ -18,6 +18,7 @@ import { cutoutContentOverflowWarnings, type CutoutContentOverflowWarning } from
 import { defaultLineHeight } from "./designs";
 import { photoVisibleBounds } from "./opaqueBounds";
 import { measurePhotoMetrics, photoMetricWarnings, type MeasuredPhoto, type PhotoMetricWarning } from "./photoMetrics";
+import { projectPhotoKeepZones } from "./photoKeepZones";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
 import type { LayerData, TemplateDocument } from "./model";
@@ -39,8 +40,7 @@ import { layoutCurvedText } from "./curvedTextLayout";
 import { diagnoseTextShrink, textShrinkSubpixelTolerancePx, type TextShrinkDiagnosis } from "./textFit";
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { isTextBalanced } from "./textBalance";
-import { coveredTextWarnings, type TextCoveredWarning } from "./textCoverageWarning";
-import { subtleProximityWarnings, type SubtleProximityWarning } from "./proximityWarning";
+import { spatialLayoutWarnings, type SpatialLayoutWarning } from "./layoutWarnings";
 import { isDecorativeText } from "./textDecorative";
 import { isTextRing } from "./textRing";
 import { textExtrusionNodeName } from "./textExtrusion";
@@ -56,8 +56,8 @@ type Clearance = { left: number; top: number; right: number; bottom: number };
 type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
-  | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | UnknownStyleWarning | TextCoveredWarning
-  | SubtleProximityWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
+  | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | UnknownStyleWarning
+  | SpatialLayoutWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -309,7 +309,9 @@ export async function measureDocument(
       const opaqueBounds = photoInfo?.opaqueBounds
         ? photoVisibleBounds(item, photoInfo, photoInfo.opaqueBounds, item.clipTo ? bounds : null)
         : null;
-      const photo = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds, photoInfo.dominantColors) : null;
+      const rawPhoto = photoInfo ? measurePhotoMetrics(item, photoInfo, photoInfo.opaqueBounds, photoInfo.dominantColors) : null;
+      const keepZones = rawPhoto && photoInfo ? projectPhotoKeepZones(item, photoInfo) : [];
+      const photo = rawPhoto ? (keepZones.length ? { ...rawPhoto, keepZones } : rawPhoto) : null;
       const ruleLine = measuredRuleLine(item);
       const qrResult = measureQrCode(item, index);
       const decorative = isDecorativeText(item);
@@ -438,9 +440,7 @@ export async function measureDocument(
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes));
     }
-    const coveredWarnings = coveredTextWarnings(layers, connectorNodes, curvedWordGlyphs);
-    warnings.push(...coveredWarnings);
-    warnings.push(...subtleProximityWarnings(doc, layers, coveredWarnings));
+    warnings.push(...spatialLayoutWarnings(doc, layers, connectorNodes, curvedWordGlyphs));
     warnings.push(...cutoutContentOverflowWarnings(doc, layers));
     warnings.push(...bubbleTextEdgeWarnings(doc, layers));
     // Limpia clipToIndex auxiliar antes de emitir el informe público (el campo público es `clipTo` con el nombre).

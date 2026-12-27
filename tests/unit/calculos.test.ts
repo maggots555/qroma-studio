@@ -599,7 +599,7 @@ test("velo/acabados en foto, alineación vertical, rectángulo redondeado y expo
   });
   assert.equal(invalidOverlay.success, false);
   assert.equal(invalidOverlay.error?.issues[0]?.path.at(-1), "photoOverlayColor");
-  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast", "duotone", "risograph"]);
+  assert.deepEqual(documentContract().design.photoFilter, ["none", "bw", "warm", "cool", "contrast", "warmFilm", "pastelInstant", "editorialMatte", "duotone", "risograph"]);
   assert.deepEqual(documentContract().design.verticalAlign, ["top", "middle", "bottom"]);
   assert.equal(exportFileName("Cartel", "png"), "Cartel.png");
   assert.equal(exportFileName("Cartel", "jpeg"), "Cartel.jpg");
@@ -1106,7 +1106,7 @@ test("espejo horizontal/vertical (flip/flipY) y caja interior contentBox en form
   assert.equal(flippedHard.shadowBlur, normalHard.shadowBlur);
 
   // 4. Todas las formas contenedor devuelven una caja segura estrictamente interior que descuenta el borde cómic.
-  assert.equal(contentBoxGraphicStyles.length, 17);
+  assert.equal(contentBoxGraphicStyles.length, 19);
   for (const style of contentBoxGraphicStyles) {
     const shape = layer("graphic", style, {
       style, x: 100, y: 200, width: 200, height: 160,
@@ -3807,13 +3807,13 @@ test("catalogFilters y compactCatalog optimizan fotos (facing/tags/limite), nota
   assert.throws(() => validateCatalogQueryFilters({ part: "fotos", operations: ["connect"] }), /sección esquema/);
   assert.throws(() => validateCatalogQueryFilters({ resource: "arrow", operations: ["connect"] }), /sección esquema/);
 
-  // 5. Todas las notas de shapeNotes compactadas caben cómodamente bajo 2000 bytes conservando las pistas clave.
+  // 5. Todas las notas de shapeNotes compactadas caben bajo 2200 bytes (1978 B previos + 4 formas de collage); el catálogo compacto real sigue < 2000 B gracias a selfExplanatoryCompactNotes.
   const compactNotes: Record<string, { note: string }> = {};
   for (const [key, note] of Object.entries(shapeNotes)) {
     compactNotes[key] = { note: compactStyleNote(note) };
   }
   const notesBytes = Buffer.byteLength(JSON.stringify(compactNotes), "utf8");
-  assert.ok(notesBytes < 2000, `shapeNotes compacto pesó ${notesBytes} B (límite 2000 B)`);
+  assert.ok(notesBytes < 2200, `shapeNotes compacto pesó ${notesBytes} B (límite 2200 B)`);
 
   // 6. filterFullSchemaOperations resuelve $defs/$ref de Zod 4, poda definiciones huérfanas y valida operaciones desconocidas.
   const fullZodSchema = {

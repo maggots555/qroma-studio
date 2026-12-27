@@ -68,21 +68,29 @@ export const chartOrientationAliases: Record<string, "vertical" | "horizontal"> 
   horizontal: "horizontal", ranking: "horizontal", barras: "horizontal", h: "horizontal",
 };
 
+export const textRingShapeAliases: Record<string, "circle" | "ellipse"> = {
+  circle: "circle", circulo: "circle", circular: "circle", redondo: "circle",
+  ellipse: "ellipse", elipse: "ellipse", eliptico: "ellipse", ovalo: "ellipse", ovalado: "ellipse", oval: "ellipse",
+};
+
 export const photoFilterAliases: Record<string, string> = {
   risografia: "risograph", riso: "risograph", semitono: "risograph", halftone: "risograph",
   duotono: "duotone", byn: "bw", blanco: "bw", calido: "warm", frio: "cool", contraste: "contrast",
+  pelicula: "warmFilm", "pelicula calida": "warmFilm", peliculacalida: "warmFilm", warmfilm: "warmFilm", analogico: "warmFilm",
+  instantanea: "pastelInstant", "instantanea suave": "pastelInstant", pastel: "pastelInstant", pastelinstant: "pastelInstant", polaroid: "pastelInstant",
+  mate: "editorialMatte", editorial: "editorialMatte", "mate editorial": "editorialMatte", editorialmatte: "editorialMatte", zine: "editorialMatte",
 };
 
 /** Claves válidas de `layer.design` que el normalizador mueve desde `set` hacia `set.design`. */
 export const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
   "progress", "segments", "trackColor", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
-  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "verticalAlign", "decorative", "textBalance", "padding",
+  "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "textRingShape", "textRingRepeat", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "cornerRadius", "reflectionOpacity", "reflectionHeight",
   "photoOverlayColor", "photoOverlayOpacity", "photoFilter", "photoFilterIntensity",
   "photoBrightness", "photoContrast", "photoSaturation",
-  "photoFadeSide", "photoFadeAmount", "photoVignette", "photoStickerWidth", "photoStickerColor",
+  "photoFadeSide", "photoFadeAmount", "photoVignette", "photoKeepZones", "photoStickerWidth", "photoStickerColor",
   "photoShadowOpacity", "photoShadowColor", "photoShadowBlur", "photoShadowOffsetX", "photoShadowOffsetY",
   "blur", "backdropBlur",
   "chartValues", "chartSeries", "chartColors", "chartLabels", "chartValueLabels", "chartShowValues", "chartShowGrid", "chartShowGridLabels", "chartLabelColor", "chartLegendColor", "chartFontSize", "chartFormat", "chartScale", "chartMin", "chartMax", "chartTickStep", "chartValueMode", "chartDecimals", "chartCompact", "chartPrefix", "chartSuffix", "chartRefValue", "chartRefLabel", "chartRefColor", "chartShowArea", "chartShowDots", "chartSmooth", "chartShowPeaks", "chartOrientation", "chartCenterText", "chartCenterSubtext", "patternFill", "chartHighlightIndex", "chartShowLegend", "stackedRows", "chartCallouts", "timelineLayout", "timelineNumbered", "tableData",

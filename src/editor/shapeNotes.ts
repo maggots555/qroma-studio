@@ -50,6 +50,10 @@ export const shapeNotes: Record<string, string> = {
   handArrow: "Derecha. Flecha curva hecha a mano; usa design.flip, design.flipY o rotation con pivot center para cambiar de dirección.",
   handCircle: "Hueco (contentBox). Círculo editorial hecho a mano para encerrar una palabra, precio o dato.",
   handBracket: "Izquierda. Llave editorial vertical «{» hecha a mano; usa design.flip: true para invertirla a «}».",
+  handHeart: "Hueco. Corazón hecho a mano con marcador; se pinta con color y admite degradado, borde o giro.",
+  handUnderline: "Subrayado (fitWidth). Doble trazo ondulado hecho a mano; ideal bajo una palabra o frase con anchor.",
+  waxSeal: "Lacre (contentBox). Tintable en cualquier color (rojo, lila, crema, dorado); ancla una inicial o ♥ dentro.",
+  washiTape: "Washi (contentBox). Cinta ligera con extremos rasgados; ideal con opacity 0.6–0.85 sobre esquinas de fotos.",
   arch: "Arco (contentBox). Semicírculo superior y base plana; admite degradado, borde, backdropBlur y clipTo.",
   qrCode: "QR (text, color, trackColor). ISO/IEC 18004 (M hasta 213 B; H hasta 119 B automático con design.qrLogoAssetId). Acepta design.qrDotStyle (square, rounded, dots), design.qrLogoShape (rounded, circle), design.qrLogoFit (contain, cover), design.qrLogoSize (12..28 %, seguro <= 24 %), design.frameCut (0..30 %) y borde/sombra.",
 };

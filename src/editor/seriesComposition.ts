@@ -106,6 +106,25 @@ export function seriesWantsStripPreview(input: unknown): boolean {
   return (input as Record<string, unknown>).stripPreview === true;
 }
 
+/**
+ * Devuelve el conjunto de nombres de capas creadas desde `shared` en una receta de serie.
+ * Permite agrupar avisos repetidos de paleta (`PALETTE_COLOR` / `PALETTE_FONT`) que pertenecen a
+ * encabezados o pies comunes sin afectar los avisos propios de cada lámina.
+ */
+export function seriesSharedLayerNames(input: unknown): Set<string> {
+  const names = new Set<string>();
+  const parsed = seriesSchema.safeParse(input);
+  if (!parsed.success) return names;
+  for (const rawChange of parsed.data.shared) {
+    if (!rawChange || typeof rawChange !== "object" || Array.isArray(rawChange)) continue;
+    const change = rawChange as Record<string, unknown>;
+    if (change.op === "add" && typeof change.name === "string" && change.name.trim()) {
+      names.add(change.name);
+    }
+  }
+  return names;
+}
+
 /** Receta individual ya lista para pasar al mismo motor `composeDocument` / `measureComposition`. */
 export type ExpandedSlideRecipe = {
   index: number;

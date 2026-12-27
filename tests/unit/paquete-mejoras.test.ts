@@ -78,8 +78,20 @@ test("Mejora 1: fondo de papel en marcos fotográficos recortados y forma vector
   assert.equal(documentSchema.safeParse(makeDoc([stamp])).success, true);
   assert.deepEqual(paintedColors(stamp), ["#f6f1e7"]);
 
-  // Los marcos plain, photoPolaroid y photoFilm rechazan trackColor como fondo de papel.
-  for (const rejectedStyle of ["plain", "photoPolaroid", "photoFilm"] as const) {
+  // Los marcos decorativos photoPolaroid y photoFilm ahora aceptan trackColor para teñir su cartulina o celuloide.
+  for (const tintedStyle of ["photoPolaroid", "photoFilm"] as const) {
+    const tinted = makeLayer("photo", `Foto ${tintedStyle}`, {
+      style: tintedStyle,
+      assetId: "studio-taza-cafe",
+      design: { trackColor: tintedStyle === "photoFilm" ? "#2d2420" : "#f7e8e4" },
+    });
+    assert.equal(acceptsPhotoFramePaper(tinted), true);
+    assert.equal(photoFramePaperColor(tinted), tinted.design?.trackColor ?? null);
+    assert.equal(documentSchema.safeParse(makeDoc([tinted])).success, true);
+  }
+
+  // Solo el marco plain rechaza trackColor como fondo de papel.
+  for (const rejectedStyle of ["plain"] as const) {
     const invalid = makeLayer("photo", `Foto ${rejectedStyle}`, {
       style: rejectedStyle,
       assetId: "studio-taza-cafe",
@@ -88,7 +100,7 @@ test("Mejora 1: fondo de papel en marcos fotográficos recortados y forma vector
     assert.equal(acceptsPhotoFramePaper(invalid), false);
     assert.equal(photoFramePaperColor(invalid), null);
     assert.equal(documentSchema.safeParse(makeDoc([invalid])).success, false);
-    // Cambiar desde un marco con fondo de papel a uno incompatible limpia trackColor automáticamente.
+    // Cambiar desde un marco con fondo de papel a plain limpia trackColor automáticamente.
     const cleanedPaper = patchBadgeDesign(stamp, { style: rejectedStyle });
     assert.equal(cleanedPaper?.trackColor, undefined);
     const nextStamp = makeLayer("photo", `Foto limpia ${rejectedStyle}`, {

@@ -1,4 +1,5 @@
 import type { Bounds } from "./layerLayout";
+import { decorativeFramePalette } from "./photoFrameTint";
 import { applyPhotoVignetteToContext, type PhotoVignetteConfig } from "./photoVignette";
 
 /**
@@ -159,8 +160,44 @@ function traceRoundedRect(ctx: CanvasRenderingContext2D, box: RoundedBox) {
 }
 
 /**
+ * Pinta una sombra interior sutil alrededor de los cuatro bordes de la ventana fotográfica
+ * para que la imagen se perciba empotrada/impresa dentro de la cartulina Polaroid o del celuloide 35 mm.
+ */
+function drawWindowInnerShadow(ctx: CanvasRenderingContext2D, win: RoundedBox) {
+  const depth = Math.max(4, Math.min(14, Math.min(win.width, win.height) * 0.022));
+  ctx.save();
+  // Borde superior y borde izquierdo ligeramente más marcados para sugerir luz natural desde arriba-izquierda.
+  const topGrad = ctx.createLinearGradient(0, win.y, 0, win.y + depth);
+  topGrad.addColorStop(0, "rgba(18, 12, 20, 0.2)");
+  topGrad.addColorStop(1, "rgba(18, 12, 20, 0)");
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(win.x, win.y, win.width, depth);
+
+  const leftGrad = ctx.createLinearGradient(win.x, 0, win.x + depth, 0);
+  leftGrad.addColorStop(0, "rgba(18, 12, 20, 0.16)");
+  leftGrad.addColorStop(1, "rgba(18, 12, 20, 0)");
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(win.x, win.y, depth, win.height);
+
+  // Contorno inferior y derecho muy suave para cerrar la profundidad de la ventana.
+  const bottomGrad = ctx.createLinearGradient(0, win.y + win.height, 0, win.y + win.height - depth * 0.8);
+  bottomGrad.addColorStop(0, "rgba(18, 12, 20, 0.1)");
+  bottomGrad.addColorStop(1, "rgba(18, 12, 20, 0)");
+  ctx.fillStyle = bottomGrad;
+  ctx.fillRect(win.x, win.y + win.height - depth * 0.8, win.width, depth * 0.8);
+
+  const rightGrad = ctx.createLinearGradient(win.x + win.width, 0, win.x + win.width - depth * 0.8, 0);
+  rightGrad.addColorStop(0, "rgba(18, 12, 20, 0.08)");
+  rightGrad.addColorStop(1, "rgba(18, 12, 20, 0)");
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(win.x + win.width - depth * 0.8, win.y, depth * 0.8, win.height);
+  ctx.restore();
+}
+
+/**
  * Dibuja un marco decorativo (`photoPolaroid` o `photoFilm`) sobre el contexto 2D del lienzo auxiliar,
  * invocando `drawPhotoInWindow` ya trasladado y recortado a la ventana interior de la fotografía.
+ * Acepta opcionalmente `frameColor` (`design.trackColor`) para teñir el papel o celuloide con degradado táctil.
  */
 export function drawDecorativePhotoFrame(
   ctx: CanvasRenderingContext2D,
@@ -169,36 +206,28 @@ export function drawDecorativePhotoFrame(
   height: number,
   drawPhotoInWindow: (windowWidth: number, windowHeight: number) => void,
   vignette: PhotoVignetteConfig | null,
+  frameColor?: string | null,
 ) {
   const layout = decorativePhotoLayout(style, width, height);
   const { window: win, outerRadius } = layout;
+  const palette = decorativeFramePalette(style, frameColor);
 
-  // 1. Pinta el soporte físico exterior (papel crema instantáneo o celuloide 35 mm).
+  // 1. Pinta el soporte físico exterior (papel instantáneo o celuloide 35 mm, tintado si llega frameColor).
   ctx.save();
   traceRoundedRect(ctx, { x: 0, y: 0, width, height, radius: outerRadius });
-  if (style === "photoPolaroid") {
-    // Papel cálido instantáneo con una sutil caída tonal diagonal para imitar cartulina real.
-    const paperGrad = ctx.createLinearGradient(0, 0, width, height);
-    paperGrad.addColorStop(0, "#fcfaf5");
-    paperGrad.addColorStop(1, "#f2ede2");
-    ctx.fillStyle = paperGrad;
-    ctx.fill();
-  } else {
-    // Celuloide negro grafito con ligeros reflejos laterales mate.
-    const filmGrad = ctx.createLinearGradient(0, 0, width, height);
-    filmGrad.addColorStop(0, "#1c1c21");
-    filmGrad.addColorStop(0.5, "#141418");
-    filmGrad.addColorStop(1, "#1a1a1f");
-    ctx.fillStyle = filmGrad;
-    ctx.fill();
-  }
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  grad.addColorStop(0, palette.start);
+  if (style === "photoFilm") grad.addColorStop(0.5, palette.mid);
+  grad.addColorStop(1, palette.end);
+  ctx.fillStyle = grad;
+  ctx.fill();
   ctx.restore();
 
-  // 2. Dibuja el interior de la ventana fotográfica (respaldo neutro + foto encuadrada + viñeta).
+  // 2. Dibuja el interior de la ventana fotográfica (respaldo neutro + foto encuadrada + viñeta + sombra empotrada).
   ctx.save();
   traceRoundedRect(ctx, win);
   ctx.clip();
-  ctx.fillStyle = style === "photoPolaroid" ? "#e8e3d8" : "#0b0b0e";
+  ctx.fillStyle = palette.windowBackdrop;
   ctx.fillRect(win.x, win.y, win.width, win.height);
   ctx.save();
   ctx.translate(win.x, win.y);
@@ -207,29 +236,30 @@ export function drawDecorativePhotoFrame(
     applyPhotoVignetteToContext(ctx, win.width, win.height, vignette);
   }
   ctx.restore();
+  drawWindowInnerShadow(ctx, win);
   ctx.restore();
 
   // 3. Traza el bisel sutil interior y los detalles propios de cada soporte.
   if (style === "photoPolaroid") {
     ctx.save();
     traceRoundedRect(ctx, win);
-    ctx.strokeStyle = "rgba(30, 41, 59, 0.14)";
+    ctx.strokeStyle = palette.innerEdge;
     ctx.lineWidth = Math.max(1, Math.min(2, Math.min(width, height) * 0.003));
     ctx.stroke();
-    // Fino borde de papel exterior para que una Polaroid sobre fondo blanco siga destacando con nitidez.
+    // Fino borde de papel exterior para que la tarjeta destaque sobre fondos claros u oscuros.
     traceRoundedRect(ctx, { x: 0.5, y: 0.5, width: Math.max(1, width - 1), height: Math.max(1, height - 1), radius: outerRadius });
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.09)";
+    ctx.strokeStyle = palette.outerEdge;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
   } else {
-    // Sutil línea guía cinematográfica en ámbar cálido entre la foto y las pistas perforadas.
+    // Sutil línea guía cinematográfica entre la foto y las pistas perforadas con contraste adaptativo.
     ctx.save();
     traceRoundedRect(ctx, win);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.strokeStyle = palette.innerEdge;
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.strokeStyle = "rgba(244, 185, 88, 0.36)";
+    ctx.strokeStyle = palette.filmGuide;
     ctx.lineWidth = Math.max(1, Math.min(2, Math.min(width, height) * 0.003));
     if (layout.filmOrientation === "edges") {
       const gap = Math.max(2, win.y * 0.12);

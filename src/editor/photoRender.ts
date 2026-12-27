@@ -302,8 +302,8 @@ export function renderFramedPhotoSurface(
   };
 
   if (decorativeFrame) {
-    // Los marcos Polaroid y película 35 mm pintan su propio soporte físico y encuadran la foto en su ventana interior.
-    drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette);
+    // Los marcos Polaroid y película 35 mm pintan su propio soporte físico (tintable con trackColor) y su ventana interior.
+    drawDecorativePhotoFrame(ctx, decorativeFrame, safeW, safeH, paintPhoto, vignette, framePaperColor);
   } else {
     // Si el marco recortado lleva fondo de papel, rellena toda la silueta antes de dibujar la imagen transparente.
     if (framePaperColor) {

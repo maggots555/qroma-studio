@@ -1,11 +1,23 @@
 import type { z } from "zod";
 import type { LayerData } from "./model";
+import { validatePhotoKeepZones } from "./photoKeepZones";
 
 /**
  * Acabados de color que una foto puede guardar en `design.photoFilter`.
  * "none" (o ausente) conserva los colores originales de la imagen.
  */
-export const photoFilters = ["none", "bw", "warm", "cool", "contrast", "duotone", "risograph"] as const;
+export const photoFilters = [
+  "none",
+  "bw",
+  "warm",
+  "cool",
+  "contrast",
+  "warmFilm",
+  "pastelInstant",
+  "editorialMatte",
+  "duotone",
+  "risograph",
+] as const;
 export type PhotoFilter = (typeof photoFilters)[number];
 
 /** Etiquetas visibles para el selector de acabado fotográfico en el inspector. */
@@ -15,6 +27,9 @@ export const photoFilterLabels: Record<PhotoFilter, string> = {
   warm: "Cálido",
   cool: "Frío",
   contrast: "Alto contraste",
+  warmFilm: "Película cálida",
+  pastelInstant: "Instantánea suave",
+  editorialMatte: "Mate editorial",
   duotone: "Duotono",
   risograph: "Risografía (semitono)",
 };
@@ -113,6 +128,21 @@ export function photoCanvasFilter(
       );
     } else if (filter === "contrast") {
       parts.push(`contrast(${cssFactor(1 + 0.32 * intensity)}) saturate(${cssFactor(1 + 0.16 * intensity)})`);
+    } else if (filter === "warmFilm") {
+      // Unifica fotos tomadas bajo distinta luz con calidez sutil de rollo analógico sin sobre-saturar.
+      parts.push(
+        `sepia(${cssFactor(0.16 * intensity)}) saturate(${cssFactor(1 + 0.06 * intensity)}) contrast(${cssFactor(1 + 0.04 * intensity)}) brightness(${cssFactor(1 + 0.02 * intensity)})`,
+      );
+    } else if (filter === "pastelInstant") {
+      // Suaviza sombras duras y altas luces al estilo de una foto instantánea impresa.
+      parts.push(
+        `contrast(${cssFactor(1 - 0.08 * intensity)}) brightness(${cssFactor(1 + 0.06 * intensity)}) saturate(${cssFactor(1 - 0.12 * intensity)}) sepia(${cssFactor(0.1 * intensity)})`,
+      );
+    } else if (filter === "editorialMatte") {
+      // Acabado calmado tipo revista/zine que armoniza tonos de piel, flores y fondos en una serie.
+      parts.push(
+        `contrast(${cssFactor(1 - 0.05 * intensity)}) saturate(${cssFactor(1 - 0.16 * intensity)}) brightness(${cssFactor(1 + 0.03 * intensity)}) sepia(${cssFactor(0.05 * intensity)})`,
+      );
     }
   }
   const brightness = adjustments?.brightness ?? 0;
@@ -147,6 +177,7 @@ export function validatePhotoStyle(item: LayerData, index: number, ctx: z.Refine
       message: "Usa el velo de color, el borde sticker, los ajustes de tono y el acabado fotográfico solo en capas de foto",
     });
   }
+  validatePhotoKeepZones(item, index, ctx);
 }
 
 /**

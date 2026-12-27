@@ -15,6 +15,7 @@ import {
   qrLogoShapeAliases,
   shadowStyleAliases,
   startColorAliases,
+  textRingShapeAliases,
   verticalAlignAliases,
 } from "./recipeDesignAliases";
 import { aliasKey, asRecord, fold } from "./recipeValues";
@@ -231,6 +232,11 @@ export function foldDesignFields(set: Record<string, unknown>) {
   if (typeof design.chartOrientation === "string") {
     const mapped = chartOrientationAliases[fold(design.chartOrientation)];
     if (mapped) design.chartOrientation = mapped;
+  }
+  // Acepta alias en español para la forma del anillo tipográfico textRing (circulo / ovalo / elipse).
+  if (typeof design.textRingShape === "string") {
+    const mapped = textRingShapeAliases[fold(design.textRingShape)];
+    if (mapped) design.textRingShape = mapped;
   }
   // Acepta alias en español para filtros fotográficos (p. ej. "risografia", "semitono", "duotono").
   if (typeof design.photoFilter === "string") {
