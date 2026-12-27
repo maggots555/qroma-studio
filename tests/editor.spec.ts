@@ -146,6 +146,7 @@ test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño
     "1080 × 1920 px",
     "1200 × 450 px",
     "1200 × 1010 px",
+    "1920 × 1080 px",
   ];
   await expect(sizes).toHaveText(includedSizes);
   await expect(page.getByRole("region", { name: "323 × 584 px", exact: true })

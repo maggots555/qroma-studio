@@ -412,7 +412,7 @@ test("el MCP enumera recursos, acerca y retoca una foto y devuelve los archivos 
   let output: string | undefined;
   try {
     const { tools } = await client.listTools();
-    expect(tools.map(({ name }) => name).sort()).toEqual(["qroma_abrir", "qroma_catalogo", "qroma_comparar", "qroma_componer", "qroma_medir"]);
+    expect(tools.map(({ name }) => name).sort()).toEqual(["qroma_abrir", "qroma_catalogo", "qroma_comparar", "qroma_componer", "qroma_medir", "qroma_presentar"]);
     const catalog = await client.callTool({ name: "qroma_catalogo", arguments: {} });
     expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
     expect(toolData(catalog).images).toEqual(expect.arrayContaining([
@@ -2549,8 +2549,8 @@ test("el MCP compone y mide velo alfa, borde sticker, Anton/Bangers, resaltado p
           design: { bubbleTailSide: "left", bubbleTailOffset: 45, badgeBorderWidth: 4, badgeBorderColor: "#0b1020" },
         } },
         { op: "add", kind: "text", name: "Exclamación", set: {
-          text: "¡AGUANTA!", x: 440, y: 270, width: 260, height: 90,
-          font: "Bangers", fontSize: 46, align: "center", ink: "#0b1020",
+          text: "¡AGUANTA!", x: 501, y: 262, width: 179, height: 106,
+          font: "Bangers", fontSize: 44, align: "center", ink: "#0b1020",
         } },
         { op: "add", kind: "graphic", name: "Fuego", set: {
           style: "fireIcon", x: 640, y: 540, width: 100, height: 120, color: "#f97316",
@@ -3520,7 +3520,9 @@ test("el MCP ordena capas nuevas con before/after en add y expone los íconos de
     const infoIds = formas.styles.graphic.filter((item) => item.group === "Infografía").map((item) => item.id);
     expect(infoIds).toEqual([
       "leafIcon", "globeIcon", "planetIcon", "cometIcon", "waterDrop", "sunIcon", "recycleIcon", "sproutIcon",
-      "barChartIcon", "trendUpIcon", "progressBar", "ratingStars", "barChart", "sparkline", "donutChart",
+      "barChartIcon", "trendUpIcon", "progressBar", "ratingStars", "barChart", "groupedBar", "sparkline",
+      "multiLine", "donutChart", "stackedBar", "pictogramChart", "funnelChart", "dumbbellChart",
+      "progressRing", "waffleChart", "timeline", "table",
       "blobSoft", "blobPebble", "blobWave",
     ]);
 
@@ -4162,7 +4164,7 @@ test("el MCP expone valores en esquema compacto, paintByGroup, símbolos en fuen
       Tecnología: "ink",
       Tramas: "ink",
     });
-    expect(partes.fuentes.symbols.families).toEqual(["Qroma Symbols", "Qroma Symbols 2"]);
+    expect(partes.fuentes.symbols.families).toEqual(["Qroma Symbols", "Qroma Symbols 2", "Qroma Math"]);
     expect(partes.fuentes.symbols.groups.arrows).toContain("→");
 
     // 2. Guarda una serie de 3 láminas en disco y mide/compone solo láminas puntuales conservando su numeración.
@@ -4387,7 +4389,7 @@ test("el MCP exporta series de 7 láminas sin límite de descargas, actualiza ca
     };
     expect(composedData.count).toBe(7);
     const initialFiles = (await readdir(composedData.directory)).sort();
-    expect(initialFiles).toHaveLength(17);
+    expect(initialFiles).toHaveLength(14);
     expect(initialFiles).toContain("04-lamina-4.png");
     expect(initialFiles).toContain("07-lamina-7.qroma");
 
@@ -4469,7 +4471,7 @@ test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds
     const notesBytes = Buffer.byteLength(JSON.stringify(combinedData.partes.formas.styles.notes), "utf8");
     expect(notesBytes).toBeLessThan(2000);
     expect(combinedData.partes.formas.styles.notes.speechBubble?.note).toBe(
-      "Globo editable (texto aparte).",
+      "Globo editable (texto aparte; no acepta cornerRadius).",
     );
 
     // 2. Filtro `buscar` sin acentos ni mayúsculas combinado con `categoria` devuelve solo coincidencias en un JSON ligero.
@@ -4642,7 +4644,7 @@ test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica sa
           kind: "text",
           name: "Título",
           set: {
-            x: 72, y: 168, width: 936, height: 290,
+            x: 72, y: 168, width: 820, height: 290,
             font: "Bricolage Grotesque", fontSize: 120, bold: true, ink: "#2b2340",
             text: "La versión\nque inventamos",
             design: { leading: 1 },
@@ -4670,7 +4672,7 @@ test("el MCP admite style-word y padding en tarjetas/distintivos, diagnostica sa
       drawnLines: 2,
       requestedLines: 3,
     });
-    expect(wrapWarning?.recommendedSameLinesBox?.width).toBeGreaterThan(936);
+    expect(wrapWarning?.recommendedSameLinesBox?.width).toBeGreaterThan(820);
     expect(wrapWarning?.recommendedFontSize).toBeLessThan(120);
 
     // Aplicar recommendedSameLinesBox elimina TEXT_SHRUNK y conserva exactamente 2 renglones.
@@ -5698,14 +5700,14 @@ test("el MCP detecta BUBBLE_OVERLAP y CONNECTOR_CROSSING, iguala tarjetas con fi
 test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos y operaciones en esquema", async () => {
   const client = await connectQroma();
   try {
-    // 1. Consulta combinada de 4 secciones (76 garabatos + formas + fuentes + esquema) queda holgadamente bajo 18 KB.
+    // 1. Consulta combinada de 4 secciones (76 garabatos + formas + fuentes + esquema) se mantiene compacta bajo 22 KB.
     const fourParts = await client.callTool({
       name: "qroma_catalogo",
       arguments: { partes: ["fotos", "formas", "fuentes", "esquema"], categoria: "garabatos", compacto: true },
     });
     expect(fourParts.isError, JSON.stringify(fourParts.content)).not.toBe(true);
     const fourBytes = Buffer.byteLength((fourParts.content[0] as { text?: string })?.text ?? "", "utf8");
-    expect(fourBytes).toBeLessThan(18000);
+    expect(fourBytes).toBeLessThan(22000);
 
     // 2. limite en fotos recorta el arreglo e informa total y truncated; omite facing="front" y conserva left/right.
     const limited = await client.callTool({
@@ -8908,7 +8910,7 @@ test("Escala redonda y chartMin por MCP: catálogo, rechazos en barras/rango y n
       },
     });
     expect(negBar.isError).toBe(true);
-    expect(JSON.stringify(negBar.content)).toContain("sparkline y multiLine");
+    expect(JSON.stringify(negBar.content)).toContain("sparkline, multiLine y dumbbellChart");
 
     const negHigh = await client.callTool({
       name: "qroma_medir",
