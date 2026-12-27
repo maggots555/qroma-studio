@@ -5,10 +5,12 @@ import "./LandingHero.css";
 import "./LandingSections.css";
 import LandingShowcase from "./LandingShowcase.astro";
 import LandingDeck from "./LandingDeck.astro";
+import { insideAssetFolder, insidePdfFile, insideSlides } from "./insideSlides";
 
 const editorHref = publicUrl("/editor/");
 const logoHref = publicUrl("/qroma.svg");
 const previewHref = publicUrl("/assets/landing/editor.png");
+const insidePdfHref = publicUrl(`${insideAssetFolder}/${insidePdfFile}`);
 const repoHref = "https://github.com/maggots555/qroma-studio";
 ---
 
@@ -20,6 +22,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
         <span>Qroma<span class="landing-brand-sub"> Studio</span></span>
       </a>
       <nav class="landing-links" aria-label="Secciones de presentación">
+        <a href="#por-dentro">Por dentro</a>
         <a href="#mundos">Ejemplos</a>
         <a href="#presentaciones">Presentaciones</a>
         <a href="#como-funciona">Cómo funciona</a>
@@ -50,10 +53,10 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
       <span class="landing-spotlight" data-landing-spotlight aria-hidden="true"></span>
       <div class="landing-wrap">
         <div class="landing-hero-copy">
-          {/* La píldora anuncia la galería nueva y lleva directo a ella. */}
-          <a class="landing-pill landing-pill-link" href="#mundos">
+          {/* La píldora anuncia el carrusel educativo y lleva directo a él. */}
+          <a class="landing-pill landing-pill-link" href="#por-dentro">
             <span class="landing-pill-dot" aria-hidden="true"></span>
-            <span><strong>Nuevo</strong> · 7 estilos hechos 100 % en Qroma</span>
+            <span><strong>Nuevo</strong> · Cómo está hecho Qroma en 9 láminas</span>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m13 5 7 7-7 7" /></svg>
           </a>
           <h1>Diseña plantillas y anuncios editables, sin cuenta ni servidor.</h1>
@@ -149,6 +152,23 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
         </div>
       </div>
     </section>
+
+    <LandingShowcase
+      id="por-dentro"
+      folder={insideAssetFolder}
+      items={insideSlides}
+      eyebrow="Carrusel educativo · hecho 100 % en Qroma"
+      titlePrefix="Qroma "
+      titleHighlight="por dentro"
+      lead="Cómo está diseñado y qué puede hacer el motor, contado en 9 láminas con garabatos y gráficas nativas. Ninguna imagen fue generada fuera de Qroma."
+      stageAriaLabel="Carrusel educativo Qroma por dentro. Usa las flechas del teclado para cambiar."
+      railHint="Explora las 9 láminas o descarga cualquiera en formato .qroma editable."
+      panoramic={false}
+      pdfHref={insidePdfHref}
+      pdfDownloadName="Qroma-por-dentro-9-laminas.pdf"
+      pdfLabel="Descargar PDF (9 láminas)"
+      eagerFirst={true}
+    />
 
     <LandingShowcase />
 

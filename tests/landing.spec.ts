@@ -72,6 +72,50 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
 
   await page.screenshot({ path: info.outputPath("landing-escritorio.png"), fullPage: false, animations: "disabled" });
 
+  // 1b. Comprueba el orden de las 3 secciones tras el hero: Qroma por dentro (9) → 7 mundos (7) → Presentaciones (12).
+  const showcaseOrder = await page.evaluate(() => {
+    const ids = ["por-dentro", "mundos", "presentaciones"];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      return el ? el.getBoundingClientRect().top + window.scrollY : -1;
+    });
+  });
+  expect(showcaseOrder[0]).toBeGreaterThan(0);
+  expect(showcaseOrder[1]).toBeGreaterThan(showcaseOrder[0]);
+  expect(showcaseOrder[2]).toBeGreaterThan(showcaseOrder[1]);
+
+  // 1c. Comprueba el carrusel educativo «Qroma por dentro» (9 láminas 4:5) y su independencia respecto a «7 mundos».
+  const inside = page.locator("#por-dentro");
+  await inside.scrollIntoViewIfNeeded();
+  await expect(inside.locator("[data-mundos-thumb]")).toHaveCount(9);
+  await expect(inside.locator("[data-mundos-pano]")).toHaveCount(0);
+  // Los 9 segmentos de progreso deben quedar en una sola fila horizontal (sin envolver a 2 líneas).
+  const segRowCheck = await inside.locator("[data-mundos-seg]").evaluateAll((els) => {
+    const tops = els.map((el) => Math.round(el.getBoundingClientRect().top));
+    return tops.length === 9 && tops.every((top) => Math.abs(top - tops[0]) <= 1);
+  });
+  expect(segRowCheck).toBe(true);
+  // Selecciona la lámina 1 (detiene el avance automático) y verifica carga, navegación y PDF.
+  await inside.locator("[data-mundos-thumb]").first().click();
+  const insideFirstImg = inside.locator("[data-mundos-slide]").first().locator("img");
+  await expect(insideFirstImg).toBeVisible();
+  await expect.poll(() => insideFirstImg.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThanOrEqual(800);
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("01 / 09");
+  await inside.locator("[data-mundos-next]").click();
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("02 / 09");
+  await inside.locator("[data-mundos-stage]").focus();
+  await inside.locator("[data-mundos-stage]").press("ArrowRight");
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("03 / 09");
+  await expect(inside.getByRole("link", { name: /Descargar PDF/i }).first()).toHaveAttribute("href", /qroma-por-dentro\.pdf$/);
+  await page.screenshot({ path: info.outputPath("landing-por-dentro.png"), fullPage: false, animations: "disabled" });
+
+  // «7 mundos» conserva su propio estado independiente (7 miniaturas y navegación sin afectar #por-dentro).
+  const mundos = page.locator("#mundos");
+  await expect(mundos.locator("[data-mundos-thumb]")).toHaveCount(7);
+  await mundos.locator("[data-mundos-thumb]").nth(1).click();
+  await expect(mundos.locator("[data-mundos-counter]")).toHaveText("02 / 07");
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("03 / 09");
+
   // 2. Comprueba la sección de presentaciones 16:9 («SIGMA v1.0.0»): proyector, teclado, cuadrícula y pantalla completa.
   const deck = page.locator("[data-deck]");
   await deck.scrollIntoViewIfNeeded();

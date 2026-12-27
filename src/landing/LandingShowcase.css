@@ -1,4 +1,4 @@
-/* Galería «Siete mundos»: escenario grande, ficha, barra segmentada y tira panorámica. */
+/* Galerías 4:5 de la portada: escenario grande, ficha, barra segmentada y tira de miniaturas. */
 
 /* Colores animables: registrarlos como <color> permite que el brillo cambie suave entre láminas. */
 @property --mundo-a {
@@ -239,7 +239,7 @@
 .mundos-progress {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--mundos-count, 7), minmax(0, 1fr));
   gap: 4px;
 }
 

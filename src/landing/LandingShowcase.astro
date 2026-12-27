@@ -1,24 +1,72 @@
 ---
 /**
- * Galería «Siete mundos, un solo lienzo» de la portada.
+ * Galería 4:5 (1080 × 1350) reutilizable de la portada.
  *
- * Muestra las láminas de ejemplo hechas con el motor de Qroma en un escenario grande
+ * Muestra una serie de láminas hechas con el motor de Qroma en un escenario grande
  * (con cambio automático, flechas, teclado y deslizamiento), una ficha con lo que demuestra
- * cada lámina y descargas del PNG y del `.qroma` editable. Abajo, una tira de miniaturas que
- * puede «unirse en panorámica» para revelar que las láminas comparten adornos en sus bordes.
+ * cada lámina y descargas del `.qroma` editable, la imagen a tamaño completo y, de forma
+ * opcional, el PDF de la serie. Abajo incluye una tira de miniaturas con modo panorámico
+ * opcional para series con bordes continuos.
  *
  * No usa React: el HTML sale completo del servidor y `showcase.ts` solo le añade movimiento.
  */
 import { publicUrl } from "../editor/publicUrl";
-import { showcaseWorlds } from "./showcaseWorlds";
+import { showcaseWorlds, type ShowcaseWorld } from "./showcaseWorlds";
 import "./LandingShowcase.css";
 import "./LandingShowcaseRail.css";
 
-/** Carpeta pública donde viven las láminas y sus paquetes `.qroma`. */
-const folder = "/assets/landing/mundos";
-/** Total de láminas, usado en los contadores «01 / 07». */
-const total = showcaseWorlds.length;
-const first = showcaseWorlds[0];
+/** Propiedades opcionales para reutilizar el mismo visor en distintas galerías 4:5. */
+interface Props {
+  /** Identificador de ancla HTML de la sección (ej. «por-dentro» o «mundos»). */
+  id?: string;
+  /** Carpeta pública donde viven los archivos `<slug>.webp`, `<slug>-mini.webp` y `<slug>.qroma`. */
+  folder?: string;
+  /** Lista ordenada de láminas que mostrará el carrusel. */
+  items?: ShowcaseWorld[];
+  /** Etiqueta superior corta que presenta el bloque. */
+  eyebrow?: string;
+  /** Primera parte del titular (en texto normal). */
+  titlePrefix?: string;
+  /** Segunda parte del titular (con degradado de acento). */
+  titleHighlight?: string;
+  /** Párrafo introductorio debajo del titular. */
+  lead?: string;
+  /** Etiqueta accesible para el escenario principal del carrusel. */
+  stageAriaLabel?: string;
+  /** Texto breve encima de la tira de miniaturas. */
+  railHint?: string;
+  /** Activa el botón «Unir en panorámica» cuando las láminas comparten adornos en sus bordes. */
+  panoramic?: boolean;
+  /** Ruta pública opcional a un PDF con todas las láminas de la serie. */
+  pdfHref?: string;
+  /** Nombre sugerido al descargar el PDF. */
+  pdfDownloadName?: string;
+  /** Etiqueta del botón de descarga del PDF. */
+  pdfLabel?: string;
+  /** Precarga la primera lámina de inmediato; úsalo solo en la primera galería visible tras el hero. */
+  eagerFirst?: boolean;
+}
+
+const {
+  id = "mundos",
+  folder = "/assets/landing/mundos",
+  items = showcaseWorlds,
+  eyebrow = "Galería · hecho 100 % en Qroma",
+  titlePrefix = "Siete mundos, ",
+  titleHighlight = "un solo lienzo",
+  lead = "Del vidrio esmerilado al cómic, del collage al plano técnico. Cada lámina salió del mismo motor, sin fotos retocadas aparte: es un documento por capas que puedes descargar y seguir editando.",
+  stageAriaLabel = "Láminas de ejemplo. Usa las flechas del teclado para cambiar.",
+  railHint = "Las láminas comparten adornos en sus bordes. Únelas y verás la tira continua del carrusel.",
+  panoramic = true,
+  pdfHref,
+  pdfDownloadName,
+  pdfLabel = "Descargar PDF",
+  eagerFirst = false,
+} = Astro.props;
+
+/** Total de láminas, usado en los contadores «01 / 07» o «01 / 09», la barra y la tira inferior. */
+const total = items.length;
+const first = items[0];
 
 /**
  * Convierte la posición (0, 1, 2…) en el número con dos cifras que usan las láminas («01», «02»…).
@@ -31,23 +79,22 @@ function twoDigits(index: number): string {
 }
 ---
 
+{first && (
 <section
-  id="mundos"
+  id={id}
   class="landing-section mundos"
   data-mundos
-  style={`--mundo-a: ${first.glowA}; --mundo-b: ${first.glowB};`}
+  style={`--mundo-a: ${first.glowA}; --mundo-b: ${first.glowB}; --mundos-count: ${total};`}
 >
   <div class="mundos-glow" aria-hidden="true"></div>
   <div class="landing-wrap" data-reveal>
     <div class="landing-section-head mundos-head">
       <span class="mundos-eyebrow">
         <span class="mundos-eyebrow-dot" aria-hidden="true"></span>
-        Galería · hecho 100 % en Qroma
+        {eyebrow}
       </span>
-      <h2>Siete mundos, <span class="mundos-gradient-text">un solo lienzo</span></h2>
-      <p>
-        Del vidrio esmerilado al cómic, del collage al plano técnico. Cada lámina salió del mismo motor, sin fotos retocadas aparte: es un documento por capas que puedes descargar y seguir editando.
-      </p>
+      <h2>{titlePrefix}<span class="mundos-gradient-text">{titleHighlight}</span></h2>
+      <p>{lead}</p>
     </div>
 
     <div class="mundos-layout">
@@ -59,9 +106,9 @@ function twoDigits(index: number): string {
           tabindex="0"
           role="region"
           aria-roledescription="carrusel"
-          aria-label="Láminas de ejemplo. Usa las flechas del teclado para cambiar."
+          aria-label={stageAriaLabel}
         >
-          {showcaseWorlds.map((world, index) => (
+          {items.map((world, index) => (
             <figure
               class="mundos-slide"
               data-mundos-slide
@@ -75,7 +122,7 @@ function twoDigits(index: number): string {
                 alt={world.alt}
                 width="1080"
                 height="1350"
-                loading={index === 0 ? "eager" : "lazy"}
+                loading={eagerFirst && index === 0 ? "eager" : "lazy"}
                 decoding="async"
                 draggable="false"
               />
@@ -97,7 +144,7 @@ function twoDigits(index: number): string {
             <svg class="mundos-icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z" /></svg>
           </button>
           <div class="mundos-progress" aria-hidden="true">
-            {showcaseWorlds.map((_, index) => (
+            {items.map((_, index) => (
               <span class="mundos-progress-seg" data-mundos-seg data-state={index === 0 ? "active" : "next"}><i></i></span>
             ))}
           </div>
@@ -107,7 +154,7 @@ function twoDigits(index: number): string {
 
       {/* Ficha de la lámina activa: qué estilo es, qué demuestra y sus descargas. */}
       <div class="mundos-info" data-mundos-info aria-live="off">
-        {showcaseWorlds.map((world, index) => (
+        {items.map((world, index) => (
           <article class="mundos-detail" data-mundos-detail hidden={index !== 0}>
             <span class="mundos-kicker">
               <strong>{twoDigits(index)}</strong> / {twoDigits(total - 1)} · {world.style}
@@ -125,6 +172,12 @@ function twoDigits(index: number): string {
               <a class="landing-btn landing-btn-secondary" href={publicUrl(`${folder}/${world.slug}.webp`)} target="_blank" rel="noopener">
                 Ver a tamaño completo
               </a>
+              {pdfHref && (
+                <a class="landing-btn landing-btn-secondary" href={pdfHref} download={pdfDownloadName}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                  {pdfLabel}
+                </a>
+              )}
             </div>
           </article>
         ))}
@@ -137,16 +190,18 @@ function twoDigits(index: number): string {
       </div>
     </div>
 
-    {/* Tira de miniaturas: navega entre láminas y, unida, muestra la panorámica completa. */}
+    {/* Tira de miniaturas: navega entre láminas y, si aplica, une la panorámica completa. */}
     <div class="mundos-rail-head">
-      <p>Las láminas comparten adornos en sus bordes. Únelas y verás la tira continua del carrusel.</p>
-      <button type="button" class="mundos-pano-toggle" data-mundos-pano aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M8 6v12" /><path d="M16 6v12" /></svg>
-        Unir en panorámica
-      </button>
+      <p>{railHint}</p>
+      {panoramic && (
+        <button type="button" class="mundos-pano-toggle" data-mundos-pano aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M8 6v12" /><path d="M16 6v12" /></svg>
+          Unir en panorámica
+        </button>
+      )}
     </div>
     <div class="mundos-rail" data-mundos-rail data-pano="off">
-      {showcaseWorlds.map((world, index) => (
+      {items.map((world, index) => (
         <button
           type="button"
           class="mundos-thumb"
@@ -169,16 +224,19 @@ function twoDigits(index: number): string {
     </div>
   </div>
 </section>
+)}
 
 <script>
   import { initShowcase } from "./showcase";
 
-  /** Arranca la galería en cuanto el HTML existe; respeta la preferencia de menos movimiento. */
-  const root = document.querySelector<HTMLElement>("[data-mundos]");
-  if (root) {
-    initShowcase(root, {
-      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      finePointer: window.matchMedia("(hover: hover) and (pointer: fine)").matches,
-    });
+  /** Arranca todas las galerías 4:5 presentes en la portada respetando menos movimiento. */
+  const options = {
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    finePointer: window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+  };
+  for (const root of document.querySelectorAll<HTMLElement>("[data-mundos]")) {
+    if (root.dataset.mundosReady === "true") continue;
+    root.dataset.mundosReady = "true";
+    initShowcase(root, options);
   }
 </script>

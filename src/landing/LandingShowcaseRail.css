@@ -1,4 +1,4 @@
-/* Galería «Siete mundos»: tira de miniaturas y modo panorámica (hermano de LandingShowcase.css). */
+/* Galerías 4:5 de la portada: tira de miniaturas y modo panorámica (hermano de LandingShowcase.css). */
 
 /* Tira de miniaturas y botón de panorámica. */
 .mundos-rail-head {
@@ -44,7 +44,7 @@
 
 .mundos-rail {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--mundos-count, 7), minmax(0, 1fr));
   gap: 12px;
   transition: gap 600ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -146,7 +146,7 @@
   }
 
   .mundos-rail {
-    grid-template-columns: repeat(7, 31%);
+    grid-template-columns: repeat(var(--mundos-count, 7), 31%);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     padding-bottom: 6px;
