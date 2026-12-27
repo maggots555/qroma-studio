@@ -6585,6 +6585,97 @@ test("editor configura mínimo fijo del eje Y (chartMin) en multiLine, valida l�
   await expect(page.getByLabel("Valor mínimo del eje Y")).toHaveValue("1000");
 });
 
+test("editor muestra controles exactos en dumbbellChart (2 series) y persiste porcentaje restante en progressRing", async ({ page }) => {
+  const starter: TemplateDocument = {
+    ...blank("Demo Paquete 4", 1600, 900, "#f8fafc"),
+    id: "paquete4-editor-e2e",
+    revision: 1,
+    layers: [
+      layer("background", "Fondo", { width: 1600, height: 900, color: "#f8fafc" }),
+      layer("graphic", "Mancuernas Brecha", {
+        x: 100,
+        y: 140,
+        width: 820,
+        height: 360,
+        style: "dumbbellChart",
+        color: "#b83a4b",
+        font: "Inter Variable",
+        design: {
+          chartSeries: [
+            { label: "2022", values: [1250, 5400], color: "#264c5e" },
+            { label: "2026", values: [1850, 7600], color: "#b83a4b" },
+          ],
+          chartLabels: ["Junior", "Senior"],
+          chartMin: 1000,
+          chartShowValues: true,
+        },
+      }),
+      layer("graphic", "Anillo KPI", {
+        x: 1020,
+        y: 140,
+        width: 340,
+        height: 340,
+        style: "progressRing",
+        color: "#264c5e",
+        font: "Inter Variable",
+        design: {
+          progress: 64.2,
+          chartDecimals: 1,
+          chartPercentSpace: true,
+        },
+      }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Paquete 4" }).click();
+  await page.getByRole("dialog", { name: "Demo Paquete 4" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // dumbbellChart expone únicamente sus campos válidos y rechaza 3 series desde el textarea.
+  await page.getByRole("button", { name: "Mancuernas Brecha", exact: true }).click();
+  await expect(page.getByLabel("Mostrar valores y brecha Δ")).toBeChecked();
+  await expect(page.getByLabel("Mínimo fijo del eje Y")).toBeChecked();
+  await expect(page.getByLabel("Valor mínimo del eje Y")).toHaveValue("1000");
+  await expect(page.getByLabel("Escala de la gráfica")).toHaveCount(0);
+  await expect(page.getByLabel("Curvas suaves")).toHaveCount(0);
+
+  const seriesInput = page.getByLabel("Series de la gráfica multi-serie");
+  await seriesInput.fill("A: 10, 20\nB: 20, 30\nC: 30, 40");
+  await expect(page.getByRole("alert")).toContainText("exactamente 2 series");
+
+  // progressRing activa "Mostrar porcentaje restante" y sobrevive a una recarga completa.
+  await page.getByRole("button", { name: "Anillo KPI", exact: true }).click();
+  const remCheck = page.getByLabel("Mostrar porcentaje restante");
+  await expect(remCheck).not.toBeChecked();
+  await remCheck.check();
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Paquete 4" }).click();
+  await page.getByRole("dialog", { name: "Demo Paquete 4" }).getByRole("button", { name: "Editar plantilla" }).click();
+  await page.getByRole("button", { name: "Anillo KPI", exact: true }).click();
+  await expect(page.getByLabel("Mostrar porcentaje restante")).toBeChecked();
+});
+
 
 
 

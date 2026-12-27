@@ -313,6 +313,8 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartCenterSubtext: `texto? (máx. ${donutCenterSubtextMaxLength} car.)`,
       chartDecimals: `int? (${chartDecimalsLimits.min}..${chartDecimalsLimits.max})`,
       chartPercentSpace: "boolean?",
+      chartShowValues: "boolean? (muestra el porcentaje restante bajo el centro)",
+      chartLabels: "string[]? (si se usa chartShowValues, el segundo texto etiqueta el resto)",
       chartLabelColor: "#rrggbb?",
       chartFontSize: chartFontRange,
       trackColor: "pista circular de fondo (#rrggbb)",
@@ -320,7 +322,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
   },
   waffleChart: {
     fields: {
-      chartValues: `number[] (${chartSeriesRange}, >= 0; suma exacta de 100 celdas)`,
+      chartValues: `number[] (${chartSeriesRange}, >= 0; si no suma 100 se normaliza a 100 celdas y emite WAFFLE_NORMALIZED [info])`,
       chartColors: `string[]? (${chartSeriesRange} hex por categoría)`,
       chartLabels: chartLabelRange,
       chartShowValues: "boolean? (muestra % exactos en la leyenda)",
@@ -343,7 +345,7 @@ export const parametricDesignSubSchemas: Record<string, DesignSubSchema> = {
       chartShowGrid: "boolean?",
       chartShowGridLabels: "boolean?",
       chartShowLegend: "boolean? (defecto true)",
-      chartMin: "number? (límite inferior explícito del eje X)",
+      chartMin: "number? (límite inferior explícito del eje X; si es 0 el primer tick visible es el siguiente paso, si es > 0 se imprime)",
       chartTickStep: "number? (paso explícito entre marcas del eje lineal)",
       chartFormat: chartFormatValues,
       chartDecimals: `int? (${chartDecimalsLimits.min}..${chartDecimalsLimits.max})`,

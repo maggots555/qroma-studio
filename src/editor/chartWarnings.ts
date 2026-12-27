@@ -1,4 +1,5 @@
 import { chartCalloutWarningsForLayer, type ChartCalloutOverlapWarning } from "./chartCalloutWarnings";
+import { waffleNormalizedWarningsForLayer, type WaffleNormalizedWarning } from "./waffleChartGeometry";
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
@@ -55,7 +56,8 @@ export type ChartInternalWarning =
   | ChartRefLabelOverlapWarning
   | ChartRefLineValueOverlapWarning
   | ChartValueLabelOverlapWarning
-  | ChartCalloutOverlapWarning;
+  | ChartCalloutOverlapWarning
+  | WaffleNormalizedWarning;
 
 /** Redondea una medida en píxeles a una décima para mantener mensajes limpios en el JSON. */
 function round1(value: number): number {
@@ -257,12 +259,13 @@ export function chartInternalWarningsForLayer(item: LayerData, index: number): C
   return warnings;
 }
 
-/** Audita todas las gráficas visibles (`barChart` y `sparkline`) de un documento en busca de colisiones internas. */
+/** Audita todas las gráficas visibles de un documento en busca de colisiones internas y avisos de datos. */
 export function chartInternalWarnings(doc: Pick<TemplateDocument, "layers">): ChartInternalWarning[] {
   const warnings: ChartInternalWarning[] = [];
   for (const [index, item] of doc.layers.entries()) {
     warnings.push(...chartInternalWarningsForLayer(item, index));
     warnings.push(...chartCalloutWarningsForLayer(item, index));
+    warnings.push(...waffleNormalizedWarningsForLayer(item, index));
   }
   return warnings;
 }

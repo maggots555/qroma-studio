@@ -8970,6 +8970,128 @@ test("Escala redonda y chartMin por MCP: catálogo, rechazos en barras/rango y n
   }
 });
 
+test("Paquetes 3 y 4 por MCP: progressRing (resto), waffleChart (WAFFLE_NORMALIZED) y dumbbellChart (chartMin y 2 series)", async () => {
+  const client = await connectQroma();
+  try {
+    // 1) Catálogo: las 3 gráficas editoriales exponen sus campos y notas actualizadas.
+    const catRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["progressRing", "waffleChart", "dumbbellChart"] },
+    });
+    expect(catRes.isError).not.toBe(true);
+    const catData = toolData(catRes) as {
+      recursos: Record<string, { note: string; subSchema: { fields: Record<string, string> } }>;
+    };
+    expect(catData.recursos.progressRing.subSchema.fields.chartShowValues).toBeTruthy();
+    expect(catData.recursos.waffleChart.subSchema.fields.chartValues).toContain("WAFFLE_NORMALIZED");
+    expect(catData.recursos.dumbbellChart.subSchema.fields.chartMin).toContain("si es 0");
+
+    // 2) Negativas: dumbbellChart rechaza 3 series y chartMin > mínimo real de chartSeries (1250, no 38).
+    const neg3 = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "neg-db-3",
+          base: { type: "blank", width: 1200, height: 700 },
+          changes: [{
+            op: "add", kind: "graphic", name: "Db3",
+            set: {
+              style: "dumbbellChart", x: 80, y: 80, width: 700, height: 360, color: "#1e3a5f",
+              design: {
+                chartSeries: [
+                  { label: "A", values: [10, 20] },
+                  { label: "B", values: [20, 30] },
+                  { label: "C", values: [30, 40] },
+                ],
+              },
+            },
+          }],
+        },
+      },
+    });
+    expect(neg3.isError).toBe(true);
+    expect(JSON.stringify(neg3.content)).toContain("exactamente 2 series");
+
+    const negMin = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "neg-db-min",
+          base: { type: "blank", width: 1200, height: 700 },
+          changes: [{
+            op: "add", kind: "graphic", name: "DbMin",
+            set: {
+              style: "dumbbellChart", x: 80, y: 80, width: 700, height: 360, color: "#1e3a5f",
+              design: {
+                chartSeries: [
+                  { label: "2022", values: [1250, 2800] },
+                  { label: "2026", values: [1850, 3900] },
+                ],
+                chartMin: 2000,
+              },
+            },
+          }],
+        },
+      },
+    });
+    expect(negMin.isError).toBe(true);
+    expect(JSON.stringify(negMin.content)).toContain("1250");
+
+    // 3) Positivo: waffleChart [40, 40] emite WAFFLE_NORMALIZED [info] y las 3 gráficas miden limpias.
+    const posRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        receta: {
+          name: "pos-p3-p4",
+          base: { type: "blank", width: 1600, height: 900 },
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Anillo KPI",
+              set: {
+                style: "progressRing", x: 80, y: 120, width: 320, height: 320, color: "#264c5e",
+                design: {
+                  progress: 64.2, chartShowValues: true, chartDecimals: 1, chartPercentSpace: true,
+                  chartLabels: ["Igual", "por igualar"], chartCenterSubtext: "derechos",
+                },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Waffle 80",
+              set: {
+                style: "waffleChart", x: 460, y: 120, width: 300, height: 300, color: "#1e3a5f",
+                design: { chartValues: [40, 40] },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Mancuernas Salarios",
+              set: {
+                style: "dumbbellChart", x: 820, y: 120, width: 700, height: 360, color: "#b83a4b",
+                design: {
+                  chartLabels: ["Jr", "Sr"],
+                  chartSeries: [
+                    { label: "2022", values: [1250, 5400] },
+                    { label: "2026", values: [1850, 7600] },
+                  ],
+                  chartMin: 1000, chartTickStep: 2500, chartCompact: false, chartPrefix: "$",
+                  chartShowValues: true, chartShowGrid: true, chartShowGridLabels: true,
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(posRes.isError, JSON.stringify(posRes.content)).not.toBe(true);
+    const posData = toolData(posRes) as { warnings: Array<{ code: string; severity?: string; sum?: number; normalizedTo?: number }> };
+    expect(posData.warnings).toEqual([
+      expect.objectContaining({ code: "WAFFLE_NORMALIZED", severity: "info", sum: 80, normalizedTo: 100 }),
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

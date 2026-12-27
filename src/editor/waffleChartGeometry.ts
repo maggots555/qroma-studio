@@ -29,6 +29,39 @@ export function isWaffleChartStyle(style: string): style is "waffleChart" {
   return style === "waffleChart";
 }
 
+/** Aviso informativo cuando `chartValues` de un `waffleChart` no suma 100 y se reescala a 100 celdas. */
+export type WaffleNormalizedWarning = {
+  layer: string;
+  index: number;
+  code: "WAFFLE_NORMALIZED";
+  severity: "info";
+  /** Suma real recibida en `design.chartValues` (redondeada a 2 decimales). */
+  sum: number;
+  /** Total de celdas al que se normalizó proporcionalmente la cuadrícula (siempre 100). */
+  normalizedTo: 100;
+};
+
+/**
+ * Revisa si un `waffleChart` visible recibió `design.chartValues` cuya suma difiere de `100`.
+ * El motor normaliza automáticamente para no romper el dibujo, pero avisa de forma informativa
+ * para que nadie publique una cifra absoluta pensando que ya sumaba 100.
+ */
+export function waffleNormalizedWarningsForLayer(item: LayerData, index: number): WaffleNormalizedWarning[] {
+  if (!item.visible || item.opacity <= 0 || item.kind !== "graphic" || item.assetId) return [];
+  if (!isWaffleChartStyle(item.style) || !item.design?.chartValues?.length) return [];
+  const rawSum = item.design.chartValues.reduce((acc, value) => acc + value, 0);
+  if (Math.abs(rawSum - 100) <= 1e-6) return [];
+  const sum = Math.round(rawSum * 100) / 100;
+  return [{
+    layer: item.name,
+    index,
+    code: "WAFFLE_NORMALIZED",
+    severity: "info",
+    sum,
+    normalizedTo: 100,
+  }];
+}
+
 /** Celda individual de la matriz 10×10 lista para dibujarse en Konva. */
 export type WaffleTile = {
   index: number;

@@ -76,6 +76,17 @@ export function progressRingGeometry(
   const subFontSize = centerSubtext
     ? Math.max(9, Math.min(24, Math.round(centerFontSize * 0.34)))
     : 0;
+  // Cuando `design.chartShowValues` está activo, muestra el complemento restante (ej. "35.8 % por igualar").
+  const showRemainder = Boolean(item.design?.chartShowValues);
+  const remainder = Math.max(0, Math.round((100 - progress) * 100) / 100);
+  const remainderBody = decimals !== undefined
+    ? `${remainder.toFixed(decimals)}${percentUnit}`
+    : `${Number.isInteger(remainder) ? remainder : Number(remainder.toFixed(1))}${percentUnit}`;
+  const remainderLabel = item.design?.chartLabels?.[1]?.trim() || "restante";
+  const remainderText = showRemainder ? `${remainderBody} ${remainderLabel}` : "";
+  const remainderFontSize = remainderText
+    ? Math.max(8, Math.min(20, Math.round(centerFontSize * 0.26)))
+    : 0;
 
   return {
     cx,
@@ -96,6 +107,8 @@ export function progressRingGeometry(
     centerSubtext,
     centerFontSize,
     subFontSize,
+    remainderText,
+    remainderFontSize,
     centerMaxWidth: Math.max(24, innerRadius * 1.72),
   };
 }

@@ -19,8 +19,12 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
     item.design?.shapeShadowColor,
     item.design?.shadowStyle,
   );
-  const textStackH = geo.centerSubtext ? geo.centerFontSize * 1.05 + geo.subFontSize * 1.15 + 4 : geo.centerFontSize;
+  const subBlockH = geo.centerSubtext ? geo.subFontSize * 1.15 + 4 : 0;
+  const remBlockH = geo.remainderText ? geo.remainderFontSize * 1.2 + 4 : 0;
+  const textStackH = geo.centerFontSize * (geo.centerSubtext || geo.remainderText ? 1.05 : 1) + subBlockH + remBlockH;
   const textTopY = geo.cy - textStackH / 2;
+  const subY = textTopY + geo.centerFontSize * 1.05 + 4;
+  const remY = geo.centerSubtext ? subY + geo.subFontSize * 1.15 + 4 : subY;
 
   return (
     <Group listening={false}>
@@ -66,13 +70,29 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
       {geo.centerSubtext && (
         <Text
           x={geo.cx - geo.centerMaxWidth / 2}
-          y={textTopY + geo.centerFontSize * 1.05 + 4}
+          y={subY}
           width={geo.centerMaxWidth}
           text={geo.centerSubtext}
           fontFamily={fontFamily}
           fontSize={geo.subFontSize}
           fill={geo.textColor}
           opacity={0.78}
+          align="center"
+          wrap="none"
+          ellipsis
+        />
+      )}
+      {/* Etiqueta discreta del porcentaje restante cuando `design.chartShowValues` está activo. */}
+      {geo.remainderText && (
+        <Text
+          x={geo.cx - geo.centerMaxWidth / 2}
+          y={remY}
+          width={geo.centerMaxWidth}
+          text={geo.remainderText}
+          fontFamily={fontFamily}
+          fontSize={geo.remainderFontSize}
+          fill={geo.textColor}
+          opacity={0.62}
           align="center"
           wrap="none"
           ellipsis

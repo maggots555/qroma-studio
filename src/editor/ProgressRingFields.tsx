@@ -140,6 +140,21 @@ export function ProgressRingFields({
         />
         Espacio antes de %
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={Boolean(design?.chartShowValues)}
+          onChange={(event) => {
+            const { chartShowValues: _drop, ...rest } = design ?? {};
+            change({
+              design: event.target.checked
+                ? { ...rest, chartShowValues: true }
+                : (Object.keys(rest).length ? rest : undefined),
+            });
+          }}
+        />
+        Mostrar porcentaje restante
+      </label>
       <label className="color-line">
         Color de texto
         <input
