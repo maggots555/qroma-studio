@@ -11,6 +11,7 @@ dist/
 /entregas/
 /salida/
 /salidas/
+/salidas-carrusel/
 
 # Caché de Astro (tipos y compilación local).
 .astro/

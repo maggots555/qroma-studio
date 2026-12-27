@@ -19,12 +19,6 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
     item.design?.shapeShadowColor,
     item.design?.shadowStyle,
   );
-  const subBlockH = geo.centerSubtext ? geo.subFontSize * 1.15 + 4 : 0;
-  const remBlockH = geo.remainderText ? geo.remainderFontSize * 1.2 + 4 : 0;
-  const textStackH = geo.centerFontSize * (geo.centerSubtext || geo.remainderText ? 1.05 : 1) + subBlockH + remBlockH;
-  const textTopY = geo.cy - textStackH / 2;
-  const subY = textTopY + geo.centerFontSize * 1.05 + 4;
-  const remY = geo.centerSubtext ? subY + geo.subFontSize * 1.15 + 4 : subY;
 
   return (
     <Group listening={false}>
@@ -55,7 +49,7 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
       {/* Dato central KPI (por defecto el porcentaje formateado). */}
       <Text
         x={geo.cx - geo.centerMaxWidth / 2}
-        y={textTopY}
+        y={geo.textTopY}
         width={geo.centerMaxWidth}
         text={geo.centerText}
         fontFamily={fontFamily}
@@ -66,12 +60,12 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
         wrap="none"
         ellipsis
       />
-      {/* Subtítulo discreto opcional debajo del valor central. */}
+      {/* Subtítulo discreto opcional debajo del valor central, acotado a la cuerda real del círculo. */}
       {geo.centerSubtext && (
         <Text
-          x={geo.cx - geo.centerMaxWidth / 2}
-          y={subY}
-          width={geo.centerMaxWidth}
+          x={geo.cx - geo.subMaxWidth / 2}
+          y={geo.subY}
+          width={geo.subMaxWidth}
           text={geo.centerSubtext}
           fontFamily={fontFamily}
           fontSize={geo.subFontSize}
@@ -85,9 +79,9 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
       {/* Etiqueta discreta del porcentaje restante cuando `design.chartShowValues` está activo. */}
       {geo.remainderText && (
         <Text
-          x={geo.cx - geo.centerMaxWidth / 2}
-          y={remY}
-          width={geo.centerMaxWidth}
+          x={geo.cx - geo.remainderMaxWidth / 2}
+          y={geo.remY}
+          width={geo.remainderMaxWidth}
           text={geo.remainderText}
           fontFamily={fontFamily}
           fontSize={geo.remainderFontSize}

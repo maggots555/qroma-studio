@@ -1,4 +1,5 @@
 import { chartCalloutWarningsForLayer, type ChartCalloutOverlapWarning } from "./chartCalloutWarnings";
+import { progressRingClippedWarningsForLayer, type ProgressRingTextClippedWarning } from "./progressRingGeometry";
 import { waffleNormalizedWarningsForLayer, type WaffleNormalizedWarning } from "./waffleChartGeometry";
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
@@ -57,7 +58,8 @@ export type ChartInternalWarning =
   | ChartRefLineValueOverlapWarning
   | ChartValueLabelOverlapWarning
   | ChartCalloutOverlapWarning
-  | WaffleNormalizedWarning;
+  | WaffleNormalizedWarning
+  | ProgressRingTextClippedWarning;
 
 /** Redondea una medida en píxeles a una décima para mantener mensajes limpios en el JSON. */
 function round1(value: number): number {
@@ -266,6 +268,7 @@ export function chartInternalWarnings(doc: Pick<TemplateDocument, "layers">): Ch
     warnings.push(...chartInternalWarningsForLayer(item, index));
     warnings.push(...chartCalloutWarningsForLayer(item, index));
     warnings.push(...waffleNormalizedWarningsForLayer(item, index));
+    warnings.push(...progressRingClippedWarningsForLayer(item, index));
   }
   return warnings;
 }

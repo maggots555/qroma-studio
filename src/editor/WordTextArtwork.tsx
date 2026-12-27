@@ -44,6 +44,7 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           maxWidth={item.width}
           height={item.height}
           highlight={highlight}
+          clip={!layout.fits}
         />
       )}
       {wordPills.length > 0 && (
@@ -53,9 +54,12 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           listening={false}
           sceneFunc={(context) => {
             context.save();
-            context.beginPath();
-            context.rect(0, 0, item.width, item.height);
-            context.clip();
+            if (!layout.fits) {
+              // Solo recorta a la caja cuando el texto desborda, para no aplanar las pastillas del primer o último renglón.
+              context.beginPath();
+              context.rect(0, 0, item.width, item.height);
+              context.clip();
+            }
             for (const pill of wordPills) {
               context.beginPath();
               context.setAttr("fillStyle", pill.color);
@@ -73,9 +77,12 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
           listening={false}
           sceneFunc={(context) => {
             context.save();
-            context.beginPath();
-            context.rect(0, 0, item.width, item.height);
-            context.clip();
+            if (!layout.fits) {
+              // Conserva el mismo criterio de recorte que el texto y los subrayados frontales.
+              context.beginPath();
+              context.rect(0, 0, item.width, item.height);
+              context.clip();
+            }
             // Pinta el subrayado tipo marcador con opacidad suave detrás de las letras.
             context.setAttr("globalAlpha", 0.46);
             context.setAttr("lineCap", "round");

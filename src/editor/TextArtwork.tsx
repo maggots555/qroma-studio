@@ -83,6 +83,9 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
   const extrusion = textExtrusionPlan(item.design, fitted);
   const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
 
+  // Solo recorta las pastillas cuando algún renglón real desborda la altura de la caja.
+  const clipHighlightPills = lineBoxes.some((line) => line.y < 0 || line.y + line.height > height + 0.5);
+
   // El contorno y la sombra se aplican después de calcular cómo cabe el contenido en la caja.
   return (
     <>
@@ -93,6 +96,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
           maxWidth={width}
           height={height}
           highlight={highlight}
+          clip={clipHighlightPills}
         />
       )}
       {extrusion && displayText.trim() && (
