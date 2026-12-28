@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { access, constants, mkdtemp, readFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -101,14 +101,18 @@ export function downloadDirCandidates({
 }
 
 /**
- * Comprueba si una ruta existe y es una carpeta accesible.
+ * Comprueba si una ruta existe, es una carpeta accesible y permite crear subcarpetas dentro.
+ * Así evita elegir una carpeta de Descargas montada en solo lectura o bloqueada por permisos.
  *
  * @param {string} candidate Ruta a comprobar.
- * @returns {Promise<boolean>} `true` si existe y es un directorio.
+ * @returns {Promise<boolean>} `true` si existe, es un directorio y permite escritura.
  */
-async function isExistingDirectory(candidate) {
+async function isWritableDirectory(candidate) {
   try {
-    return (await stat(candidate)).isDirectory();
+    const info = await stat(candidate);
+    if (!info.isDirectory()) return false;
+    await access(candidate, constants.W_OK | constants.X_OK);
+    return true;
   } catch {
     return false;
   }
@@ -116,8 +120,8 @@ async function isExistingDirectory(candidate) {
 
 /**
  * Resuelve la carpeta de salida por defecto para exportaciones sin `directorio` explícito:
- * elige la primera carpeta de Descargas existente del sistema (Windows o Linux) y cae a `tmpdir()`
- * solo si no existe ninguna (por ejemplo, en un entorno CI mínimo).
+ * elige la primera carpeta de Descargas existente y escribible del sistema (Windows, macOS o Linux)
+ * y cae a `tmpdir()` solo si no hay ninguna disponible (por ejemplo, en CI o entornos de solo lectura).
  *
  * @param {{ platform?: NodeJS.Platform, env?: Record<string, string | undefined>, homeDir?: string, userDirsContent?: string, dirExists?: (path: string) => Promise<boolean> | boolean, fallbackDir?: string }} [options]
  * @returns {Promise<string>} Ruta absoluta de la carpeta base de salida.
@@ -127,7 +131,7 @@ export async function resolveDefaultOutputDirectory({
   env = process.env,
   homeDir = homedir(),
   userDirsContent,
-  dirExists = isExistingDirectory,
+  dirExists = isWritableDirectory,
   fallbackDir = tmpdir(),
 } = {}) {
   let xdgContent = userDirsContent;
@@ -145,6 +149,33 @@ export async function resolveDefaultOutputDirectory({
     if (await dirExists(candidate)) return candidate;
   }
   return fallbackDir;
+}
+
+/**
+ * Crea una subcarpeta exclusiva nueva dentro de la carpeta de Descargas del sistema.
+ * Si crear la subcarpeta en Descargas falla por permisos, solo lectura o desaparición repentina,
+ * cae de forma segura a `fallbackDir` (`tmpdir()`) para no impedir nunca el guardado.
+ *
+ * @param {string} [prefix="qroma-arte-"] Prefijo de la subcarpeta nueva.
+ * @param {{ resolveBase?: () => Promise<string>, fallbackDir?: string, makeTempDir?: (prefixPath: string) => Promise<string> }} [options]
+ * @returns {Promise<string>} Ruta absoluta de la subcarpeta creada.
+ */
+export async function createDefaultOutputSubdir(
+  prefix = "qroma-arte-",
+  {
+    resolveBase = () => resolveDefaultOutputDirectory(),
+    fallbackDir = tmpdir(),
+    makeTempDir = mkdtemp,
+  } = {},
+) {
+  const baseDir = await resolveBase();
+  try {
+    return await makeTempDir(join(baseDir, prefix));
+  } catch (error) {
+    // Si ya se intentó en el respaldo o el error no permite recuperar, propaga el fallo original.
+    if (resolve(baseDir) === resolve(fallbackDir)) throw error;
+    return makeTempDir(join(fallbackDir, prefix));
+  }
 }
 
 /**

@@ -11,7 +11,7 @@ import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } fro
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
-import { obsoleteSlideFilenames, outputFolderPrefix, resolveDefaultOutputDirectory } from "./qroma-output-dir.mjs";
+import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
@@ -284,9 +284,9 @@ export async function resolveExistingDirectory(directoryPath) {
 
 /** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
 export async function freshOutputDirectory(output, prefix = "qroma-arte-") {
-  // Si no se indicó directorio explícito, guarda en la carpeta de Descargas del sistema (con respaldo en tmpdir).
-  const parent = await resolveExistingDirectory(output ?? await resolveDefaultOutputDirectory());
-  return mkdtemp(join(parent, prefix));
+  // Sin directorio explícito guarda en Descargas (con respaldo seguro en tmpdir si no es escribible).
+  if (output === undefined) return createDefaultOutputSubdir(prefix);
+  return mkdtemp(join(await resolveExistingDirectory(output), prefix));
 }
 
 /**

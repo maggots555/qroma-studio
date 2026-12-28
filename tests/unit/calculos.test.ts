@@ -98,7 +98,7 @@ import {
 import { containerEmptySpaceWarnings } from "../../src/editor/emptySpaceWarning";
 import { canvasFontSpec, fontFamilyStack } from "../../src/editor/typography";
 import {
-  downloadDirCandidates, obsoleteSlideFilenames, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
+  createDefaultOutputSubdir, downloadDirCandidates, obsoleteSlideFilenames, outputFolderPrefix, parseXdgDownloadDir, resolveDefaultOutputDirectory,
 } from "../../scripts/qroma-output-dir.mjs";
 import { maxPreviewSide, previewDimensions } from "../../src/editor/previewSize";
 import { photoSampleGroups, photoSamples } from "../../src/editor/photoCatalog";
@@ -1993,6 +1993,22 @@ test("qroma-output-dir resuelve Descargas en Linux (XDG/es/en), Windows y cae a 
     fallbackDir: "/tmp/fallback",
   });
   assert.equal(fallback, "/tmp/fallback");
+
+  // Si Descargas existe pero falla al crear la subcarpeta (ej. solo lectura o permisos), cae a fallbackDir sin bloquear.
+  const attempts: string[] = [];
+  const safeSubdir = await createDefaultOutputSubdir("qroma-arte-", {
+    resolveBase: async () => "/home/ana/Downloads",
+    fallbackDir: "/tmp/fallback",
+    makeTempDir: async (prefixPath) => {
+      attempts.push(prefixPath);
+      if (prefixPath.startsWith("/home/ana/Downloads")) {
+        throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+      }
+      return `${prefixPath}ok1234`;
+    },
+  });
+  assert.equal(attempts.length, 2);
+  assert.equal(safeSubdir, "/tmp/fallback/qroma-arte-ok1234");
 });
 
 test("glyphSupport cubre flechas y símbolos editoriales con Qroma Symbols y avisa en caracteres fuera de WOFF2", () => {

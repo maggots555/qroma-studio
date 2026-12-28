@@ -171,7 +171,7 @@ async function main() {
   });
 
   register("qroma_componer", {
-    description: "Dibuja una receta, una serie de 2 a 12 láminas o un archivo .json local en Qroma y devuelve sus PNG y archivos .qroma editables. Con archivo, lee la receta o serie directamente desde disco sin reenviar todo el JSON; con laminas (solo para series), exporta únicamente las láminas indicadas (desde 1) conservando su numeración original. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Pasa directorio para crear la subcarpeta de salida dentro de una carpeta existente; añade actualizar: true junto con directorio para reemplazar directamente las láminas dentro de esa carpeta existente sin crear una subcarpeta nueva.",
+    description: "Dibuja una receta, una serie de 2 a 12 láminas o un archivo .json local en Qroma y devuelve sus PNG y archivos .qroma editables. Con archivo, lee la receta o serie directamente desde disco sin reenviar todo el JSON; con laminas (solo para series), exporta únicamente las láminas indicadas (desde 1) conservando su numeración original. Usa imagenes para cargar archivos locales y referencia sus claves con assetId. Las imágenes que uses quedan dentro del .qroma. Consulta qroma_catalogo para el esquema y los recursos. Para adaptar un archivo existente, usa la base devuelta por qroma_abrir. Omite directorio por defecto para guardar en una subcarpeta dentro de Descargas del sistema (con respaldo automático en la carpeta temporal si Descargas no está disponible) y evitar ensuciar la carpeta del proyecto; pasa directorio solo si el usuario pide otra ruta o junto con actualizar: true para reemplazar directamente las láminas dentro de una carpeta existente sin crear una subcarpeta nueva.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),
@@ -181,7 +181,7 @@ async function main() {
       calidad: z.number().int().min(60).max(100).optional().describe("Con formato: calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
       imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: z.enum(["none", "fade", "push", "wipe"]).optional().describe("Con formato: transición OOXML opcional en PowerPoint (none, fade, push o wipe)."),
-      directorio: z.string().min(1).optional().describe("Carpeta existente donde crear la subcarpeta de salida (o donde escribir directamente si actualizar es true). Si se omite, guarda en la carpeta de Descargas del sistema."),
+      directorio: z.string().min(1).optional().describe("Opcional: omítelo por defecto para guardar en Descargas del sistema (con respaldo automático en temporal si Descargas no existe o no permite escritura) y no ensuciar el proyecto. Pásalo solo si el usuario pidió otra carpeta o junto con actualizar: true sobre una carpeta existente."),
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados (ideal al re-exportar láminas puntuales con laminas)."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
@@ -216,7 +216,7 @@ async function main() {
       archivos: z.array(z.string().min(1)).min(1).max(100).optional().describe("Lista explícita de rutas locales a archivos .qroma (útil para juntar tandas guardadas en carpetas distintas)."),
       formato: z.enum(["pdf", "pptx", "ambos"]).describe("Formato de salida: pdf, pptx o ambos."),
       titulo: z.string().trim().min(1).max(120).optional().describe("Nombre de la presentación y del archivo generado. Si se omite, usa el series.name común o el nombre de la carpeta."),
-      salida: z.string().min(1).optional().describe("Carpeta existente donde guardar el PDF/PPTX. Si se omite con directorio, guarda en esa misma carpeta; con archivos, crea una subcarpeta en Descargas."),
+      salida: z.string().min(1).optional().describe("Opcional: carpeta existente donde guardar el PDF/PPTX. Omítelo por defecto (con directorio guarda en esa misma carpeta; con archivos crea una subcarpeta en Descargas del sistema con respaldo en temporal) y pásalo solo si el usuario pidió otra ruta."),
       calidad: z.number().int().min(60).max(100).optional().describe("Calidad JPEG en porcentaje (60 a 100, defecto 92) para PDF y PowerPoint en modo jpeg."),
       imagenPptx: z.enum(["jpeg", "png"]).optional().describe("Formato de imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: z.enum(["none", "fade", "push", "wipe"]).optional().describe("Transición OOXML opcional entre diapositivas PowerPoint: none (defecto), fade, push o wipe."),

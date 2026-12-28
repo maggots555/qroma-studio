@@ -37,7 +37,7 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 - **Fotos locales por MCP**: antes de elegir marcos o paleta, llama `qroma_medir` enviando **solo `imagenes: [{ id, ruta }]`** (y `vistaPrevia: true` opcional) para obtener `width`, `height`, `aspectRatio`, `orientation`, `background`, `crop`, `opaqueBounds`, `dominantColors` y hoja de contacto etiquetada. Usa esos `id` como `assetId` y vuelve a enviar la misma lista `imagenes` al medir y componer.
 
 ### 4. Armar y medir la receta o serie
-- Guarda recetas largas o series en un `.json` local y pasa **`archivo: "<ruta-absoluta.json>"`** a `qroma_medir` y `qroma_componer` para iterar sin reenviar todo el JSON.
+- Para recetas largas o series, guarda el `.json` de trabajo fuera del repositorio (en la carpeta temporal del sistema, p. ej. `/tmp` o `%TEMP%`) y pasa **`archivo: "<ruta-absoluta.json>"`** a `qroma_medir` y `qroma_componer` para iterar sin reenviar todo el JSON.
 - Pide siempre **`vistaPrevia: true`** al medir (no escribe archivos):
   - **En series (2 a 12 láminas)**: usa **`soloAvisos: true`** por defecto junto a `vistaPrevia: true` para recibir la hoja de contacto (avisos críticos en rojo, informativos en ámbar) y un JSON compacto. Luego inspecciona láminas puntuales con `laminas: [n]` + `compacto: true` (omite `text.words`).
   - Añade `sinPaleta: true` si quieres ocultar temporalmente `PALETTE_COLOR` / `PALETTE_FONT` mientras ajustas maquetación.
@@ -45,8 +45,8 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 
 ### 5. Componer y exportar
 - Llama `qroma_componer` con la receta/serie ya corregida (y la misma lista `imagenes` si usaste archivos locales; quedan incrustados en el `.qroma`).
-- Pasa `directorio` para guardar dentro de una carpeta existente (si se omite, crea una subcarpeta en Descargas del sistema). Combina `directorio` + `actualizar: true` (y `laminas: [...]` en series) para sobrescribir en sitio sin crear subcarpetas nuevas; si además pasas `formato: "pdf" | "pptx" | "ambos"`, re-empaqueta automáticamente la presentación completa con todos los `.qroma` de esa carpeta.
-- Para presentaciones, usa `formato: "pdf" | "pptx" | "ambos"` en `qroma_componer`, o llama **`qroma_presentar`** sobre `directorio` o `archivos` (hasta 100 `.qroma`) para re-empaquetar sin volver a renderizar o unir varias tandas.
+- **Omite `directorio` por defecto** para que Qroma guarde en una subcarpeta dentro de **Descargas del sistema** (con respaldo automático en la carpeta temporal del sistema si Descargas no existe o no permite escritura), sin ensuciar la carpeta del proyecto. Pasa `directorio` **solo** si la persona pidió explícitamente otra carpeta, o junto con `actualizar: true` (y `laminas: [...]` en series) para sobrescribir en sitio sobre la carpeta que Qroma ya creó; si además pasas `formato: "pdf" | "pptx" | "ambos"`, re-empaqueta automáticamente la presentación completa con todos los `.qroma` de esa carpeta.
+- Para presentaciones, usa `formato: "pdf" | "pptx" | "ambos"` en `qroma_componer`, o llama **`qroma_presentar`** sobre `directorio` o `archivos` (hasta 100 `.qroma`) para re-empaquetar sin volver a renderizar o unir varias tandas (omite `salida` salvo que la persona indique otra carpeta).
 
 ### 6. Revisión visual obligatoria y entrega
 - Revisa siempre la miniatura del MCP o el PNG final **incluso si hubo cero avisos**: comprueba legibilidad, contraste, ortografía, logos completos (en especial junto a diagonales y adornos), globos y cruces entre capas.
