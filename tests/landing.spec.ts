@@ -174,10 +174,15 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   const pdfLink = deck.getByRole("link", { name: /Descargar PDF/i });
   await expect(pdfLink).toHaveAttribute("href", /sigma-arquitectura-y-capacidades\.pdf$/);
 
-  // Comprueba que en móvil la navegación rápida sigue visible (píldoras deslizables), el scrollspy marca sección y no hay desbordamiento horizontal.
+  // Al llegar al final de la página, el scrollspy ilumina «Guardado local» (#privacidad) y la barra llega al 100 %.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.locator('.landing-links a[href="#privacidad"]')).toHaveAttribute("aria-current", "location");
+
+  // Comprueba que en móvil la navegación rápida sigue visible (píldoras deslizables), el scrollspy marca sección al llegar al final y no hay desbordamiento horizontal.
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(page.locator('.landing-links a[href="#por-dentro"]')).toBeVisible();
-  await expect(page.locator('.landing-links a[href="#presentaciones"]')).toHaveAttribute("aria-current", "location");
+  await expect(page.locator('.landing-links a[href="#privacidad"]')).toHaveAttribute("aria-current", "location");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath("landing-movil.png"), fullPage: false, animations: "disabled" });

@@ -167,6 +167,18 @@ function initSectionSpy(reducedMotion: boolean): void {
     }
   }
 
+  /** Resuelve la sección activa; al llegar al fondo de la página fuerza la última sección (#privacidad). */
+  function syncActive(): void {
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const atBottom = maxScroll > 0 && window.scrollY >= maxScroll - 4;
+    if (atBottom) {
+      setActive(orderedIds[orderedIds.length - 1]);
+      return;
+    }
+    const next = orderedIds.find((id) => visibleIds.has(id)) ?? "";
+    setActive(next);
+  }
+
   // Franja activa en el tercio superior del viewport (debajo de la cabecera fija).
   const observer = new IntersectionObserver(
     (entries) => {
@@ -174,11 +186,22 @@ function initSectionSpy(reducedMotion: boolean): void {
         if (entry.isIntersecting) visibleIds.add(entry.target.id);
         else visibleIds.delete(entry.target.id);
       }
-      const next = orderedIds.find((id) => visibleIds.has(id)) ?? "";
-      setActive(next);
+      syncActive();
     },
     { rootMargin: "-22% 0px -60% 0px", threshold: 0 },
   );
+
+  // Detecta la llegada al final de la página (en pantallas altas la última sección no sube al tercio superior).
+  let bottomFrame = 0;
+  function scheduleBottomSync(): void {
+    if (bottomFrame) return;
+    bottomFrame = window.requestAnimationFrame(() => {
+      bottomFrame = 0;
+      syncActive();
+    });
+  }
+  window.addEventListener("scroll", scheduleBottomSync, { passive: true });
+  window.addEventListener("resize", scheduleBottomSync, { passive: true });
 
   for (const id of orderedIds) {
     const section = document.getElementById(id);
