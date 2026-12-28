@@ -73,13 +73,32 @@
   color: transparent;
 }
 
-/* Escenario a la izquierda y ficha a la derecha. */
+/* Escenario a la izquierda y ficha a la derecha (se invierte con data-layout="right"). */
 .mundos-layout {
   display: grid;
   grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
   align-items: center;
   gap: clamp(28px, 6vw, 72px);
   margin-top: 12px;
+}
+
+/* Variante alternada: ficha a la izquierda y escenario a la derecha para dar ritmo entre galerías. */
+.mundos[data-layout="right"] .mundos-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+}
+
+.mundos[data-layout="right"] .mundos-stage-col {
+  order: 2;
+}
+
+.mundos[data-layout="right"] .mundos-info {
+  order: 1;
+}
+
+.mundos[data-layout="right"] .mundos-glow {
+  background:
+    radial-gradient(ellipse 42% 48% at 78% 46%, color-mix(in srgb, var(--mundo-a) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 38% 42% at 22% 62%, color-mix(in srgb, var(--mundo-b) 22%, transparent), transparent 72%);
 }
 
 .mundos-stage-col {
@@ -385,11 +404,17 @@
   to { transform: scaleX(1); }
 }
 
-/* Tableta: el escenario arriba, la ficha debajo. */
+/* Tableta: el escenario arriba, la ficha debajo (también en la variante invertida). */
 @media (max-width: 860px) {
-  .mundos-layout {
+  .mundos-layout,
+  .mundos[data-layout="right"] .mundos-layout {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
+  }
+
+  .mundos[data-layout="right"] .mundos-stage-col,
+  .mundos[data-layout="right"] .mundos-info {
+    order: 0;
   }
 
   .mundos-stage-col {

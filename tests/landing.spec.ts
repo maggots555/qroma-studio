@@ -109,12 +109,18 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   await expect(inside.getByRole("link", { name: /Descargar PDF/i }).first()).toHaveAttribute("href", /qroma-por-dentro\.pdf$/);
   await page.screenshot({ path: info.outputPath("landing-por-dentro.png"), fullPage: false, animations: "disabled" });
 
-  // «7 mundos» conserva su propio estado independiente (7 miniaturas y navegación sin afectar #por-dentro).
+  // «7 mundos» conserva su propio estado independiente y coloca su escenario a la derecha para alternar el ritmo.
   const mundos = page.locator("#mundos");
+  await mundos.scrollIntoViewIfNeeded();
+  await expect(mundos.locator("[data-reveal]")).toHaveAttribute("data-reveal", "visible");
   await expect(mundos.locator("[data-mundos-thumb]")).toHaveCount(7);
   await mundos.locator("[data-mundos-thumb]").nth(1).click();
   await expect(mundos.locator("[data-mundos-counter]")).toHaveText("02 / 07");
   await expect(inside.locator("[data-mundos-counter]")).toHaveText("03 / 09");
+  const mundosStageBox = await mundos.locator("[data-mundos-stage]").boundingBox();
+  const mundosInfoBox = await mundos.locator("[data-mundos-info]").boundingBox();
+  expect(mundosStageBox && mundosInfoBox && mundosStageBox.x > mundosInfoBox.x).toBe(true);
+  await page.screenshot({ path: info.outputPath("landing-mundos-derecha.png"), fullPage: false, animations: "disabled" });
 
   // 2. Comprueba la sección de presentaciones 16:9 («SIGMA v1.0.0»): proyector, teclado, cuadrícula y pantalla completa.
   const deck = page.locator("[data-deck]");

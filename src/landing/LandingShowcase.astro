@@ -45,6 +45,8 @@ interface Props {
   pdfLabel?: string;
   /** Precarga la primera lámina de inmediato; úsalo solo en la primera galería visible tras el hero. */
   eagerFirst?: boolean;
+  /** Lado del escenario en escritorio: `"left"` (defecto) o `"right"` para alternar el ritmo visual. */
+  layout?: "left" | "right";
 }
 
 const {
@@ -62,6 +64,7 @@ const {
   pdfDownloadName,
   pdfLabel = "Descargar PDF",
   eagerFirst = false,
+  layout = "left",
 } = Astro.props;
 
 /** Total de láminas, usado en los contadores «01 / 07» o «01 / 09», la barra y la tira inferior. */
@@ -84,6 +87,7 @@ function twoDigits(index: number): string {
   id={id}
   class="landing-section mundos"
   data-mundos
+  data-layout={layout}
   style={`--mundo-a: ${first.glowA}; --mundo-b: ${first.glowB}; --mundos-count: ${total};`}
 >
   <div class="mundos-glow" aria-hidden="true"></div>
