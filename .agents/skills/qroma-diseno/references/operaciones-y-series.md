@@ -10,7 +10,7 @@ Referencia técnica para construir recetas (`receta`), series (`serie`) y presen
   - Plantilla del catálogo: `{"type":"template","id":"frecuencia-studio"}` (incluye memes `meme-cara-a-cara`, `meme-antes-despues`, `meme-expectativa-realidad`, `meme-con-vineta`, `meme-del-cable`, y cartas/recuerdos `carta-portada-polaroid`, `carta-ovalo-anillo`, `carta-noche-pelicula`, `carta-tira-fotomaton`).
   - Lienzo en blanco: `{"type":"blank","width":1080,"height":1080,"color":"#f7f3eb"}` (`color` opcional para la capa `"Fondo"` ya incluida; defecto `#ffffff`).
   - Archivo existente: `{"type":"qroma","path":"mi diseño.qroma"}` (usa el objeto `base` que devuelve `qroma_abrir`).
-- **`palette`** (opcional): `colors` (2 a 8 hex; prefiere 3 a 5 principales y reserva los extra para neutros o pasteles de apoyo) y `fonts` (1 a 3 fuentes del catálogo). Pasar `null` lo quita; omitirlo lo conserva.
+- **`palette`** (opcional): `colors` (2 a 8 hex; prefiere 3 a 5 principales y reserva los extra para neutros o pasteles de apoyo) y `fonts` (1 a 4 fuentes del catálogo). Pasar `null` lo quita; omitirlo lo conserva.
 - **`size`** (opcional): `{ width, height }` en píxeles para redimensionar la base.
 
 ---

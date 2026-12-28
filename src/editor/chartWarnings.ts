@@ -1,6 +1,7 @@
 import { chartCalloutWarningsForLayer, type ChartCalloutOverlapWarning } from "./chartCalloutWarnings";
 import { progressRingClippedWarningsForLayer, type ProgressRingTextClippedWarning } from "./progressRingGeometry";
 import { waffleNormalizedWarningsForLayer, type WaffleNormalizedWarning } from "./waffleChartGeometry";
+import { chartItemWithoutFootnote } from "./chartFootnote";
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
@@ -147,7 +148,7 @@ export function chartInternalWarningsForLayer(item: LayerData, index: number): C
   }
 
   if (isBarChartStyle(item.style)) {
-    const geo = barChartGeometry(item);
+    const geo = barChartGeometry(chartItemWithoutFootnote(item));
     refLine = geo.refLine;
     const valH = geo.valueFontSize * 1.2;
     const lblH = geo.labelFontSize * 1.2;
@@ -174,7 +175,7 @@ export function chartInternalWarningsForLayer(item: LayerData, index: number): C
       }
     }
   } else {
-    const geo = sparklineGeometry(item);
+    const geo = sparklineGeometry(chartItemWithoutFootnote(item));
     refLine = geo.refLine;
     const valH = geo.valueFontSize * 1.2;
     const lblH = geo.labelFontSize * 1.2;

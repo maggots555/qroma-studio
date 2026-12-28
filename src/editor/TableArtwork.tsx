@@ -1,8 +1,9 @@
-import { Group, Line, Rect, Shape, Text } from "react-konva";
+import { Group, Line, Path, Rect, Shape, Text } from "react-konva";
 import { borderDashPattern } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
 import { measureQromaTextWidth } from "./canvasTextMeasure";
 import { canvasFont } from "./fonts";
+import { handDrawnRectPath } from "./handDrawnBorder";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
 import { tableBadgePillY, tableBodyPadY, tableGeometry, type TableCellBox } from "./tableGeometry";
@@ -85,13 +86,27 @@ export function TableArtwork({ item }: { item: LayerData }) {
   const highlightedColW = highlightColumn !== null ? geo.colWidths[highlightColumn] : 0;
   const colCount = headerRow.cells.length;
   const strokeInset = geo.borderWidth > 0 ? geo.borderWidth / 2 : 0;
-  // Reutiliza el patrón discontinuo y el trazo degradado compartidos por el resto de las formas gráficas.
+  // Reutiliza el patrón discontinuo, el trazo degradado y el borde orgánico hecho a mano del resto de las formas gráficas.
   const borderDash = borderDashPattern(item.design?.badgeBorderDash, geo.borderWidth);
+  const handDrawn = Boolean(item.design?.handDrawn);
+  const handSeed = item.id || item.name;
+  const handShadowPath = handDrawn && (item.shapeShadow ?? 0) > 0
+    ? handDrawnRectPath(width, height, radius, handSeed)
+    : null;
+  const handBorderPath = handDrawn && geo.borderWidth > 0
+    ? handDrawnRectPath(Math.max(1, width - geo.borderWidth), Math.max(1, height - geo.borderWidth), Math.max(0, radius - strokeInset), handSeed)
+    : null;
 
   return (
     <Group listening={false}>
-      {/* Proyecta la sombra exterior sobre la silueta redondeada sin sombrear cada celda por separado. */}
-      {(item.shapeShadow ?? 0) > 0 && (
+      {/* Proyecta la sombra exterior sobre la silueta redondeada (u orgánica si handDrawn) sin sombrear cada celda. */}
+      {(item.shapeShadow ?? 0) > 0 && (handShadowPath ? (
+        <Path
+          data={handShadowPath}
+          fill={geo.bodyBg}
+          {...shapeShadowProps(item.shapeShadow ?? 0, width, height, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
+        />
+      ) : (
         <Rect
           x={0}
           y={0}
@@ -101,7 +116,7 @@ export function TableArtwork({ item }: { item: LayerData }) {
           fill={geo.bodyBg}
           {...shapeShadowProps(item.shapeShadow ?? 0, width, height, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
         />
-      )}
+      ))}
       {/* Recorta fondo, filas zebra y encabezado al contorno redondeado exterior. */}
       <Group
         clipFunc={(ctx) => {
@@ -223,9 +238,19 @@ export function TableArtwork({ item }: { item: LayerData }) {
         )}
       </Group>
 
-      {/* Marco exterior: cuando el borde es explícito rodea toda la tabla; por defecto traza solo el cuerpo
-          para que las esquinas superiores de encabezados oscuros queden limpias sin filete claro. */}
-      {geo.borderWidth > 0 && (geo.hasExplicitBorder ? (
+      {/* Marco exterior: con handDrawn usa trazo orgánico alrededor de la tabla; si no, rodea toda la tabla
+          cuando el borde es explícito o solo el cuerpo por defecto para dejar limpias las esquinas del encabezado. */}
+      {geo.borderWidth > 0 && (handBorderPath ? (
+        <Path
+          x={strokeInset}
+          y={strokeInset}
+          data={handBorderPath}
+          {...borderStrokePaintProps(item, Math.max(1, width - geo.borderWidth), Math.max(1, height - geo.borderWidth), geo.borderColorOuter)}
+          strokeWidth={geo.borderWidth}
+          lineJoin="round"
+          {...(borderDash ? { dash: borderDash, lineCap: "round" as const } : {})}
+        />
+      ) : geo.hasExplicitBorder ? (
         <Rect
           x={strokeInset}
           y={strokeInset}

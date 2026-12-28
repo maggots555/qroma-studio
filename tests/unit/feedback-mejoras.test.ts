@@ -535,19 +535,19 @@ test("Pulido gráficas: ancho proporcional, despeje de valores en barChart y avi
   assert.equal(noRoomWarns.some((w) => w.code === "CHART_REF_LABEL_OVERLAP"), true);
 });
 
-test("Feedback 4: palette.fonts admite 3 fuentes, connector documenta thickness y BUBBLE_TEXT_EDGE/CUTOUT sugieren fontSize", () => {
-  // 1. Acuerdo de paleta acepta 3 fuentes distintas (título + cuerpo + mono) y rechaza 4.
+test("Feedback 4: palette.fonts admite hasta 4 fuentes, connector documenta thickness y BUBBLE_TEXT_EDGE/CUTOUT sugieren fontSize", () => {
+  // 1. Acuerdo de paleta acepta hasta 4 fuentes distintas (display + subtítulo + cuerpo + manuscrita/mono) y rechaza 5.
   assert.equal(
     paletteSchema.safeParse({
       colors: ["#f6efe2", "#161a1d"],
-      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono"],
+      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono", "Caveat"],
     }).success,
     true,
   );
   assert.equal(
     paletteSchema.safeParse({
       colors: ["#f6efe2", "#161a1d"],
-      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono", "Arial"],
+      fonts: ["Barlow Condensed", "Atkinson Hyperlegible Next", "IBM Plex Mono", "Caveat", "Arial"],
     }).success,
     false,
   );

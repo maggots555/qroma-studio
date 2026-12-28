@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { photoCard } from "./assetCard";
-import { fontNames, paletteColorLimits, type PaletteAgreement, type TemplateDocument } from "./model";
+import { fontNames, paletteColorLimits, paletteFontLimits, type PaletteAgreement, type TemplateDocument } from "./model";
 import { paletteFromBrandColors, paletteWarnings, suggestPalette } from "./paletteAgreement";
 import { buildHarmonyPaletteFromColors, planPhotoPalette } from "./photoPalette";
 import { PaletteNotice } from "./PaletteNotice";
@@ -75,11 +75,28 @@ export function PaletteFields({
             <label>
               Segunda fuente
               <select aria-label="Segunda fuente del acuerdo" value={palette.fonts[1] ?? ""}
-                onChange={(event) => onChange(setSecondFont(palette, event.target.value))}>
+                onChange={(event) => onChange(setOptionalFont(palette, 1, event.target.value))}>
                 <option value="">Ninguna</option>
                 {fontNames.map((font) => <option key={font} value={font}>{font}</option>)}
               </select>
             </label>
+            {palette.fonts.slice(2).map((font, offset) => {
+              const slot = offset + 2;
+              const label = extraFontLabels[slot] ?? `Fuente ${slot + 1}`;
+              return (
+                <label key={`palette-font-${slot}`}>
+                  {label}
+                  <select aria-label={`${label} del acuerdo`} value={font}
+                    onChange={(event) => onChange(setOptionalFont(palette, slot, event.target.value))}>
+                    <option value="">Ninguna</option>
+                    {fontNames.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </label>
+              );
+            })}
+            {palette.fonts.length >= 2 && palette.fonts.length < paletteFontLimits.max && (
+              <button type="button" onClick={() => onChange(addFont(palette))}>Agregar fuente</button>
+            )}
             <button type="button" onClick={() => onChange(null)}>Quitar acuerdo</button>
           </>
         ) : (
@@ -114,20 +131,37 @@ function addColor(palette: PaletteAgreement): PaletteAgreement {
   return { ...palette, colors: [...palette.colors, spare] };
 }
 
-/** Cambia una fuente. Si la segunda es la misma que la primera, no la guarda dos veces. */
+// Etiquetas legibles para los puestos adicionales del acuerdo tipográfico (hasta `paletteFontLimits.max`).
+const extraFontLabels: Record<number, string> = { 2: "Tercera fuente", 3: "Cuarta fuente" };
+
+/** Cambia una fuente sin permitir duplicados en el acuerdo. Si ya existía en otro puesto, conserva la lista única. */
 function replaceFont(palette: PaletteAgreement, index: number, font: string): PaletteAgreement {
   if (!isFont(font)) return palette;
+  const fonts = palette.fonts.map((item, itemIndex) => itemIndex === index ? font : item);
+  return { ...palette, fonts: fonts.filter((item, itemIndex) => fonts.indexOf(item) === itemIndex) };
+}
+
+/**
+ * Cambia o elimina una fuente opcional (desde el puesto 2 en adelante) sin borrar las fuentes posteriores.
+ * Elegir la opción vacía quita únicamente ese puesto y compacta la lista.
+ */
+function setOptionalFont(palette: PaletteAgreement, index: number, font: string): PaletteAgreement {
+  if (!font) {
+    const remaining = palette.fonts.filter((_item, itemIndex) => itemIndex !== index);
+    return { ...palette, fonts: remaining.length ? remaining : [palette.fonts[0]] };
+  }
+  if (!isFont(font) || palette.fonts.some((item, itemIndex) => itemIndex !== index && item === font)) return palette;
   const fonts = [...palette.fonts];
   fonts[index] = font;
-  if (fonts[1] && fonts[0] === fonts[1]) fonts.pop();
   return { ...palette, fonts };
 }
 
-/** La opción vacía deja una sola fuente. Una fuente repetida tampoco se guarda. */
-function setSecondFont(palette: PaletteAgreement, font: string): PaletteAgreement {
-  if (!font) return { ...palette, fonts: [palette.fonts[0]] };
-  if (!isFont(font) || font === palette.fonts[0]) return palette;
-  return { ...palette, fonts: [palette.fonts[0], font] };
+/** Agrega una nueva fuente del catálogo que aún no esté en el acuerdo, hasta el tope `paletteFontLimits.max`. */
+function addFont(palette: PaletteAgreement): PaletteAgreement {
+  if (palette.fonts.length >= paletteFontLimits.max) return palette;
+  const spare = fontNames.find((font) => !palette.fonts.includes(font));
+  if (!spare) return palette;
+  return { ...palette, fonts: [...palette.fonts, spare] };
 }
 
 /** Comprueba que el valor del selector sea una fuente que el documento puede guardar. */

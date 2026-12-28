@@ -43,7 +43,8 @@ import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { resolveRecipeGradient } from "./recipeDesignFields";
-import { formatChangeError, recipeValidationHint } from "./recipeErrorContext";
+import { formatChangeError } from "./recipeErrorContext";
+import { recipeValidationHint } from "./recipeValidationHints";
 
 // Carga las plantillas una vez y registra las diagonales SVG que sus capas usan como imágenes.
 const templates = presets();
@@ -116,7 +117,7 @@ const compositionSchema = z.strictObject({
     }),
   ])).max(400),
   palette: paletteSchema.nullable().optional()
-    .describe("Acuerdo de 2 a 8 colores y 1 a 3 fuentes. null lo quita. Si se omite, se conserva."),
+    .describe("Acuerdo de 2 a 8 colores y 1 a 4 fuentes. null lo quita. Si se omite, se conserva."),
   notes: speakerNotesSchema.nullable().optional(),
 });
 

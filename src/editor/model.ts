@@ -47,7 +47,7 @@ export const photoZoomLimits = { min: 1, max: 8 } as const;
 export const contactShadowLimits = { min: 0, max: 1 } as const;
 // El acuerdo visual reúne de 2 a 8 colores (principales más neutros o pasteles de apoyo) y hasta tres fuentes.
 export const paletteColorLimits = { min: 2, max: 8 } as const;
-export const paletteFontLimits = { min: 1, max: 3 } as const;
+export const paletteFontLimits = { min: 1, max: 4 } as const;
 // Los campos de edición usan el mismo máximo de caracteres que el documento v1.
 export const layerTextLimit = 10000;
 export const kinds = ["background", "photo", "text", "badge", "logo", "graphic"] as const;

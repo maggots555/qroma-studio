@@ -21,7 +21,8 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 - Agrupa secciones independientes en una sola llamada con `partes` (2 a 5 de `plantillas`, `fotos`, `formas`, `fuentes`, `esquema`), p. ej. `partes: ["fotos", "formas", "fuentes"]` con **`compacto: true`**.
   - Si ya consultaste esta skill y sus referencias, omite `esquema` o fíltralo con `operaciones: ["fit-container", "connect"]`.
   - Filtra `fotos` con `categoria` (`tecnologia`, `reparacion`, `memes`, `garabatos`, `collage`, `estilo-de-vida`), `buscar` (sin acentos/mayúsculas; acepta varias búsquedas con `,` o `|`, p. ej. `"orgullo, calma frente"` o `"sospecha derecha | decepcion izquierda"`) y `limite` (`1..100`).
-  - No combines `parte`, `partes`, `compacto`, `limite` ni `operaciones` con `id`, `recurso` ni `recursos`.
+  - Filtra `formas` con `grupos` (1 a 12 grupos de gráficos sin distinción de acentos/mayúsculas, p. ej. `["Gráficos", "Pinceladas", "Infografía"]`) para reducir el tamaño del catálogo cuando ya sabes qué familias necesitas.
+  - No combines `parte`, `partes`, `compacto`, `limite`, `operaciones` ni `grupos` con `id`, `recurso` ni `recursos`.
 - Inspecciona visualmente solo los **2 a 8 candidatos elegidos** con `recursos: [...]` + `vistaPrevia: true` (devuelve una sola hoja de contacto PNG etiquetada con sus `id`), o `recurso` para uno solo.
   - `id` es **solo para plantillas** (no para recursos).
   - La ficha trae `width`/`height` del dibujo (no de la miniatura), `background`, `note`, `crop`, `dominantColors` (hasta 4 hex para armonizar la paleta) y, en recortes transparentes, `opaqueBounds` (`0..1`) más `contentBox`/`contentZones` en recortes escribibles.

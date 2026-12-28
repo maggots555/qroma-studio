@@ -4,7 +4,7 @@ import { blank, layer } from "../../src/editor/model.ts";
 import { matchesPalette, matchesPaletteColor } from "../../src/editor/colorHarmony.ts";
 import { seriesContactSheetLayout } from "../../src/editor/contactSheet.ts";
 import { paletteWarnings } from "../../src/editor/paletteAgreement.ts";
-import { recipeValidationHint } from "../../src/editor/recipeErrorContext.ts";
+import { recipeValidationHint } from "../../src/editor/recipeValidationHints.ts";
 
 test("colorHarmony acepta sombras oscuras semánticas derivadas de la paleta y rechaza familias ajenas", () => {
   const sigmaPalette = ["#0c192c", "#f4f6f9", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#64748b", "#ffffff"];

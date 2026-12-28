@@ -187,6 +187,7 @@ async function executeToolCall(
         query: typeof args.buscar === "string" ? args.buscar : undefined,
         limit: typeof args.limite === "number" ? args.limite : undefined,
         operations: Array.isArray(args.operaciones) ? args.operaciones.filter((item): item is string => typeof item === "string") : undefined,
+        groups: Array.isArray(args.grupos) ? args.grupos.filter((item): item is string => typeof item === "string") : undefined,
         compact: args.compacto === true,
         includePreview,
       });

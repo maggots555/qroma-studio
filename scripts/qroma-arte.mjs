@@ -10,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -31,7 +31,7 @@ function readArgs(args) {
   const options = {
     vista: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
-    categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, laminas: undefined,
+    categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
     formato: undefined, titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
@@ -42,7 +42,7 @@ function readArgs(args) {
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--laminas" || arg === "--formato" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -54,6 +54,7 @@ function readArgs(args) {
         if (!/^\d+$/.test(value.trim())) throw Error(`Valor inválido en --limite: ${value}`);
         options.limite = Number(value.trim());
       } else if (arg === "--operaciones") options.operaciones = value.split(",").map((item) => item.trim());
+      else if (arg === "--grupos") options.grupos = value.split(",").map((item) => item.trim());
       else if (arg === "--recursos") options.recursos = value.split(",").map((item) => item.trim());
       else if (arg === "--laminas") options.laminas = parseSlideNumbers(value);
       else if (arg === "--formato") {
@@ -100,7 +101,7 @@ async function main(argv) {
     return;
   }
   const { positional, options } = readArgs(rest);
-  if ((options.parte || options.partes || options.recursos || options.categoria || options.buscar || options.limite !== undefined || options.operaciones) && command !== "catalogo") throw Error(help);
+  if ((options.parte || options.partes || options.recursos || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.grupos) && command !== "catalogo") throw Error(help);
   if ((options.soloAvisos || options.sinPaleta) && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
@@ -111,15 +112,15 @@ async function main(argv) {
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
   if (command === "catalogo" && positional.length <= 1) {
-    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.compacto) && positional.length) throw Error(help);
-    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.compacto)) throw Error(help);
+    if ((options.recurso || options.recursos || options.parte || options.partes || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.grupos || options.compacto) && positional.length) throw Error(help);
+    if (options.recursos && (options.recurso || options.parte || options.partes || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.grupos || options.compacto)) throw Error(help);
     if (options.compacto && options.recurso) throw Error(help);
     if (options.parte && (options.partes || options.recurso)) throw Error(help);
     if (options.vista && !options.recurso && !options.recursos) throw Error(help);
     await printResult(await readCatalog({
       id: positional[0], resource: options.recurso, resources: options.recursos,
       part: options.parte, parts: options.partes, category: options.categoria, query: options.buscar,
-      limit: options.limite, operations: options.operaciones,
+      limit: options.limite, operations: options.operaciones, groups: options.grupos,
       compact: options.compacto, includePreview: options.vista,
     }));
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {

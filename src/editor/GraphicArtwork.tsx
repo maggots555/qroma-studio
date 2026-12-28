@@ -5,6 +5,7 @@ import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
 import { cardAccentBarFillProps, cardAccentBarGeometry } from "./cardAccentBar";
 import { ChartArtwork } from "./ChartArtwork";
+import { ChartWithFootnote } from "./ChartFootnoteArtwork";
 import { isChartStyle } from "./chartGeometry";
 import { DimensionLineArtwork } from "./DimensionLineArtwork";
 import { isDimensionLineStyle } from "./dimensionLineGeometry";
@@ -244,14 +245,14 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
   if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
   if (isTableStyle(style)) return <TableArtwork item={item} />;
-  if (isStackedBarStyle(style)) return <StackedBarArtwork item={item} />;
-  if (isDumbbellChartStyle(style)) return <DumbbellChartArtwork item={item} />;
-  if (isMultiSeriesStyle(style)) return <MultiSeriesArtwork item={item} />;
-  if (isPictogramChartStyle(style)) return <PictogramChartArtwork item={item} />;
-  if (isFunnelChartStyle(style)) return <FunnelChartArtwork item={item} />;
-  if (isProgressRingStyle(style)) return <ProgressRingArtwork item={item} />;
-  if (isWaffleChartStyle(style)) return <WaffleChartArtwork item={item} />;
-  if (isChartStyle(style)) return <ChartArtwork item={item} />;
+  if (isStackedBarStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <StackedBarArtwork item={chartItem} />} />;
+  if (isDumbbellChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <DumbbellChartArtwork item={chartItem} />} />;
+  if (isMultiSeriesStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <MultiSeriesArtwork item={chartItem} />} />;
+  if (isPictogramChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <PictogramChartArtwork item={chartItem} />} />;
+  if (isFunnelChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <FunnelChartArtwork item={chartItem} />} />;
+  if (isProgressRingStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ProgressRingArtwork item={chartItem} />} />;
+  if (isWaffleChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <WaffleChartArtwork item={chartItem} />} />;
+  if (isChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ChartArtwork item={chartItem} />} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.
     return <Path data={speedLinesPath(w, h, item.design)} fill={item.color} />;

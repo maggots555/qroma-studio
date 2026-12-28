@@ -2,6 +2,8 @@
  * Formatea mensajes de error claros para operaciones de receta y láminas de serie.
  * Incluye siempre el índice humano del paso, el tipo de operación, la capa o grupo involucrado
  * y, dentro de una serie, la lámina exacta y si el cambio provenía de `shared` o de `slides[i].changes`.
+ *
+ * Se mantiene libre de imports para cargarse directamente en Node puro desde `scripts/qroma-render.mjs`.
  */
 
 type LayerRefLike = string | { id: string };
@@ -102,52 +104,4 @@ export function formatSeriesSlideError(
 export function formatAggregatedSeriesErrors(errors: readonly string[]): string {
   if (errors.length === 1) return errors[0];
   return `Se encontraron ${errors.length} láminas con errores en la serie:\n${errors.map((err) => `- ${err}`).join("\n")}`;
-}
-
-type ValidationIssueLike = {
-  code: string;
-  path: readonly PropertyKey[];
-  keys?: readonly string[];
-};
-
-// Campos de encuadre de foto que suelen colocarse por error fuera de `set` o dentro de `retouch`.
-const misplacedPhotoKeys = new Set(["crop", "focusX", "focusY", "photoZoom", "contactShadow"]);
-
-/**
- * Devuelve una pista breve en español cuando un rechazo de Zod coincide con un tropiezo común al redactar recetas:
- * propiedades de foto fuera de `set`, `kind` en una operación `edit`, `connector` dentro de `set.design`
- * o coordenadas en píxeles dentro de `set.connector`.
- */
-export function recipeValidationHint(issues: readonly ValidationIssueLike[]): string {
-  const misplacedPhotoFields = issues.some((issue) => issue.code === "unrecognized_keys"
-    && issue.path[0] === "changes"
-    && (issue.keys?.some((key) => misplacedPhotoKeys.has(key)) ?? false));
-  if (misplacedPhotoFields) {
-    return " Usa add o edit y pon focusX, focusY, photoZoom y contactShadow en set. Para retouch usa actions.";
-  }
-  const kindOnChange = issues.some((issue) => issue.code === "unrecognized_keys"
-    && (issue.keys?.includes("kind") ?? false));
-  if (kindOnChange) {
-    return " kind solo va en add, junto con name. En edit quítalo: la capa ya existe.";
-  }
-  // Si se colocó `connector` dentro de `set.design`, indica que vive directamente en `set.connector`.
-  const connectorInsideDesign = issues.some((issue) => issue.code === "unrecognized_keys"
-    && issue.path.includes("design")
-    && (issue.keys?.includes("connector") ?? false));
-  if (connectorInsideDesign) {
-    return " connector va directamente en set.connector (junto a style: \"connector\"), no dentro de set.design.";
-  }
-  // Si el modelo envió píxeles (> 1 o < 0) dentro de set.connector.start/end, explica la diferencia frente a `connect`.
-  const connectorOutOfUnitRange = issues.some((issue) => {
-    if (issue.code !== "too_big" && issue.code !== "too_small") return false;
-    const connectorAt = issue.path.indexOf("connector");
-    if (connectorAt < 0) return false;
-    const end = issue.path[connectorAt + 1];
-    const axis = issue.path[connectorAt + 2];
-    return (end === "start" || end === "end") && (axis === "x" || axis === "y");
-  });
-  if (connectorOutOfUnitRange) {
-    return " En set.connector, start y end usan proporciones de 0 a 1 dentro de su caja; para colocar extremos en píxeles del anuncio o fijarlos a otra capa usa la operación connect.";
-  }
-  return "";
 }

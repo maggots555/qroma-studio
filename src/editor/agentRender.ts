@@ -18,8 +18,8 @@ import {
 import { compactCatalogImages, compactCatalogSchema, compactCatalogStyles } from "./compactCatalog";
 import { cutoutContentSpecOf } from "./cutoutContentBox";
 import {
-  applyCatalogPhotoLimit, compactPhotoTagsThreshold, filterCompactSchemaOperations, filterFullSchemaOperations,
-  validateCatalogQueryFilters,
+  applyCatalogPhotoLimit, compactPhotoTagsThreshold, filterCatalogStylesByGroups,
+  filterCompactSchemaOperations, filterFullSchemaOperations, validateCatalogQueryFilters,
 } from "./catalogFilters";
 import { previewDimensions } from "./previewSize";
 import { libraryPhoto, photoCard, photoCardMap, photoThumbnail, type PhotoCard } from "./assetCard";
@@ -100,23 +100,14 @@ const maxResourceBatch = 8;
  * Con `resources` e `includePreview: true`, adjunta una sola hoja de contacto PNG etiquetada con cada `id`.
  */
 export async function agentCatalog({
-  id, resource, resources, part, parts, category, query, limit, operations, compact = false, includePreview = false, cards,
+  id, resource, resources, part, parts, category, query, limit, operations, groups, compact = false, includePreview = false, cards,
 }: {
-  id?: string;
-  resource?: string;
-  resources?: string[];
-  part?: CatalogPart;
-  parts?: CatalogPart[];
-  category?: PhotoCatalogCategory;
-  query?: string;
-  limit?: number;
-  operations?: string[];
-  compact?: boolean;
-  includePreview?: boolean;
-  cards?: Record<string, PhotoCard> | null;
+  id?: string; resource?: string; resources?: string[]; part?: CatalogPart; parts?: CatalogPart[];
+  category?: PhotoCatalogCategory; query?: string; limit?: number; operations?: string[]; groups?: string[];
+  compact?: boolean; includePreview?: boolean; cards?: Record<string, PhotoCard> | null;
 }) {
-  const { query: normalizedQuery, limit: normalizedLimit, operations: normalizedOperations } =
-    validateCatalogQueryFilters({ id, resource, resources, part, parts, category, query, limit, operations, compact });
+  const { query: normalizedQuery, limit: normalizedLimit, operations: normalizedOperations, groups: normalizedGroups } =
+    validateCatalogQueryFilters({ id, resource, resources, part, parts, category, query, limit, operations, groups, compact });
   if (resources !== undefined && (resource !== undefined || part !== undefined || parts !== undefined || id !== undefined)) {
     throw Error("Usa recursos por separado de recurso, parte, partes e id.");
   }
@@ -213,7 +204,8 @@ export async function agentCatalog({
       ? selectedImages.map((image) => image.kind === "photo" && nextCards[image.id] ? { ...image, ...nextCards[image.id] } : image)
       : selectedImages;
   const categories = photoCategoryCounts();
-  const styles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
+  const baseStyles = compact ? compactCatalogStyles(catalog.styles) : catalog.styles;
+  const styles = normalizedGroups ? filterCatalogStylesByGroups(baseStyles, normalizedGroups, compact) : baseStyles;
   const baseSchema = compact ? compactCatalogSchema(catalog.schema) : catalog.schema;
   const schema = normalizedOperations
     ? (compact

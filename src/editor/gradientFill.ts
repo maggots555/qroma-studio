@@ -7,6 +7,7 @@ import { acceptsCardAccentBar } from "./cardAccentBar";
 import { acceptsCornerRadius } from "./cornerRadius";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { firstChartDesignField, stripChartDesignFields } from "./chartExtras";
+import { acceptsChartFootnote } from "./chartFootnote";
 import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
@@ -200,6 +201,10 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   }
   if (item.design?.filmLabel !== undefined && patch.design?.filmLabel === undefined && target.style !== "photoFilm") {
     const { filmLabel: _fl, ...rest } = { ...item.design, ...design };
+    design = rest;
+  }
+  if (item.design?.chartFootnote !== undefined && patch.design?.chartFootnote === undefined && !acceptsChartFootnote(target)) {
+    const { chartFootnote: _cf, ...rest } = { ...item.design, ...design };
     design = rest;
   }
   // Al cambiar entre tipos de gráfica paramétrica, limpia campos exclusivos del tipo anterior.

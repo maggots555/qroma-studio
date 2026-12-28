@@ -10,7 +10,7 @@ import type { LayerData } from "./model";
 /** Indica si una capa admite el acabado de contorno orgánico hecho a mano. */
 export function acceptsHandDrawn(item: Pick<LayerData, "kind" | "style" | "assetId">): boolean {
   if (item.assetId) return false;
-  if (item.kind === "graphic") return item.style === "plain";
+  if (item.kind === "graphic") return item.style === "plain" || item.style === "table";
   if (item.kind === "badge") return item.style === "plain" || item.style === "badgeSquare";
   return false;
 }
@@ -21,7 +21,7 @@ export function validateHandDrawnDesign(item: LayerData, index: number, ctx: z.R
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", "handDrawn"],
-      message: "Usa design.handDrawn solo en rectángulos plain y distintivos plain o badgeSquare sin imagen",
+      message: "Usa design.handDrawn solo en rectángulos plain, tablas table y distintivos plain o badgeSquare sin imagen",
     });
   }
 }

@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { barChartGridAxisReserve } from "./barChartGrid";
 import { borderDashPattern } from "./badgeBorder";
+import { validateChartFootnoteDesign } from "./chartFootnote";
 import {
   chartAxisTextColor,
   chartValueFormatOptions,
@@ -267,6 +268,7 @@ export function barChartGeometry(
 export function validateChartDesign(item: LayerData, index: number, ctx: z.RefinementCtx) {
   const design = item.design;
   if (!design) return;
+  validateChartFootnoteDesign(item, index, ctx);
   const chartField = firstChartDesignField(design);
   if (!chartField) return;
   // `timeline` y `table` reutilizan únicamente `chartFontSize` y `chartLabelColor` (más `trackColor`, fuera de `chartDesignKeys`).

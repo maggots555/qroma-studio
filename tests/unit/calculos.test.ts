@@ -177,7 +177,7 @@ import {
   rotateLayerPatch, rotationPivotPoint, rotationPivots,
 } from "../../src/editor/layerRotation";
 import { shapeNotes } from "../../src/editor/shapeNotes";
-import { recipeValidationHint } from "../../src/editor/recipeErrorContext";
+import { recipeValidationHint } from "../../src/editor/recipeValidationHints";
 import {
   acceptsBubbleTail, bubbleContentBounds, bubbleContentBox, bubbleContentRatios, bubblePath, bubbleStyles, bubbleTailSides,
 } from "../../src/editor/bubbleGeometry";

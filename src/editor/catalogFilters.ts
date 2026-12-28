@@ -9,6 +9,7 @@ import { isPhotoCatalogCategory, photoCatalogCategories, type PhotoCatalogCatego
 
 export const catalogPhotoLimitRange = { min: 1, max: 100 } as const;
 export const catalogOperationFilterRange = { min: 1, max: 20 } as const;
+export const catalogShapeGroupFilterRange = { min: 1, max: 12 } as const;
 // A partir de este umbral, un listado general compacto de `fotos` sin `buscar` omite `tags` para mantener el JSON ligero.
 export const compactPhotoTagsThreshold = 20;
 
@@ -22,6 +23,7 @@ export type CatalogQueryInput = {
   query?: string;
   limit?: number;
   operations?: readonly string[];
+  groups?: readonly string[];
   compact?: boolean;
 };
 
@@ -30,17 +32,19 @@ export type NormalizedCatalogFilters = {
   query?: string;
   limit?: number;
   operations?: string[];
+  groups?: string[];
 };
 
 /**
- * Valida las combinaciones permitidas de `compacto`, `categoria`, `buscar`, `limite` y `operaciones`
+ * Valida las combinaciones permitidas de `compacto`, `categoria`, `buscar`, `limite`, `operaciones` y `grupos`
  * respecto a los selectores principales (`id`, `recurso`, `recursos`, `parte`, `partes`), y devuelve
- * los valores normalizados listos para filtrar `fotos` y `esquema`.
+ * los valores normalizados listos para filtrar `fotos`, `formas` y `esquema`.
  */
 export function validateCatalogQueryFilters(input: CatalogQueryInput): NormalizedCatalogFilters {
-  const { id, resource, resources, part, parts, category, query, limit, operations, compact } = input;
+  const { id, resource, resources, part, parts, category, query, limit, operations, groups, compact } = input;
   const hasSpecificTarget = id !== undefined || resource !== undefined || resources !== undefined;
   const requestsPhotos = (!part && !parts) || part === "fotos" || Boolean(parts?.includes("fotos"));
+  const requestsShapes = (!part && !parts) || part === "formas" || Boolean(parts?.includes("formas"));
   const requestsSchema = (!part && !parts) || part === "esquema" || Boolean(parts?.includes("esquema"));
 
   if (compact && hasSpecificTarget) {
@@ -87,7 +91,22 @@ export function validateCatalogQueryFilters(input: CatalogQueryInput): Normalize
     normalizedOperations = [...new Set(cleaned)];
   }
 
-  return { query: normalizedQuery, limit: normalizedLimit, operations: normalizedOperations };
+  let normalizedGroups: string[] | undefined;
+  if (groups !== undefined) {
+    if (hasSpecificTarget) throw Error("Usa grupos junto con la sección formas, no con id, recurso ni recursos.");
+    if (!requestsShapes) throw Error("Usa grupos solo cuando consultes la sección formas.");
+    if (!Array.isArray(groups) || groups.length < catalogShapeGroupFilterRange.min
+      || groups.length > catalogShapeGroupFilterRange.max) {
+      throw Error(`Indica de ${catalogShapeGroupFilterRange.min} a ${catalogShapeGroupFilterRange.max} nombres en grupos.`);
+    }
+    const cleaned = groups.map((name) => (typeof name === "string" ? name.trim() : ""));
+    if (cleaned.some((name) => !name)) {
+      throw Error("Cada elemento de grupos debe ser el nombre de un grupo de formas (ej. Gráficos, Pinceladas, Infografía).");
+    }
+    normalizedGroups = [...new Set(cleaned)];
+  }
+
+  return { query: normalizedQuery, limit: normalizedLimit, operations: normalizedOperations, groups: normalizedGroups };
 }
 
 /**
@@ -242,4 +261,107 @@ export function filterFullSchemaOperations(fullSchema: unknown, operations: read
     return { ...rootWithoutDefs, $defs: collectReachableDefs(rootWithoutDefs, defs) };
   }
   return nextRoot;
+}
+
+/** Normaliza un nombre de grupo de formas quitando acentos y mayúsculas para facilitar búsquedas rápidas. */
+function foldGroupName(name: string): string {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
+type FullCatalogStylesLike = {
+  background: readonly { id: string }[];
+  photo: readonly { id: string }[];
+  badge: readonly { id: string }[];
+  logo: readonly { id: string }[];
+  text: readonly { id: string }[];
+  graphic: readonly { id: string; group?: string }[];
+};
+
+type CompactCatalogStylesLike = {
+  background: readonly string[];
+  photo: readonly string[];
+  badge: readonly string[];
+  logo: readonly string[];
+  text: readonly string[];
+  graphic: Record<string, readonly string[]>;
+  paintByGroup: Record<string, "color" | "ink">;
+  paintOverrides?: Record<string, "color" | "ink">;
+  notes: Record<string, unknown>;
+};
+
+/**
+ * Filtra la sección `formas` (en formato compacto o completo) para conservar únicamente los grupos de gráficos
+ * solicitados en `groups`, aceptando coincidencia sin distinción de mayúsculas ni acentos.
+ * En modo compacto recorta además `paintByGroup`, `paintOverrides` y `notes` a los estilos visibles.
+ */
+export function filterCatalogStylesByGroups<TStyles extends FullCatalogStylesLike | CompactCatalogStylesLike>(
+  styles: TStyles,
+  groups: readonly string[],
+  compact: boolean,
+): TStyles {
+  if (compact) {
+    const compactStyles = styles as CompactCatalogStylesLike;
+    const available = Object.keys(compactStyles.graphic);
+    const byFolded = new Map(available.map((group) => [foldGroupName(group), group]));
+    const unknown = groups.filter((name) => !byFolded.has(foldGroupName(name)));
+    if (unknown.length) {
+      throw Error(`Grupo de formas desconocido: ${unknown.join(", ")}. Usa: ${available.join(", ")}.`);
+    }
+    const selected = [...new Set(groups.map((name) => byFolded.get(foldGroupName(name))!))];
+    const graphic: Record<string, readonly string[]> = {};
+    const paintByGroup: Record<string, "color" | "ink"> = {};
+    const allowedIds = new Set<string>([
+      ...compactStyles.background,
+      ...compactStyles.photo,
+      ...compactStyles.badge,
+      ...compactStyles.logo,
+      ...compactStyles.text,
+    ]);
+    const allowedGraphicIds = new Set<string>();
+    for (const group of selected) {
+      const ids = compactStyles.graphic[group] ?? [];
+      graphic[group] = ids;
+      if (compactStyles.paintByGroup[group]) paintByGroup[group] = compactStyles.paintByGroup[group];
+      for (const id of ids) {
+        allowedIds.add(id);
+        allowedGraphicIds.add(id);
+      }
+    }
+    // Conserva únicamente notas de familias visibles y de los gráficos incluidos en los grupos elegidos.
+    const notes: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(compactStyles.notes)) {
+      const baseId = key.includes(":") ? key.slice(key.indexOf(":") + 1) : key;
+      const isGraphicNote = key.startsWith("graphic:");
+      if (isGraphicNote ? allowedGraphicIds.has(baseId) : allowedIds.has(baseId)) {
+        notes[key] = value;
+      }
+    }
+    const paintOverrides: Record<string, "color" | "ink"> = {};
+    if (compactStyles.paintOverrides) {
+      for (const [id, paint] of Object.entries(compactStyles.paintOverrides)) {
+        if (allowedGraphicIds.has(id)) paintOverrides[id] = paint;
+      }
+    }
+    return {
+      ...compactStyles,
+      graphic,
+      paintByGroup,
+      ...(Object.keys(paintOverrides).length ? { paintOverrides } : {}),
+      notes,
+    } as unknown as TStyles;
+  }
+
+  const fullStyles = styles as FullCatalogStylesLike;
+  // Las diagonales no llevan `group` en el catálogo; se identifican igual que en `compactCatalogStyles`.
+  const available = [...new Set(fullStyles.graphic.map((entry) => entry.group ?? "Diagonales"))];
+  const byFolded = new Map(available.map((group) => [foldGroupName(group), group]));
+  const unknown = groups.filter((name) => !byFolded.has(foldGroupName(name)));
+  if (unknown.length) {
+    throw Error(`Grupo de formas desconocido: ${unknown.join(", ")}. Usa: ${available.join(", ")}.`);
+  }
+  const selectedSet = new Set(groups.map((name) => byFolded.get(foldGroupName(name))!));
+  return {
+    ...fullStyles,
+    graphic: fullStyles.graphic.filter((entry) => selectedSet.has(entry.group ?? "Diagonales")),
+  } as unknown as TStyles;
 }

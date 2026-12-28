@@ -136,7 +136,7 @@ export const layerDesignSchema = z.strictObject({
   shadowStyle: z.enum(shadowStyles)
     .describe("Estilo de sombra para texto, fotos, distintivos y formas: soft (difuminada, defecto), hard (dura cómic) o halftone (semitono de puntos cómic en placas rectangulares).").optional(),
   handDrawn: z.boolean()
-    .describe("Activa un contorno orgánico hecho a mano (determinista por capa) en rectángulos plain y distintivos plain/badgeSquare sin imagen.").optional(),
+    .describe("Activa un contorno orgánico hecho a mano (determinista por capa) en rectángulos plain, tablas table y distintivos plain/badgeSquare sin imagen.").optional(),
   frameCut: number.min(designLimits.frameCut.min).max(designLimits.frameCut.max)
     .describe("Redondeo o bisel proporcional de las esquinas (1 a 50 % del lado más corto) en fotos, rectángulos gráficos plain, barras de progreso, códigos QR (acotado al 30 %) y distintivos plain.").optional(),
   cornerRadius: number.min(cornerRadiusLimits.min).max(cornerRadiusLimits.max)
@@ -298,6 +298,8 @@ export const layerDesignSchema = z.strictObject({
     .describe("Anotaciones nativas (1..6 objetos { index, label, seriesIndex?, color?, side? }) ancladas a puntos reales en barChart, sparkline y multiLine.").optional(),
   chartLegendColor: hex
     .describe("Color hexadecimal independiente para el texto de la leyenda exterior en donutChart, stackedBar y pictogramChart (hereda chartLabelColor si se omite).").optional(),
+  chartFootnote: z.string().trim().max(120)
+    .describe("Nota al pie o fuente editorial discreta (hasta 120 caracteres) debajo de cualquier gráfica de datos sin imagen.").optional(),
   chartXValues: z.array(number)
     .min(chartLimits.minItems)
     .max(chartLimits.maxItems)

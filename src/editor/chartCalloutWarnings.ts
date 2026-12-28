@@ -3,6 +3,7 @@ import {
   type ChartCalloutAnchor,
   type ChartCalloutAvoidBox,
 } from "./chartCallouts";
+import { chartItemWithoutFootnote } from "./chartFootnote";
 import { barChartGeometry, isBarChartStyle, isSparklineStyle, sparklineGeometry } from "./chartGeometry";
 import { chartOverlapSize, measureChartTextWidth, type ChartBox } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
@@ -65,7 +66,7 @@ export function chartCalloutWarningsForLayer(item: LayerData, index: number): Ch
       }
     }
   } else if (isBarChartStyle(item.style)) {
-    const geo = barChartGeometry(item);
+    const geo = barChartGeometry(chartItemWithoutFootnote(item));
     for (const c of callouts) {
       const bar = geo.bars[c.index];
       if (!bar) continue;
@@ -82,7 +83,7 @@ export function chartCalloutWarningsForLayer(item: LayerData, index: number): Ch
     }
   } else if (isSparklineStyle(item.style)) {
     fontRatio = 0.048;
-    const geo = sparklineGeometry(item);
+    const geo = sparklineGeometry(chartItemWithoutFootnote(item));
     for (const c of callouts) {
       const pt = geo.points[c.index];
       if (pt) anchors.push({ callout: c, x: pt.x, y: pt.y, defaultColor: pt.solidColor ?? item.color });
@@ -95,7 +96,7 @@ export function chartCalloutWarningsForLayer(item: LayerData, index: number): Ch
       }
     }
   } else {
-    const geo = multiLineGeometry(item);
+    const geo = multiLineGeometry(chartItemWithoutFootnote(item));
     for (const c of callouts) {
       const line = geo.lines[c.seriesIndex ?? 0];
       const pt = line?.points[c.index];

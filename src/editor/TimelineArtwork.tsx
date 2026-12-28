@@ -81,7 +81,7 @@ export function TimelineArtwork({ item }: { item: LayerData }) {
           {node.detail && (
             <Text
               x={node.textX}
-              y={node.textY + node.dateFontSize * 1.24 + node.titleFontSize * 1.32}
+              y={node.detailY}
               width={node.textWidth}
               text={node.detail}
               fontFamily={fontFamily}

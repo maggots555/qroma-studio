@@ -1,6 +1,7 @@
 import { BrandColorChoices } from "./BrandColorChoices";
 import { BorderGradientField } from "./BorderGradientField";
 import { ChartFields } from "./ChartFields";
+import { ChartFootnoteField } from "./ChartFootnoteField";
 import { isDonutChartStyle } from "./chartGeometry";
 import { DesignRange } from "./DesignFields";
 import { acceptsBadgeBorder, badgeBorderDashes, badgeBorderDashLabels, badgeBorderLimits, type BadgeBorderDash } from "./badgeBorder";
@@ -113,6 +114,7 @@ export function GraphicFillFields({ item, change, palette }: {
     <TimelineFields item={item} change={change} palette={palette} />
     <TableFields item={item} change={change} palette={palette} />
     <ChartFields item={item} change={change} palette={palette} />
+    <ChartFootnoteField item={item} change={change} />
     {acceptsCardAccentBar(item) && (
       <>
         <label>

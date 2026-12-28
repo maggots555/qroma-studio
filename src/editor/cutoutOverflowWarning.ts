@@ -29,6 +29,14 @@ const maxGraphicContainerCanvasRatio = 0.75;
 // Excluye marcos cuya contentBox es una ventana transparente para fotos en lugar de una superficie de papel/sello.
 const excludedCutoutIds = new Set(["studio-marco-instantaneo"]);
 const excludedGraphicContainerStyles = new Set(["polaroidFrame"]);
+// Estilos gráficos que por diseño cruzan o abrazan bordes (flechas, cintas adhesivas, destellos y manchas orgánicas)
+// y no representan contenido que deba encerrarse dentro del `contentBox` de un círculo, blob o nota.
+const borderCrossingGraphicStyles = new Set([
+  "arrow", "arrowThin", "curvedArrow", "handArrow", "connector", "chevrons",
+  "washiTape", "tapeStrip",
+  "sparkle", "handSparkles", "star", "star4", "blobSoft", "blobPebble", "blobWave",
+  "sweatDrop", "boltComic",
+]);
 
 /** Vista mínima de una capa ya medida para auditar desbordamientos sobre recortes de collage. */
 export type MeasuredCutoutLayer = {
@@ -129,6 +137,8 @@ export function cutoutContentOverflowWarnings(
 
       const candidateDoc = doc.layers[candidate.index];
       if (!candidateDoc || !candidateDoc.visible || candidateDoc.opacity <= 0) continue;
+      // Flechas, cintas adhesivas, destellos y manchas orgánicas suelen cruzar bordes a propósito.
+      if (candidateDoc.kind === "graphic" && borderCrossingGraphicStyles.has(candidateDoc.style)) continue;
 
       const box = candidate.kind === "text" ? candidate.text?.bounds : candidate.bounds;
       if (!box || box.width <= 0 || box.height <= 0) continue;
@@ -177,7 +187,9 @@ export function cutoutContentOverflowWarnings(
         },
         contentBox: roundBox(safeBox),
         ...(recommendedFontSize !== undefined && { recommendedFontSize }),
-        hint: `«${candidate.name}» sobresale hasta ${maxEdge} px del área segura de «${cutout.name}». Redúcelo o usa anchor con place: "inside"${recommendedFontSize !== undefined ? ` (fontSize sugerido: ~${recommendedFontSize} px)` : ""}.`,
+        hint: candidate.kind === "graphic"
+          ? `«${candidate.name}» sobresale hasta ${maxEdge} px del área segura de «${cutout.name}». Redúcelo, usa anchor con place: "inside" o marca design.decorative: true si el cruce es intencional.`
+          : `«${candidate.name}» sobresale hasta ${maxEdge} px del área segura de «${cutout.name}». Redúcelo o usa anchor con place: "inside"${recommendedFontSize !== undefined ? ` (fontSize sugerido: ~${recommendedFontSize} px)` : ""}.`,
       });
     }
   }

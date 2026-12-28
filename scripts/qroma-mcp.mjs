@@ -123,17 +123,19 @@ async function main() {
         .describe("Máximo de resultados en la sección fotos (1 a 100); devuelve total y truncated si hay más."),
       operaciones: z.array(nonEmptyId).min(1).max(20).optional()
         .describe("Filtra la sección esquema para devolver solo las operaciones indicadas (ej. ['fit-container', 'connect'])."),
+      grupos: z.array(nonEmptyId).min(1).max(12).optional()
+        .describe("Filtra la sección formas para devolver solo los grupos de gráficos indicados (ej. ['Gráficos', 'Pinceladas', 'Infografía'])."),
       compacto: z.boolean().optional()
         .describe("Con parte o partes: devuelve un JSON ligero (omite fichas de píxeles en fotos, agrupa estilos en formas y resume esquema). No usar con id, recurso ni recursos."),
       vistaPrevia: z.boolean().optional()
         .describe("Con recurso adjunta su miniatura; con recursos adjunta una hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ id, recurso, recursos, parte, partes, categoria, buscar, limite, operaciones, compacto, vistaPrevia }) => {
+  }, async ({ id, recurso, recursos, parte, partes, categoria, buscar, limite, operaciones, grupos, compacto, vistaPrevia }) => {
     // El mismo dibujante arma las secciones y conserva la miniatura de un recurso o la hoja de contacto de un lote.
     const data = await readCatalog({
       id, resource: recurso, resources: recursos, part: parte, parts: partes,
-      category: categoria, query: buscar, limit: limite, operations: operaciones,
+      category: categoria, query: buscar, limit: limite, operations: operaciones, groups: grupos,
       compact: Boolean(compacto), includePreview: vistaPrevia,
     });
     return (recurso || recursos) && vistaPrevia ? resultWithPreview(data) : result(data);
