@@ -230,15 +230,16 @@ async function main() {
       serie: serie.optional(),
       archivo: archivo.optional(),
       laminas: laminas.optional(),
-      formato: deckFormat.optional().describe("Solo con serie (o archivo de serie): además de PNG y .qroma, exporta la presentación en pdf, pptx o ambos. Con directorio + actualizar: true + laminas re-empaqueta todos los .qroma de esa carpeta."),
-      calidad: deckQuality.optional().describe(`Con formato: calidad JPEG en porcentaje (${qualityRangeText}) para PDF y PPTX en modo jpeg.`),
+      formato: deckFormat.optional().describe("Solo con serie (o archivo de serie): además de imagen y .qroma, exporta la presentación en pdf, pptx o ambos. Con directorio + actualizar: true + laminas re-empaqueta todos los .qroma de esa carpeta."),
+      formatoImagen: z.enum(["png", "jpeg", "webp"]).optional().describe("Formato de imagen de salida para cada pieza o lámina: png (defecto, sin pérdida), webp o jpeg."),
+      calidad: deckQuality.optional().describe(`Calidad en porcentaje (${qualityRangeText}) para formatoImagen webp/jpeg o para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: pptxTransition.optional().describe(`Con formato: transición OOXML opcional en PowerPoint (${transitionsText}).`),
       directorio: nonEmptyPath.optional().describe("Opcional: omítelo por defecto para guardar en Descargas del sistema (con respaldo en temporal) y no ensuciar el proyecto. Pásalo solo si el usuario pide otra carpeta o junto con actualizar: true."),
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -247,18 +248,23 @@ async function main() {
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
     if (formato && !isSeries) throw Error("Usa formato solo con una serie.");
-    if ((calidad !== undefined || imagenPptx !== undefined || transicion !== undefined) && !formato) {
-      throw Error("Usa calidad, imagenPptx y transicion junto con formato en una serie.");
+    if ((imagenPptx !== undefined || transicion !== undefined) && !formato) {
+      throw Error("Usa imagenPptx y transicion junto con formato en una serie.");
+    }
+    const imageUsesQuality = formatoImagen === "jpeg" || formatoImagen === "webp";
+    if (calidad !== undefined && !formato && !imageUsesQuality) {
+      throw Error("Usa calidad junto con formatoImagen (jpeg o webp) o con formato en una serie.");
     }
     const images = await readLocalImages(imagenes);
     if (isSeries) {
       return result(await composeSeriesWithDeck(payload, {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
-        quality: calidad, pptxImageFormat: imagenPptx, transition: transicion,
+        quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
+      imageFormat: formatoImagen, quality: calidad,
     }));
   });
 

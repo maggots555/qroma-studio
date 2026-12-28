@@ -7,6 +7,7 @@ import { acceptsCardAccentBar } from "./cardAccentBar";
 import { acceptsCornerRadius } from "./cornerRadius";
 import { acceptsBubbleTail, isBubbleStyle } from "./bubbleGeometry";
 import { firstChartDesignField, stripChartDesignFields } from "./chartExtras";
+import { acceptsChartAxisTitles } from "./chartAxisTitles";
 import { acceptsChartFootnote } from "./chartFootnote";
 import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
@@ -206,6 +207,12 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
   if (item.design?.chartFootnote !== undefined && patch.design?.chartFootnote === undefined && !acceptsChartFootnote(target)) {
     const { chartFootnote: _cf, ...rest } = { ...item.design, ...design };
     design = rest;
+  }
+  if ((item.design?.chartXTitle !== undefined || item.design?.chartYTitle !== undefined) && !acceptsChartAxisTitles(target)) {
+    const merged = { ...item.design, ...design };
+    if (patch.design?.chartXTitle === undefined) delete merged.chartXTitle;
+    if (patch.design?.chartYTitle === undefined) delete merged.chartYTitle;
+    design = merged;
   }
   // Al cambiar entre tipos de gráfica paramétrica, limpia campos exclusivos del tipo anterior.
   if (target.kind === "graphic" && !target.assetId && isChartStyle(target.style)) {

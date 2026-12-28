@@ -32,7 +32,7 @@ function readArgs(args) {
     vista: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
-    formato: undefined, titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
+    formato: undefined, formatoImagen: undefined, titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
   for (let index = 0; index < args.length; index += 1) {
@@ -42,7 +42,7 @@ function readArgs(args) {
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -63,6 +63,12 @@ function readArgs(args) {
           throw Error("Formato inválido en --formato. Usa pdf, pptx o ambos.");
         }
         options.formato = normalized;
+      } else if (arg === "--formato-imagen") {
+        const normalized = value.trim().toLowerCase();
+        if (normalized !== "png" && normalized !== "jpeg" && normalized !== "webp") {
+          throw Error("Formato de imagen inválido en --formato-imagen. Usa png, jpeg o webp.");
+        }
+        options.formatoImagen = normalized;
       } else if (arg === "--titulo") options.titulo = value.trim();
       else if (arg === "--salida") options.salida = value.trim();
       else if (arg === "--calidad") {
@@ -106,6 +112,7 @@ async function main(argv) {
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.formato && command !== "componer" && command !== "presentar") throw Error(help);
+  if (options.formatoImagen && command !== "componer") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.titulo || options.salida || options.orden) && command !== "presentar") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
@@ -150,8 +157,12 @@ async function main(argv) {
     const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
     if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
     if (options.formato && !isSeries) throw Error("Usa --formato solo con un archivo de serie.");
-    if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && !options.formato) {
-      throw Error("Usa --calidad, --imagen-pptx y --transicion junto con --formato.");
+    if ((options.imagenPptx || options.transicion) && !options.formato) {
+      throw Error("Usa --imagen-pptx y --transicion junto con --formato.");
+    }
+    const imageUsesQuality = options.formatoImagen === "jpeg" || options.formatoImagen === "webp";
+    if (options.calidad !== undefined && !options.formato && !imageUsesQuality) {
+      throw Error("Usa --calidad junto con --formato-imagen (jpeg o webp) o con --formato.");
     }
     const images = options.imagenes.length ? await readLocalImages(parseCliImageEntries(options.imagenes)) : undefined;
     const composed = isSeries
@@ -164,8 +175,15 @@ async function main(argv) {
           quality: options.calidad,
           pptxImageFormat: options.imagenPptx,
           transition: options.transicion,
+          imageFormat: options.formatoImagen,
         })
-      : await writeComposition(recipe, { output: positional[1], update: options.actualizar, images });
+      : await writeComposition(recipe, {
+          output: positional[1],
+          update: options.actualizar,
+          images,
+          imageFormat: options.formatoImagen,
+          quality: options.calidad,
+        });
     console.log(JSON.stringify(composed, null, 2));
   } else if (command === "presentar" && positional.length >= 1 && !options.vista && !options.recurso) {
     if (!options.formato) throw Error("Indica --formato pdf, pptx o ambos.");

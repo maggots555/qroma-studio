@@ -32,7 +32,7 @@ import { measuredCardInnerMargins, type ContainerInnerMargins } from "./containe
 import { containerEmptySpaceWarnings, type EmptySpaceWarning } from "./emptySpaceWarning";
 import { canvasFont } from "./fonts";
 import { measureQromaTextWidth } from "./canvasTextMeasure";
-import { safeAreaForDocument } from "./safeArea";
+import { safeAreaForDocument, safeAreaOverflowFix } from "./safeArea";
 import { canvasTextNodeName } from "./TextArtwork";
 import { marqueeTextNodeName } from "./TextMarqueeArtwork";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
@@ -61,7 +61,7 @@ type MeasurementWarning =
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
-    | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance }
+    | { code: "OUTSIDE_SAFE_AREA"; overflowPx: Clearance; suggestedX?: number; suggestedY?: number }
     | { code: "CLEAR_LIGHT_ON_DARK" }
   ));
 type MeasuredLayer = {
@@ -415,14 +415,7 @@ export async function measureDocument(
         const clearance = clearanceOf(marginBounds, safeArea);
         layer.safeAreaClearancePx = clearance;
         if (Object.values(clearance).some((value) => value < 0)) {
-          warnings.push({
-            ...reference,
-            code: "OUTSIDE_SAFE_AREA",
-            overflowPx: {
-              left: Math.max(0, -clearance.left), top: Math.max(0, -clearance.top),
-              right: Math.max(0, -clearance.right), bottom: Math.max(0, -clearance.bottom),
-            },
-          });
+          warnings.push({ ...reference, code: "OUTSIDE_SAFE_AREA", ...safeAreaOverflowFix(item, clearance) });
         }
       }
     }
@@ -438,7 +431,7 @@ export async function measureDocument(
         ...art.find(`.${marqueeTextNodeName}`),
       ]) node.hide();
       const pixels = stage.toCanvas({ pixelRatio: 1 });
-      warnings.push(...contrastWarnings(pixels, probes));
+      warnings.push(...contrastWarnings(pixels, probes, doc.palette?.colors));
     }
     warnings.push(...spatialLayoutWarnings(doc, layers, connectorNodes, curvedWordGlyphs));
     warnings.push(...cutoutContentOverflowWarnings(doc, layers));

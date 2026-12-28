@@ -13,6 +13,7 @@ import { planChatOpen } from "../../src/editor/openConversation";
 import { duplicateAsNextSlide, nextSlideName, planDuplicateSlideSeries } from "../../src/editor/seriesPlan";
 import { moveSlideOrder, planDeckExportSlides } from "../../src/editor/exportDeck";
 import { planPhotoPalette } from "../../src/editor/photoPalette";
+import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
@@ -265,4 +266,21 @@ test("planSelectionTransform habilita escala y giro múltiple solo en 2+ capas d
   assert.equal(locked.visible, true);
   assert.equal(locked.disabled, true);
   assert.match(locked.reason ?? "", /Desbloquea/);
+});
+
+test("planSelectionStack habilita apilado solo en 2+ capas desbloqueadas sin conectores fijos", () => {
+  const a = layer("graphic", "Tarjeta A", { x: 80, y: 100, width: 300, height: 120 });
+  const b = layer("graphic", "Tarjeta B", { x: 80, y: 300, width: 300, height: 120 });
+  assert.equal(planSelectionStack([a]).visible, false);
+  assert.deepEqual(planSelectionStack([a, b]), { visible: true, enabled: true });
+
+  const locked = planSelectionStack([a, { ...b, locked: true }]);
+  assert.equal(locked.visible, true);
+  assert.equal(locked.enabled, false);
+
+  const attachedConn = layer("graphic", "Flecha", {
+    style: "connector",
+    connector: { start: { x: 0, y: 0.5, layerId: a.id }, end: { x: 1, y: 0.5 }, thickness: 3, route: "straight" },
+  });
+  assert.equal(planSelectionStack([a, attachedConn]).enabled, false);
 });

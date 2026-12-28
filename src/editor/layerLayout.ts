@@ -7,7 +7,8 @@ type RotatedBounds = Bounds & { rotation: number };
 export type LayerPosition = Point & { id: string };
 export type LayerLayoutAction =
   | { kind: "align"; axis: "x" | "y"; fraction: 0 | 0.5 | 1 }
-  | { kind: "distribute"; axis: "x" | "y"; gap?: number };
+  | { kind: "distribute"; axis: "x" | "y"; gap?: number }
+  | { kind: "stack"; axis: "x" | "y"; gap: number; align?: 0 | 0.5 | 1 };
 export type AnchorSide = "left" | "right" | "top" | "bottom";
 /** Centro solo tiene sentido dentro de la referencia. Por fuera y sobre el borde se usan los cuatro lados. */
 export type InsetSide = AnchorSide | "center";
@@ -164,7 +165,7 @@ export function arrangeLayerPositions(layers: readonly LayerData[], action: Laye
   const frames = new Map(layers.map((item) => [item.id, item]));
   const items = layers.map((layer) => ({ layer, box: placementBounds(layer, frames) }));
   const bounds = unionBounds(items.map(({ box }) => box));
-  const minLayers = action.kind === "align" || action.gap !== undefined ? 2 : 3;
+  const minLayers = action.kind === "align" || action.kind === "stack" || action.gap !== undefined ? 2 : 3;
   if (!bounds || layers.length < minLayers) return [];
   const axis = action.axis;
   const extent = axis === "x" ? "width" : "height";
@@ -178,6 +179,24 @@ export function arrangeLayerPositions(layers: readonly LayerData[], action: Laye
     // Usa el mismo borde o centro del rectángulo de toda la selección como referencia de cada capa.
     const guide = bounds[axis] + bounds[extent] * action.fraction;
     return items.map(({ layer, box }) => position(layer, box[axis], guide - box[extent] * action.fraction));
+  }
+
+  if (action.kind === "stack") {
+    // Apila en el orden recibido manteniendo fija la primera capa, con separación `gap` y alineación perpendicular opcional.
+    const crossAxis = axis === "x" ? "y" : "x";
+    const crossExtent = axis === "x" ? "height" : "width";
+    const gap = Math.max(0, action.gap);
+    const anchor = items[0].box;
+    const crossGuide = action.align !== undefined ? anchor[crossAxis] + anchor[crossExtent] * action.align : null;
+    let nextStart = anchor[axis];
+    return items.map(({ layer, box }) => {
+      const nextMain = layer[axis] + (nextStart - box[axis]);
+      const nextCross = crossGuide !== null && action.align !== undefined
+        ? layer[crossAxis] + ((crossGuide - box[crossExtent] * action.align) - box[crossAxis])
+        : layer[crossAxis];
+      nextStart += box[extent] + gap;
+      return { id: layer.id, x: axis === "x" ? nextMain : nextCross, y: axis === "y" ? nextMain : nextCross };
+    });
   }
 
   // Reparte el hueco entre bordes, incluso si las capas tienen anchos o altos distintos.

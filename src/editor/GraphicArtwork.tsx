@@ -21,7 +21,7 @@ import { framePath, isFrameStrokeStyle } from "./frameGeometry";
 import { shapeFillProps } from "./gradientFill";
 import { graphics, type GraphicStyle } from "./graphics";
 import { HalftoneRectShadow } from "./HalftoneShadowArtwork";
-import { handDrawnRectPath } from "./handDrawnBorder";
+import { handDrawnRectPath, handDrawnSpeechBubblePath } from "./handDrawnBorder";
 import { layerFlipState } from "./layerFlip";
 import type { LayerData } from "./model";
 import { isProgressBarStyle, progressBarGeometry } from "./progressBarGeometry";
@@ -284,7 +284,9 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
     const border = safeStrokeWidth > 0
       ? { ...restBorder, ...borderStrokePaintProps(item, w, h, rawStroke), strokeWidth: safeStrokeWidth }
       : {};
-    const path = bubblePath(style, w, h, item.design, inset);
+    const path = style === "speechBubble" && item.design?.handDrawn
+      ? handDrawnSpeechBubblePath(w, h, item.design, inset, item.id || item.name)
+      : bubblePath(style, w, h, item.design, inset);
     return <Path data={path} {...shapeFillProps(item, w, h)} {...border}
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
   }

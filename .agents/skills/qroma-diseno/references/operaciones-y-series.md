@@ -57,6 +57,7 @@ Destaca palabras, frases consecutivas o renglones completos en `text` o `badge` 
 
 - **`align`**: `layers`, `axis` (`"x"` | `"y"`) y `fraction` (`0`, `0.5` o `1`).
 - **`distribute`**: reparte espacio entre 3+ capas, o usa separación fija `gap` (px) con 2+ capas.
+- **`stack`**: apila 2+ capas en orden en un eje (`"x"` | `"y"`) con separación fija `gap` (px, defecto `16`) y alineación perpendicular opcional (`"start"` | `"center"` | `"end"` respecto a la primera capa).
 - **`transform-layers`**: mueve (`x`, `y`), escala (`scale`) o gira rígidamente (`angle` en grados sobre `pivot`, defecto `center`) 2+ capas seleccionadas sin crear un grupo.
 
 ### Anclaje preciso (`anchor`)

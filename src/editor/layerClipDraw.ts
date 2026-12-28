@@ -1,5 +1,6 @@
 import Konva from "konva";
 import { bubblePath, isBubbleStyle } from "./bubbleGeometry";
+import { handDrawnSpeechBubblePath } from "./handDrawnBorder";
 import { graphics, isGraphicStyle } from "./graphics";
 import { clipFrameInset } from "./layerClip";
 import { layerFlipState } from "./layerFlip";
@@ -34,8 +35,11 @@ export function clipFramePath(frame: LayerData): Path2D {
   }
 
   if (isBubbleStyle(style)) {
-    // Reutiliza la misma geometría paramétrica del globo descontando el borde para no tapar el trazo exterior.
-    return new Path2D(bubblePath(style, w, h, frame.design, m));
+    // Reutiliza la misma geometría paramétrica (o trazo handDrawn) del globo descontando el borde.
+    const path = style === "speechBubble" && frame.design?.handDrawn
+      ? handDrawnSpeechBubblePath(w, h, frame.design, m, frame.id || frame.name)
+      : bubblePath(style, w, h, frame.design, m);
+    return new Path2D(path);
   }
 
   if (isGraphicStyle(style)) {

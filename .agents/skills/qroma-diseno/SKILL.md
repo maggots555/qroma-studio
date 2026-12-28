@@ -45,7 +45,7 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 - Corrige primero todos los avisos accionables (vienen al inicio de `warnings`).
 
 ### 5. Componer y exportar
-- Llama `qroma_componer` con la receta/serie ya corregida (y la misma lista `imagenes` si usaste archivos locales; quedan incrustados en el `.qroma`).
+- Llama `qroma_componer` con la receta/serie ya corregida (y la misma lista `imagenes` si usaste archivos locales; quedan incrustados en el `.qroma`). Por defecto entrega `.png`, pero puedes pedir `formatoImagen: "webp" | "jpeg"` (con `calidad: 60..100`) para salidas ligeras de web o redes.
 - **Omite `directorio` por defecto** para que Qroma guarde en una subcarpeta dentro de **Descargas del sistema** (con respaldo automático en la carpeta temporal del sistema si Descargas no existe o no permite escritura), sin ensuciar la carpeta del proyecto. Pasa `directorio` **solo** si la persona pidió explícitamente otra carpeta, o junto con `actualizar: true` (y `laminas: [...]` en series) para sobrescribir en sitio sobre la carpeta que Qroma ya creó; si además pasas `formato: "pdf" | "pptx" | "ambos"`, re-empaqueta automáticamente la presentación completa con todos los `.qroma` de esa carpeta.
 - Para presentaciones, usa `formato: "pdf" | "pptx" | "ambos"` en `qroma_componer`, o llama **`qroma_presentar`** sobre `directorio` o `archivos` (hasta 100 `.qroma`) para re-empaquetar sin volver a renderizar o unir varias tandas (omite `salida` salvo que la persona indique otra carpeta).
 

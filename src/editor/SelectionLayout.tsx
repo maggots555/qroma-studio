@@ -7,6 +7,7 @@ import { IconBtn } from "./LayerPanels";
 import type { LayerLayoutAction } from "./layerLayout";
 import type { LayerData } from "./model";
 import { SelectionCardFit } from "./SelectionCardFit";
+import { SelectionStackFields } from "./SelectionStackFields";
 import { SelectionTransformFields } from "./SelectionTransformFields";
 
 // Estos botones alinean los bordes y centros de las capas en el eje indicado por el icono.
@@ -66,6 +67,10 @@ export function SelectionLayout({
       </section>
       {selectedLayers && layers && patchLayers && (
         <>
+          <SelectionStackFields
+            selectedLayers={selectedLayers}
+            onArrange={onArrange}
+          />
           <SelectionTransformFields
             selectedLayers={selectedLayers}
             layers={layers}

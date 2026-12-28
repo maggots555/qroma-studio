@@ -100,7 +100,7 @@ export const agentTools: readonly AgentToolSpec[] = [
         receta: {
           type: "object",
           description:
-            "Objeto receta con name, base ({ type: 'blank', width, height, color? }, { type: 'template', id } o { type: 'current' }) y changes (arreglo de operaciones add, edit, remove, move, rotate, style-word, align, distribute, transform-layers, anchor, connect, fit-container, retouch, group, etc.).",
+            "Objeto receta con name, base ({ type: 'blank', width, height, color? }, { type: 'template', id } o { type: 'current' }) y changes (arreglo de operaciones add, edit, remove, move, rotate, style-word, align, distribute, stack, transform-layers, anchor, connect, fit-container, retouch, group, etc.).",
         },
         vistaPrevia: {
           type: "boolean",

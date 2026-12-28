@@ -188,17 +188,22 @@ export async function createDefaultOutputSubdir(
  * @param {readonly { index: number, slug: string }[]} updatedSlides Láminas recién escritas (con `index` desde 1 y `slug` sin extensión).
  * @returns {string[]} Nombres exactos de archivos obsoletos (`.png` y `.qroma`) seguros de eliminar.
  */
+const slideImageExtensions = [".png", ".jpg", ".webp"];
+
 export function obsoleteSlideFilenames(entries, updatedSlides) {
   const keptStems = new Set(updatedSlides.map(({ slug }) => slug));
   const prefixes = Array.from(new Set(updatedSlides.map(({ index }) => `${String(index).padStart(2, "0")}-`)));
-  const pngStems = new Set();
+  const imageFilesByStem = new Map();
   const qromaStems = new Set();
 
   for (const entry of entries) {
-    if (entry.endsWith(".png")) {
-      const stem = entry.slice(0, -".png".length);
+    const imageExt = slideImageExtensions.find((ext) => entry.endsWith(ext));
+    if (imageExt) {
+      const stem = entry.slice(0, -imageExt.length);
       if (!keptStems.has(stem) && prefixes.some((prefix) => stem.startsWith(prefix))) {
-        pngStems.add(stem);
+        const list = imageFilesByStem.get(stem) ?? [];
+        list.push(entry);
+        imageFilesByStem.set(stem, list);
       }
     } else if (entry.endsWith(".qroma")) {
       const stem = entry.slice(0, -".qroma".length);
@@ -208,11 +213,11 @@ export function obsoleteSlideFilenames(entries, updatedSlides) {
     }
   }
 
-  // Solo retira el par cuando existen tanto el PNG como el .qroma con el mismo slug antiguo.
+  // Solo retira el par cuando existen tanto la imagen (.png/.jpg/.webp) como el .qroma con el mismo slug antiguo.
   const stale = [];
-  for (const stem of pngStems) {
+  for (const [stem, imageFiles] of imageFilesByStem) {
     if (qromaStems.has(stem)) {
-      stale.push(`${stem}.png`, `${stem}.qroma`);
+      stale.push(...imageFiles, `${stem}.qroma`);
     }
   }
   return stale;

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { chartAxisTitlesLayout } from "./chartAxisTitles";
 import { chartAxisTextColor } from "./chartExtras";
 import type { LayerData } from "./model";
 
@@ -78,13 +79,21 @@ export function chartFootnoteLayout(
 }
 
 /**
- * Devuelve una copia de la capa con su altura interior reducida cuando `design.chartFootnote` está activo.
+ * Devuelve una copia de la capa con su tamaño interior reducido cuando `design.chartFootnote`,
+ * `design.chartXTitle` o `design.chartYTitle` están activos.
  * Lo comparten el dibujante (`ChartFootnoteArtwork.tsx`) y las auditorías (`chartWarnings.ts` y
  * `chartCalloutWarnings.ts`) para medir exactamente la misma geometría que se pinta en el lienzo.
  */
 export function chartItemWithoutFootnote(item: LayerData): LayerData {
   const footnote = chartFootnoteLayout(item);
-  return footnote ? { ...item, height: footnote.innerHeight } : item;
+  const availableHeight = footnote ? footnote.innerHeight : item.height;
+  const axis = chartAxisTitlesLayout(item, availableHeight);
+  if (!footnote && !axis) return item;
+  return {
+    ...item,
+    width: axis ? axis.innerWidth : item.width,
+    height: axis ? axis.innerHeight : availableHeight,
+  };
 }
 
 /** Valida dentro de `documentSchema` que `design.chartFootnote` solo se guarde en gráficas de datos sin imagen. */

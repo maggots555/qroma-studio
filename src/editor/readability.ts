@@ -29,6 +29,8 @@ export type ContrastFixAdvice = {
   recommendedOpacity?: number;
   /** Grosor mínimo sugerido (px) cuando el color del contorno sí contrasta pero su trazo quedó muy delgado. */
   recommendedOutlineWidth?: number;
+  /** Color hexadecimal sugerido (priorizando la paleta acordada) que sí cumple el contraste mínimo WCAG. */
+  suggestedInk?: string;
   /** Pista corta en español que explica el ajuste más directo para resolver el aviso. */
   hint?: string;
 };
@@ -57,6 +59,7 @@ export function contrastFixAdvice({
   fullOpacityPasses,
   outlineFixesContrast,
   minOutlineWidth,
+  suggestedInk,
 }: {
   ratio: number;
   minimum: number;
@@ -66,8 +69,10 @@ export function contrastFixAdvice({
   fullOpacityPasses?: boolean;
   outlineFixesContrast?: boolean;
   minOutlineWidth?: number;
+  suggestedInk?: string;
 }): ContrastFixAdvice {
   const advice: ContrastFixAdvice = {};
+  if (suggestedInk) advice.suggestedInk = suggestedInk;
   const canFixWithOpacity = opacity < 1 && Boolean(fullOpacityPasses);
   if (canFixWithOpacity) advice.recommendedOpacity = 1;
   const canFixWithOutline = Boolean(outlineFixesContrast && minOutlineWidth !== undefined);
@@ -94,6 +99,8 @@ export function contrastFixAdvice({
   } else if (advice.largeTextFontSize !== undefined) {
     const suffix = bold ? " (en negrita)" : "";
     advice.hint = `El contraste ya supera 3:1: subir fontSize a ≥${advice.largeTextFontSize} px${suffix} entra en texto grande WCAG, o mejora el contraste de color.`;
+  } else if (suggestedInk) {
+    advice.hint = `Cambia ink a ${suggestedInk} (o ajusta el fondo) para superar el contraste mínimo ${minimum}:1.`;
   }
   return advice;
 }
@@ -196,8 +203,52 @@ function unreadRatio(ratios: number[], minimum: number, checkExtremes = false) {
   return Number(Math.min(median, weak, extreme).toFixed(2));
 }
 
+/**
+ * Elige un color hexadecimal de tinta que sí cumpla `minimum` sobre los píxeles de fondo muestreados.
+ * Prioriza los colores ya presentes en `paletteColors` para no provocar `PALETTE_COLOR`, y si ninguno
+ * alcanza el mínimo recurre a negro (`#111111`) o blanco (`#ffffff`).
+ */
+export function suggestReadableInk(
+  backgrounds: readonly RGB[],
+  minimum: number,
+  opacity: number,
+  paletteColors?: readonly string[],
+): string | undefined {
+  if (!backgrounds.length) return undefined;
+  const evaluate = (hex: string): number | null => {
+    const rgb = rgbOf(hex);
+    if (!rgb) return null;
+    const ratios = backgrounds.map((bg) => contrastRatio(blend(rgb, bg, opacity), bg));
+    const minRatio = Math.min(...ratios);
+    if (ratios.length < 3) return minRatio >= minimum ? minRatio : null;
+    if (unreadRatio(ratios, minimum, false) !== null) return null;
+    return minRatio;
+  };
+  const pickBest = (candidates: readonly string[]): string | undefined => {
+    let bestHex: string | undefined;
+    let bestRatio = -1;
+    for (const hex of candidates) {
+      const score = evaluate(hex);
+      if (score !== null && score > bestRatio) {
+        bestRatio = score;
+        bestHex = hex.toLowerCase();
+      }
+    }
+    return bestHex;
+  };
+  if (paletteColors?.length) {
+    const fromPalette = pickBest(paletteColors);
+    if (fromPalette) return fromPalette;
+  }
+  return pickBest(["#111111", "#ffffff"]);
+}
+
 /** Compara cada sonda con los píxeles que quedaron detrás de las letras y deja un aviso por capa. */
-export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProbe[]): ContrastWarning[] {
+export function contrastWarnings(
+  canvas: HTMLCanvasElement,
+  probes: ContrastProbe[],
+  paletteColors?: readonly string[],
+): ContrastWarning[] {
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context || !probes.length) return [];
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -210,6 +261,7 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     const outline = probe.outlineColor ? rgbOf(probe.outlineColor) : null;
     const useOutline = outline !== null && outlineHelps(probe.outlineWidth ?? 0, probe.fontSize);
     const ratios: number[] = [];
+    const backgrounds: RGB[] = [];
     const fullOpacityRatios: number[] = [];
     const outlineCandidateRatios: number[] = [];
     const checkFullOpacity = probe.opacity < 1;
@@ -223,6 +275,7 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
       const pointInk = (probe.pointInks?.[pointIndex] ? rgbOf(probe.pointInks[pointIndex]) : null) ?? ink;
       const offset = (y * canvas.width + x) * 4;
       const background = overWhite(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+      backgrounds.push(background);
       const fill = contrastRatio(blend(pointInk, background, probe.opacity), background);
       const edge = useOutline && outline
         ? contrastRatio(blend(outline, background, probe.opacity), background)
@@ -246,6 +299,7 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
     if (current && current.ratio <= ratio) continue;
     const fullOpacityPasses = checkFullOpacity && unreadRatio(fullOpacityRatios, minimum, isGradient) === null;
     const outlineFixesContrast = hasThinOutline && unreadRatio(outlineCandidateRatios, minimum, isGradient) === null;
+    const suggestedInk = suggestReadableInk(backgrounds, minimum, probe.opacity, paletteColors);
     const advice = contrastFixAdvice({
       ratio,
       minimum,
@@ -255,6 +309,7 @@ export function contrastWarnings(canvas: HTMLCanvasElement, probes: ContrastProb
       fullOpacityPasses,
       outlineFixesContrast,
       minOutlineWidth: outlineFixesContrast ? minimumOutlineWidth(probe.fontSize) : undefined,
+      suggestedInk,
     });
     worst.set(probe.index, {
       layer: probe.layer,

@@ -9,6 +9,7 @@ import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } from "../src/editor/deckSourcePlan.ts";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
+import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
@@ -188,30 +189,7 @@ function withoutRememberedCards(payload) {
 export async function readCatalog({
   id, resource, resources, part, parts, category, query, limit, operations, groups, compact = false, includePreview = false,
 } = {}) {
-  if (id && resource) throw Error("Elige una plantilla con id o un recurso, no las dos.");
-  if (part && (id || resource)) throw Error("No combines parte con id o recurso.");
-  if (compact && (id !== undefined || resource !== undefined || resources !== undefined)) {
-    throw Error("Usa compacto solo al consultar secciones del catálogo, no con id, recurso ni recursos.");
-  }
-  if (category !== undefined) {
-    if (id !== undefined || resource !== undefined || resources !== undefined) {
-      throw Error("Usa categoria junto con la sección fotos, no con id, recurso ni recursos.");
-    }
-    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
-      throw Error("Usa categoria solo cuando consultes la sección fotos.");
-    }
-  }
-  if (query !== undefined) {
-    if (typeof query !== "string" || !query.trim()) {
-      throw Error("Indica al menos una palabra en buscar para filtrar fotos.");
-    }
-    if (id !== undefined || resource !== undefined || resources !== undefined) {
-      throw Error("Usa buscar junto con la sección fotos, no con id, recurso ni recursos.");
-    }
-    if ((part && part !== "fotos") || (parts && !parts.includes("fotos"))) {
-      throw Error("Usa buscar solo cuando consultes la sección fotos.");
-    }
-  }
+  validateCatalogArgsFast({ id, resource, resources, part, parts, category, query, limit, operations, groups, compact });
   const payload = await withRenderer((page, entry) => page.evaluate(
     async ({ entry, id, resource, resources, part, parts, category, query, limit, operations, groups, compact, includePreview, cards }) =>
       (await import(entry)).agentCatalog({
@@ -307,26 +285,25 @@ async function prepareOutputDirectory(output, prefix, update) {
  * Escribe un par PNG + `.qroma` desde base64. Si `atomic` es true, escribe primero en archivos temporales
  * dentro del mismo directorio para que ningún error a mitad de una actualización corrompa archivos existentes.
  */
-async function stageRenderedPair(directory, baseName, qromaBase64, pngBase64, atomic, tempToken, tempFiles) {
+async function stageRenderedPair(directory, baseName, qromaBase64, imageBase64, atomic, tempToken, tempFiles, imageExtension = "png") {
   const qromaPath = join(directory, `${baseName}.qroma`);
-  const pngPath = join(directory, `${baseName}.png`);
+  const imagePath = join(directory, `${baseName}.${imageExtension}`);
   const qromaBytes = Buffer.from(qromaBase64, "base64");
-  const pngBytes = Buffer.from(pngBase64, "base64");
+  const imageBytes = Buffer.from(imageBase64, "base64");
   if (!atomic) {
-    await Promise.all([writeFile(qromaPath, qromaBytes), writeFile(pngPath, pngBytes)]);
-    return { qromaPath, pngPath, pendingRenames: [] };
+    await Promise.all([writeFile(qromaPath, qromaBytes), writeFile(imagePath, imageBytes)]);
+    return { qromaPath, imagePath, pendingRenames: [] };
   }
   const qromaTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.qroma`);
-  const pngTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.png`);
-  // Registra las rutas temporales antes de escribir para asegurar su limpieza incluso si una escritura falla a medias.
-  tempFiles.push(qromaTmp, pngTmp);
-  await Promise.all([writeFile(qromaTmp, qromaBytes), writeFile(pngTmp, pngBytes)]);
+  const imageTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.${imageExtension}`);
+  tempFiles.push(qromaTmp, imageTmp);
+  await Promise.all([writeFile(qromaTmp, qromaBytes), writeFile(imageTmp, imageBytes)]);
   return {
     qromaPath,
-    pngPath,
+    imagePath,
     pendingRenames: [
       { from: qromaTmp, to: qromaPath },
-      { from: pngTmp, to: pngPath },
+      { from: imageTmp, to: imagePath },
     ],
   };
 }
@@ -337,7 +314,7 @@ async function stageRenderedPair(directory, baseName, qromaBase64, pngBase64, at
  */
 async function removeObsoleteSlideFiles(directory, updatedSlides) {
   const entries = await readdir(directory);
-  const targets = updatedSlides.map(({ index, png }) => ({ index, slug: basename(png, ".png") }));
+  const targets = updatedSlides.map(({ index, qroma }) => ({ index, slug: basename(qroma, ".qroma") }));
   const stale = obsoleteSlideFilenames(entries, targets);
   await Promise.all(stale.map((entry) => rm(join(directory, entry), { force: true })));
 }
@@ -350,8 +327,12 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  */
 export async function writeComposition(
   input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images } = {},
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality } = {},
 ) {
+  if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
+    throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
+  }
+  const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
   const { directory, owned } = await inPhase(
@@ -362,20 +343,21 @@ export async function writeComposition(
   const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
-      const { qromaBase64, pngBase64, preview, ...design } = await page.evaluate(
-        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources }) =>
-          (await import(entry)).renderComposition(input, includePreview, archiveUrl, generatedWithAi, imageSources),
-        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources },
+      const { qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview, ...design } = await page.evaluate(
+        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat }) =>
+          (await import(entry)).renderComposition(input, includePreview, archiveUrl, generatedWithAi, imageSources, undefined, false, resolvedQuality, imageFormat),
+        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat },
       );
-      const staged = await inPhase("guardar PNG y .qroma", () =>
-        stageRenderedPair(directory, "arte", qromaBase64, pngBase64, !owned, tempToken, tempFiles),
+      const ext = imageExtension || "png";
+      const staged = await inPhase(`guardar ${ext.toUpperCase()} y .qroma`, () =>
+        stageRenderedPair(directory, "arte", qromaBase64, imageBase64, !owned, tempToken, tempFiles, ext),
       );
       if (staged.pendingRenames.length) {
         await inPhase("actualizar archivos existentes", () =>
           Promise.all(staged.pendingRenames.map(({ from, to }) => rename(from, to))),
         );
       }
-      return { ...design, qroma: staged.qromaPath, png: staged.pngPath, preview };
+      return { ...design, qroma: staged.qromaPath, [ext]: staged.imagePath, preview };
     }, { archive: opened, images });
   } catch (error) {
     if (owned) {
@@ -438,8 +420,11 @@ export async function readSeriesMeasurement(
  */
 export async function writeSeriesComposition(
   input,
-  { output, update = false, archive, generatedWithAi = false, images, slides: onlySlides, deckFormat, quality, pptxImageFormat, transition } = {},
+  { output, update = false, archive, generatedWithAi = false, images, slides: onlySlides, deckFormat, quality, pptxImageFormat, transition, imageFormat = "png" } = {},
 ) {
+  if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
+    throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
+  }
   if (deckFormat !== undefined && deckFormat !== "pdf" && deckFormat !== "pptx" && deckFormat !== "ambos") {
     throw Error("Formato de presentación inválido. Usa pdf, pptx o ambos.");
   }
@@ -474,9 +459,9 @@ export async function writeSeriesComposition(
         let rendered;
         try {
           rendered = await page.evaluate(
-            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality }) =>
-              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality),
-            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality },
+            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat }) =>
+              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat),
+            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality, imageFormat },
           );
         } catch (error) {
           // Acumula fallos de composición/esquema para informar todas las láminas rotas antes de publicar archivos.
@@ -484,9 +469,10 @@ export async function writeSeriesComposition(
           continue;
         }
         if (composeErrors.length) continue;
-        const { qromaBase64, pngBase64, jpegBase64, ...design } = rendered;
+        const { qromaBase64, imageBase64, imageExtension, pngBase64, jpegBase64, ...design } = rendered;
+        const ext = imageExtension || "png";
         const staged = await inPhase(`guardar lámina ${item.index + 1}`, () =>
-          stageRenderedPair(directory, item.slug, qromaBase64, pngBase64, !owned, tempToken, tempFiles),
+          stageRenderedPair(directory, item.slug, qromaBase64, imageBase64, !owned, tempToken, tempFiles, ext),
         );
         pendingRenames.push(...staged.pendingRenames);
         if (wantsDeck && (jpegBase64 || pngBase64)) {
@@ -506,7 +492,7 @@ export async function writeSeriesComposition(
           width: design.width,
           height: design.height,
           qroma: staged.qromaPath,
-          png: staged.pngPath,
+          [ext]: staged.imagePath,
         });
       }
       if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));

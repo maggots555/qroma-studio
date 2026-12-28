@@ -36,7 +36,7 @@ import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
 import { safeAreaForDocument } from "./safeArea";
 import { assets } from "./storage";
-import { addLayerChangeSchema, distributeChangeSchema, editLayerChangeSchema, resolveAddLayerIndex } from "./addLayerOrder";
+import { addLayerChangeSchema, distributeChangeSchema, editLayerChangeSchema, resolveAddLayerIndex, stackChangeSchema } from "./addLayerOrder";
 import { anchorChangeSchema } from "./anchorChange";
 import { styleWord } from "./wordStyles";
 import { styleWordChangeSchema } from "./styleWordChange";
@@ -100,6 +100,7 @@ const compositionSchema = z.strictObject({
     rotateChangeSchema(layerRef),
     z.strictObject({ op: z.literal("align"), layers: z.array(layerRef).min(2).max(200), axis, fraction: z.union([z.literal(0), z.literal(0.5), z.literal(1)]) }),
     distributeChangeSchema(layerRef, axis),
+    stackChangeSchema(layerRef, axis),
     z.strictObject({ op: z.literal("transform-layers"), layers: z.array(layerRef).min(2).max(200), ...placement })
       .describe("Mueve, escala o gira rígidamente dos o más capas seleccionadas sin agruparlas (pivot por defecto center)."),
     anchorChangeSchema(layerRef),
@@ -320,19 +321,17 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
     Object.assign(doc, transformLayerSelection(doc, selectedIds, change));
     return;
   }
-  if (change.op === "align" || change.op === "distribute") {
+  if (change.op === "align" || change.op === "distribute" || change.op === "stack") {
     const selected = change.layers.map((name) => findLayer(layers, name));
     if (new Set(selected).size !== selected.length) throw Error("Selecciona capas distintas para acomodarlas.");
     if (selected.some(({ locked }) => locked)) throw Error("Desbloquea las capas antes de acomodarlas.");
     if (selected.some(connectorIsAttached)) throw Error("Alinea las capas de referencia o libera los extremos del conector.");
-    const action = change.op === "align"
-      ? { kind: "align" as const, axis: change.axis, fraction: change.fraction }
-      : { kind: "distribute" as const, axis: change.axis, ...(change.gap !== undefined ? { gap: change.gap } : {}) };
+    const alignMap = { start: 0, center: 0.5, end: 1 } as const;
+    const action = change.op === "align" ? { kind: "align" as const, axis: change.axis, fraction: change.fraction }
+      : change.op === "stack" ? { kind: "stack" as const, axis: change.axis, gap: change.gap ?? 16, ...(change.align ? { align: alignMap[change.align] } : {}) }
+        : { kind: "distribute" as const, axis: change.axis, ...(change.gap !== undefined ? { gap: change.gap } : {}) };
     const positions = new Map(arrangeLayerPositions(selected, action).map((position) => [position.id, position]));
-    for (const item of selected) {
-      const position = positions.get(item.id);
-      if (position) Object.assign(item, { x: position.x, y: position.y });
-    }
+    for (const item of selected) { const pos = positions.get(item.id); if (pos) Object.assign(item, { x: pos.x, y: pos.y }); }
     return;
   }
   if (change.op === "fit-container") {

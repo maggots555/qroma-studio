@@ -29,6 +29,7 @@ Todas estas formas viven en `kind: "graphic"` (sin imagen) y se configuran en `s
 | `chartCallouts` | 1 a 6 anotaciones nativas `{ index, label, seriesIndex?, color?, side? }` ancladas a puntos reales en `barChart`, `sparkline` y `multiLine` (`side`: `"auto" \| "top" \| "bottom" \| "left" \| "right"`). |
 | `chartHighlightIndex` | Índice `0..11` destacado con `design.endColor` (o sector separado en `donutChart`). |
 | `chartFootnote` | Nota al pie o fuente editorial discreta (hasta 120 caracteres, ej. `"Fuente: INEGI 2026"`) reservada debajo de cualquier gráfica de datos. |
+| `chartXTitle` / `chartYTitle` | Títulos nativos opcionales de eje X (horizontal inferior) y eje Y (rotado vertical a la izquierda, hasta 60 caracteres) en `barChart`, `groupedBar`, `sparkline`, `multiLine` y `dumbbellChart`. |
 
 ---
 

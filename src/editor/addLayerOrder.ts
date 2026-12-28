@@ -92,3 +92,22 @@ export function distributeChangeSchema<TRef extends z.ZodType, TAxis extends z.Z
     }
   });
 }
+
+/**
+ * Construye el esquema Zod de la operación `stack` para apilar 2 o más capas en orden
+ * con separación fija `gap` (px, defecto 16) y alineación perpendicular opcional (`start`, `center`, `end`).
+ */
+export function stackChangeSchema<TRef extends z.ZodType, TAxis extends z.ZodType>(
+  layerRef: TRef,
+  axis: TAxis,
+) {
+  return z.strictObject({
+    op: z.literal("stack"),
+    layers: z.array(layerRef).min(2).max(200),
+    axis,
+    gap: z.number().min(0).max(8192).optional()
+      .describe("Separación fija en píxeles entre capas consecutivas (defecto 16)."),
+    align: z.enum(["start", "center", "end"]).optional()
+      .describe("Alineación perpendicular opcional respecto a la primera capa: start, center o end."),
+  }).describe("Apila capas en orden (vertical u horizontal) con separación fija gap y alineación perpendicular opcional.");
+}

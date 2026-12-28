@@ -52,3 +52,31 @@ export function safeAreaForDocument({ width, height }: { width: number; height: 
     height: height - 2 * margins.vertical,
   };
 }
+
+/**
+ * Calcula los píxeles de desbordamiento y las coordenadas `suggestedX` / `suggestedY` para devolver
+ * una capa dentro de `safeArea` cuando solo sobresale por un lado de cada eje.
+ */
+export function safeAreaOverflowFix(
+  item: { x: number; y: number },
+  clearance: { left: number; top: number; right: number; bottom: number },
+) {
+  const overflowPx = {
+    left: Math.max(0, -clearance.left),
+    top: Math.max(0, -clearance.top),
+    right: Math.max(0, -clearance.right),
+    bottom: Math.max(0, -clearance.bottom),
+  };
+  // Solo sugiere mover un eje cuando la capa cabe dentro de safeArea (no rebasa ambos lados a la vez).
+  const suggestedX = (overflowPx.left > 0) !== (overflowPx.right > 0)
+    ? Math.round(item.x + overflowPx.left - overflowPx.right)
+    : undefined;
+  const suggestedY = (overflowPx.top > 0) !== (overflowPx.bottom > 0)
+    ? Math.round(item.y + overflowPx.top - overflowPx.bottom)
+    : undefined;
+  return {
+    overflowPx,
+    ...(suggestedX !== undefined && { suggestedX }),
+    ...(suggestedY !== undefined && { suggestedY }),
+  };
+}

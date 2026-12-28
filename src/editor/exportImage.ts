@@ -67,6 +67,30 @@ export function renderExportPngAndJpeg(
   });
 }
 
+/**
+ * Renderiza el documento una sola vez y devuelve la imagen principal en `imageFormat` (`png`, `jpeg` o `webp`),
+ * más `png` y/o `jpeg` adicionales cuando se requiere empaquetar PDF/PPTX sin volver a montar Konva.
+ */
+export function renderExportFormats(
+  doc: TemplateDocument,
+  imageFormat: ExportFormat = "png",
+  includeDeckImages = false,
+  qualityPercent: number = exportQualityLimits.default,
+): Promise<{ image: Blob; png?: Blob; jpeg?: Blob }> {
+  return withRenderedScene(doc, async (stage) => {
+    const canvas = stage.toCanvas({ pixelRatio: 1 });
+    const image = await canvasToExportBlob(canvas, imageFormat, qualityPercent);
+    if (!includeDeckImages) {
+      return { image, ...(imageFormat === "png" ? { png: image } : {}) };
+    }
+    const [png, jpeg] = await Promise.all([
+      imageFormat === "png" ? Promise.resolve(image) : canvasToExportBlob(canvas, "png"),
+      imageFormat === "jpeg" ? Promise.resolve(image) : canvasToExportBlob(canvas, "jpeg", qualityPercent),
+    ]);
+    return { image, png, jpeg };
+  });
+}
+
 /** Renderiza y descarga la imagen del documento en PNG, JPG o WebP directo desde el navegador. */
 export async function downloadExportImage(
   doc: TemplateDocument,

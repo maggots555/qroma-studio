@@ -1,8 +1,8 @@
 import { compose, compositionCatalog } from "./agentComposition";
 import type { TemplateDocument } from "./model";
 import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
-import { exportQualityLimits } from "./exportFormat";
-import { renderExportPngAndJpeg } from "./exportImage";
+import { exportFormatMeta, exportQualityLimits, type ExportFormat } from "./exportFormat";
+import { renderExportFormats } from "./exportImage";
 import { extractDocumentPdfLinks } from "./pdfLinks";
 import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes";
 export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
@@ -304,40 +304,27 @@ export async function renderComposition(
   series?: DocumentSeries,
   includeJpeg = false,
   quality = exportQualityLimits.default,
+  imageFormat: ExportFormat = "png",
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
-  // El servicio que aplica la receta conoce su origen. La marca viaja junto con el documento en el ZIP.
   if (generatedWithAi) doc.origin = "ai";
   if (series) doc.series = documentSeriesSchema.parse(series);
-  // Prepara ambos archivos antes de entregar bytes para que una receta inválida no deje un diseño a medias.
   const qroma = await pack(doc);
-  let png: Blob;
-  let jpeg: Blob | undefined;
-  if (includeJpeg) {
-    const rendered = await renderExportPngAndJpeg(doc, quality);
-    png = rendered.png;
-    jpeg = rendered.jpeg;
-  } else {
-    png = await renderPNG(doc);
-  }
-  const preview = includePreview ? await previewOf(png) : undefined;
-  const [qromaBase64, pngBase64, jpegBase64] = await Promise.all([
+  const rendered = await renderExportFormats(doc, imageFormat, includeJpeg, quality);
+  const preview = includePreview ? await previewOf(rendered.png ?? rendered.image) : undefined;
+  const [qromaBase64, imageBase64, pngBase64, jpegBase64] = await Promise.all([
     blobToBase64(qroma),
-    blobToBase64(png),
-    jpeg ? blobToBase64(jpeg) : Promise.resolve(undefined),
+    blobToBase64(rendered.image),
+    rendered.png && rendered.png !== rendered.image ? blobToBase64(rendered.png) : Promise.resolve(undefined),
+    rendered.jpeg ? blobToBase64(rendered.jpeg) : Promise.resolve(undefined),
   ]);
   const links = extractDocumentPdfLinks(doc);
   return {
-    name: doc.name,
-    width: doc.width,
-    height: doc.height,
-    ...(doc.notes && { notes: doc.notes }),
-    ...(links.length && { links }),
-    preview,
-    qromaBase64,
-    pngBase64,
-    jpegBase64,
+    name: doc.name, width: doc.width, height: doc.height,
+    ...(doc.notes && { notes: doc.notes }), ...(links.length && { links }),
+    preview, qromaBase64, imageBase64, imageExtension: exportFormatMeta[imageFormat].extension,
+    pngBase64: imageFormat === "png" ? imageBase64 : pngBase64, jpegBase64,
   };
 }
 
