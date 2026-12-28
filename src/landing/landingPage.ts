@@ -187,8 +187,37 @@ function initSectionSpy(reducedMotion: boolean): void {
 }
 
 /**
+ * Actualiza la barra continua de progreso de lectura en el borde inferior de la cabecera.
+ * Agrupa lecturas en `requestAnimationFrame` con listeners pasivos para mantener 60 fps.
+ */
+function initScrollProgress(): void {
+  const bar = document.querySelector<HTMLElement>("[data-landing-progress]");
+  if (!bar) return;
+
+  let frame = 0;
+
+  /** Calcula la fracción recorrida de la página (0 a 1) y la escribe en `--scroll-progress`. */
+  function update(): void {
+    frame = 0;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+    bar?.style.setProperty("--scroll-progress", ratio.toFixed(4));
+  }
+
+  /** Programa una única actualización por cuadro de pantalla. */
+  function schedule(): void {
+    if (frame) return;
+    frame = window.requestAnimationFrame(update);
+  }
+
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule, { passive: true });
+  update();
+}
+
+/**
  * Arranca la interactividad general de la portada sin cargar React ni Konva:
- * registro PWA, malla del hero, controles del escenario, pestañas, revelado y scrollspy.
+ * registro PWA, malla del hero, controles del escenario, pestañas, revelado, progreso y scrollspy.
  */
 export function initLandingPage(): void {
   registerPwaServiceWorker();
@@ -210,5 +239,6 @@ export function initLandingPage(): void {
   initHeroStage(prefs);
   initWorkModeTabs();
   initScrollReveal(prefs.reducedMotion);
+  initScrollProgress();
   initSectionSpy(prefs.reducedMotion);
 }

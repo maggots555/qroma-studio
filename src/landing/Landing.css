@@ -100,37 +100,37 @@ body {
   gap: 22px;
 }
 
+/* Barra continua de lectura en el borde inferior de la cabecera; se llena de 0 a 1 en GPU. */
+.landing-scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--landing-accent), var(--landing-cyan), var(--landing-violet));
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+  transform: scaleX(var(--scroll-progress, 0));
+  transform-origin: left center;
+  will-change: transform;
+}
+
 .landing-links a {
-  position: relative;
   padding: 6px 0;
   color: var(--landing-muted);
   text-decoration: none;
   font-size: 14px;
-  transition: color 150ms ease;
-}
-
-.landing-links a::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--landing-cyan);
-  transform: scaleX(0);
-  transform-origin: center;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 180ms ease, text-shadow 180ms ease;
 }
 
 .landing-links a:hover,
-.landing-links a:focus-visible,
-.landing-links a[aria-current="location"] {
+.landing-links a:focus-visible {
   color: var(--landing-text);
 }
 
-.landing-links a[aria-current="location"]::after {
-  transform: scaleX(1);
+.landing-links a[aria-current="location"] {
+  color: var(--landing-text);
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
 }
 
 .landing-nav-actions {
@@ -361,10 +361,6 @@ body {
     white-space: nowrap;
   }
 
-  .landing-links a::after {
-    display: none;
-  }
-
   .landing-links a[aria-current="location"] {
     border-color: var(--landing-cyan);
     background: rgba(56, 189, 248, 0.14);
@@ -434,7 +430,6 @@ body {
   }
 
   .landing-btn-primary::after,
-  .landing-links a::after,
   .has-reveal [data-reveal] {
     animation: none !important;
     transition: none !important;
