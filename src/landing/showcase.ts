@@ -1,5 +1,5 @@
 /**
- * Movimiento de la galería «Siete mundos» de la portada (sin React ni dependencias).
+ * Movimiento de las galerías 4:5 de la portada (sin React ni dependencias).
  *
  * El HTML ya trae todas las láminas; este módulo solo decide cuál se ve. El cambio automático
  * lo marca la animación CSS del segmento activo: cuando termina de llenarse (`animationend`),
@@ -34,6 +34,11 @@ export function initShowcase(root: HTMLElement, options: ShowcaseOptions): void 
   const playButton = root.querySelector<HTMLButtonElement>("[data-mundos-play]");
   const panoButton = root.querySelector<HTMLButtonElement>("[data-mundos-pano]");
   const rail = root.querySelector<HTMLElement>("[data-mundos-rail]");
+  const fullscreenButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mundos-fullscreen]"));
+  const dialog = root.querySelector<HTMLDialogElement>("[data-mundos-dialog]");
+  const dialogImg = root.querySelector<HTMLImageElement>("[data-mundos-dialog-img]");
+  const dialogCaption = root.querySelector<HTMLElement>("[data-mundos-dialog-caption]");
+  const dialogCounter = root.querySelector<HTMLElement>("[data-mundos-dialog-counter]");
   if (!stage || slides.length === 0) return;
 
   const total = slides.length;
@@ -48,7 +53,7 @@ export function initShowcase(root: HTMLElement, options: ShowcaseOptions): void 
   /**
    * Muestra la lámina pedida y sincroniza ficha, segmentos, miniaturas, contador y brillo de fondo.
    *
-   * @param index Posición deseada; si se sale del rango, da la vuelta (después de la 7 sigue la 1).
+   * @param index Posición deseada; si se sale del rango, da la vuelta al principio o al final.
    * @param fromUser `true` si lo pidió la persona: entonces la ficha se anuncia a lectores de pantalla.
    */
   function show(index: number, fromUser: boolean): void {
@@ -78,15 +83,31 @@ export function initShowcase(root: HTMLElement, options: ShowcaseOptions): void 
       }
     });
     thumbs.forEach((thumb, i) => thumb.setAttribute("aria-current", String(i === current)));
-    if (counter) {
-      counter.textContent = `${String(current + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
-    }
+    const counterText = `${String(current + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
+    if (counter) counter.textContent = counterText;
     // El brillo de fondo toma los colores de la lámina; @property en el CSS hace la transición suave.
     const slide = slides[current];
     if (slide.dataset.glowA) root.style.setProperty("--mundo-a", slide.dataset.glowA);
     if (slide.dataset.glowB) root.style.setProperty("--mundo-b", slide.dataset.glowB);
+    // Sincroniza también el visor de pantalla completa si está presente.
+    const slideImg = slide.querySelector<HTMLImageElement>("img");
+    if (dialogImg && slideImg) {
+      dialogImg.src = slideImg.currentSrc || slideImg.src;
+      dialogImg.alt = slideImg.alt;
+    }
+    if (dialogCaption) dialogCaption.textContent = slide.dataset.title ?? counterText;
+    if (dialogCounter) dialogCounter.textContent = counterText;
     // Solo se anuncia el cambio si lo pidió la persona; el cambio automático sería ruido constante.
     info?.setAttribute("aria-live", fromUser ? "polite" : "off");
+  }
+
+  /** Abre el visor de pantalla completa nativo y pausa el avance automático para mirar con calma. */
+  function openFullscreen(): void {
+    if (!dialog || dialog.open) return;
+    autoplay = false;
+    syncPlayback();
+    show(current, true);
+    dialog.showModal();
   }
 
   /** Refleja en el DOM si el cambio automático corre, está pausado un momento o apagado. */
@@ -136,10 +157,34 @@ export function initShowcase(root: HTMLElement, options: ShowcaseOptions): void 
     if (rail) rail.dataset.pano = next ? "on" : "off";
   });
 
-  // Teclado: flechas izquierda/derecha cuando el escenario tiene el foco.
+  // Visor de pantalla completa: botones «Ver a tamaño completo» y controles del <dialog>.
+  for (const button of fullscreenButtons) {
+    button.addEventListener("click", openFullscreen);
+  }
+  if (dialog) {
+    root.querySelector("[data-mundos-dialog-close]")?.addEventListener("click", () => dialog.close());
+    root.querySelector("[data-mundos-dialog-prev]")?.addEventListener("click", () => goByUser(current - 1));
+    root.querySelector("[data-mundos-dialog-next]")?.addEventListener("click", () => goByUser(current + 1));
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight") goByUser(current + 1);
+      else if (event.key === "ArrowLeft") goByUser(current - 1);
+      else if (event.key === "Home") goByUser(0);
+      else if (event.key === "End") goByUser(total - 1);
+      else return;
+      event.preventDefault();
+    });
+  }
+
+  // Teclado: flechas izquierda/derecha, Inicio/Fin y tecla F para pantalla completa.
   stage.addEventListener("keydown", (event) => {
     if (event.key === "ArrowRight") goByUser(current + 1);
     else if (event.key === "ArrowLeft") goByUser(current - 1);
+    else if (event.key === "Home") goByUser(0);
+    else if (event.key === "End") goByUser(total - 1);
+    else if (event.key === "f" || event.key === "F") openFullscreen();
     else return;
     event.preventDefault();
   });

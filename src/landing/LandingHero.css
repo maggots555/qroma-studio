@@ -94,7 +94,7 @@
   font-size: 13px;
 }
 
-/* Variante enlazable de la píldora: lleva a la galería «Siete mundos». */
+/* Variante enlazable de la píldora: lleva a la sección destacada de la portada. */
 .landing-pill-link {
   text-decoration: none;
   transition: border-color 150ms ease, color 150ms ease;

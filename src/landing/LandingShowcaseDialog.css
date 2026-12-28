@@ -1,0 +1,163 @@
+/* Visor de pantalla completa nativo (<dialog>) para las galerías 4:5 de la portada. */
+
+.mundos-dialog {
+  width: min(860px, 94vw);
+  max-width: none;
+  max-height: 94dvh;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: #0d1117;
+  color: var(--landing-text);
+  box-shadow: 0 36px 100px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+}
+
+.mundos-dialog:focus {
+  outline: none;
+}
+
+.mundos-dialog::backdrop {
+  background: rgba(7, 9, 13, 0.88);
+  backdrop-filter: blur(6px);
+}
+
+.mundos-dialog-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 94dvh;
+}
+
+.mundos-dialog-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mundos-dialog-caption {
+  font-size: 13.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mundos-dialog-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.mundos-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.mundos-dialog-close:hover,
+.mundos-dialog-close:focus-visible {
+  border-color: var(--landing-cyan);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+/* Contenedor 4:5 acotado al alto visible para que toda la lámina quepa sin scroll. */
+.mundos-dialog-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(82dvh, 920px);
+  width: 100%;
+  padding: 14px 56px;
+  background: #070a0f;
+}
+
+.mundos-dialog-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.mundos-dialog-arrow {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 50%;
+  background: rgba(13, 18, 26, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.mundos-dialog-arrow:hover,
+.mundos-dialog-arrow:focus-visible {
+  border-color: var(--landing-cyan);
+  background: rgba(13, 18, 26, 0.92);
+  transform: scale(1.06);
+}
+
+.mundos-dialog-prev {
+  left: 12px;
+}
+
+.mundos-dialog-next {
+  right: 12px;
+}
+
+@media (max-width: 600px) {
+  .mundos-dialog {
+    width: 96vw;
+  }
+
+  .mundos-dialog-stage {
+    height: min(76dvh, 640px);
+    padding: 10px 10px 56px;
+  }
+
+  .mundos-dialog-arrow {
+    top: auto;
+    bottom: 8px;
+    margin-top: 0;
+    width: 38px;
+    height: 38px;
+  }
+
+  .mundos-dialog-prev {
+    left: calc(50% - 46px);
+  }
+
+  .mundos-dialog-next {
+    right: calc(50% - 46px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mundos-dialog-close,
+  .mundos-dialog-arrow {
+    transition: none !important;
+    transform: none !important;
+  }
+}

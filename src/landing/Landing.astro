@@ -10,6 +10,7 @@ import { insideAssetFolder, insidePdfFile, insideSlides } from "./insideSlides";
 const editorHref = publicUrl("/editor/");
 const logoHref = publicUrl("/qroma.svg");
 const previewHref = publicUrl("/assets/landing/editor.png");
+const previewWebpHref = publicUrl("/assets/landing/editor.webp");
 const insidePdfHref = publicUrl(`${insideAssetFolder}/${insidePdfFile}`);
 const repoHref = "https://github.com/maggots555/qroma-studio";
 ---
@@ -125,13 +126,18 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
               <span class="landing-crop landing-crop-se" aria-hidden="true"></span>
               <span class="landing-crop landing-crop-sw" aria-hidden="true"></span>
               <div class="landing-frame">
-                <img
-                  src={previewHref}
-                  alt="Vista principal del editor de Qroma Studio con capas, lienzo interactivo e inspector de propiedades"
-                  width="1440"
-                  height="900"
-                  loading="eager"
-                />
+                <picture>
+                  <source srcset={previewWebpHref} type="image/webp" />
+                  <img
+                    src={previewHref}
+                    alt="Vista principal del editor de Qroma Studio con capas, lienzo interactivo e inspector de propiedades"
+                    width="1440"
+                    height="900"
+                    loading="eager"
+                    decoding="async"
+                    fetchpriority="high"
+                  />
+                </picture>
                 <div class="landing-canvas-overlay" aria-hidden="true">
                   <div class="landing-safe-guide">
                     <span class="landing-safe-tag">Área segura · 48 px</span>
@@ -177,9 +183,9 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
     <section id="como-funciona" class="landing-section">
       <div class="landing-wrap" data-reveal>
         <div class="landing-section-head">
-          <h2>Un solo motor, tres formas de trabajar</h2>
+          <h2>El mismo motor en cada flujo del estudio</h2>
           <p>
-            Lo que construyes a mano, lo que guardas en tu Kit de diseño y lo que compone la IA usan el mismo documento por capas. Nada queda congelado en una imagen plana.
+            Lo que construyes a mano, lo que guardas en tu Kit de diseño y lo que compone la IA (en el navegador, por consola o por MCP) usan el mismo documento por capas. Nada queda congelado en una imagen plana.
           </p>
         </div>
 
@@ -385,108 +391,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
 </div>
 
 <script>
-  import { bindInstallAppButton, registerPwaServiceWorker } from "../editor/pwa";
-  import { initHeroMesh } from "./heroMesh";
+  import { initLandingPage } from "./landingPage";
 
-  /**
-   * Activa la interactividad de la portada sin cargar React ni Konva:
-   * - Registro del Service Worker PWA y botón opcional «Instalar app».
-   * - Malla de puntos interactiva (cascada + ola) y spotlight difuso en el hero.
-   * - Inclinación 3D sutil y conmutadores de guías sobre la captura del editor.
-   * - Pestañas de modos de trabajo con soporte de teclado.
-   * - Revelado suave al hacer scroll respetando prefers-reduced-motion.
-   */
-  registerPwaServiceWorker();
-  bindInstallAppButton(document.querySelector<HTMLButtonElement>("[data-landing-install]"));
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
-  // 1. Malla de puntos interactiva (ola + cascada) y spotlight difuso en el hero.
-  const hero = document.querySelector<HTMLElement>("[data-landing-hero]");
-  const meshCanvas = document.querySelector<HTMLCanvasElement>("[data-landing-mesh]");
-  const spotlight = document.querySelector<HTMLElement>("[data-landing-spotlight]");
-  if (hero && meshCanvas) {
-    initHeroMesh(hero, meshCanvas, spotlight, { reducedMotion, finePointer });
-  }
-
-  // 2. Escenario interactivo del editor: botones de guías e inclinación 3D sutil.
-  const stage = document.querySelector<HTMLElement>("[data-landing-stage]");
-  const coords = document.querySelector<HTMLElement>("[data-landing-coords]");
-  const toggles = document.querySelectorAll<HTMLButtonElement>(".landing-toggle");
-
-  for (const button of toggles) {
-    button.addEventListener("click", () => {
-      const layer = button.dataset.layer;
-      if (!stage || !layer) return;
-      const next = button.getAttribute("aria-pressed") !== "true";
-      button.setAttribute("aria-pressed", String(next));
-      stage.dataset[layer] = next ? "on" : "off";
-    });
-  }
-
-  if (stage && finePointer && !reducedMotion) {
-    stage.addEventListener("pointermove", (event) => {
-      if (event.pointerType !== "mouse") return;
-      const rect = stage.getBoundingClientRect();
-      const nx = (event.clientX - rect.left) / rect.width;
-      const ny = (event.clientY - rect.top) / rect.height;
-      // Inclinación contenida (máx. ±3°) para dar profundidad sin marear.
-      const tiltY = (nx - 0.5) * 6;
-      const tiltX = (0.5 - ny) * 4.5;
-      stage.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
-      stage.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
-      if (coords) {
-        const pxX = Math.max(0, Math.min(1080, Math.round(nx * 1080)));
-        const pxY = Math.max(0, Math.min(1080, Math.round(ny * 1080)));
-        coords.textContent = `X ${pxX} px · Y ${pxY} px`;
-      }
-    });
-    stage.addEventListener("pointerleave", () => {
-      stage.style.setProperty("--tilt-x", "0deg");
-      stage.style.setProperty("--tilt-y", "0deg");
-      if (coords) coords.textContent = "Lienzo 1080 × 1080 px";
-    });
-  }
-
-  // 3. Pestañas interactivas con soporte de flechas de teclado.
-  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(".landing-tab"));
-  /** Activa la pestaña elegida y oculta el resto de paneles. */
-  function selectTab(target: HTMLButtonElement) {
-    for (const tab of tabs) {
-      const active = tab === target;
-      tab.setAttribute("aria-selected", String(active));
-      const panelId = tab.getAttribute("aria-controls");
-      const panel = panelId ? document.getElementById(panelId) : null;
-      if (panel) panel.hidden = !active;
-    }
-  }
-
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => selectTab(tab));
-    tab.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      event.preventDefault();
-      const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-      const nextTab = tabs[nextIndex];
-      selectTab(nextTab);
-      nextTab.focus();
-    });
-  }
-
-  // 4. Revelado progresivo una sola vez al entrar en el viewport.
-  const revealNodes = document.querySelectorAll<HTMLElement>("[data-reveal]");
-  if (!reducedMotion && "IntersectionObserver" in window && revealNodes.length) {
-    document.documentElement.classList.add("has-reveal");
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.setAttribute("data-reveal", "visible");
-          observer.unobserve(entry.target);
-        }
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -30px 0px" },
-    );
-    for (const node of revealNodes) observer.observe(node);
-  }
+  initLandingPage();
 </script>

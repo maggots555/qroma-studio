@@ -109,6 +109,17 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   await expect(inside.getByRole("link", { name: /Descargar PDF/i }).first()).toHaveAttribute("href", /qroma-por-dentro\.pdf$/);
   await page.screenshot({ path: info.outputPath("landing-por-dentro.png"), fullPage: false, animations: "disabled" });
 
+  // El visor de pantalla completa (<dialog>) de los carruseles 4:5 abre, navega con flechas y cierra con Escape.
+  await inside.locator("[data-mundos-detail]:not([hidden]) [data-mundos-fullscreen]").click();
+  const insideDialog = inside.locator("[data-mundos-dialog]");
+  await expect(insideDialog).toBeVisible();
+  await expect(inside.locator("[data-mundos-dialog-counter]")).toHaveText("03 / 09");
+  await insideDialog.press("ArrowRight");
+  await expect(inside.locator("[data-mundos-dialog-counter]")).toHaveText("04 / 09");
+  await insideDialog.press("Escape");
+  await expect(insideDialog).toBeHidden();
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("04 / 09");
+
   // «7 mundos» conserva su propio estado independiente y coloca su escenario a la derecha para alternar el ritmo.
   const mundos = page.locator("#mundos");
   await mundos.scrollIntoViewIfNeeded();
@@ -116,7 +127,7 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   await expect(mundos.locator("[data-mundos-thumb]")).toHaveCount(7);
   await mundos.locator("[data-mundos-thumb]").nth(1).click();
   await expect(mundos.locator("[data-mundos-counter]")).toHaveText("02 / 07");
-  await expect(inside.locator("[data-mundos-counter]")).toHaveText("03 / 09");
+  await expect(inside.locator("[data-mundos-counter]")).toHaveText("04 / 09");
   const mundosStageBox = await mundos.locator("[data-mundos-stage]").boundingBox();
   const mundosInfoBox = await mundos.locator("[data-mundos-info]").boundingBox();
   expect(mundosStageBox && mundosInfoBox && mundosStageBox.x > mundosInfoBox.x).toBe(true);
@@ -163,8 +174,10 @@ test("muestra la portada interactiva y entra al editor con la animación de regi
   const pdfLink = deck.getByRole("link", { name: /Descargar PDF/i });
   await expect(pdfLink).toHaveAttribute("href", /sigma-arquitectura-y-capacidades\.pdf$/);
 
-  // Comprueba que en móvil la portada se adapta sin desbordamiento horizontal.
+  // Comprueba que en móvil la navegación rápida sigue visible (píldoras deslizables), el scrollspy marca sección y no hay desbordamiento horizontal.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.landing-links a[href="#por-dentro"]')).toBeVisible();
+  await expect(page.locator('.landing-links a[href="#presentaciones"]')).toHaveAttribute("aria-current", "location");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath("landing-movil.png"), fullPage: false, animations: "disabled" });

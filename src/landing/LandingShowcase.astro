@@ -14,6 +14,7 @@ import { publicUrl } from "../editor/publicUrl";
 import { showcaseWorlds, type ShowcaseWorld } from "./showcaseWorlds";
 import "./LandingShowcase.css";
 import "./LandingShowcaseRail.css";
+import "./LandingShowcaseDialog.css";
 
 /** Propiedades opcionales para reutilizar el mismo visor en distintas galerías 4:5. */
 interface Props {
@@ -118,6 +119,7 @@ function twoDigits(index: number): string {
               data-mundos-slide
               data-glow-a={world.glowA}
               data-glow-b={world.glowB}
+              data-title={`${twoDigits(index)} / ${twoDigits(total - 1)} · ${world.title}`}
               data-active={index === 0 ? "true" : "false"}
               aria-hidden={index === 0 ? "false" : "true"}
             >
@@ -173,9 +175,10 @@ function twoDigits(index: number): string {
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                 Descargar .qroma
               </a>
-              <a class="landing-btn landing-btn-secondary" href={publicUrl(`${folder}/${world.slug}.webp`)} target="_blank" rel="noopener">
+              <button type="button" class="landing-btn landing-btn-secondary" data-mundos-fullscreen>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /></svg>
                 Ver a tamaño completo
-              </a>
+              </button>
               {pdfHref && (
                 <a class="landing-btn landing-btn-secondary" href={pdfHref} download={pdfDownloadName}>
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
@@ -227,6 +230,35 @@ function twoDigits(index: number): string {
       ))}
     </div>
   </div>
+  {/* Visor de pantalla completa nativo (<dialog>) compatible con escritorio y móvil */}
+  <dialog class="mundos-dialog" data-mundos-dialog aria-label={`Vista completa de ${titlePrefix}${titleHighlight}`}>
+    <div class="mundos-dialog-shell">
+      <div class="mundos-dialog-bar">
+        <span class="mundos-dialog-caption" data-mundos-dialog-caption>{`01 / ${twoDigits(total - 1)} · ${first.title}`}</span>
+        <div class="mundos-dialog-bar-actions">
+          <span class="mundos-counter" data-mundos-dialog-counter>01 / {twoDigits(total - 1)}</span>
+          <button type="button" class="mundos-dialog-close" data-mundos-dialog-close aria-label="Cerrar pantalla completa">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="mundos-dialog-stage">
+        <img
+          data-mundos-dialog-img
+          src={publicUrl(`${folder}/${first.slug}.webp`)}
+          alt={first.alt}
+          width="1080"
+          height="1350"
+        />
+        <button type="button" class="mundos-dialog-arrow mundos-dialog-prev" data-mundos-dialog-prev aria-label="Lámina anterior">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+        <button type="button" class="mundos-dialog-arrow mundos-dialog-next" data-mundos-dialog-next aria-label="Lámina siguiente">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+      </div>
+    </div>
+  </dialog>
 </section>
 )}
 
