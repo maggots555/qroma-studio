@@ -110,7 +110,7 @@ export function ExportImageControls({
             onClick={onExportMotion}
           >
             <Film />
-            WebM / GIF
+            Video / GIF
           </button>
         )}
       </div>

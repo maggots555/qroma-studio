@@ -7,6 +7,7 @@ import { PlainTextExtrusion } from "./PlainTextExtrusion";
 import { textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { balancePlainTextForKonva, isTextBalanced } from "./textBalance";
 import { fitTextSize, textFitSettings } from "./textFit";
+import { formatCountUpText } from "./motionCountUp";
 import { hasTextGradient, textFillProps, textGradientBox } from "./textGradient";
 import { textHighlightProps } from "./textHighlight";
 import { isTextHollow } from "./textHollow";
@@ -27,10 +28,11 @@ type TextArtworkProps = {
   item: LayerData;
   fontsReady: boolean;
   verticalAlign?: TextVerticalAlign;
+  countUp?: number;
 };
 
 /** Dibuja el texto normal y sus efectos con el ajuste de Konva que usan las plantillas existentes. */
-function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps) {
+function PlainTextArtwork({ item, fontsReady, verticalAlign, countUp = 1 }: TextArtworkProps) {
   const { width, height, fontSize, align, ink } = item;
   const text = fontsReady ? item.text : "";
   const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
@@ -86,6 +88,9 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
   // Solo recorta las pastillas cuando algún renglón real desborda la altura de la caja.
   const clipHighlightPills = lineBoxes.some((line) => line.y < 0 || line.y + line.height > height + 0.5);
 
+  // Solo sustituye cifras al pintar para conservar siempre el tamaño `fitted` y renglones del texto final.
+  const renderedText = countUp < 1 ? formatCountUpText(displayText, countUp) : displayText;
+
   // El contorno y la sombra se aplican después de calcular cómo cabe el contenido en la caja.
   return (
     <>
@@ -99,11 +104,11 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
           clip={clipHighlightPills}
         />
       )}
-      {extrusion && displayText.trim() && (
+      {extrusion && renderedText.trim() && (
         <PlainTextExtrusion
           width={width}
           height={height}
-          text={displayText}
+          text={renderedText}
           fontSize={fitted}
           fontFamily={fontFamily}
           fontStyle={fontStyle}
@@ -122,7 +127,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
         name={canvasTextNodeName}
         width={width}
         height={height}
-        text={displayText}
+        text={renderedText}
         fontSize={fitted}
         fontFamily={fontFamily}
         fontStyle={fontStyle}
@@ -137,7 +142,14 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign }: TextArtworkProps)
 
 /** Elige el dibujo de una capa según si es banda repetida, texto curvo o palabras estilizadas. */
 export function TextArtwork(props: TextArtworkProps) {
-  if (isTextMarquee(props.item)) return <TextMarqueeArtwork {...props} />;
-  if (hasCurvedText(props.item)) return <CurvedTextArtwork {...props} />;
+  const countUp = props.countUp ?? 1;
+  if (isTextMarquee(props.item)) {
+    const item = countUp < 1 ? { ...props.item, text: formatCountUpText(props.item.text, countUp) } : props.item;
+    return <TextMarqueeArtwork {...props} item={item} />;
+  }
+  if (hasCurvedText(props.item)) {
+    const item = countUp < 1 ? { ...props.item, text: formatCountUpText(props.item.text, countUp) } : props.item;
+    return <CurvedTextArtwork {...props} item={item} />;
+  }
   return hasWordText(props.item) ? <WordTextArtwork {...props} /> : <PlainTextArtwork {...props} />;
 }

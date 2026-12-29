@@ -6747,7 +6747,7 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
 
   // Abre Vista previa -> WebM / GIF y exporta GIF y WebM reales en Chromium.
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const motionDialog = page.getByRole("dialog", { name: "Exportar animación" });
   await expect(motionDialog).toBeVisible();
 
@@ -6764,7 +6764,7 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
   expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
 
   // 2) Reabre WebM / GIF y exporta WebM real por WebCodecs verificando firma EBML `1A 45 DF A3`.
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const webmDialog = page.getByRole("dialog", { name: "Exportar animación" });
   await webmDialog.getByRole("button", { name: "WebM", exact: true }).click();
   const [webmDownload] = await Promise.all([
@@ -6838,7 +6838,7 @@ test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas
   await page.getByRole("dialog", { name: "Portada F2" }).getByRole("button", { name: "Editar plantilla" }).click();
 
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const seriesDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
   await expect(seriesDialog).toBeVisible();
   await expect(seriesDialog.getByRole("button", { name: "Toda la serie (2)" })).toHaveAttribute("aria-pressed", "true");
@@ -6858,7 +6858,7 @@ test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas
   expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
 
   // 2) Reabre y exporta la misma serie a GIF (verificando cabecera GIF89a + trailer 0x3B).
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const gifDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
   await gifDialog.getByRole("button", { name: "GIF", exact: true }).click();
   await gifDialog.getByRole("button", { name: "12 fps", exact: true }).click();
@@ -6936,7 +6936,7 @@ test("Fase 3 · ajusta ritmo global, pausa final, velocidad por capa y multiplic
 
   // 3) Abre Exportar animación y comprueba que el multiplicador de ritmo actualiza la duración y exporta GIF.
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const dialog = page.getByRole("dialog", { name: "Exportar animación" });
   await dialog.getByRole("button", { name: "GIF", exact: true }).click();
   const summary = dialog.locator(".export-motion-summary");
@@ -7040,7 +7040,7 @@ test("Fase 4 · tabla fila por fila, entradas direccionales y aplicar ritmo a to
 
   // 2) En Exportar serie animada, el multiplicador 1.25× acorta los 8.0 s heredados a 6.4 s y genera GIF válido.
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
-  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
   const dialog = page.getByRole("dialog", { name: "Exportar serie animada" });
   await dialog.getByRole("button", { name: "GIF", exact: true }).click();
   const summary = dialog.locator(".export-motion-summary");
@@ -7055,6 +7055,105 @@ test("Fase 4 · tabla fila por fila, entradas direccionales y aplicar ritmo a to
   const gifBytes = await readFile((await gifDownload.path())!);
   expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
   expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+});
+
+test("Fase 5 · countUp KPI, animaciones de salida, vista previa continua de serie y exportación MP4", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const s1 = {
+    ...blank("KPI F5", 640, 640),
+    id: "f5-slide-1",
+    revision: 1,
+    series: { id: "serie-f5", name: "Serie F5", order: 1, autoAdvanceSeconds: 3 },
+    layers: [
+      { ...blank("KPI F5", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Cifra KPI", {
+        x: 60, y: 180, width: 520, height: 140, ink: "#38bdf8",
+        text: "$200 M", fontSize: 72, bold: true, align: "center",
+        motion: { entrance: "fadeUp", countUp: true, exit: "fadeDown", step: 0 },
+      }),
+    ],
+  };
+  const s2 = {
+    ...blank("Cierre F5", 640, 640),
+    id: "f5-slide-2",
+    revision: 1,
+    series: { id: "serie-f5", name: "Serie F5", order: 2, transition: "push" as const, autoAdvanceSeconds: 2.5 },
+    layers: [
+      { ...blank("Cierre F5", 640, 640).layers[0], color: "#111827" },
+      layer("badge", "Meta", {
+        x: 90, y: 240, width: 460, height: 120, color: "#2563eb", ink: "#ffffff",
+        text: "+85 % entrega", fontSize: 36, bold: true, align: "center",
+        motion: { entrance: "popScale", countUp: true, exit: "fade", step: 0 },
+      }),
+    ],
+  };
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const doc of docs) tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [s1, s2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de KPI F5" }).click();
+  await page.getByRole("dialog", { name: "KPI F5" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Verifica en el Inspector los controles de countUp y salida y cambia la salida a popScale.
+  await page.getByRole("button", { name: "Cifra KPI", exact: true }).click();
+  const countUpCheckbox = page.getByRole("checkbox", { name: "Contar cifras desde cero" });
+  const exitSelect = page.getByLabel("Salida de animación");
+  await expect(countUpCheckbox).toBeChecked();
+  await expect(exitSelect).toHaveValue("fadeDown");
+  await exitSelect.selectOption("popScale");
+  await expect(exitSelect).toHaveValue("popScale");
+
+  // 2) Abre Vista previa y prueba el reproductor continuo de la serie completa.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: "Vista previa" });
+  await previewDialog.getByRole("button", { name: "Reproducir serie (2)" }).click();
+
+  const player = previewDialog.getByRole("region", { name: "Reproductor continuo de la serie" });
+  await expect(player).toBeVisible();
+  await expect(player).toContainText("Lámina 1 de 2");
+  await expect(player.locator("canvas")).toBeVisible();
+
+  // Salta a la lámina 2, cambia transición y ritmo en vivo, y alterna Play/Pausa.
+  await player.getByRole("group", { name: "Saltar a lámina de la serie" })
+    .getByRole("button", { name: "2", exact: true }).click();
+  await expect(player).toContainText("Lámina 2 de 2");
+  await player.getByLabel("Transición en vista previa de serie").selectOption("wipe");
+  await player.getByLabel("Ritmo en vista previa de serie").selectOption("1.25");
+  await player.getByRole("button", { name: "Reproducir serie" }).click();
+  await expect(player.getByRole("button", { name: "Pausar" })).toBeVisible();
+  await player.getByRole("button", { name: "Pausar" }).click();
+
+  // 3) Abre Video / GIF: MP4 es el formato por defecto en Chromium y produce un MP4 fast-start válido.
+  await previewDialog.getByRole("button", { name: "Video / GIF" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await expect(exportDialog.getByRole("button", { name: "MP4", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await exportDialog.getByRole("button", { name: "24 fps", exact: true }).click();
+  await exportDialog.getByRole("button", { name: "720 px", exact: true }).click();
+  const [mp4Download] = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Descargar MP4" }).click(),
+  ]);
+  expect(mp4Download.suggestedFilename()).toBe("Serie F5.mp4");
+  const mp4Bytes = await readFile((await mp4Download.path())!);
+  expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+  const moovIdx = mp4Bytes.indexOf(Buffer.from("moov"));
+  const mdatIdx = mp4Bytes.indexOf(Buffer.from("mdat"));
+  expect(moovIdx).toBeGreaterThan(8);
+  expect(mdatIdx).toBeGreaterThan(moovIdx);
 });
 
 

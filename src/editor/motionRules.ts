@@ -21,6 +21,18 @@ export const motionEntrances = [
 ] as const;
 export type MotionEntrance = (typeof motionEntrances)[number];
 
+/** Catálogo acotado de salidas editoriales al cerrar una lámina o cambiar a la siguiente. */
+export const motionExits = [
+  "none",
+  "fade",
+  "fadeUp",
+  "fadeDown",
+  "fadeLeft",
+  "fadeRight",
+  "popScale",
+] as const;
+export type MotionExit = (typeof motionExits)[number];
+
 /** Catálogo acotado de movimientos ambientales sutiles tras la aparición. */
 export const motionIdles = ["none", "float", "pulse"] as const;
 export type MotionIdle = (typeof motionIdles)[number];
@@ -65,8 +77,14 @@ export const layerMotionSchema = z.strictObject({
   dataReveal: z.boolean()
     .describe("true anima los datos desde cero hasta su valor real en gráficas, infografías y tablas fila por fila (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline, ratingStars y table).")
     .optional(),
+  countUp: z.boolean()
+    .describe("true cuenta desde cero las cifras numéricas de una capa de texto o distintivo sin imagen (p. ej. \"$400 M\", \"458,709\", \"82.5 %\"), conservando formato, unidades y tamaño de fuente.")
+    .optional(),
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
+    .optional(),
+  exit: z.enum(motionExits)
+    .describe("Salida editorial al cierre de la lámina: none (permanece), fade, fadeUp, fadeDown, fadeLeft, fadeRight o popScale.")
     .optional(),
   speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
     .describe("Velocidad propia de esta capa (0.5 = más pausada, 1 = normal, 2 = doble de ágil). Multiplica al ritmo global del documento sin desincronizar su paso.")
@@ -99,13 +117,20 @@ export function acceptsDataReveal(layer: Pick<MotionLayerLike, "kind" | "style" 
   return layer.kind === "graphic" && !layer.assetId && dataRevealStyles.has(layer.style);
 }
 
+/** Indica si la capa admite conteo animado de cifras KPI (`text` o `badge` sin imagen). */
+export function acceptsCountUp(layer: Pick<MotionLayerLike, "kind" | "assetId">): boolean {
+  return layer.kind === "text" || (layer.kind === "badge" && !layer.assetId);
+}
+
 /** Comprueba si una configuración de `motion` produce algún efecto visual real. */
 export function isActiveMotion(motion: LayerMotion | undefined): boolean {
   if (!motion) return false;
   return (
     (motion.entrance !== undefined && motion.entrance !== "none") ||
     motion.dataReveal === true ||
-    (motion.idle !== undefined && motion.idle !== "none")
+    motion.countUp === true ||
+    (motion.idle !== undefined && motion.idle !== "none") ||
+    (motion.exit !== undefined && motion.exit !== "none")
   );
 }
 
@@ -128,8 +153,15 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
   const cleaned: LayerMotion = {};
   if (motion.entrance && motion.entrance !== "none") cleaned.entrance = motion.entrance;
   if (motion.dataReveal === true) cleaned.dataReveal = true;
+  if (motion.countUp === true) cleaned.countUp = true;
   if (motion.idle && motion.idle !== "none") cleaned.idle = motion.idle;
-  const hasEffect = cleaned.entrance !== undefined || cleaned.dataReveal === true || cleaned.idle !== undefined;
+  if (motion.exit && motion.exit !== "none") cleaned.exit = motion.exit;
+  const hasEffect =
+    cleaned.entrance !== undefined ||
+    cleaned.dataReveal === true ||
+    cleaned.countUp === true ||
+    cleaned.idle !== undefined ||
+    cleaned.exit !== undefined;
   if (!hasEffect) return undefined;
   if (motion.step !== undefined && motion.step > 0) {
     cleaned.step = motion.step;
@@ -173,6 +205,10 @@ export function sanitizeInheritedMotion(
     delete next.dataReveal;
     changed = true;
   }
+  if (next.countUp && !acceptsCountUp(target) && explicitMotion?.countUp !== true) {
+    delete next.countUp;
+    changed = true;
+  }
   if (next.entrance === "drawStroke" && !acceptsDrawStroke(target) && explicitMotion?.entrance !== "drawStroke") {
     delete next.entrance;
     changed = true;
@@ -211,6 +247,13 @@ export function validateLayerMotion(
       code: "custom",
       path: ["layers", index, "motion", "dataReveal"],
       message: "Usa dataReveal solo en gráficas, infografías o tablas compatibles (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline, ratingStars o table)",
+    });
+  }
+  if (motion.countUp && !acceptsCountUp(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "countUp"],
+      message: "Usa countUp solo en capas de texto o distintivos sin imagen",
     });
   }
 }

@@ -14,6 +14,7 @@ import { GraphicGallery } from "./GraphicGallery";
 import type { GalleryStyle } from "./graphicGalleryOptions";
 import type { LayerData, TemplateDocument } from "./model";
 import { Retouch } from "./Retouch";
+import { SeriesPreviewPlayer } from "./SeriesPreviewPlayer";
 
 export type EditorDialog = "" | "new" | "preview" | "retouch" | "help" | "about" | "graphics" | "brandKit";
 
@@ -44,9 +45,12 @@ export function EditorDialogs({
 }: Props) {
   const [deckOpen, setDeckOpen] = useState(false);
   const [motionOpen, setMotionOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"single" | "series">("single");
   const piece = doc.type === "piece";
   const motionPlan = dialog === "preview" ? planMotionExportSlides(doc, catalog) : null;
   const deckPlan = deckOpen && dialog === "preview" ? planDeckExportSlides(doc, catalog) : null;
+  // Al abrir un diálogo de exportación desmonta el reproductor continuo para liberar Konva y CPU/GPU.
+  const showingSeriesPreview = previewMode === "series" && Boolean(motionPlan?.isSeries) && !motionOpen && !deckOpen;
   return (
     <>
       {/* Las galerías agregan o cambian capas de la plantilla maestra. */}
@@ -74,11 +78,36 @@ export function EditorDialogs({
           onClose={() => {
             setDeckOpen(false);
             setMotionOpen(false);
+            setPreviewMode("single");
             onClose();
           }}
           wide
         >
-          <PreviewArtwork doc={doc} fontsReady={fontsReady} />
+          {motionPlan?.isSeries && (
+            <div className="preview-mode-switch">
+              <div className="segments" role="group" aria-label="Modo de vista previa">
+                <button
+                  type="button"
+                  aria-pressed={!showingSeriesPreview}
+                  onClick={() => setPreviewMode("single")}
+                >
+                  Lámina actual
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showingSeriesPreview}
+                  onClick={() => setPreviewMode("series")}
+                >
+                  Reproducir serie ({motionPlan.slides.length})
+                </button>
+              </div>
+            </div>
+          )}
+          {showingSeriesPreview && motionPlan ? (
+            <SeriesPreviewPlayer slides={motionPlan.slides} />
+          ) : (
+            <PreviewArtwork doc={doc} fontsReady={fontsReady} />
+          )}
           {error && <p role="alert">{error}</p>}
           <div className="dialog-actions">
             <button onClick={onShare}>

@@ -182,6 +182,7 @@ export function EditorWorkspace({
                 safeArea={showSafeArea ? safeArea : undefined}
                 layoutGrid={layoutGrid}
                 motionTimeMs={motionPlayer.sceneTimeMs}
+                motionDurationMs={motionPlayer.summary.totalDurationMs}
               />
               {aiWorking && <AiCanvasMotion phase={aiPhase} />}
             </div>

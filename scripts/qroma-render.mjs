@@ -332,8 +332,8 @@ export async function writeComposition(
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
   }
-  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif") {
-    throw Error("Formato de animación inválido. Usa webm o gif.");
+  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") {
+    throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);

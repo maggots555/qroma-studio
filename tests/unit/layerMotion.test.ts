@@ -13,7 +13,9 @@ import {
 } from "../../src/editor/documentMotion.ts";
 import { expandSeriesRecipe } from "../../src/editor/seriesComposition.ts";
 import { foldDocumentMotion, foldMotionFields } from "../../src/editor/recipeMotionFields.ts";
+import { formatCountUpText, hasCountableNumber } from "../../src/editor/motionCountUp.ts";
 import {
+  acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
@@ -601,4 +603,46 @@ test("Fase 4: entradas direccionales, table dataReveal, autoAdvanceSeconds escal
   const summary = summarizeSeriesMotion([slide, faster]);
   assert.deepEqual(summary?.slideDurationsMs, [4000, 3200]);
   assert.equal(summary?.estimatedDurationMs, 7200);
+});
+
+test("Fase 5 Lote 1: conteo KPI countUp y animaciones de salida exit", () => {
+  // 1. `formatCountUpText` respeta separador de miles, decimales, monedas y rangos múltiples.
+  assert.equal(hasCountableNumber("$400 M"), true);
+  assert.equal(hasCountableNumber("Sin cifras"), false);
+  assert.equal(formatCountUpText("458,709", 0), "0");
+  assert.equal(formatCountUpText("458,709", 0.5), "229,355");
+  assert.equal(formatCountUpText("458,709", 1), "458,709");
+  assert.equal(formatCountUpText("$200 M – $400 M", 0.5), "$100 M – $200 M");
+  assert.equal(formatCountUpText("82.5 %", 0), "0.0 %");
+  assert.equal(formatCountUpText("82.5 %", 0.5), "41.3 %");
+  assert.equal(formatCountUpText("82.5 %", 1), "82.5 %");
+  assert.equal(formatCountUpText("07 días", 0), "00 días");
+  assert.equal(formatCountUpText("07 días", 0.5), "04 días");
+
+  // 2. Reglas de compatibilidad de `countUp`.
+  const kpiText = layer("text", "KPI", { text: "$400 M", motion: { entrance: "fadeUp", countUp: true, exit: "fadeDown", step: 1 } });
+  const kpiBadge = layer("badge", "Placa KPI", { text: "14 días", motion: { countUp: true, exit: "popScale" } });
+  const badPhoto = layer("photo", "Foto", { assetId: "studio-laptop", motion: { countUp: true } });
+  assert.equal(acceptsCountUp(kpiText), true);
+  assert.equal(acceptsCountUp(kpiBadge), true);
+  assert.equal(acceptsCountUp(badPhoto), false);
+  assert.equal(documentSchema.safeParse({ ...blank("Bad", 640, 640), layers: [blank("Bad", 640, 640).layers[0], badPhoto] }).success, false);
+
+  // 3. `evaluateLayerMotion` evalúa `countUpProgress` (0..1) y `exit` al cierre de `clipDurationMs`.
+  const doc = { ...blank("KPI", 1080, 1350), layers: [blank("KPI", 1080, 1350).layers[0], kpiText] };
+  const summary = summarizeDocumentMotion(doc);
+  // Reserva `exitMs` al cierre para no recortar la lectura.
+  assert.equal(summary.totalDurationMs, summary.entranceEndMs + summary.holdMs + motionTiming.exitMs);
+  assert.equal(evaluateLayerMotion(kpiText, 0, undefined, summary.totalDurationMs).countUpProgress, 0);
+  const mid = evaluateLayerMotion(kpiText, summary.entranceEndMs + 200, undefined, summary.totalDurationMs);
+  assert.equal(mid.countUpProgress, 1);
+  assert.equal(mid.opacityFactor, 1);
+  const endFrame = evaluateLayerMotion(kpiText, summary.totalDurationMs, undefined, summary.totalDurationMs);
+  assert.equal(endFrame.opacityFactor, 0);
+  assert.equal(endFrame.offsetY, 16);
+
+  // 4. Alias de receta en español e inglés para `countUp` y `exit`.
+  const rawSet: Record<string, unknown> = { motion: { conteo: "true", salida: "fade-out" } };
+  foldMotionFields(rawSet);
+  assert.deepEqual(rawSet.motion, { countUp: true, exit: "fade" });
 });

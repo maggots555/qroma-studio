@@ -7104,6 +7104,105 @@
           }
         ]
       }
+    },
+    {
+      "name": "El documento v1 acepta countUp y salidas exit en texto y distintivos sin imagen",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase5-countup-y-exit",
+        "revision": 0,
+        "name": "KPI con conteo y salida",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "kpi",
+            "name": "Cifra KPI",
+            "kind": "text",
+            "x": 80,
+            "y": 120,
+            "width": 600,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#f8fafc",
+            "text": "$400 M",
+            "fontSize": 64,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "entrance": "fadeUp",
+              "countUp": true,
+              "exit": "fadeDown",
+              "step": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "El documento v1 rechaza countUp en una capa de foto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase5-countup-foto-invalido",
+        "revision": 0,
+        "name": "CountUp inválido en foto",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "foto",
+            "name": "Producto",
+            "kind": "photo",
+            "x": 80,
+            "y": 80,
+            "width": 400,
+            "height": 400,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-laptop",
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "countUp": true
+            }
+          }
+        ]
+      }
     }
   ]
 }

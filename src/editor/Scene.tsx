@@ -89,6 +89,7 @@ function Artwork({
   onPhotoReady,
   dataReveal = 1,
   strokeReveal = 1,
+  countUp = 1,
 }: {
   item: LayerData;
   image?: Bitmap;
@@ -98,6 +99,7 @@ function Artwork({
   onPhotoReady?: () => void;
   dataReveal?: number;
   strokeReveal?: number;
+  countUp?: number;
 }) {
   const w = l.width,
     h = l.height;
@@ -129,8 +131,8 @@ function Artwork({
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
   if (pattern) return <BlurredGroup item={l}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
   if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
-  if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} />;
-  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} />;
+  if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} />;
+  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} />;
   return <Rect width={w} height={h} fill={l.color} />;
 }
 type SceneProps = {
@@ -151,6 +153,8 @@ type SceneProps = {
   fontsReady?: boolean;
   /** Instante del reloj determinista en milisegundos; si se omite, el lienzo permanece en estado final editable. */
   motionTimeMs?: number;
+  /** Duración efectiva de la lámina en milisegundos para sincronizar salidas `exit` al cierre. */
+  motionDurationMs?: number;
 };
 /**
  * Dibuja las capas visibles en el orden del documento y limita el dibujo a los bordes del anuncio.
@@ -180,6 +184,7 @@ export function Scene({
   images,
   fontsReady = true,
   motionTimeMs,
+  motionDurationMs,
 }: SceneProps) {
   const isAnimating = motionTimeMs !== undefined;
   const transformer = useRef<Konva.Transformer>(null);
@@ -301,7 +306,7 @@ export function Scene({
               const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               const hasGlass = backdropBlurRadius(l) > 0;
               const activeItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
-              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs, doc.motion);
+              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs, doc.motion, motionDurationMs);
               const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
               const renderArtwork = (onPhotoReady?: () => void) => {
                 const artNode = (
@@ -312,6 +317,7 @@ export function Scene({
                     onPhotoReady={onPhotoReady}
                     dataReveal={motionFrame.dataRevealProgress}
                     strokeReveal={motionFrame.strokeRevealProgress}
+                    countUp={motionFrame.countUpProgress}
                   />
                 );
                 if (!hasGlass) return artNode;

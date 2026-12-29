@@ -15,7 +15,7 @@ import { resolveEffectiveSlidePptxTiming, type SlidePptxTimingOverride } from ".
  */
 
 /** Formatos animados soportados en Qroma Studio. */
-export const motionExportFormats = ["webm", "gif"] as const;
+export const motionExportFormats = ["mp4", "webm", "gif"] as const;
 export type MotionExportFormat = (typeof motionExportFormats)[number];
 
 /** Metadatos compartidos entre el diálogo del navegador, el CLI y el MCP. */
@@ -28,6 +28,15 @@ export const motionExportFormatMeta: Record<MotionExportFormat, {
   defaultMaxDimension: number;
   maxDimensionOptions: readonly number[];
 }> = {
+  mp4: {
+    label: "MP4",
+    extension: "mp4",
+    mime: "video/mp4",
+    defaultFps: 30,
+    fpsOptions: [24, 30],
+    defaultMaxDimension: 1080,
+    maxDimensionOptions: [720, 1080],
+  },
   webm: {
     label: "WebM",
     extension: "webm",
@@ -75,6 +84,8 @@ export type MotionTimelineFrame = {
   frameIndex: number;
   /** Tiempo local dentro de esa lámina en milisegundos (`0..slideDurationMs`). */
   slideTimeMs: number;
+  /** Duración efectiva total de esa lámina en milisegundos (permite evaluar salidas `exit` al cierre). */
+  slideDurationMs: number;
   /** Marca de tiempo acumulada del archivo de salida en microsegundos (para WebCodecs). */
   timestampUs: number;
   /** Duración exacta del cuadro en microsegundos. */
@@ -187,8 +198,8 @@ export function planMotionExportDimensions(
   const scale = longest > limit ? limit / longest : 1;
   let outW = Math.max(2, Math.round(w * scale));
   let outH = Math.max(2, Math.round(h * scale));
-  if (format === "webm") {
-    // Asegura ancho y alto pares para compatibilidad estricta con YUV 4:2:0 en VideoEncoder.
+  if (format === "webm" || format === "mp4") {
+    // Asegura ancho y alto pares para compatibilidad estricta con YUV 4:2:0 en H.264 y VP8/VP9.
     if (outW % 2 !== 0) outW = Math.max(2, outW - 1);
     if (outH % 2 !== 0) outH = Math.max(2, outH - 1);
   }
@@ -246,7 +257,7 @@ export function planMotionExportTimeline(
   const summaries = effectiveDocs.map((doc) => summarizeDocumentMotion(doc));
   const hasAnyMotion = summaries.some((summary) => summary.animatedLayers > 0 && summary.totalDurationMs > 0);
   if (effectiveDocs.length === 1 && !hasAnyMotion) {
-    throw Error("Agrega al menos una animación en alguna capa antes de exportar WebM o GIF.");
+    throw Error("Agrega al menos una animación en alguna capa antes de exportar video o GIF.");
   }
 
   const { width, height } = planMotionExportDimensions(
@@ -289,15 +300,18 @@ export function planMotionExportTimeline(
     for (let localIdx = 0; localIdx < slideFrames; localIdx += 1) {
       if (frames.length >= maxFrames) {
         const hint = options.format === "gif"
-          ? `La animación supera el máximo de ${maxFrames} cuadros para GIF. Baja los FPS, acorta la serie o exporta en WebM.`
+          ? `La animación supera el máximo de ${maxFrames} cuadros para GIF. Baja los FPS, acorta la serie o exporta en MP4/WebM.`
           : `La animación supera el máximo de ${maxFrames} cuadros. Reduce láminas, acorta tiempos o baja los FPS.`;
         throw Error(hint);
       }
-      // En bucles `idle` puros de una sola lámina evita repetir el último cuadro idéntico a t=0 para cerrar fluido.
+      // En bucles `idle` puros de una sola lámina evita repetir el último cuadro idéntico a t=0;
+      // en el resto de láminas el último cuadro alcanza exactamente `slideDurationMs` para cerrar salidas `exit` a opacidad 0.
       const useSeamlessLoop = docs.length === 1 && summary.loopable;
       const slideTimeMs = useSeamlessLoop
         ? (localIdx / slideFrames) * slideDurationMs
-        : Math.min(slideDurationMs, localIdx * frameDurationMs);
+        : slideFrames > 1
+          ? (localIdx / (slideFrames - 1)) * slideDurationMs
+          : slideDurationMs;
       const frameIndex = frames.length;
       // Calcula inicio y fin directo desde el índice global para evitar deriva acumulada en series largas.
       const timestampUs = Math.round((frameIndex * 1_000_000) / fps);
@@ -310,6 +324,7 @@ export function planMotionExportTimeline(
         slideIndex,
         frameIndex,
         slideTimeMs,
+        slideDurationMs,
         timestampUs,
         durationUs,
         delayMs: frameDurationMs,

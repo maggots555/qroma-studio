@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
+import { formatCountUpText } from "./motionCountUp";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
@@ -15,7 +16,7 @@ import { canvasFontSpec } from "./typography";
 export const wordTextNodeName = "layer-word-text";
 
 /** Dibuja todas las palabras dentro de una sola capa, con las posiciones que calcula Qroma. */
-export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsReady: boolean }) {
+export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: LayerData; fontsReady: boolean; countUp?: number }) {
   // Espera las fuentes de Qroma para evitar que el navegador mida con otra familia.
   const layout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
   if (!layout) return null;
@@ -128,14 +129,15 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
                   (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${word.fontSize * layout.tracking}px`;
                   const x = line.x + word.x + dx;
                   const y = line.baseline + dy;
+                  const drawnWord = countUp < 1 ? formatCountUpText(word.text, countUp) : word.text;
                   if (effects.strokeWidth && effects.strokeWidth > 0) {
                     ctx.strokeStyle = color;
                     ctx.lineWidth = effects.strokeWidth;
-                    ctx.strokeText(word.text, x, y);
+                    ctx.strokeText(drawnWord, x, y);
                   }
                   if (!hollow) {
                     ctx.fillStyle = color;
-                    ctx.fillText(word.text, x, y);
+                    ctx.fillText(drawnWord, x, y);
                   }
                 }
               }
@@ -157,25 +159,26 @@ export function WordTextArtwork({ item, fontsReady }: { item: LayerData; fontsRe
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
               }
               const x = line.x + word.x;
+              const drawnWord = countUp < 1 ? formatCountUpText(word.text, countUp) : word.text;
               if (hollow) {
                 // En modo texto hueco dibuja únicamente el contorno (heredando el color de palabra si no hubo textOutlineColor).
                 const strokeColor = item.design?.textOutlineColor ?? word.ink;
                 context.setAttr("strokeStyle", strokeColor);
                 context.setAttr("lineWidth", effects.strokeWidth);
                 context.setAttr("lineJoin", "round");
-                context.strokeText(word.text, x, line.baseline);
+                context.strokeText(drawnWord, x, line.baseline);
               } else if (effects.stroke) {
                 // Dibuja primero el contorno y aplica la sombra una sola vez antes del relleno.
                 context.setAttr("strokeStyle", effects.stroke);
                 context.setAttr("lineWidth", effects.strokeWidth);
                 context.setAttr("lineJoin", "round");
-                context.strokeText(word.text, x, line.baseline);
+                context.strokeText(drawnWord, x, line.baseline);
                 context.save();
                 context.setAttr("shadowColor", "transparent");
-                context.fillText(word.text, x, line.baseline);
+                context.fillText(drawnWord, x, line.baseline);
                 context.restore();
               } else {
-                context.fillText(word.text, x, line.baseline);
+                context.fillText(drawnWord, x, line.baseline);
               }
             }
           }

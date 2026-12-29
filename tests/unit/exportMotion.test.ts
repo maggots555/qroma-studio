@@ -8,6 +8,7 @@ import {
   recommendedWebmBitrate,
 } from "../../src/editor/exportMotion";
 import { buildGif } from "../../src/editor/gifEncoder";
+import { buildAvcDecoderConfig, buildMp4, splitAnnexBNalus } from "../../src/editor/mp4Muxer";
 import { motionTiming } from "../../src/editor/layerMotion";
 import { blank, layer } from "../../src/editor/model";
 import { computeTransitionGeometry, easeTransitionProgress } from "../../src/editor/motionTransitions";
@@ -445,4 +446,83 @@ test("planMotionExportTimeline encadena series estáticas y mixtas respetando pr
     slideOverrides: { "slow-slide": { autoAdvanceSeconds: 5 } },
   });
   assert.equal(explicitAdvance.slides[1].durationMs, 5000);
+});
+
+test("Fase 5 Lote 2: buildMp4 genera un contenedor ISO BMFF fast-start (moov antes de mdat) con stco exacto", () => {
+  // Simula SPS (tipo 7), PPS (tipo 8) y 2 cuadros IDR/P en formato Annex-B para probar además la conversión a AVCC.
+  const sps = new Uint8Array([0x67, 0x4d, 0x40, 0x28, 0x9a, 0x64]);
+  const pps = new Uint8Array([0x68, 0xee, 0x3c, 0x80]);
+  const idr = new Uint8Array([0x65, 0x88, 0x84, 0x00, 0x10]);
+  const pFrame = new Uint8Array([0x41, 0x9a, 0x22, 0x11]);
+  const startCode = new Uint8Array([0x00, 0x00, 0x00, 0x01]);
+  const annexBFrame0 = new Uint8Array([...startCode, ...sps, ...startCode, ...pps, ...startCode, ...idr]);
+  const annexBFrame1 = new Uint8Array([...startCode, ...pFrame]);
+
+  assert.equal(splitAnnexBNalus(annexBFrame0).length, 3);
+  const avcC = buildAvcDecoderConfig(sps, pps);
+  assert.equal(avcC[0], 0x01);
+  assert.equal(avcC[1], 0x4d);
+
+  const mp4 = buildMp4([
+    { data: annexBFrame0, timestampUs: 0, durationUs: 33333, isKeyFrame: true },
+    { data: annexBFrame1, timestampUs: 33333, durationUs: 33334, isKeyFrame: false },
+  ], { width: 1080, height: 1350 });
+
+  // Verifica estructura de nivel superior: ftyp -> moov -> mdat (fast-start).
+  const view = new DataView(mp4.buffer, mp4.byteOffset, mp4.byteLength);
+  const readType = (offset: number) => String.fromCharCode(mp4[offset + 4], mp4[offset + 5], mp4[offset + 6], mp4[offset + 7]);
+  const ftypSize = view.getUint32(0, false);
+  assert.equal(readType(0), "ftyp");
+  const moovOffset = ftypSize;
+  const moovSize = view.getUint32(moovOffset, false);
+  assert.equal(readType(moovOffset), "moov");
+  const mdatOffset = moovOffset + moovSize;
+  const mdatSize = view.getUint32(mdatOffset, false);
+  assert.equal(readType(mdatOffset), "mdat");
+  assert.equal(mdatOffset + mdatSize, mp4.length);
+
+  // Confirma presencia de avc1, avcC, pasp y stco dentro de moov y payload AVCC exacto en mdat.
+  const moovAscii = Buffer.from(mp4.subarray(moovOffset, mdatOffset)).toString("latin1");
+  assert.ok(moovAscii.includes("avc1"));
+  assert.ok(moovAscii.includes("avcC"));
+  assert.ok(moovAscii.includes("pasp"));
+  assert.ok(moovAscii.includes("stco"));
+  assert.equal(view.getUint32(mdatOffset + 8, false), idr.length);
+  assert.equal(mp4[mdatOffset + 12], 0x65);
+
+  // Regresión: un cuadro AVCC cuya NALU mide entre 256 y 511 bytes empieza por `00 00 01 xx`
+  // y NO debe confundirse jamás con un código de inicio Annex-B de 3 bytes.
+  const avcc300 = new Uint8Array(4 + 300);
+  new DataView(avcc300.buffer).setUint32(0, 300, false); // bytes 0..3 = 00 00 01 2c
+  avcc300[4] = 0x41;
+  avcc300.fill(0xab, 5);
+  const mp4Avcc = buildMp4([
+    { data: avcc300, timestampUs: 0, durationUs: 33333, isKeyFrame: true },
+  ], { width: 640, height: 640, avcDecoderConfig: avcC });
+  const avccView = new DataView(mp4Avcc.buffer, mp4Avcc.byteOffset, mp4Avcc.byteLength);
+  const avccMdatOffset = avccView.getUint32(0, false) + avccView.getUint32(avccView.getUint32(0, false), false);
+  // Debe conservar los 304 bytes exactos intactos dentro de mdat (cabecera 8 + 304 = 312).
+  assert.equal(avccView.getUint32(avccMdatOffset, false), 8 + avcc300.length);
+  assert.equal(avccView.getUint32(avccMdatOffset + 8, false), 300);
+  assert.equal(mp4Avcc[avccMdatOffset + 12], 0x41);
+
+  // `planMotionExportDimensions` redondea a enteros pares también para `mp4`.
+  const dims = planMotionExportDimensions(1081, 1351, "mp4", 1080);
+  assert.equal(dims.width % 2, 0);
+  assert.equal(dims.height % 2, 0);
+
+  // El último cuadro de cualquier lámina no-loop alcanza exactamente `slideDurationMs` para cerrar `exit` sin fantasmas.
+  const exitDoc = {
+    ...blank("Salida", 640, 640),
+    layers: [
+      blank("Salida", 640, 640).layers[0],
+      layer("text", "Titular", {
+        x: 40, y: 80, width: 560, height: 100, text: "$200 M", fontSize: 60,
+        motion: { entrance: "fadeUp", countUp: true, exit: "fadeDown", step: 0 },
+      }),
+    ],
+  };
+  const exitPlan = planMotionExportTimeline([exitDoc], { format: "mp4", fps: 30 });
+  const lastFrame = exitPlan.frames[exitPlan.frames.length - 1];
+  assert.equal(lastFrame.slideTimeMs, lastFrame.slideDurationMs);
 });

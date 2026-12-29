@@ -42,7 +42,7 @@ export async function exportDeckFromQromaFiles({
   maxDimension,
   order = "auto",
 } = {}) {
-  if (format === "webm" || format === "gif") {
+  if (format === "webm" || format === "gif" || format === "mp4") {
     if (quality !== undefined || pptxImageFormat !== undefined) {
       throw Error("Usa calidad e imagenPptx solo con formatos pdf, pptx o ambos.");
     }
@@ -61,7 +61,7 @@ export async function exportDeckFromQromaFiles({
     });
   }
   if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined) {
-    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato webm o gif.");
+    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato mp4, webm o gif.");
   }
   const hasDir = directory !== undefined;
   const hasFiles = files !== undefined;
@@ -216,8 +216,8 @@ export async function exportDeckFromQromaFiles({
  */
 export async function composeSeriesWithDeck(input, options = {}) {
   const { motionFormat, motionFps, motionMaxDimension, ...seriesOptions } = options;
-  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif") {
-    throw Error("Formato de animación inválido. Usa webm o gif.");
+  if (motionFormat !== undefined && motionFormat !== "mp4" && motionFormat !== "webm" && motionFormat !== "gif") {
+    throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
   const totalSlideCount = input && typeof input === "object" && Array.isArray(input.slides)
     ? input.slides.length
@@ -292,7 +292,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
 
   if (!motionFormat) return composed;
 
-  // Empaqueta el video WebM/GIF de la serie reutilizando exactamente los archivos `.qroma` ya generados.
+  // Empaqueta el video MP4/WebM/GIF de la serie reutilizando exactamente los archivos `.qroma` ya generados.
   const motionOut = await exportMotionFromQromaFiles(
     repackFullMotion
       ? {

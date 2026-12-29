@@ -16,26 +16,30 @@ export type AnimatedSceneHandle = {
   /**
    * Re-dibuja el mismo escenario en el instante `timeMs` (en milisegundos, o `undefined` para estado final)
    * sin recargar imágenes ni fuentes, y devuelve el canvas rasterizado a `pixelRatio: 1`.
+   * Opcionalmente recibe `clipDurationMs` para sincronizar animaciones de salida `exit`.
    */
-  renderAt: (timeMs?: number) => HTMLCanvasElement;
+  renderAt: (timeMs?: number, clipDurationMs?: number) => HTMLCanvasElement;
+};
+
+/** Escenario Konva persistente con limpieza explícita, usado por el reproductor continuo de series. */
+export type OpenAnimatedSceneHandle = AnimatedSceneHandle & {
+  /** Desmonta el árbol React/Konva fuera de pantalla y libera su memoria. */
+  dispose: () => void;
 };
 
 /**
- * Carga una sola vez todas las imágenes, logos de QR y fuentes del documento y monta Konva
- * para ejecutar operaciones estáticas (`withRenderedScene`) o capturas cuadro a cuadro (WebM/GIF).
- *
- * Al reutilizar las bitmaps y el mismo árbol React/Konva entre cuadros, exportar 150 frames
- * (5 s a 30 fps) evita decodificar fotos y re-aplicar filtros fotográficos en cada cuadro.
+ * Abre un escenario Konva fuera de pantalla cargando una sola vez imágenes, logos QR y fuentes.
+ * Quien llama es responsable de invocar `dispose()` al terminar (o usar `withAnimatedScene`).
  */
-export async function withAnimatedScene<T>(
+export async function openAnimatedScene(
   doc: TemplateDocument,
-  useScene: (handle: AnimatedSceneHandle) => T | Promise<T>,
   options: {
     scale?: number;
     renderViewport?: { width: number; height: number };
     initialTimeMs?: number;
+    initialDurationMs?: number;
   } = {},
-): Promise<T> {
+): Promise<OpenAnimatedSceneHandle> {
   const scale = options.scale ?? 1;
   const renderViewport = options.renderViewport;
   const visible = doc.layers.filter((layer) => layer.visible);
@@ -78,7 +82,7 @@ export async function withAnimatedScene<T>(
   const ref = { current: null as Konva.Stage | null };
 
   /** Monta o actualiza el mismo `Scene` con `Konva.pixelRatio = 1` para obtener píxeles deterministas. */
-  const drawFrame = (timeMs?: number): Konva.Stage => {
+  const drawFrame = (timeMs?: number, clipDurationMs?: number): Konva.Stage => {
     const originalRatio = Konva.pixelRatio;
     try {
       // Usa un píxel físico por unidad del lienzo aunque el equipo tenga una pantalla de alta densidad.
@@ -92,6 +96,7 @@ export async function withAnimatedScene<T>(
             images={images}
             stageRef={ref}
             motionTimeMs={timeMs}
+            motionDurationMs={clipDurationMs}
           />,
         ),
       );
@@ -105,15 +110,39 @@ export async function withAnimatedScene<T>(
   };
 
   try {
-    const stage = drawFrame(options.initialTimeMs);
-    return await useScene({
+    const stage = drawFrame(options.initialTimeMs, options.initialDurationMs);
+    return {
       stage,
-      renderAt: (timeMs?: number) => {
-        const currentStage = drawFrame(timeMs);
+      renderAt: (timeMs?: number, clipDurationMs?: number) => {
+        const currentStage = drawFrame(timeMs, clipDurationMs);
         return currentStage.toCanvas({ pixelRatio: 1 });
       },
-    });
-  } finally {
+      dispose: () => root.unmount(),
+    };
+  } catch (error) {
     root.unmount();
+    throw error;
+  }
+}
+
+/**
+ * Carga una sola vez todas las imágenes, logos de QR y fuentes del documento y monta Konva
+ * para ejecutar operaciones estáticas (`withRenderedScene`) o capturas cuadro a cuadro (MP4/WebM/GIF).
+ */
+export async function withAnimatedScene<T>(
+  doc: TemplateDocument,
+  useScene: (handle: AnimatedSceneHandle) => T | Promise<T>,
+  options: {
+    scale?: number;
+    renderViewport?: { width: number; height: number };
+    initialTimeMs?: number;
+    initialDurationMs?: number;
+  } = {},
+): Promise<T> {
+  const handle = await openAnimatedScene(doc, options);
+  try {
+    return await useScene(handle);
+  } finally {
+    handle.dispose();
   }
 }

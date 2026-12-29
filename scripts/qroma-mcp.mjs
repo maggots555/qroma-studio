@@ -85,7 +85,7 @@ async function main() {
 
   // Validadores compartidos de presentaciones: leen los límites y catálogos desde `deckSourcePlan.ts`.
   const deckFormat = z.enum(["pdf", "pptx", "ambos"]);
-  const presentationFormat = z.enum(["pdf", "pptx", "ambos", "webm", "gif"]);
+  const presentationFormat = z.enum(["pdf", "pptx", "ambos", "mp4", "webm", "gif"]);
   const deckQuality = z.number().int().min(deckSourceQualityLimits.min).max(deckSourceQualityLimits.max);
   const pptxImageFormat = z.enum(["jpeg", "png"]);
   const pptxTransition = z.enum(pptxTransitions);
@@ -225,7 +225,7 @@ async function main() {
   });
 
   register("qroma_componer", {
-    description: "Renderiza y exporta archivos .png y .qroma editables (más .pdf/.pptx y .webm/.gif opcionales). Elige exactamente uno: receta, serie o archivo (.json local). Omite directorio por defecto para guardar en Descargas del sistema (con respaldo automático en temporal) sin ensuciar el proyecto; pasa directorio solo si el usuario pide otra ruta o junto con actualizar: true para sobrescribir en sitio una carpeta existente.",
+    description: "Renderiza y exporta archivos .png y .qroma editables (más .pdf/.pptx y .mp4/.webm/.gif opcionales). Elige exactamente uno: receta, serie o archivo (.json local). Omite directorio por defecto para guardar en Descargas del sistema (con respaldo automático en temporal) sin ensuciar el proyecto; pasa directorio solo si el usuario pide otra ruta o junto con actualizar: true para sobrescribir en sitio una carpeta existente.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
       serie: serie.optional(),
@@ -233,9 +233,9 @@ async function main() {
       laminas: laminas.optional(),
       formato: deckFormat.optional().describe("Solo con serie (o archivo de serie): además de imagen y .qroma, exporta la presentación en pdf, pptx o ambos. Con directorio + actualizar: true + laminas re-empaqueta todos los .qroma de esa carpeta."),
       formatoImagen: z.enum(["png", "jpeg", "webp"]).optional().describe("Formato de imagen de salida para cada pieza o lámina: png (defecto, sin pérdida), webp o jpeg."),
-      animacion: z.enum(["webm", "gif"]).optional().describe("Exporta además la animación determinista en webm o gif con el mismo motor del navegador (en receta individual con layer.motion o en serie completa con transiciones)."),
-      fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en webm, 15 en gif)."),
-      ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en webm, 640 en gif)."),
+      animacion: z.enum(["mp4", "webm", "gif"]).optional().describe("Exporta además la animación determinista en mp4 (H.264), webm o gif con el mismo motor del navegador (en receta individual con layer.motion o en serie completa con transiciones)."),
+      fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
+      ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
       calidad: deckQuality.optional().describe(`Calidad en porcentaje (${qualityRangeText}) para formatoImagen webp/jpeg o para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: pptxTransition.optional().describe(`Con formato o animacion en una serie: transición entre láminas (${transitionsText}).`),
@@ -281,20 +281,20 @@ async function main() {
   });
 
   register("qroma_presentar", {
-    description: `Reúne archivos .qroma locales (desde una carpeta o una lista de hasta ${maxDeckSourceFiles} archivos) y los exporta en un solo PDF, PowerPoint (.pptx), video WebM o GIF animado sin pasar por el navegador; ideal para re-empaquetar o unir tandas de más de 12 láminas. Indica exactamente uno: directorio o archivos.`,
+    description: `Reúne archivos .qroma locales (desde una carpeta o una lista de hasta ${maxDeckSourceFiles} archivos) y los exporta en un solo PDF, PowerPoint (.pptx), video MP4, WebM o GIF animado sin pasar por el navegador; ideal para re-empaquetar o unir tandas de más de 12 láminas. Indica exactamente uno: directorio o archivos.`,
     inputSchema: z.strictObject({
       directorio: nonEmptyPath.optional().describe("Selector único: carpeta existente con los archivos .qroma a unir (ignora subcarpetas y temporales). No combinar con archivos."),
       archivos: z.array(nonEmptyPath).min(1).max(maxDeckSourceFiles).optional().describe("Selector único: lista explícita de rutas locales a archivos .qroma (útil para juntar tandas de carpetas distintas). No combinar con directorio."),
-      formato: presentationFormat.describe("Formato de salida: pdf, pptx, ambos, webm o gif."),
+      formato: presentationFormat.describe("Formato de salida: pdf, pptx, ambos, mp4, webm o gif."),
       titulo: z.string().trim().min(1).max(120).optional().describe("Nombre de la presentación o video y del archivo generado; si se omite, usa series.name común o el nombre de la carpeta."),
       salida: nonEmptyPath.optional().describe("Opcional: carpeta existente donde guardar el archivo generado. Omítelo por defecto (con directorio guarda ahí mismo; con archivos crea una subcarpeta en Descargas con respaldo en temporal) y pásalo solo si el usuario pide otra ruta."),
       calidad: deckQuality.optional().describe(`Calidad JPEG en porcentaje (${qualityRangeText}) para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
-      transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, WebM o GIF: ${transitionsText} (defecto none).`),
-      fps: z.number().int().min(6).max(60).optional().describe("Solo con formato webm o gif: cuadros por segundo (defecto 30 en webm, 15 en gif)."),
-      ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato webm o gif: lado máximo en píxeles de salida (defecto 1080 en webm, 640 en gif)."),
-      avanceAutomatico: z.number().min(0.5).max(15).optional().describe("Solo con formato webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio."),
-      velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
+      transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, MP4, WebM o GIF: ${transitionsText} (defecto none).`),
+      fps: z.number().int().min(6).max(60).optional().describe("Solo con formato mp4, webm o gif: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
+      ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato mp4, webm o gif: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
+      avanceAutomatico: z.number().min(0.5).max(15).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio."),
+      velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato mp4, webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
       orden: deckOrder.optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },

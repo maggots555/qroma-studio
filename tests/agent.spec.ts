@@ -9545,6 +9545,121 @@ test("MCP Fase 4: tabla fila por fila, entradas direccionales y velocidad escala
   }
 });
 
+test("MCP Fase 5: countUp KPI, animaciones de salida y exportación MP4 fast-start en qroma_componer y qroma_presentar", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-phase5-mcp-"));
+  try {
+    // 1) El esquema compacto expone countUp y los 7 valores válidos de motion.exit.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: { layerSet: { values?: Record<string, string[]>; motion?: string[] } };
+    };
+    expect(schemaData.schema.layerSet.values?.["motion.exit"]).toEqual(
+      expect.arrayContaining(["none", "fade", "fadeUp", "fadeDown", "fadeLeft", "fadeRight", "popScale"]),
+    );
+
+    // 2) Serie de 2 láminas con countUp + exit compuesta directamente a MP4 desde qroma_componer.
+    const seriesRecipe = {
+      name: "Serie Fase 5",
+      base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+      autoAdvanceSeconds: 3,
+      slides: [
+        {
+          name: "KPI conteo",
+          changes: [
+            {
+              op: "add", kind: "text", name: "Cifra KPI",
+              set: {
+                x: 60, y: 200, width: 520, height: 140, ink: "#38bdf8",
+                text: "$200 M", fontSize: 72, bold: true, align: "center",
+                motion: { entrance: "fadeUp", countUp: true, exit: "fadeDown", step: 0 },
+              },
+            },
+          ],
+        },
+        {
+          name: "Cierre KPI",
+          transition: "wipe",
+          changes: [
+            {
+              op: "add", kind: "badge", name: "Resultado",
+              set: {
+                x: 90, y: 250, width: 460, height: 110, color: "#2563eb", ink: "#ffffff",
+                text: "100 % logrado", fontSize: 34, bold: true,
+                motion: { entrance: "popScale", countUp: true, exit: "fade", step: 0 },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie: seriesRecipe,
+        directorio: outDir,
+        actualizar: true,
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+      },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as {
+      slides: Array<{ qroma: string }>;
+      mp4?: string;
+    };
+    expect(typeof composed.mp4).toBe("string");
+    const composedMp4 = await readFile(composed.mp4!);
+    expect(composedMp4.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    const composedMoov = composedMp4.indexOf(Buffer.from("moov"));
+    const composedMdat = composedMp4.indexOf(Buffer.from("mdat"));
+    expect(composedMoov).toBeGreaterThan(8);
+    expect(composedMdat).toBeGreaterThan(composedMoov);
+
+    // 3) qroma_abrir confirma persistencia exacta de countUp y exit dentro del archivo .qroma.
+    const openedRes = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: composed.slides[0].qroma },
+    });
+    expect(openedRes.isError, JSON.stringify(openedRes.content)).not.toBe(true);
+    const opened = toolData(openedRes) as {
+      layers: Array<{ name: string; motion?: { countUp?: boolean; exit?: string } }>;
+    };
+    expect(opened.layers.find((l) => l.name === "Cifra KPI")?.motion).toMatchObject({
+      countUp: true,
+      exit: "fadeDown",
+    });
+
+    // 4) qroma_presentar re-exporta la carpeta como MP4 acelerado con velocidad 1.25.
+    const presentRes = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        directorio: outDir,
+        formato: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        velocidad: 1.25,
+        titulo: "Serie F5 MP4",
+      },
+    });
+    expect(presentRes.isError, JSON.stringify(presentRes.content)).not.toBe(true);
+    const presented = toolData(presentRes) as { mp4: string; motionDurationMs: number };
+    expect(presented.motionDurationMs).toBe(4800);
+    const presentedMp4 = await readFile(presented.mp4);
+    expect(presentedMp4.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(presentedMp4.indexOf(Buffer.from("moov"))).toBeLessThan(presentedMp4.indexOf(Buffer.from("mdat")));
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

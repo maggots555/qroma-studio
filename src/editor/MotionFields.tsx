@@ -1,17 +1,21 @@
 import { RotateCcw } from "lucide-react";
 import { motionSpeedLimits, resolveLayerSpeed, type DocumentMotion } from "./documentMotion";
 import {
+  acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
   isActiveMotion,
   layerMotionDelayMs,
+  motionExits,
   motionStepLimits,
   patchLayerMotion,
   type LayerMotion,
   type MotionEntrance,
+  type MotionExit,
   type MotionIdle,
 } from "./layerMotion";
+import { hasCountableNumber } from "./motionCountUp";
 import type { LayerData } from "./model";
 import "./MotionFields.css";
 
@@ -34,6 +38,17 @@ const idleLabels: Record<MotionIdle, string> = {
   pulse: "Pulso suave",
 };
 
+/** Etiquetas en español para las animaciones de salida al cierre de la lámina. */
+const exitLabels: Record<MotionExit, string> = {
+  none: "Sin salida",
+  fade: "Desvanecer",
+  fadeUp: "Subida suave",
+  fadeDown: "Bajada suave",
+  fadeLeft: "Salida izquierda",
+  fadeRight: "Salida derecha",
+  popScale: "Escala pop",
+};
+
 /**
  * Controles del Inspector para configurar `layer.motion` en cualquier capa encima del fondo.
  * Expone exactamente los mismos campos del documento v1 que usan las recetas, el chat BYOK y el MCP:
@@ -54,8 +69,10 @@ export function MotionFields({
   const active = isActiveMotion(motion);
   const canStroke = acceptsDrawStroke(item);
   const canReveal = acceptsDataReveal(item);
+  const canCountUp = acceptsCountUp(item) && (hasCountableNumber(item.text) || Boolean(motion?.countUp));
   const entrance: MotionEntrance = motion?.entrance ?? "none";
   const idle: MotionIdle = motion?.idle ?? "none";
+  const exit: MotionExit = motion?.exit ?? "none";
   const step = motion?.step ?? 0;
   const delayMs = Math.round(layerMotionDelayMs(motion, docMotion));
   const layerSpeed = resolveLayerSpeed(motion?.speed);
@@ -95,6 +112,17 @@ export function MotionFields({
         </label>
       )}
 
+      {canCountUp && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={Boolean(motion?.countUp)}
+            onChange={(event) => updateMotion({ countUp: event.target.checked })}
+          />
+          Contar cifras desde cero
+        </label>
+      )}
+
       <label>
         Movimiento continuo
         <select
@@ -104,6 +132,19 @@ export function MotionFields({
         >
           {(["none", "float", "pulse"] as const).map((option) => (
             <option key={option} value={option}>{idleLabels[option]}</option>
+          ))}
+        </select>
+      </label>
+
+      <label>
+        Salida
+        <select
+          aria-label="Salida de animación"
+          value={exit}
+          onChange={(event) => updateMotion({ exit: event.target.value as MotionExit })}
+        >
+          {motionExits.map((option) => (
+            <option key={option} value={option}>{exitLabels[option]}</option>
           ))}
         </select>
       </label>

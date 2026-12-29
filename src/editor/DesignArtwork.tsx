@@ -334,7 +334,7 @@ function BadgePlate({ item }: { item: LayerData }) {
 }
 
 /** Ajusta el texto dentro de la placa respetando recortes estructurales, borde y relleno interior `design.padding`. */
-export function BadgeArtwork({ item, fontsReady }: { item: LayerData; fontsReady: boolean }) {
+export function BadgeArtwork({ item, fontsReady, countUp = 1 }: { item: LayerData; fontsReady: boolean; countUp?: number }) {
   const inner = badgeTextBox(item);
   // Con vidrio esmerilado activo, la opacidad regula solo el tinte de la placa para mantener el texto legible al 100 %.
   const glass = backdropBlurRadius(item) > 0;
@@ -343,7 +343,7 @@ export function BadgeArtwork({ item, fontsReady }: { item: LayerData; fontsReady
       <BadgePlate item={item} />
     </Group>
     <Group x={inner.x} y={inner.y}>
-      <TextArtwork item={{ ...item, width: inner.width, height: inner.height }} fontsReady={fontsReady} />
+      <TextArtwork item={{ ...item, width: inner.width, height: inner.height }} fontsReady={fontsReady} countUp={countUp} />
     </Group>
   </>;
 }

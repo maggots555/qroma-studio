@@ -10,7 +10,7 @@ import {
   planMotionExportTimeline,
   type MotionExportFormat,
 } from "./exportMotion";
-import { downloadMotionExport, hasWebCodecsSupport } from "./exportMotionBrowser";
+import { downloadMotionExport, hasWebCodecsSupport, probeMp4Support } from "./exportMotionBrowser";
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
 import { documentHasMotion, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -18,7 +18,7 @@ import type { SlidePptxTimingOverride } from "./slidePptxTiming";
 import "./ExportMotionDialog.css";
 
 /**
- * Diálogo modal para exportar una lámina animada o una serie completa como video WebM o GIF
+ * Diálogo modal para exportar una lámina animada o una serie completa como video MP4, WebM o GIF
  * 100 % en el navegador. Permite elegir formato, fluidez (FPS), resolución, transiciones entre
  * láminas y pausa por lámina, mostrando progreso cuadro a cuadro y permitiendo cancelar.
  */
@@ -38,13 +38,33 @@ export function ExportMotionDialog({
   const currentHasMotion = documentHasMotion(doc);
 
   const webmSupported = hasWebCodecsSupport();
+  const [mp4Supported, setMp4Supported] = useState<boolean>(webmSupported);
   const [scope, setScope] = useState<MotionExportScope>(isSeries ? "series" : "single");
   const [title, setTitle] = useState((initialTitle ?? doc.series?.name ?? doc.name).trim() || "Animacion");
-  const [format, setFormat] = useState<MotionExportFormat>(webmSupported ? "webm" : "gif");
-  const [fps, setFps] = useState<number>(motionExportFormatMeta[webmSupported ? "webm" : "gif"].defaultFps);
+  const [format, setFormat] = useState<MotionExportFormat>(webmSupported ? "mp4" : "gif");
+  const [fps, setFps] = useState<number>(motionExportFormatMeta[webmSupported ? "mp4" : "gif"].defaultFps);
   const [maxDimension, setMaxDimension] = useState<number>(
-    motionExportFormatMeta[webmSupported ? "webm" : "gif"].defaultMaxDimension,
+    motionExportFormatMeta[webmSupported ? "mp4" : "gif"].defaultMaxDimension,
   );
+  const userPickedFormatRef = useRef(false);
+
+  // Confirma soporte real de H.264 al abrir; si el navegador solo soporta WebM, cae limpiamente a WebM.
+  useEffect(() => {
+    let active = true;
+    void probeMp4Support().then((ok) => {
+      if (!active) return;
+      setMp4Supported(ok);
+      if (!ok && !userPickedFormatRef.current) {
+        const fallback: MotionExportFormat = webmSupported ? "webm" : "gif";
+        setFormat(fallback);
+        setFps(motionExportFormatMeta[fallback].defaultFps);
+        setMaxDimension(motionExportFormatMeta[fallback].defaultMaxDimension);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [webmSupported]);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [transition, setTransition] = useState<PptxTransition>("fade");
   const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
@@ -113,6 +133,7 @@ export function ExportMotionDialog({
   /** Cambia de formato ajustando FPS y resolución recomendados para ese formato. */
   function selectFormat(next: MotionExportFormat) {
     if (busy) return;
+    userPickedFormatRef.current = true;
     setFormat(next);
     setFps(motionExportFormatMeta[next].defaultFps);
     setMaxDimension(motionExportFormatMeta[next].defaultMaxDimension);
@@ -299,9 +320,15 @@ export function ExportMotionDialog({
           </p>
         )}
 
-        {!webmSupported && format === "webm" && (
+        {!webmSupported && (format === "webm" || format === "mp4") && (
           <p className="export-motion-note">
-            Este navegador no expone WebCodecs para WebM. Te recomendamos elegir <strong>GIF</strong>.
+            Este navegador no expone WebCodecs para video. Te recomendamos elegir <strong>GIF</strong>.
+          </p>
+        )}
+
+        {webmSupported && !mp4Supported && format === "mp4" && (
+          <p className="export-motion-note">
+            Este navegador no incluye codificador H.264 para MP4. Te recomendamos elegir <strong>WebM</strong> o <strong>GIF</strong>.
           </p>
         )}
 

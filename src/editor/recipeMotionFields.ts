@@ -1,4 +1,4 @@
-import { patchLayerMotion, type LayerMotion, type MotionEntrance, type MotionIdle } from "./layerMotion";
+import { patchLayerMotion, type LayerMotion, type MotionEntrance, type MotionExit, type MotionIdle } from "./layerMotion";
 import { aliasKey, asRecord } from "./recipeValues";
 
 /**
@@ -65,11 +65,46 @@ const idleAliases: Record<string, MotionIdle> = {
   pulso: "pulse",
 };
 
+const exitAliases: Record<string, MotionExit> = {
+  none: "none",
+  ninguna: "none",
+  ninguno: "none",
+  off: "none",
+  fade: "fade",
+  fadeout: "fade",
+  desvanecer: "fade",
+  salir: "fade",
+  fadeup: "fadeUp",
+  slideup: "fadeUp",
+  subir: "fadeUp",
+  fadedown: "fadeDown",
+  slidedown: "fadeDown",
+  bajar: "fadeDown",
+  fadeleft: "fadeLeft",
+  slideleft: "fadeLeft",
+  izquierda: "fadeLeft",
+  faderight: "fadeRight",
+  slideright: "fadeRight",
+  derecha: "fadeRight",
+  pop: "popScale",
+  popscale: "popScale",
+  scale: "popScale",
+  scaleout: "popScale",
+  zoomout: "popScale",
+};
+
 /** Traduce un texto o alias conocido a un nombre canónico de entrada, conservando desconocidos para validación. */
 function normalizeEntranceValue(value: unknown): unknown {
   if (typeof value !== "string") return value;
   const key = aliasKey(value);
   return entranceAliases[key] ?? value;
+}
+
+/** Traduce un texto o alias conocido a un nombre canónico de salida `exit`. */
+function normalizeExitValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = aliasKey(value);
+  return exitAliases[key] ?? value;
 }
 
 /** Traduce un texto o alias conocido a un nombre canónico de movimiento ambiental `idle`. */
@@ -123,15 +158,22 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   let touched = rawMotion !== null;
 
   // Absorbe campos sueltos frecuentes que el modelo puede mandar directamente en `set`.
-  const rootAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle" | "speed"]> = [
+  const rootAliases: Array<[string, "entrance" | "step" | "dataReveal" | "countUp" | "idle" | "exit" | "speed"]> = [
     ["entrance", "entrance"],
     ["motionEntrance", "entrance"],
     ["entrada", "entrance"],
     ["dataReveal", "dataReveal"],
     ["data-reveal", "dataReveal"],
     ["data_reveal", "dataReveal"],
+    ["countUp", "countUp"],
+    ["count-up", "countUp"],
+    ["count_up", "countUp"],
+    ["conteo", "countUp"],
     ["idle", "idle"],
     ["motionIdle", "idle"],
+    ["exit", "exit"],
+    ["motionExit", "exit"],
+    ["salida", "exit"],
     ["motionStep", "step"],
     ["stagger", "step"],
     ["motionSpeed", "speed"],
@@ -157,7 +199,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (!touched) return;
 
   // Normaliza alias internos dentro del objeto `motion`.
-  const nestedAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle" | "speed"]> = [
+  const nestedAliases: Array<[string, "entrance" | "step" | "dataReveal" | "countUp" | "idle" | "exit" | "speed"]> = [
     ["entrada", "entrance"],
     ["type", "entrance"],
     ["order", "step"],
@@ -167,8 +209,14 @@ export function foldMotionFields(set: Record<string, unknown>): void {
     ["data-reveal", "dataReveal"],
     ["data_reveal", "dataReveal"],
     ["reveal", "dataReveal"],
+    ["count-up", "countUp"],
+    ["count_up", "countUp"],
+    ["conteo", "countUp"],
+    ["contar", "countUp"],
     ["ambient", "idle"],
     ["loop", "idle"],
+    ["salida", "exit"],
+    ["out", "exit"],
     ["velocidad", "speed"],
     ["ritmo", "speed"],
     ["rate", "speed"],
@@ -181,8 +229,10 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   }
 
   if (motion.entrance !== undefined) motion.entrance = normalizeEntranceValue(motion.entrance);
+  if (motion.exit !== undefined) motion.exit = normalizeExitValue(motion.exit);
   if (motion.idle !== undefined) motion.idle = normalizeIdleValue(motion.idle);
   if (motion.dataReveal !== undefined) motion.dataReveal = normalizeBoolean(motion.dataReveal);
+  if (motion.countUp !== undefined) motion.countUp = normalizeBoolean(motion.countUp);
   if (motion.step !== undefined) motion.step = normalizeStep(motion.step);
   if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
 

@@ -16,6 +16,7 @@ import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 import { planMotionPlayback, playbackSceneTimeMs } from "../../src/editor/motionPlaybackPlan";
+import { buildSeriesPreviewTimeline, planSeriesPreviewPlayback, resolveSeriesPreviewAt, type SeriesPreviewPlaybackState } from "../../src/editor/seriesPreviewPlan";
 import { planMotionExportSlides, planMotionExportTimeline } from "../../src/editor/exportMotion";
 import { applyExportSpeedMultiplier, documentWithMotion } from "../../src/editor/documentMotion";
 import { motionTiming } from "../../src/editor/layerMotion";
@@ -391,4 +392,44 @@ test("planApplyMotionToSeries prepara copias con el mismo doc.motion solo para l
   assert.equal(plan.targets[0].id, "l2");
   assert.deepEqual(plan.targets[0].motion, { speed: 0.8, holdSeconds: 2.5 });
   assert.equal(s2.motion, undefined);
+});
+
+test("seriesPreviewPlan encadena segmentos, resuelve transiciones y navega entre láminas", () => {
+  const s1 = { ...blank("L1", 640, 640), id: "p1", series: { id: "ser", name: "Demo", order: 1, autoAdvanceSeconds: 2 } };
+  const s2 = { ...blank("L2", 640, 640), id: "p2", series: { id: "ser", name: "Demo", order: 2, transition: "push" as const, autoAdvanceSeconds: 3 } };
+  // En modo "auto" respeta `doc.series.transition` de cada lámina ("push" en L2).
+  const timeline = buildSeriesPreviewTimeline([s1, s2], { transition: "auto" });
+  assert.equal(timeline.totalDurationMs, 5000);
+  assert.equal(timeline.segments[0].transition, "none");
+  assert.equal(timeline.segments[1].transition, "push");
+
+  // Una selección explícita en el visor sobrescribe en vivo la transición de la serie.
+  const forcedWipe = buildSeriesPreviewTimeline([s1, s2], { transition: "wipe" });
+  assert.equal(forcedWipe.segments[0].transition, "none");
+  assert.equal(forcedWipe.segments[1].transition, "wipe");
+
+  // En t = 2150 ms estamos dentro de la transición push de la lámina 2.
+  const inTransition = resolveSeriesPreviewAt(timeline, 2150);
+  assert.equal(inTransition.slideIndex, 1);
+  assert.equal(inTransition.slideTimeMs, 150);
+  assert.equal(inTransition.transition?.kind, "push");
+  assert.ok((inTransition.transition?.progress ?? 0) > 0 && (inTransition.transition?.progress ?? 0) < 1);
+
+  // Salto durante reproducción activa + avance incremental: nunca regresa atrás.
+  let state: SeriesPreviewPlaybackState = { status: "paused", timeMs: 0 };
+  state = planSeriesPreviewPlayback(state, { type: "play" }, timeline);
+  state = planSeriesPreviewPlayback(state, { type: "advance", deltaMs: 300 }, timeline);
+  assert.equal(state.timeMs, 300);
+  state = planSeriesPreviewPlayback(state, { type: "jumpSlide", slideIndex: 1 }, timeline);
+  assert.equal(state.status, "playing");
+  assert.equal(state.timeMs, 2000);
+  state = planSeriesPreviewPlayback(state, { type: "advance", deltaMs: 250 }, timeline);
+  assert.equal(state.timeMs, 2250);
+  state = planSeriesPreviewPlayback(state, { type: "advance", deltaMs: 5000 }, timeline);
+  assert.equal(state.status, "paused");
+  assert.equal(state.timeMs, 5000);
+  // Al volver a pulsar Play al final, reinicia limpiamente desde 0.
+  state = planSeriesPreviewPlayback(state, { type: "play" }, timeline);
+  assert.equal(state.status, "playing");
+  assert.equal(state.timeMs, 0);
 });

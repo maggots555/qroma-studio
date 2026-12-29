@@ -10,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -60,8 +60,8 @@ function readArgs(args) {
       else if (arg === "--laminas") options.laminas = parseSlideNumbers(value);
       else if (arg === "--formato") {
         const normalized = value.trim().toLowerCase();
-        if (normalized !== "pdf" && normalized !== "pptx" && normalized !== "ambos" && normalized !== "webm" && normalized !== "gif") {
-          throw Error("Formato inválido en --formato. Usa pdf, pptx, ambos, webm o gif.");
+        if (normalized !== "pdf" && normalized !== "pptx" && normalized !== "ambos" && normalized !== "mp4" && normalized !== "webm" && normalized !== "gif") {
+          throw Error("Formato inválido en --formato. Usa pdf, pptx, ambos, mp4, webm o gif.");
         }
         options.formato = normalized;
       } else if (arg === "--formato-imagen") {
@@ -72,8 +72,8 @@ function readArgs(args) {
         options.formatoImagen = normalized;
       } else if (arg === "--animacion") {
         const normalized = value.trim().toLowerCase();
-        if (normalized !== "webm" && normalized !== "gif") {
-          throw Error("Formato inválido en --animacion. Usa webm o gif.");
+        if (normalized !== "mp4" && normalized !== "webm" && normalized !== "gif") {
+          throw Error("Formato inválido en --animacion. Usa mp4, webm o gif.");
         }
         options.animacion = normalized;
       } else if (arg === "--fps") {
@@ -184,8 +184,8 @@ async function main(argv) {
     const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
     if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
     if (options.formato && !isSeries) throw Error("Usa --formato solo con un archivo de serie.");
-    if (options.formato === "webm" || options.formato === "gif") {
-      throw Error("En componer usa --animacion webm|gif en lugar de --formato.");
+    if (options.formato === "mp4" || options.formato === "webm" || options.formato === "gif") {
+      throw Error("En componer usa --animacion mp4|webm|gif en lugar de --formato.");
     }
     if (options.imagenPptx && !options.formato) {
       throw Error("Usa --imagen-pptx junto con --formato.");
@@ -231,7 +231,7 @@ async function main(argv) {
         });
     console.log(JSON.stringify(composed, null, 2));
   } else if (command === "presentar" && positional.length >= 1 && !options.vista && !options.recurso) {
-    if (!options.formato) throw Error("Indica --formato pdf, pptx, ambos, webm o gif.");
+    if (!options.formato) throw Error("Indica --formato pdf, pptx, ambos, mp4, webm o gif.");
     const commonOptions = {
       format: options.formato,
       title: options.titulo,

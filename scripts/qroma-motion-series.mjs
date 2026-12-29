@@ -58,8 +58,8 @@ export async function exportMotionFromQromaFiles({
   if (hasDir === hasFiles) {
     throw Error("Indica exactamente uno: directorio o archivos.");
   }
-  if (format !== "webm" && format !== "gif") {
-    throw Error("Formato de animación inválido. Usa webm o gif.");
+  if (format !== "webm" && format !== "gif" && format !== "mp4") {
+    throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
   if (!deckOrderModes.includes(order)) {
     throw Error(`Modo de orden inválido (${String(order)}). Usa auto, serie, archivo o explicito.`);

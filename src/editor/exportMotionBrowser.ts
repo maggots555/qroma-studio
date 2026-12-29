@@ -4,7 +4,6 @@ import {
   motionExportFileName,
   motionExportFormatMeta,
   planMotionExportTimeline,
-  recommendedWebmBitrate,
   type MotionExportFormat,
   type MotionTimelineFrame,
 } from "./exportMotion";
@@ -15,7 +14,10 @@ import { surface } from "./photoRender";
 import { withAnimatedScene } from "./sceneMotion";
 import type { SlidePptxTimingOverride } from "./slidePptxTiming";
 import { download } from "./storage";
-import { buildWebm, type WebmEncodedChunk, type WebmVideoCodec } from "./webmMuxer";
+import { encodeVideoToMp4, encodeVideoToWebm, yieldFrame } from "./videoEncoders";
+import type { WebmVideoCodec } from "./webmMuxer";
+
+export { hasWebCodecsSupport, probeMp4Support } from "./videoEncoders";
 
 /** Resultado binario y metadatos reales de una exportación animada generada en el navegador. */
 export type MotionExportResult = {
@@ -48,62 +50,9 @@ export type MotionExportOptions = {
   onProgress?: (done: number, total: number, stage: string) => void;
 };
 
-/** Cede brevemente el hilo principal para mantener la barra de progreso y la cancelación responsivas. */
-function yieldFrame(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/** Comprueba si el navegador actual dispone de la API WebCodecs (`VideoEncoder` y `VideoFrame`). */
-export function hasWebCodecsSupport(): boolean {
-  return typeof VideoEncoder === "function" && typeof VideoFrame === "function";
-}
-
-/**
- * Selecciona el códec WebM soportado por el navegador (`VP9` preferido, `VP8` como respaldo universal).
- * Devuelve `null` si WebCodecs no está disponible o no soporta ninguno de los dos códecs.
- */
-async function resolveWebmCodecConfig(
-  width: number,
-  height: number,
-  fps: number,
-): Promise<{ webCodec: string; muxCodec: WebmVideoCodec; config: VideoEncoderConfig } | null> {
-  if (!hasWebCodecsSupport()) return null;
-  const bitrate = recommendedWebmBitrate(width, height, fps);
-  // Prioriza software (libvpx) para evitar fallos de VA-API en Linux y asegurar salida determinista en Playwright.
-  const candidates: Array<{
-    webCodec: string;
-    muxCodec: WebmVideoCodec;
-    hardwareAcceleration: HardwareAcceleration;
-  }> = [
-    { webCodec: "vp8", muxCodec: "V_VP8", hardwareAcceleration: "prefer-software" },
-    { webCodec: "vp8", muxCodec: "V_VP8", hardwareAcceleration: "no-preference" },
-    { webCodec: "vp09.00.10.08", muxCodec: "V_VP9", hardwareAcceleration: "prefer-software" },
-    { webCodec: "vp09.00.10.08", muxCodec: "V_VP9", hardwareAcceleration: "no-preference" },
-  ];
-  for (const candidate of candidates) {
-    const config: VideoEncoderConfig = {
-      codec: candidate.webCodec,
-      width,
-      height,
-      bitrate,
-      framerate: fps,
-      hardwareAcceleration: candidate.hardwareAcceleration,
-    };
-    try {
-      const support = await VideoEncoder.isConfigSupported(config);
-      if (support.supported) {
-        return { webCodec: candidate.webCodec, muxCodec: candidate.muxCodec, config: support.config ?? config };
-      }
-    } catch {
-      // Prueba la siguiente combinación compatible.
-    }
-  }
-  return null;
-}
-
 /**
  * Dibuja un cuadro rasterizado de Konva dentro del lienzo escalado destino con proporción intacta
- * y fondo blanco detrás para evitar halos negros en VP8/GIF si el diseño tiene transparencias.
+ * y fondo blanco detrás para evitar halos negros en H.264/VP8/GIF si el diseño tiene transparencias.
  */
 function drawScaledFrame(
   source: HTMLCanvasElement,
@@ -114,56 +63,56 @@ function drawScaledFrame(
   targetCtx.globalAlpha = 1;
   targetCtx.fillStyle = "#ffffff";
   targetCtx.fillRect(0, 0, targetW, targetH);
-  const scale = Math.min(targetW / source.width, targetH / source.height);
-  const drawW = Math.round(source.width * scale);
-  const drawH = Math.round(source.height * scale);
-  const x = Math.round((targetW - drawW) / 2);
-  const y = Math.round((targetH - drawH) / 2);
-  targetCtx.imageSmoothingEnabled = true;
-  targetCtx.imageSmoothingQuality = "high";
-  targetCtx.drawImage(source, x, y, drawW, drawH);
+  targetCtx.drawImage(source, 0, 0, targetW, targetH);
 }
 
 /**
- * Recorre los cuadros planificados de uno o varios documentos montando Konva una sola vez por lámina.
- * Cuando la línea de tiempo incluye transiciones entre láminas (`fade`, `push`, `wipe`), guarda solo
- * una instantánea 2D del último cuadro saliente y la mezcla con la lámina entrante sin montar dos Stage.
+ * Captura cuadro a cuadro todas las láminas planificadas montando un único escenario Konva por lámina
+ * y conservando solo la instantánea final de la lámina anterior cuando hay transiciones activas.
  */
 async function renderPlannedFrames(
   docs: readonly TemplateDocument[],
   frames: readonly MotionTimelineFrame[],
   targetW: number,
   targetH: number,
-  onFrame: (frame: MotionTimelineFrame, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => void | Promise<void>,
+  onFrame: (
+    frame: MotionTimelineFrame,
+    canvas: HTMLCanvasElement,
+    ctx: CanvasRenderingContext2D,
+  ) => void | Promise<void>,
   options: Pick<MotionExportOptions, "signal" | "onProgress">,
 ): Promise<void> {
   const scaled = surface(targetW, targetH);
   const ctx = scaled.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw Error("No se pudo inicializar el lienzo 2D para exportar la animación.");
+  if (!ctx) throw Error("No se pudo crear el lienzo 2D para capturar la animación.");
 
-  // Solo reserva lienzos auxiliares cuando la serie realmente usa alguna transición entre láminas.
-  const hasTransitions = docs.length > 1 && frames.some((frame) => frame.transition !== undefined);
+  const hasTransitions = frames.some((frame) => frame.transition !== undefined);
   const prevEndCanvas = hasTransitions ? surface(targetW, targetH) : null;
-  const prevEndCtx = prevEndCanvas ? prevEndCanvas.getContext("2d") : null;
+  const prevEndCtx = prevEndCanvas?.getContext("2d") ?? null;
   const incomingCanvas = hasTransitions ? surface(targetW, targetH) : null;
-  const incomingCtx = incomingCanvas ? incomingCanvas.getContext("2d") : null;
+  const incomingCtx = incomingCanvas?.getContext("2d") ?? null;
   let hasPrevSnapshot = false;
 
-  // Agrupa los cuadros por índice de lámina para montar Konva una sola vez por documento.
-  let cursor = 0;
-  while (cursor < frames.length) {
-    const slideIndex = frames[cursor].slideIndex;
-    const batch: MotionTimelineFrame[] = [];
-    while (cursor < frames.length && frames[cursor].slideIndex === slideIndex) {
-      batch.push(frames[cursor]);
-      cursor += 1;
-    }
+  // Agrupa los cuadros por lámina para montar Konva una sola vez por lámina (memoria constante en series largas).
+  const bySlide = new Map<number, MotionTimelineFrame[]>();
+  for (const frame of frames) {
+    const list = bySlide.get(frame.slideIndex);
+    if (list) list.push(frame);
+    else bySlide.set(frame.slideIndex, [frame]);
+  }
 
+  for (let slideIndex = 0; slideIndex < docs.length; slideIndex += 1) {
+    const batch = bySlide.get(slideIndex);
+    if (!batch || !batch.length) continue;
+    if (options.signal?.aborted) {
+      throw Error("Exportación cancelada.");
+    }
     const doc = docs[slideIndex];
-    const renderScale = Math.min(1, Math.min(targetW / doc.width, targetH / doc.height));
+    const renderScale = Math.min(targetW / doc.width, targetH / doc.height);
     const stageLabel = docs.length > 1
-      ? `Lámina ${slideIndex + 1} de ${docs.length} · Capturando cuadros`
-      : "Capturando cuadros";
+      ? `Renderizando lámina ${slideIndex + 1} de ${docs.length}`
+      : "Renderizando cuadros";
+
     await withAnimatedScene(
       doc,
       async ({ renderAt }) => {
@@ -172,7 +121,7 @@ async function renderPlannedFrames(
           if (options.signal?.aborted) {
             throw Error("Exportación cancelada.");
           }
-          const rawCanvas = renderAt(frame.slideTimeMs);
+          const rawCanvas = renderAt(frame.slideTimeMs, frame.slideDurationMs);
           if (frame.transition && hasPrevSnapshot && prevEndCanvas && incomingCanvas && incomingCtx) {
             drawScaledFrame(rawCanvas, incomingCtx, targetW, targetH);
             compositeSlideTransition(ctx, prevEndCanvas, incomingCanvas, frame.transition, targetW, targetH);
@@ -196,13 +145,13 @@ async function renderPlannedFrames(
           hasPrevSnapshot = true;
         }
       },
-      { scale: renderScale, initialTimeMs: batch[0]?.slideTimeMs },
+      { scale: renderScale, initialTimeMs: batch[0]?.slideTimeMs, initialDurationMs: batch[0]?.slideDurationMs },
     );
   }
 }
 
 /**
- * Renderiza y empaqueta uno o varios documentos animados a WebM o GIF 100 % en el navegador.
+ * Renderiza y empaqueta uno o varios documentos animados a MP4, WebM o GIF 100 % en el navegador.
  * Reutilizado tanto por el diálogo del editor como por el MCP/CLI dentro de Chromium.
  */
 export async function renderMotionExport(
@@ -254,73 +203,48 @@ export async function renderMotionExport(
     };
   }
 
-  // Exportación WebM determinista mediante WebCodecs (`VideoEncoder`) + muxer EBML propio.
-  const resolvedCodec = await resolveWebmCodecConfig(plan.width, plan.height, plan.fps);
-  if (!resolvedCodec) {
-    throw Error("Este navegador no soporta la exportación de video WebM (WebCodecs). Usa el formato GIF como alternativa.");
-  }
-
-  const encodedChunks: WebmEncodedChunk[] = [];
-  let encoderError: unknown = null;
-  const encoder = new VideoEncoder({
-    output: (chunk) => {
-      const data = new Uint8Array(chunk.byteLength);
-      chunk.copyTo(data);
-      encodedChunks.push({
-        data,
-        timestampUs: chunk.timestamp,
-        isKeyFrame: chunk.type === "key",
-      });
-    },
-    error: (err) => {
-      encoderError = err;
-    },
-  });
-
-  try {
-    encoder.configure(resolvedCodec.config);
-    // Un cuadro clave cada ~2 segundos facilita la búsqueda y mantiene el tamaño compacto.
-    const keyFrameInterval = Math.max(1, plan.fps * 2);
-    await renderPlannedFrames(
+  const pumpFrames = (onFrame: (frame: MotionTimelineFrame, canvas: HTMLCanvasElement) => Promise<void>) =>
+    renderPlannedFrames(
       effectiveDocs,
       plan.frames,
       plan.width,
       plan.height,
-      async (frame, canvas) => {
-        if (encoderError) throw encoderError;
-        // Evita acumular demasiados cuadros sin comprimir en memoria en equipos lentos.
-        while (encoder.encodeQueueSize > 8) {
-          await yieldFrame();
-          if (encoderError) throw encoderError;
-          if (options.signal?.aborted) throw Error("Exportación cancelada.");
-        }
-        const videoFrame = new VideoFrame(canvas, {
-          timestamp: frame.timestampUs,
-          duration: frame.durationUs,
-        });
-        try {
-          encoder.encode(videoFrame, { keyFrame: frame.frameIndex % keyFrameInterval === 0 });
-        } finally {
-          videoFrame.close();
-        }
-      },
+      (frame, canvas) => onFrame(frame, canvas),
       options,
     );
-    if (options.signal?.aborted) throw Error("Exportación cancelada.");
-    options.onProgress?.(plan.frames.length, plan.frames.length, "Empaquetando WebM");
-    await encoder.flush();
-    if (encoderError) throw encoderError;
-  } finally {
-    if (encoder.state !== "closed") encoder.close();
+
+  if (options.format === "mp4") {
+    const bytes = await encodeVideoToMp4({
+      width: plan.width,
+      height: plan.height,
+      fps: plan.fps,
+      totalFrames: plan.frames.length,
+      signal: options.signal,
+      onProgress: options.onProgress,
+      pumpFrames,
+    });
+    return {
+      blob: new Blob([new Uint8Array(bytes)], { type: meta.mime }),
+      format: "mp4",
+      fileName,
+      width: plan.width,
+      height: plan.height,
+      fps: plan.fps,
+      frameCount: plan.frames.length,
+      durationMs: plan.totalDurationMs,
+    };
   }
 
-  const bytes = buildWebm(encodedChunks, {
+  const { bytes, codec } = await encodeVideoToWebm({
     width: plan.width,
     height: plan.height,
-    codec: resolvedCodec.muxCodec,
+    fps: plan.fps,
     durationMs: plan.totalDurationMs,
+    totalFrames: plan.frames.length,
+    signal: options.signal,
+    onProgress: options.onProgress,
+    pumpFrames,
   });
-
   return {
     blob: new Blob([new Uint8Array(bytes)], { type: meta.mime }),
     format: "webm",
@@ -330,32 +254,27 @@ export async function renderMotionExport(
     fps: plan.fps,
     frameCount: plan.frames.length,
     durationMs: plan.totalDurationMs,
-    codec: resolvedCodec.muxCodec,
+    codec,
   };
 }
 
-/** Genera y descarga el archivo animado WebM o GIF de una lámina o serie directo en el navegador. */
+/** Genera y dispara la descarga directa del archivo MP4, WebM o GIF en el navegador. */
 export async function downloadMotionExport(
-  docOrDocs: TemplateDocument | readonly TemplateDocument[],
+  docs: readonly TemplateDocument[],
   options: MotionExportOptions,
 ): Promise<MotionExportResult> {
-  const docs = Array.isArray(docOrDocs) ? docOrDocs : [docOrDocs];
   const result = await renderMotionExport(docs, options);
   download(result.fileName, result.blob);
   return result;
 }
 
-/** Convierte un Blob binario a base64 dentro del navegador para entregarlo al CLI/MCP. */
+/** Convierte un Blob binario de video/GIF a cadena base64 para transportarlo desde Playwright a Node. */
 function motionBlobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(Error("No se pudieron leer los bytes de la animación exportada."));
-        return;
-      }
-      const commaIndex = reader.result.indexOf(",");
-      resolve(commaIndex >= 0 ? reader.result.slice(commaIndex + 1) : reader.result);
+      const dataUrl = String(reader.result ?? "");
+      resolve(dataUrl.slice(dataUrl.indexOf(",") + 1));
     };
     reader.onerror = () => reject(Error("No se pudo convertir la animación exportada a base64."));
     reader.readAsDataURL(blob);
