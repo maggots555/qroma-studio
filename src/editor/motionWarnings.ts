@@ -77,6 +77,8 @@ export type SeriesMotionSummary = {
   staticSlides: number;
   totalAnimatedLayers: number;
   estimatedDurationMs: number;
+  /** Duración efectiva estimada (en ms) de cada lámina ya combinada con `series.autoAdvanceSeconds`. */
+  slideDurationsMs: number[];
 };
 
 /**
@@ -90,6 +92,7 @@ export function summarizeSeriesMotion(
   let staticSlides = 0;
   let totalAnimatedLayers = 0;
   let estimatedDurationMs = 0;
+  const slideDurationsMs: number[] = [];
 
   for (const doc of docs) {
     const summary = summarizeDocumentMotion(doc);
@@ -99,9 +102,11 @@ export function summarizeSeriesMotion(
     } else {
       staticSlides += 1;
     }
-    estimatedDurationMs += resolveSlideDurationMs(summary, doc.series?.autoAdvanceSeconds);
+    const slideMs = resolveSlideDurationMs(summary, doc.series?.autoAdvanceSeconds);
+    slideDurationsMs.push(slideMs);
+    estimatedDurationMs += slideMs;
   }
 
   if (animatedSlides === 0) return undefined;
-  return { animatedSlides, staticSlides, totalAnimatedLayers, estimatedDurationMs };
+  return { animatedSlides, staticSlides, totalAnimatedLayers, estimatedDurationMs, slideDurationsMs };
 }

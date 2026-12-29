@@ -6992,6 +6992,118 @@
           }
         ]
       }
+    },
+    {
+      "name": "El documento v1 acepta entradas direccionales y revelado fila por fila en table",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase4-direccionales-y-tabla",
+        "revision": 0,
+        "name": "Tabla y entradas direccionales",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": true,
+            "opacity": 1,
+            "color": "#0b1120",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          },
+          {
+            "id": "izq",
+            "name": "Tarjeta izquierda",
+            "kind": "badge",
+            "x": 64,
+            "y": 120,
+            "width": 440,
+            "height": 100,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2563eb",
+            "ink": "#ffffff",
+            "text": "Izquierda",
+            "fontSize": 28,
+            "font": "Arial",
+            "bold": true,
+            "align": "center",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "entrance": "fadeLeft",
+              "step": 0
+            }
+          },
+          {
+            "id": "tabla",
+            "name": "Comparativa",
+            "kind": "graphic",
+            "x": 64,
+            "y": 280,
+            "width": 952,
+            "height": 420,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#162033",
+            "ink": "#f8fafc",
+            "text": "",
+            "fontSize": 22,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "table",
+            "motion": {
+              "entrance": "fadeDown",
+              "dataReveal": true,
+              "step": 1
+            }
+          }
+        ]
+      }
     }
   ]
 }

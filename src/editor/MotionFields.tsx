@@ -20,6 +20,9 @@ const entranceLabels: Record<MotionEntrance, string> = {
   none: "Sin entrada",
   fade: "Desvanecer",
   fadeUp: "Subida suave",
+  fadeDown: "Bajada suave",
+  fadeLeft: "Entrada izquierda",
+  fadeRight: "Entrada derecha",
   popScale: "Escala pop",
   drawStroke: "Trazar línea",
 };
@@ -63,8 +66,8 @@ export function MotionFields({
   }
 
   const entranceOptions: MotionEntrance[] = canStroke
-    ? ["none", "fade", "fadeUp", "popScale", "drawStroke"]
-    : ["none", "fade", "fadeUp", "popScale"];
+    ? ["none", "fade", "fadeUp", "fadeDown", "fadeLeft", "fadeRight", "popScale", "drawStroke"]
+    : ["none", "fade", "fadeUp", "fadeDown", "fadeLeft", "fadeRight", "popScale"];
 
   return (
     <div className="motion-fields">

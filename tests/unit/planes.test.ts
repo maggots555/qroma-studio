@@ -10,7 +10,7 @@ import {
   baseWaitingConfirm, canSendNow, composerSendBlocked, planBoundOpen,
 } from "../../src/editor/pendingResultPlan";
 import { planChatOpen } from "../../src/editor/openConversation";
-import { duplicateAsNextSlide, nextSlideName, planDuplicateSlideSeries } from "../../src/editor/seriesPlan";
+import { duplicateAsNextSlide, nextSlideName, planApplyMotionToSeries, planDuplicateSlideSeries } from "../../src/editor/seriesPlan";
 import { moveSlideOrder, planDeckExportSlides } from "../../src/editor/exportDeck";
 import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionStack } from "../../src/editor/selectionStackPlan";
@@ -378,4 +378,17 @@ test("documentWithMotion y speedMultiplier ajustan el plan de exportación sin m
   assert.ok(slowerPlan.totalDurationMs > basePlan.totalDurationMs);
   assert.ok(boostedPlan.totalDurationMs < slowerPlan.totalDurationMs);
   assert.equal(slower.motion?.speed, 0.75);
+});
+
+test("planApplyMotionToSeries prepara copias con el mismo doc.motion solo para láminas hermanas de la serie", () => {
+  const s1 = { ...blank("L1", 1080, 1350), id: "l1", series: { id: "ser", name: "Guía", order: 1 }, motion: { speed: 0.8, holdSeconds: 2.5 } };
+  const s2 = { ...blank("L2", 1080, 1350), id: "l2", series: { id: "ser", name: "Guía", order: 2 } };
+  const other = { ...blank("Otra", 1080, 1350), id: "o1", series: { id: "otra", name: "Otra", order: 1 } };
+  const plan = planApplyMotionToSeries(s1, [s1, s2, other], s1.motion);
+  assert.equal(plan.seriesName, "Guía");
+  assert.equal(plan.totalSlides, 2);
+  assert.equal(plan.targets.length, 1);
+  assert.equal(plan.targets[0].id, "l2");
+  assert.deepEqual(plan.targets[0].motion, { speed: 0.8, holdSeconds: 2.5 });
+  assert.equal(s2.motion, undefined);
 });

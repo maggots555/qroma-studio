@@ -254,8 +254,7 @@ export function GraphicArtwork({
   if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} logoImage={image} />;
   if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} reveal={dataReveal} />;
   if (isTimelineStyle(style)) return <TimelineArtwork item={item} reveal={dataReveal} />;
-  // `table` conserva hoy entrada de capa completa; el punto queda listo para un futuro revelado fila por fila.
-  if (isTableStyle(style)) return <TableArtwork item={item} />;
+  if (isTableStyle(style)) return <TableArtwork item={item} reveal={dataReveal} />;
   if (isStackedBarStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <StackedBarArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isDumbbellChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <DumbbellChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isMultiSeriesStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <MultiSeriesArtwork item={chartItem} reveal={dataReveal} />} />;

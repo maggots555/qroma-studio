@@ -5,6 +5,7 @@ import { measureQromaTextWidth } from "./canvasTextMeasure";
 import { canvasFont } from "./fonts";
 import { handDrawnRectPath } from "./handDrawnBorder";
 import type { LayerData } from "./model";
+import { staggeredItemReveal } from "./motionGeometry";
 import { shapeShadowProps } from "./shapeShadow";
 import { tableBadgePillY, tableBodyPadY, tableGeometry, type TableCellBox } from "./tableGeometry";
 
@@ -79,7 +80,7 @@ function TableBadgeCell({
  * Dibuja la forma paramétrica `table` (tabla nativa editable) con un solo trazado Konva
  * compartido entre el lienzo interactivo, `qroma_medir`, PNG, PDF y PowerPoint (`.pptx`).
  */
-export function TableArtwork({ item }: { item: LayerData }) {
+export function TableArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
   const geo = tableGeometry(item);
   const { width, height, radius, headerRow, bodyRows, padX, borderColor, highlightColumn, highlightRow, highlightPalette } = geo;
   const highlightedColX = highlightColumn !== null ? geo.colX[highlightColumn] : 0;
@@ -128,9 +129,11 @@ export function TableArtwork({ item }: { item: LayerData }) {
       >
         <Rect x={0} y={0} width={width} height={height} fill={geo.bodyBg} />
 
-        {/* Filas de datos con franjas alternas zebra opcionales, resalte de fila/columna, fuente por columna y pastillas. */}
-        {bodyRows.map((row, rowIdx) => (
-          <Group key={`tr-${rowIdx}`}>
+        {/* Filas de datos con franjas alternas zebra, resalte de fila/columna, pastillas y revelado escalonado fila por fila. */}
+        {bodyRows.map((row, rowIdx) => {
+          const rowReveal = reveal >= 1 ? 1 : staggeredItemReveal(reveal, rowIdx, bodyRows.length, 0.55);
+          return (
+          <Group key={`tr-${rowIdx}`} opacity={rowReveal} y={rowReveal >= 1 ? 0 : (1 - rowReveal) * 10}>
             <Rect x={0} y={row.y} width={width} height={row.height + 0.5} fill={row.fill} />
             {highlightRow === rowIdx && highlightPalette && (
               <Rect x={0} y={row.y} width={width} height={row.height + 0.5} fill={highlightPalette.tintFill} opacity={0.9} />
@@ -177,7 +180,8 @@ export function TableArtwork({ item }: { item: LayerData }) {
             ))}
             <Line points={[0, row.y, width, row.y]} stroke={borderColor} strokeWidth={1} opacity={0.85} />
           </Group>
-        ))}
+          );
+        })}
 
         {/* Encabezado sólido en la parte superior con contraste automático, resalte de columna y tipografía por columna. */}
         <Rect x={-0.5} y={-0.5} width={width + 1} height={headerRow.height + 0.5} fill={headerRow.fill} />
@@ -223,11 +227,13 @@ export function TableArtwork({ item }: { item: LayerData }) {
         {/* Contornos finos de acento para la fila y/o columna destacada (recortados al radio exterior). */}
         {highlightRow !== null && highlightPalette && (() => {
           const row = bodyRows[highlightRow];
+          const rowReveal = reveal >= 1 ? 1 : staggeredItemReveal(reveal, highlightRow, bodyRows.length, 0.55);
+          const dy = rowReveal >= 1 ? 0 : (1 - rowReveal) * 10;
           return (
-            <>
+            <Group opacity={rowReveal} y={dy}>
               <Line points={[0, row.y, width, row.y]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.85} />
               <Line points={[0, row.y + row.height, width, row.y + row.height]} stroke={highlightPalette.accentColor} strokeWidth={1.5} opacity={0.85} />
-            </>
+            </Group>
           );
         })()}
         {highlightColumn !== null && highlightPalette && (

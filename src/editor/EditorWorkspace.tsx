@@ -35,6 +35,8 @@ type Props = {
   onLibrary: () => void;
   onRename: (name: string) => void;
   onMotion?: (motion: DocumentMotion | null) => void;
+  seriesCount?: number;
+  onApplyMotionToSeries?: () => void;
   onShare: () => void;
   onDuplicateSlide?: () => void;
   canUndo: boolean;
@@ -50,7 +52,7 @@ type Props = {
 export function EditorWorkspace({
   doc, aiWorking, aiPhase, pieceLayers, showPieceLayers, zoom, grid, setGrid, hand, canSelectCanvas,
   snapGuides, setSnapGuides, safeArea, showSafeArea, setShowSafeArea, scene, draftActions, onLibrary,
-  onRename, onMotion, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
+  onRename, onMotion, seriesCount, onApplyMotionToSeries, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
 }: Props) {
   const piece = doc.type === "piece";
   const { viewport, canvas, scale, fitted, stepZoom, fitCanvas } = zoom;
@@ -191,12 +193,14 @@ export function EditorWorkspace({
         status={motionPlayer.status}
         timeMs={motionPlayer.timeMs}
         docMotion={doc.motion}
+        seriesCount={seriesCount}
         disabled={aiWorking}
         onPlay={motionPlayer.play}
         onPause={motionPlayer.pause}
         onStop={motionPlayer.stop}
         onSeek={motionPlayer.seek}
         onMotion={!piece ? onMotion : undefined}
+        onApplyToSeries={!piece ? onApplyMotionToSeries : undefined}
       />
       <div className="workspace-foot">
         <div className="canvas-mode">

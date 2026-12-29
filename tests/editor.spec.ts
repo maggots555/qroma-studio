@@ -6953,6 +6953,110 @@ test("Fase 3 · ajusta ritmo global, pausa final, velocidad por capa y multiplic
   expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
 });
 
+test("Fase 4 · tabla fila por fila, entradas direccionales y aplicar ritmo a toda la serie", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const s1 = {
+    ...blank("Tabla F4", 640, 640),
+    id: "f4-slide-1",
+    revision: 1,
+    series: { id: "serie-f4", name: "Serie F4", order: 1, autoAdvanceSeconds: 4 },
+    layers: [
+      { ...blank("Tabla F4", 640, 640).layers[0], color: "#0f172a" },
+      layer("badge", "Etiqueta", {
+        x: 48, y: 48, width: 260, height: 64, color: "#2563eb", ink: "#ffffff",
+        text: "Comparativa", fontSize: 24, bold: true, align: "center",
+        motion: { entrance: "fadeLeft", step: 0 },
+      }),
+      layer("graphic", "Tabla", {
+        style: "table", x: 48, y: 144, width: 544, height: 320, color: "#162033", ink: "#f8fafc",
+        design: {
+          tableData: {
+            headers: ["Métrica", "Valor"],
+            rows: [["Días", "14"], ["Pico PC", "697"], ["Reembolso", "100 %"]],
+            highlightRow: 1,
+          },
+        },
+        motion: { entrance: "fadeDown", dataReveal: true, step: 1 },
+      }),
+    ],
+  };
+  const s2 = {
+    ...blank("Cierre F4", 640, 640),
+    id: "f4-slide-2",
+    revision: 1,
+    series: { id: "serie-f4", name: "Serie F4", order: 2, transition: "fade" as const, autoAdvanceSeconds: 4 },
+    layers: [
+      { ...blank("Cierre F4", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Fin", {
+        x: 60, y: 260, width: 520, height: 100, ink: "#ffffff",
+        text: "Resumen final", fontSize: 40, bold: true, align: "center",
+        motion: { entrance: "fadeRight", step: 0 },
+      }),
+    ],
+  };
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const doc of docs) tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [s1, s2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Tabla F4" }).click();
+  await page.getByRole("dialog", { name: "Tabla F4" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Cambia el ritmo global y lo aplica a toda la serie desde MotionPreviewBar.
+  const bar = page.getByRole("region", { name: "Vista previa de animación" });
+  await bar.getByLabel("Ritmo global de animación").selectOption("0.75");
+  await bar.getByRole("button", { name: "A toda la serie (2)" }).click();
+  await expect(page.locator(".toast")).toContainText("Ritmo aplicado a las 2 láminas");
+
+  // Comprueba que la lámina hermana quedó actualizada en IndexedDB con el mismo ritmo.
+  const siblingMotion = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const rec = await new Promise<TemplateDocument>((resolve, reject) => {
+      const req = db.transaction(["documents"], "readonly").objectStore("documents").get("f4-slide-2");
+      req.onsuccess = () => resolve(req.result as TemplateDocument);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return rec.motion;
+  });
+  expect(siblingMotion).toEqual({ speed: 0.75 });
+
+  // 2) En Exportar serie animada, el multiplicador 1.25× acorta los 8.0 s heredados a 6.4 s y genera GIF válido.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const dialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await dialog.getByRole("button", { name: "GIF", exact: true }).click();
+  const summary = dialog.locator(".export-motion-summary");
+  await expect(summary).toContainText("8.0 s");
+  await dialog.getByRole("group", { name: "Multiplicador de ritmo al exportar" })
+    .getByRole("button", { name: "1.25×", exact: true }).click();
+  await expect(summary).toContainText("6.4 s");
+  const [gifDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Descargar GIF" }).click(),
+  ]);
+  const gifBytes = await readFile((await gifDownload.path())!);
+  expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+});
+
 
 
 

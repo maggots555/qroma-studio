@@ -1,8 +1,40 @@
-import { z } from "zod";
-import { clampMotionSpeed, effectiveLayerSpeed, motionSpeedLimits, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import { effectiveLayerSpeed, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import {
+  acceptsDataReveal,
+  acceptsDrawStroke,
+  acceptsLayerMotion,
+  isActiveMotion,
+  motionStepLimits,
+  type LayerMotion,
+  type MotionEntrance,
+  type MotionLayerLike,
+} from "./motionRules";
+
+export {
+  acceptsDataReveal,
+  acceptsDrawStroke,
+  acceptsLayerMotion,
+  cleanLayerMotion,
+  dataRevealStyles,
+  documentHasMotion,
+  drawStrokeStyles,
+  hasActiveLayerMotion,
+  isActiveMotion,
+  layerMotionSchema,
+  motionEntrances,
+  motionIdles,
+  motionStepLimits,
+  patchLayerMotion,
+  sanitizeInheritedMotion,
+  validateLayerMotion,
+  type LayerMotion,
+  type MotionEntrance,
+  type MotionIdle,
+  type MotionLayerLike,
+} from "./motionRules";
 
 /**
- * Contrato declarativo y motor matemático puro de animaciones por capa (`layer.motion`).
+ * Motor matemático puro y determinista de animaciones por capa (`layer.motion`).
  *
  * Todas las funciones de este módulo son deterministas y no dependen del DOM ni de Konva:
  * dado un documento y un instante `timeMs` en milisegundos, cualquier consumidor
@@ -10,26 +42,15 @@ import { clampMotionSpeed, effectiveLayerSpeed, motionSpeedLimits, resolveDocume
  * los mismos desplazamientos, opacidad, escala y fracción de revelado `0..1`.
  */
 
-/** Catálogo acotado de entradas editoriales disponibles para las capas. */
-export const motionEntrances = ["none", "fade", "fadeUp", "popScale", "drawStroke"] as const;
-export type MotionEntrance = (typeof motionEntrances)[number];
-
-/** Catálogo acotado de movimientos ambientales sutiles tras la aparición. */
-export const motionIdles = ["none", "float", "pulse"] as const;
-export type MotionIdle = (typeof motionIdles)[number];
-
-/** Rango permitido para el orden de secuencia `step` en la coreografía automática. */
-export const motionStepLimits = { min: 0, max: 20 } as const;
-
 /** Tiempos base en milisegundos usados por el reloj único de Qroma. */
 export const motionTiming = {
   /** Retraso automático agregado por cada incremento de `step`. */
   staggerMs: 154,
-  /** Duración estándar de las entradas `fade`, `fadeUp` y `popScale`. */
+  /** Duración estándar de las entradas direccionales, `fade` y `popScale`. */
   entranceMs: 528,
   /** Duración del trazado progresivo `drawStroke` en conectores y líneas. */
   drawStrokeMs: 660,
-  /** Duración del llenado progresivo `dataReveal` en gráficas y barras de progreso. */
+  /** Duración del llenado progresivo `dataReveal` en gráficas, tablas y barras de progreso. */
   dataRevealMs: 836,
   /** Duración de un ciclo completo del movimiento ambiental `idle`. */
   idleCycleMs: 3080,
@@ -45,7 +66,7 @@ export const motionTiming = {
 
 /** Magnitudes editoriales sutiles de desplazamiento y escala en unidades del lienzo. */
 export const motionAmplitudes = {
-  /** Desplazamiento vertical inicial en píxeles del anuncio para `fadeUp`. */
+  /** Desplazamiento direccional inicial en píxeles del anuncio para `fadeUp`/`fadeDown`/`fadeLeft`/`fadeRight`. */
   fadeUpPx: 16,
   /** Escala inicial (factor 0..1) desde la que crece `popScale`. */
   popScaleFrom: 0.94,
@@ -54,61 +75,6 @@ export const motionAmplitudes = {
   /** Variación relativa máxima de escala (±factor) del bucle suave `pulse`. */
   idlePulseFactor: 0.015,
 } as const;
-
-/** Estilos gráficos que dibujan trazos compatibles con el revelado `drawStroke`. */
-export const drawStrokeStyles = new Set(["connector", "ruleLine", "arc", "dimensionLine"]);
-
-/** Estilos gráficos de datos e infografía compatibles con el revelado progresivo `dataReveal`. */
-export const dataRevealStyles = new Set([
-  "progressRing",
-  "barChart",
-  "progressBar",
-  "funnelChart",
-  "dumbbellChart",
-  "donutChart",
-  "sparkline",
-  "groupedBar",
-  "multiLine",
-  "stackedBar",
-  "waffleChart",
-  "pictogramChart",
-  "timeline",
-  "ratingStars",
-]);
-
-/**
- * Esquema estricto de `layer.motion` en el documento v1 (`.qroma`).
- * Todos los campos son opcionales para conservar 100 % de compatibilidad con documentos existentes
- * y mantener esquemas válidos para Gemini (sin números dentro de `enum`).
- */
-export const layerMotionSchema = z.strictObject({
-  entrance: z.enum(motionEntrances)
-    .describe("Aparición inicial de la capa: none (sin entrada), fade (desvanecer), fadeUp (subida suave de 16 px con opacidad), popScale (escala elástica de 0.94 a 1.0) o drawStroke (trazado progresivo para conectores y líneas).")
-    .optional(),
-  step: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
-    .describe("Orden de secuencia en la coreografía (entero de 0 a 20). El motor calcula automáticamente el retraso como step × 154 ms.")
-    .optional(),
-  dataReveal: z.boolean()
-    .describe("true anima los datos desde cero hasta su valor real en gráficas e infografías compatibles (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline y ratingStars).")
-    .optional(),
-  idle: z.enum(motionIdles)
-    .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
-    .optional(),
-  speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
-    .describe("Velocidad propia de esta capa (0.5 = más pausada, 1 = normal, 2 = doble de ágil). Multiplica al ritmo global del documento sin desincronizar su paso.")
-    .optional(),
-});
-
-export type LayerMotion = z.infer<typeof layerMotionSchema>;
-
-/** Mínimo de campos de una capa necesarios para validar o evaluar su animación. */
-export type MotionLayerLike = {
-  kind: string;
-  style: string;
-  assetId: string | null;
-  visible?: boolean;
-  motion?: LayerMotion;
-};
 
 /** Estado visual calculado para una capa en un instante `timeMs` dado. */
 export type LayerMotionFrame = {
@@ -120,7 +86,7 @@ export type LayerMotionFrame = {
   offsetY: number;
   /** Factor de escala uniforme respecto al centro de la caja de la capa (1 = sin cambio). */
   scale: number;
-  /** Fracción de revelado de datos de 0 a 1 para gráficas con `dataReveal` (1 = completo). */
+  /** Fracción de revelado de datos de 0 a 1 para gráficas y tablas con `dataReveal` (1 = completo). */
   dataRevealProgress: number;
   /** Fracción de trazado de 0 a 1 para conectores y líneas con `drawStroke` (1 = completo). */
   strokeRevealProgress: number;
@@ -155,137 +121,6 @@ export type DocumentMotionSummary = {
   /** true cuando todas las capas animadas solo usan `idle` y el clip puede ciclarse sin cortes. */
   loopable: boolean;
 };
-
-/** Indica si el tipo de capa admite animación (todas excepto el fondo base). */
-export function acceptsLayerMotion(layer: Pick<MotionLayerLike, "kind">): boolean {
-  return layer.kind !== "background";
-}
-
-/** Indica si la capa dibuja un trazo compatible con la entrada `drawStroke`. */
-export function acceptsDrawStroke(layer: Pick<MotionLayerLike, "kind" | "style" | "assetId">): boolean {
-  return layer.kind === "graphic" && !layer.assetId && drawStrokeStyles.has(layer.style);
-}
-
-/** Indica si la capa corresponde a una gráfica compatible con `dataReveal`. */
-export function acceptsDataReveal(layer: Pick<MotionLayerLike, "kind" | "style" | "assetId">): boolean {
-  return layer.kind === "graphic" && !layer.assetId && dataRevealStyles.has(layer.style);
-}
-
-/** Comprueba si una configuración de `motion` produce algún efecto visual real. */
-export function isActiveMotion(motion: LayerMotion | undefined): boolean {
-  if (!motion) return false;
-  return (
-    (motion.entrance !== undefined && motion.entrance !== "none") ||
-    motion.dataReveal === true ||
-    (motion.idle !== undefined && motion.idle !== "none")
-  );
-}
-
-/** Comprueba si una capa visible tiene animación activa. */
-export function hasActiveLayerMotion(layer: Pick<MotionLayerLike, "kind" | "visible" | "motion">): boolean {
-  return layer.visible !== false && acceptsLayerMotion(layer) && isActiveMotion(layer.motion);
-}
-
-/** Indica si un documento tiene al menos una capa visible con animación activa. */
-export function documentHasMotion(doc: { layers: readonly MotionLayerLike[] }): boolean {
-  return doc.layers.some((item) => hasActiveLayerMotion(item));
-}
-
-/**
- * Limpia propiedades en valor neutro (`none`, `false`) y devuelve `undefined`
- * cuando no queda ningún efecto activo, evitando guardar metadatos huérfanos como `{ step: 2 }`.
- */
-export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion | undefined {
-  if (!motion) return undefined;
-  const cleaned: LayerMotion = {};
-  if (motion.entrance && motion.entrance !== "none") cleaned.entrance = motion.entrance;
-  if (motion.dataReveal === true) cleaned.dataReveal = true;
-  if (motion.idle && motion.idle !== "none") cleaned.idle = motion.idle;
-  const hasEffect = cleaned.entrance !== undefined || cleaned.dataReveal === true || cleaned.idle !== undefined;
-  if (!hasEffect) return undefined;
-  if (motion.step !== undefined && motion.step > 0) {
-    cleaned.step = motion.step;
-  }
-  if (motion.speed !== undefined && Number.isFinite(motion.speed)) {
-    const speed = clampMotionSpeed(motion.speed);
-    if (Math.abs(speed - motionSpeedLimits.default) >= 1e-4) cleaned.speed = speed;
-  }
-  return cleaned;
-}
-
-/**
- * Combina un cambio parcial de animación con el estado actual de la capa.
- * Pasar `null` elimina completamente la animación de la capa.
- */
-export function patchLayerMotion(
-  current: LayerMotion | undefined,
-  patch: Partial<LayerMotion> | null | undefined,
-): LayerMotion | undefined {
-  if (patch === null) return undefined;
-  if (patch === undefined) return current;
-  return cleanLayerMotion({ ...current, ...patch });
-}
-
-/**
- * Retira campos de `motion` heredados que dejaron de ser válidos tras cambiar el estilo o imagen
- * de la capa, sin ocultar errores si el cambio actual solicitó explícitamente el campo incompatible.
- */
-export function sanitizeInheritedMotion(
-  target: MotionLayerLike,
-  explicitMotion: LayerMotion | undefined,
-): LayerMotion | undefined {
-  const current = target.motion;
-  if (!current) return undefined;
-  if (!acceptsLayerMotion(target)) {
-    return explicitMotion ? current : undefined;
-  }
-  let next: LayerMotion = { ...current };
-  let changed = false;
-  if (next.dataReveal && !acceptsDataReveal(target) && explicitMotion?.dataReveal !== true) {
-    delete next.dataReveal;
-    changed = true;
-  }
-  if (next.entrance === "drawStroke" && !acceptsDrawStroke(target) && explicitMotion?.entrance !== "drawStroke") {
-    delete next.entrance;
-    changed = true;
-  }
-  return changed ? cleanLayerMotion(next) : current;
-}
-
-/**
- * Valida dentro de `documentSchema.superRefine` que `layer.motion` solo use efectos
- * compatibles con el tipo y estilo de esa capa.
- */
-export function validateLayerMotion(
-  item: MotionLayerLike,
-  index: number,
-  ctx: z.RefinementCtx,
-): void {
-  const motion = item.motion;
-  if (!motion) return;
-  if (!acceptsLayerMotion(item)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["layers", index, "motion"],
-      message: "La animación se usa en capas encima del fondo",
-    });
-    return;
-  }
-  if (motion.entrance === "drawStroke" && !acceptsDrawStroke(item)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["layers", index, "motion", "entrance"],
-      message: "Usa drawStroke solo en conectores, líneas divisorias, arcos o líneas de cota",
-    });
-  }
-  if (motion.dataReveal && !acceptsDataReveal(item)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["layers", index, "motion", "dataReveal"],
-      message: "Usa dataReveal solo en gráficas e infografías compatibles (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline o ratingStars)",
-    });
-  }
-}
 
 /** Acota cualquier número al rango cerrado `[0, 1]`. */
 function clamp01(value: number): number {
@@ -357,13 +192,19 @@ export function evaluateLayerMotion(
   let dataRevealProgress = 1;
   let strokeRevealProgress = 1;
 
-  // Fase 1: aparición inicial de la capa.
+  // Fase 1: aparición inicial de la capa (incluye desplazamientos direccionales sutiles de 16 px).
   if (entrance === "fade") {
     opacityFactor = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-  } else if (entrance === "fadeUp") {
+  } else if (entrance === "fadeUp" || entrance === "fadeDown" || entrance === "fadeLeft" || entrance === "fadeRight") {
     const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
     opacityFactor = eased;
-    offsetY = (1 - eased) * motionAmplitudes.fadeUpPx;
+    const travel = (1 - eased) * motionAmplitudes.fadeUpPx;
+    if (travel > 0) {
+      if (entrance === "fadeUp") offsetY = travel;
+      else if (entrance === "fadeDown") offsetY = -travel;
+      else if (entrance === "fadeLeft") offsetX = travel;
+      else offsetX = -travel;
+    }
   } else if (entrance === "popScale") {
     const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
     // La opacidad completa ligeramente antes que el asentamiento de escala para que el pop se sienta nítido.
@@ -376,7 +217,7 @@ export function evaluateLayerMotion(
     opacityFactor = elapsed <= 0 ? 0 : 1;
   }
 
-  // Fase 2: revelado progresivo de datos en gráficas compatibles.
+  // Fase 2: revelado progresivo de datos en gráficas, infografías y tablas compatibles.
   if (motion.dataReveal && acceptsDataReveal(layer)) {
     dataRevealProgress = elapsed <= 0 ? 0 : easeOutCubic(elapsed / dataRevealDur);
   }

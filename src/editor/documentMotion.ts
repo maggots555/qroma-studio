@@ -135,8 +135,12 @@ export function rememberDocumentMotion(
 /**
  * Devuelve una copia ligera del documento con un multiplicador temporal de velocidad de exportación
  * aplicado sobre su ritmo propio, acotado al contrato `[0.5, 2]` y sin mutar el documento guardado.
+ * Si el documento heredaba `series.autoAdvanceSeconds`, también lo escala por `1 / factor`
+ * para que la duración total del video/GIF responda al multiplicador (respetando overrides explícitos).
  */
-export function applyExportSpeedMultiplier<T extends { motion?: DocumentMotion }>(
+export function applyExportSpeedMultiplier<
+  T extends { motion?: DocumentMotion; series?: { autoAdvanceSeconds?: number } },
+>(
   doc: T,
   multiplier: number | undefined,
 ): T {
@@ -144,5 +148,14 @@ export function applyExportSpeedMultiplier<T extends { motion?: DocumentMotion }
   const factor = clampMotionSpeed(multiplier);
   if (Math.abs(factor - 1) < 1e-4) return doc;
   const combinedSpeed = clampMotionSpeed(resolveDocumentSpeed(doc.motion) * factor);
-  return documentWithMotion(doc, { ...doc.motion, speed: combinedSpeed });
+  const next = documentWithMotion(doc, { ...doc.motion, speed: combinedSpeed });
+  const inheritedAdvance = next.series?.autoAdvanceSeconds;
+  if (inheritedAdvance !== undefined && Number.isFinite(inheritedAdvance)) {
+    const scaledAdvance = roundMotionNumber(Math.max(0.5, Math.min(15, inheritedAdvance / factor)));
+    return {
+      ...next,
+      series: { ...next.series, autoAdvanceSeconds: scaledAdvance },
+    };
+  }
+  return next;
 }

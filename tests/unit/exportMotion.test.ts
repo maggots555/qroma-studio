@@ -430,4 +430,19 @@ test("planMotionExportTimeline encadena series estáticas y mixtas respetando pr
   const normalTransFrames = normalPlan.frames.filter((f) => f.slideIndex === 1 && f.transition).length;
   const fasterTransFrames = fasterPlan.frames.filter((f) => f.slideIndex === 1 && f.transition).length;
   assert.ok(fasterTransFrames < normalTransFrames);
+
+  // Fase 4: `speedMultiplier` también escala `doc.series.autoAdvanceSeconds` heredado,
+  // pero respeta un `autoAdvanceSeconds` explícito fijado en `options` o `slideOverrides`.
+  const inheritedNormal = planMotionExportTimeline([s1, slowAnimated], { format: "webm", fps: 24 });
+  const inheritedFast = planMotionExportTimeline([s1, slowAnimated], { format: "webm", fps: 24, speedMultiplier: 1.25 });
+  assert.equal(inheritedNormal.slides[1].durationMs, 5000);
+  assert.equal(inheritedFast.slides[1].durationMs, 4000);
+
+  const explicitAdvance = planMotionExportTimeline([s1, slowAnimated], {
+    format: "webm",
+    fps: 24,
+    speedMultiplier: 1.25,
+    slideOverrides: { "slow-slide": { autoAdvanceSeconds: 5 } },
+  });
+  assert.equal(explicitAdvance.slides[1].durationMs, 5000);
 });

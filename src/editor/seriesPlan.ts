@@ -1,4 +1,5 @@
 import { copyTemplate, uid, type TemplateDocument } from "./model";
+import { documentWithMotion, type DocumentMotion } from "./documentMotion";
 import { buildSeriesSlug, inferSeriesName, nextSeriesOrder, seriesOrderLimits, type DocumentSeries } from "./documentSeries";
 
 /**
@@ -71,5 +72,28 @@ export function duplicateAsNextSlide(
     ...copy,
     name: nextSlideName(doc.name),
     ...(series ? { series } : {}),
+  };
+}
+
+/**
+ * Planifica qué láminas hermanas de la misma serie deben actualizarse al pulsar
+ * «A toda la serie» en la barra de animación, devolviendo copias inmutables con el nuevo `doc.motion`.
+ */
+export function planApplyMotionToSeries(
+  current: TemplateDocument,
+  catalog: readonly TemplateDocument[],
+  motion: DocumentMotion | null | undefined,
+): { seriesName: string; totalSlides: number; targets: TemplateDocument[] } {
+  const seriesId = current.series?.id;
+  if (!seriesId || current.type !== "template") {
+    return { seriesName: "", totalSlides: 1, targets: [] };
+  }
+  const siblings = catalog.filter(
+    (item) => item.type === "template" && item.id !== current.id && item.series?.id === seriesId,
+  );
+  return {
+    seriesName: current.series?.name ?? current.name,
+    totalSlides: siblings.length + 1,
+    targets: siblings.map((item) => documentWithMotion(item, motion)),
   };
 }

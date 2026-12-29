@@ -414,6 +414,7 @@ test("Fase 2 · dataReveal acepta los 14 estilos de gráficas/infografías y rat
     "pictogramChart",
     "timeline",
     "ratingStars",
+    "table",
   ] as const;
   for (const style of supported) {
     const item = layer("graphic", `Grafica ${style}`, { style, motion: { dataReveal: true, step: 1 } });
@@ -422,8 +423,8 @@ test("Fase 2 · dataReveal acepta los 14 estilos de gráficas/infografías y rat
     assert.equal(documentSchema.safeParse(doc).success, true, `documentSchema debe aceptar dataReveal en ${style}`);
   }
 
-  // `table` y formas no numéricas todavía rechazan dataReveal explícito.
-  for (const style of ["table", "plain", "star"] as const) {
+  // Las formas no numéricas siguen rechazando dataReveal explícito.
+  for (const style of ["plain", "star", "circle"] as const) {
     const item = layer("graphic", `No ${style}`, { style, motion: { dataReveal: true } });
     assert.equal(acceptsDataReveal(item), false, `acceptsDataReveal debe rechazar ${style}`);
     const doc = { ...blank(`Bad ${style}`, 1080, 1080), layers: [blank(`Bad ${style}`, 1080, 1080).layers[0], item] };
@@ -560,4 +561,44 @@ test("Fase 3: ritmo global doc.motion, velocidad por capa y herencia en series",
   assert.deepEqual(patchedSlow, { entrance: "fadeUp", step: 1, speed: 0.75 });
   const patchedDefault = patchLayerMotion(patchedSlow, { speed: 1 });
   assert.deepEqual(patchedDefault, { entrance: "fadeUp", step: 1 });
+});
+
+test("Fase 4: entradas direccionales, table dataReveal, autoAdvanceSeconds escalado y slideDurationsMs", () => {
+  // 1. Entradas direccionales `fadeDown`, `fadeLeft`, `fadeRight` parten a ±16 px y asientan en 0.
+  const down = layer("text", "Abajo", { motion: { entrance: "fadeDown", step: 0 } });
+  const left = layer("text", "Izquierda", { motion: { entrance: "fadeLeft", step: 0 } });
+  const right = layer("text", "Derecha", { motion: { entrance: "fadeRight", step: 0 } });
+  assert.equal(evaluateLayerMotion(down, 0).offsetY, -16);
+  assert.equal(evaluateLayerMotion(left, 0).offsetX, 16);
+  assert.equal(evaluateLayerMotion(right, 0).offsetX, -16);
+  assert.equal(evaluateLayerMotion(down, motionTiming.entranceMs).offsetY, 0);
+  assert.equal(evaluateLayerMotion(left, motionTiming.entranceMs).offsetX, 0);
+  assert.equal(evaluateLayerMotion(right, motionTiming.entranceMs).offsetX, 0);
+
+  // 2. Alias direccionales en español e inglés.
+  for (const [alias, expected] of [
+    ["bajar", "fadeDown"],
+    ["slide-left", "fadeLeft"],
+    ["izquierda", "fadeLeft"],
+    ["derecha", "fadeRight"],
+  ] as const) {
+    const raw: Record<string, unknown> = { motion: { entrada: alias } };
+    foldMotionFields(raw);
+    assert.deepEqual(raw.motion, { entrance: expected });
+  }
+
+  // 3. `applyExportSpeedMultiplier` escala `series.autoAdvanceSeconds` heredado sin mutar el original.
+  const slide = {
+    ...blank("Serie", 1080, 1350),
+    series: { id: "s1", name: "Serie", order: 1, autoAdvanceSeconds: 4 },
+    layers: [blank("Serie", 1080, 1350).layers[0], layer("graphic", "Tabla", { style: "table", motion: { dataReveal: true } })],
+  };
+  const faster = applyExportSpeedMultiplier(slide, 1.25);
+  assert.equal(faster.series?.autoAdvanceSeconds, 3.2);
+  assert.equal(slide.series.autoAdvanceSeconds, 4);
+
+  // 4. `summarizeSeriesMotion` incluye `slideDurationsMs` exactos por lámina.
+  const summary = summarizeSeriesMotion([slide, faster]);
+  assert.deepEqual(summary?.slideDurationsMs, [4000, 3200]);
+  assert.equal(summary?.estimatedDurationMs, 7200);
 });

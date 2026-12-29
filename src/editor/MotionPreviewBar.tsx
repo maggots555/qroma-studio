@@ -34,23 +34,27 @@ export function MotionPreviewBar({
   status,
   timeMs,
   docMotion,
+  seriesCount = 0,
   disabled = false,
   onPlay,
   onPause,
   onStop,
   onSeek,
   onMotion,
+  onApplyToSeries,
 }: {
   summary: DocumentMotionSummary;
   status: MotionPlaybackState["status"];
   timeMs: number;
   docMotion?: DocumentMotion;
+  seriesCount?: number;
   disabled?: boolean;
   onPlay: () => void;
   onPause: () => void;
   onStop: () => void;
   onSeek: (timeMs: number) => void;
   onMotion?: (next: DocumentMotion | null) => void;
+  onApplyToSeries?: () => void;
 }) {
   const currentSpeed = resolveDocumentSpeed(docMotion);
   const currentHoldSeconds = Number((resolveDocumentHoldMs(docMotion) / 1000).toFixed(1));
@@ -186,6 +190,17 @@ export function MotionPreviewBar({
               />
               <span className="motion-unit">s</span>
             </label>
+          )}
+          {onApplyToSeries && seriesCount > 1 && (
+            <button
+              type="button"
+              className="motion-series-btn"
+              disabled={disabled}
+              onClick={onApplyToSeries}
+              title={`Aplicar este ritmo y pausa a las ${seriesCount} láminas de la serie`}
+            >
+              A toda la serie ({seriesCount})
+            </button>
           )}
         </div>
       )}

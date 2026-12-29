@@ -4,8 +4,8 @@ import { planImportSelection } from "./batchImport";
 import { updateDocumentSeries } from "./batchImportStorage";
 import type { DocumentSeries } from "./documentSeries";
 import type { TemplateDocument } from "./model";
-import { duplicateAsNextSlide, planDuplicateSlideSeries } from "./seriesPlan";
-import { stageImport } from "./storage";
+import { duplicateAsNextSlide, planApplyMotionToSeries, planDuplicateSlideSeries } from "./seriesPlan";
+import { documents, stageImport } from "./storage";
 
 type Ports = {
   ready: () => boolean;
@@ -30,8 +30,9 @@ type Ports = {
  */
 export function useSeriesActions(ports: Ports) {
   const [batchFiles, setBatchFiles] = useState<File[] | null>(null);
-  // Evita lanzar dos duplicaciones seguidas mientras se guarda la serie del documento original.
+  // Evita lanzar dos duplicaciones o aplicaciones de ritmo en serie seguidas mientras IndexedDB guarda.
   const duplicating = useRef(false);
+  const applyingMotion = useRef(false);
 
   /** Abre un solo `.qroma` como borrador o lanza el diálogo por lotes si se eligieron varios. */
   async function handleImportFiles(fileList: FileList | null) {
@@ -105,6 +106,34 @@ export function useSeriesActions(ports: Ports) {
     return updated;
   }
 
+  /**
+   * Copia el ritmo global (`doc.motion`) de la lámina abierta a todas las láminas hermanas
+   * de la misma serie en IndexedDB y actualiza la Biblioteca en una sola acción.
+   */
+  async function applyMotionToSeries(doc: TemplateDocument) {
+    if (!ports.ready() || applyingMotion.current) return;
+    const plan = planApplyMotionToSeries(doc, ports.items(), doc.motion ?? null);
+    if (!plan.targets.length) return;
+    applyingMotion.current = true;
+    try {
+      for (const target of plan.targets) {
+        const saved = await documents.save(target);
+        ports.confirmSaved(saved);
+        ports.remember(saved);
+      }
+      ports.notice(`Ritmo aplicado a las ${plan.totalSlides} láminas de «${plan.seriesName}».`);
+    } catch (error) {
+      ports.report(error);
+    } finally {
+      applyingMotion.current = false;
+    }
+  }
+
+  /** Devuelve el total de láminas de la serie desde la misma fuente de verdad que `applyMotionToSeries`. */
+  function seriesMotionCount(doc: TemplateDocument): number {
+    return planApplyMotionToSeries(doc, ports.items(), doc.motion ?? null).totalSlides;
+  }
+
   const batchImportDialog: ReactNode = batchFiles && (
     <BatchImportDialog
       files={batchFiles}
@@ -119,5 +148,5 @@ export function useSeriesActions(ports: Ports) {
     />
   );
 
-  return { handleImportFiles, duplicateSlide, changeDocumentSeries, batchImportDialog };
+  return { handleImportFiles, duplicateSlide, changeDocumentSeries, applyMotionToSeries, seriesMotionCount, batchImportDialog };
 }

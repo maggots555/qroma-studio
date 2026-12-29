@@ -1106,7 +1106,7 @@ export default function Editor() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
-  const { handleImportFiles, duplicateSlide, changeDocumentSeries, batchImportDialog } = useSeriesActions({
+  const { handleImportFiles, duplicateSlide, changeDocumentSeries, applyMotionToSeries, seriesMotionCount, batchImportDialog } = useSeriesActions({
     ready: () => ready, creatingLocked: () => creatingLock.current, items: () => items, currentDoc: () => current.current,
     isCleanSaved: (d) => !pending.current && !failed.current.has(d.id) && confirmed.current.get(d.id) === d,
     confirmSaved: (d) => { confirmed.current.set(d.id, d); },
@@ -1257,6 +1257,7 @@ export default function Editor() {
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
               onRename={(name) => edit({ ...doc, name })} onMotion={(motion) => edit(documentWithMotion(doc, motion))}
+              seriesCount={seriesMotionCount(doc)} onApplyMotionToSeries={() => void applyMotionToSeries(doc)}
               onShare={() => share(doc).catch(report)} onDuplicateSlide={() => void duplicateSlide(doc)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}
               undo={undo} redo={redo}

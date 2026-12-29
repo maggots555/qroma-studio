@@ -9442,6 +9442,109 @@ test("MCP Fase 3: ritmo global doc.motion, velocidad por capa, herencia en serie
   }
 });
 
+test("MCP Fase 4: tabla fila por fila, entradas direccionales y velocidad escalando autoAdvanceSeconds heredado", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-phase4-mcp-"));
+  try {
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    const schemaData = toolData(schemaRes) as {
+      schema: { layerSet: { values?: Record<string, string[]> } };
+    };
+    expect(schemaData.schema.layerSet.values?.["motion.entrance"]).toEqual(
+      expect.arrayContaining(["fadeDown", "fadeLeft", "fadeRight"]),
+    );
+
+    const seriesRecipe = {
+      name: "Serie Fase 4",
+      base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+      autoAdvanceSeconds: 4,
+      slides: [
+        {
+          name: "Direccionales",
+          changes: [
+            {
+              op: "add", kind: "badge", name: "Izquierda",
+              set: {
+                x: 48, y: 260, width: 256, height: 96, color: "#2563eb", ink: "#ffffff",
+                text: "Lado A", fontSize: 28, bold: true,
+                motion: { entrance: "fadeLeft", step: 0 },
+              },
+            },
+            {
+              op: "add", kind: "badge", name: "Derecha",
+              set: {
+                x: 336, y: 260, width: 256, height: 96, color: "#34d399", ink: "#0f172a",
+                text: "Lado B", fontSize: 28, bold: true,
+                motion: { entrance: "fadeRight", step: 0 },
+              },
+            },
+          ],
+        },
+        {
+          name: "Tabla animada",
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Tabla",
+              set: {
+                style: "table", x: 48, y: 150, width: 544, height: 320, color: "#162033", ink: "#f8fafc",
+                design: {
+                  tableData: {
+                    headers: ["Concepto", "Dato"],
+                    rows: [["Duración", "14 días"], ["Pico PC", "697"], ["Reembolso", "100 %"]],
+                    highlightRow: 1,
+                  },
+                },
+                motion: { entrance: "fadeDown", dataReveal: true, step: 1 },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const measureRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { serie: seriesRecipe, soloAvisos: true },
+    });
+    expect(measureRes.isError, JSON.stringify(measureRes.content)).not.toBe(true);
+    const measured = toolData(measureRes) as {
+      motion?: { estimatedDurationMs: number; slideDurationsMs: number[] };
+    };
+    expect(measured.motion?.slideDurationsMs).toEqual([4000, 4000]);
+    expect(measured.motion?.estimatedDurationMs).toBe(8000);
+
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie: seriesRecipe, directorio: outDir, actualizar: true },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+
+    const presentFast = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        directorio: outDir,
+        formato: "gif",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        velocidad: 1.25,
+        titulo: "Serie F4 Rapida",
+      },
+    });
+    expect(presentFast.isError, JSON.stringify(presentFast.content)).not.toBe(true);
+    const presented = toolData(presentFast) as { motionDurationMs: number; gif: string };
+    // 8000 ms / 1.25 = 6400 ms exactos al escalar autoAdvanceSeconds heredado.
+    expect(presented.motionDurationMs).toBe(6400);
+    const gifBytes = await readFile(presented.gif);
+    expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 
