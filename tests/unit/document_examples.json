@@ -6730,6 +6730,117 @@
           }
         ]
       }
+    },
+    {
+      "name": "Fase 2 · dataReveal se acepta en donutChart y timeline",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "animacion-fase2-graficas",
+        "revision": 0,
+        "name": "Gráficas Fase 2",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1080,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#292733",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          },
+          {
+            "id": "dona",
+            "name": "Dona",
+            "kind": "graphic",
+            "x": 80,
+            "y": 80,
+            "width": 420,
+            "height": 420,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2563eb",
+            "ink": "#1e293b",
+            "text": "",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "donutChart",
+            "motion": {
+              "dataReveal": true,
+              "step": 1
+            }
+          },
+          {
+            "id": "linea-tiempo",
+            "name": "Hitos",
+            "kind": "graphic",
+            "x": 80,
+            "y": 560,
+            "width": 920,
+            "height": 340,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#1b8a7e",
+            "ink": "#1e293b",
+            "text": "",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "timeline",
+            "motion": {
+              "dataReveal": true,
+              "step": 2
+            }
+          }
+        ]
+      }
     }
   ]
 }

@@ -23,17 +23,17 @@ export const motionStepLimits = { min: 0, max: 20 } as const;
 /** Tiempos base en milisegundos usados por el reloj único de Qroma. */
 export const motionTiming = {
   /** Retraso automático agregado por cada incremento de `step`. */
-  staggerMs: 140,
+  staggerMs: 154,
   /** Duración estándar de las entradas `fade`, `fadeUp` y `popScale`. */
-  entranceMs: 480,
+  entranceMs: 528,
   /** Duración del trazado progresivo `drawStroke` en conectores y líneas. */
-  drawStrokeMs: 600,
+  drawStrokeMs: 660,
   /** Duración del llenado progresivo `dataReveal` en gráficas y barras de progreso. */
-  dataRevealMs: 760,
+  dataRevealMs: 836,
   /** Duración de un ciclo completo del movimiento ambiental `idle`. */
-  idleCycleMs: 2800,
+  idleCycleMs: 3080,
   /** Tiempo de amortiguación al entrar en el bucle `idle` para evitar saltos bruscos. */
-  idleRampMs: 400,
+  idleRampMs: 440,
   /** Pausa final de lectura tras completar todas las entradas antes de cerrar el clip. */
   defaultHoldMs: 1800,
   /** Duración mínima de un clip animado cuando existe al menos una capa con animación. */
@@ -57,13 +57,22 @@ export const motionAmplitudes = {
 /** Estilos gráficos que dibujan trazos compatibles con el revelado `drawStroke`. */
 export const drawStrokeStyles = new Set(["connector", "ruleLine", "arc", "dimensionLine"]);
 
-/** Estilos gráficos de datos compatibles con el revelado progresivo `dataReveal`. */
+/** Estilos gráficos de datos e infografía compatibles con el revelado progresivo `dataReveal`. */
 export const dataRevealStyles = new Set([
   "progressRing",
   "barChart",
   "progressBar",
   "funnelChart",
   "dumbbellChart",
+  "donutChart",
+  "sparkline",
+  "groupedBar",
+  "multiLine",
+  "stackedBar",
+  "waffleChart",
+  "pictogramChart",
+  "timeline",
+  "ratingStars",
 ]);
 
 /**
@@ -76,10 +85,10 @@ export const layerMotionSchema = z.strictObject({
     .describe("Aparición inicial de la capa: none (sin entrada), fade (desvanecer), fadeUp (subida suave de 16 px con opacidad), popScale (escala elástica de 0.94 a 1.0) o drawStroke (trazado progresivo para conectores y líneas).")
     .optional(),
   step: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
-    .describe("Orden de secuencia en la coreografía (entero de 0 a 20). El motor calcula automáticamente el retraso como step × 140 ms.")
+    .describe("Orden de secuencia en la coreografía (entero de 0 a 20). El motor calcula automáticamente el retraso como step × 154 ms.")
     .optional(),
   dataReveal: z.boolean()
-    .describe("true anima los datos desde cero hasta su valor real en gráficas compatibles (progressRing, barChart, progressBar, funnelChart y dumbbellChart).")
+    .describe("true anima los datos desde cero hasta su valor real en gráficas e infografías compatibles (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline y ratingStars).")
     .optional(),
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
@@ -263,7 +272,7 @@ export function validateLayerMotion(
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "motion", "dataReveal"],
-      message: "Usa dataReveal solo en progressRing, barChart, progressBar, funnelChart o dumbbellChart",
+      message: "Usa dataReveal solo en gráficas e infografías compatibles (progressRing, barChart, progressBar, funnelChart, dumbbellChart, donutChart, sparkline, groupedBar, multiLine, stackedBar, waffleChart, pictogramChart, timeline o ratingStars)",
     });
   }
 }

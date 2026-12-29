@@ -410,6 +410,7 @@ export function donutChartGeometry(
     cy: effectiveCy,
     outerRadius,
     innerRadius,
+    startAngleRad: startOffsetRad,
     total,
     slices,
     centerText,

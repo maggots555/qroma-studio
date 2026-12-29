@@ -22,9 +22,11 @@ import {
 } from "../../src/editor/layerMotion";
 import { blank, documentSchema, layer } from "../../src/editor/model";
 import { motionGroupTransform, slicePolylineByFraction, staggeredItemReveal } from "../../src/editor/motionGeometry";
-import { measuredDocumentMotion, motionWarnings } from "../../src/editor/motionWarnings";
+import { measuredDocumentMotion, motionWarnings, summarizeSeriesMotion } from "../../src/editor/motionWarnings";
+import { donutChartGeometry } from "../../src/editor/donutChartGeometry";
 import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
 import { progressRingGeometry } from "../../src/editor/progressRingGeometry";
+import { ratingStarsGeometry } from "../../src/editor/ratingStarsGeometry";
 import { normalizeRecipe } from "../../src/editor/recipeShape";
 
 /** Comprueba recursivamente que ningún nodo de un esquema Gemini tenga números en `enum`. */
@@ -386,4 +388,72 @@ test("motionWarnings y measuredDocumentMotion informan coreografía sin ensuciar
     name: "Estático", width: 1080, height: 1350, safeArea: null, layers: base.layers, warnings: [],
   });
   assert.equal("motion" in compactStatic, false);
+});
+
+test("Fase 2 · dataReveal acepta los 14 estilos de gráficas/infografías y ratingStars/donut/stagger responden a reveal", () => {
+  const supported = [
+    "progressRing",
+    "barChart",
+    "progressBar",
+    "funnelChart",
+    "dumbbellChart",
+    "donutChart",
+    "sparkline",
+    "groupedBar",
+    "multiLine",
+    "stackedBar",
+    "waffleChart",
+    "pictogramChart",
+    "timeline",
+    "ratingStars",
+  ] as const;
+  for (const style of supported) {
+    const item = layer("graphic", `Grafica ${style}`, { style, motion: { dataReveal: true, step: 1 } });
+    assert.equal(acceptsDataReveal(item), true, `acceptsDataReveal debe aceptar ${style}`);
+    const doc = { ...blank(`Test ${style}`, 1080, 1080), layers: [blank(`Test ${style}`, 1080, 1080).layers[0], item] };
+    assert.equal(documentSchema.safeParse(doc).success, true, `documentSchema debe aceptar dataReveal en ${style}`);
+  }
+
+  // `table` y formas no numéricas todavía rechazan dataReveal explícito.
+  for (const style of ["table", "plain", "star"] as const) {
+    const item = layer("graphic", `No ${style}`, { style, motion: { dataReveal: true } });
+    assert.equal(acceptsDataReveal(item), false, `acceptsDataReveal debe rechazar ${style}`);
+    const doc = { ...blank(`Bad ${style}`, 1080, 1080), layers: [blank(`Bad ${style}`, 1080, 1080).layers[0], item] };
+    assert.equal(documentSchema.safeParse(doc).success, false, `documentSchema debe rechazar dataReveal en ${style}`);
+  }
+
+  // `ratingStarsGeometry` llena progresivamente de 0 a su calificación real (4.5/5 = 90 %).
+  const starsLayer = layer("graphic", "Estrellas", { style: "ratingStars", width: 320, height: 64, design: { segments: 5, progress: 90 } });
+  const starsStart = ratingStarsGeometry(starsLayer, 0);
+  const starsMid = ratingStarsGeometry(starsLayer, 0.5);
+  const starsFull = ratingStarsGeometry(starsLayer, 1);
+  assert.equal(starsStart.stars.every((s) => s.fraction === 0), true);
+  assert.ok(starsMid.stars[0].fraction === 1 && starsMid.stars[2].fraction > 0 && starsMid.stars[2].fraction < 1);
+  assert.equal(starsFull.stars[4].fraction, 0.5);
+
+  // `donutChartGeometry` expone `startAngleRad` consistente con `design.angle`.
+  const donutLayer = layer("graphic", "Dona", { style: "donutChart", width: 400, height: 400, design: { angle: 90 } });
+  assert.ok(Math.abs(donutChartGeometry(donutLayer).startAngleRad) < 1e-6);
+
+  // `staggeredItemReveal` con `staggerSpan = 0.65` reparte la ola de 100 celdas manteniendo 0 y 1 exactos.
+  assert.equal(staggeredItemReveal(0, 50, 100, 0.65), 0);
+  assert.ok(staggeredItemReveal(0.5, 10, 100, 0.65) > staggeredItemReveal(0.5, 80, 100, 0.65));
+  assert.equal(staggeredItemReveal(1, 99, 100, 0.65), 1);
+
+  // `summarizeSeriesMotion` devuelve `undefined` si ninguna lámina tiene animación y agrega métricas en series mixtas.
+  const staticSlide = blank("Portada", 1080, 1350);
+  const animatedSlide = {
+    ...blank("Datos", 1080, 1350),
+    layers: [
+      blank("Datos", 1080, 1350).layers[0],
+      layer("graphic", "Dona", { style: "donutChart", motion: { dataReveal: true, step: 0 } }),
+      layer("graphic", "Hitos", { style: "timeline", motion: { dataReveal: true, step: 1 } }),
+    ],
+  };
+  assert.equal(summarizeSeriesMotion([staticSlide, staticSlide]), undefined);
+  const seriesSummary = summarizeSeriesMotion([staticSlide, animatedSlide]);
+  assert.equal(seriesSummary?.animatedSlides, 1);
+  assert.equal(seriesSummary?.staticSlides, 1);
+  assert.equal(seriesSummary?.totalAnimatedLayers, 2);
+  assert.ok((seriesSummary?.estimatedDurationMs ?? 0) >= 4800);
 });

@@ -1,15 +1,19 @@
-import { summarizeDocumentMotion } from "./layerMotion";
+import type { PptxTransition } from "./deckSourcePlan";
+import { planDeckExportSlides } from "./exportDeck";
+import { documentHasMotion, motionTiming, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
+import { motionTransitionDurationMs, type SlideTransitionSpec } from "./motionTransitions";
+import { resolveEffectiveSlidePptxTiming, type SlidePptxTimingOverride } from "./slidePptxTiming";
 
 /**
  * Planificador puro y metadatos compartidos para la exportación animada (WebM y GIF).
  *
- * Acepta un arreglo de documentos (`docs[]`) desde Fase 1 (donde se pasa una lámina `[doc]`),
- * dejando listo el contrato de línea de tiempo por cuadros para encadenar series completas
- * con transiciones entre láminas en la Fase 2 sin reescribir los codificadores.
+ * Soporta tanto una lámina individual (`[doc]`) como series o carruseles completos (`docs[]`)
+ * con transiciones nativas entre láminas (`none`, `fade`, `push`, `wipe`) y pausas configurables,
+ * compartiendo exactamente la misma matemática entre el Editor, el CLI y el MCP.
  */
 
-/** Formatos animados soportados en Fase 1 de Qroma Studio. */
+/** Formatos animados soportados en Qroma Studio. */
 export const motionExportFormats = ["webm", "gif"] as const;
 export type MotionExportFormat = (typeof motionExportFormats)[number];
 
@@ -43,19 +47,28 @@ export const motionExportFormatMeta: Record<MotionExportFormat, {
   },
 };
 
-/** Límites seguros de FPS y resolución para evitar agotar memoria en el navegador. */
+/** Límites seguros de FPS, resolución y cuadros para evitar agotar memoria en el navegador. */
 export const motionExportLimits = {
   fps: { min: 6, max: 60 },
   maxDimension: { min: 240, max: 1920 },
-  /** Tope de cuadros por exportación en Fase 1 (p. ej. 15 s × 30 fps = 450 cuadros). */
-  maxFrames: 600,
-  /** Duración de respaldo en ms si una lámina dentro de una serie futura no tuviera animaciones propias. */
+  /** Tope de cuadros para WebM (p. ej. 60 s × 30 fps = 1800 cuadros; cada VideoFrame se libera al codificar). */
+  maxFrames: 1800,
+  /** Tope de cuadros para GIF (p. ej. 24 s × 15 fps = 360 cuadros; conserva buffers RGBA en RAM hasta empaquetar). */
+  maxGifFrames: 360,
+  /** Duración de respaldo en ms para una lámina estática dentro de una serie cuando no fija `autoAdvanceSeconds`. */
   staticSlideHoldMs: 2400,
+  /** Pausa mínima al respetar un `autoAdvanceSeconds` explícito en video/GIF. */
+  minSlideDurationMs: 500,
 } as const;
+
+/** Devuelve el tope máximo de cuadros admitido para el formato solicitado. */
+export function maxFramesForMotionFormat(format: MotionExportFormat): number {
+  return format === "gif" ? motionExportLimits.maxGifFrames : motionExportLimits.maxFrames;
+}
 
 /** Instante determinista a capturar en la línea de tiempo del clip animado. */
 export type MotionTimelineFrame = {
-  /** Índice de la lámina dentro de `docs[]` (siempre 0 en Fase 1 de una sola lámina). */
+  /** Índice de la lámina dentro de `docs[]`. */
   slideIndex: number;
   /** Índice global del cuadro en el archivo final (`0..totalFrames - 1`). */
   frameIndex: number;
@@ -67,6 +80,16 @@ export type MotionTimelineFrame = {
   durationUs: number;
   /** Duración exacta del cuadro en milisegundos (para GIF). */
   delayMs: number;
+  /** Transición opcional contra la instantánea final de la lámina anterior (`slideIndex > 0`). */
+  transition?: SlideTransitionSpec;
+};
+
+/** Resumen planificado por lámina dentro de una exportación animada de una o varias láminas. */
+export type MotionExportSlideSummary = {
+  index: number;
+  durationMs: number;
+  transition: PptxTransition;
+  animatedLayers: number;
 };
 
 /** Plan completo de exportación calculado antes de abrir el renderizador Konva. */
@@ -76,8 +99,57 @@ export type MotionExportPlan = {
   height: number;
   fps: number;
   totalDurationMs: number;
+  slideCount: number;
+  slides: MotionExportSlideSummary[];
   frames: MotionTimelineFrame[];
 };
+
+/** Opciones de planificación compartidas entre navegador, CLI y MCP. */
+export type MotionExportPlanOptions = {
+  format: MotionExportFormat;
+  fps?: number;
+  maxDimension?: number;
+  /** Transición por defecto entre láminas de una serie cuando la lámina no fija una propia. */
+  transition?: PptxTransition;
+  /** Pausa opcional en segundos por lámina cuando la lámina no fija `autoAdvanceSeconds` propio. */
+  autoAdvanceSeconds?: number;
+  /** Sobrescrituras por id de documento elegidas en el diálogo del navegador. */
+  slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
+};
+
+/** Plan de alcance para abrir el diálogo de exportación WebM/GIF desde el editor. */
+export type MotionExportSlidesPlan = {
+  title: string;
+  isSeries: boolean;
+  slides: TemplateDocument[];
+  /** true cuando el documento abierto tiene al menos una capa animada visible. */
+  currentHasMotion: boolean;
+  /** true cuando alguna lámina de la serie tiene al menos una capa animada visible. */
+  seriesHasMotion: boolean;
+  /** true cuando procede habilitar el botón WebM/GIF (lámina animada o serie de 2+ láminas). */
+  canExport: boolean;
+};
+
+/**
+ * Decide qué láminas iniciales ofrece el diálogo de exportación WebM/GIF y si la acción
+ * debe estar habilitada para el documento abierto (una lámina animada o cualquier serie de 2+ láminas).
+ */
+export function planMotionExportSlides(
+  current: TemplateDocument,
+  catalog: readonly TemplateDocument[],
+): MotionExportSlidesPlan {
+  const deck = planDeckExportSlides(current, catalog);
+  const currentHasMotion = documentHasMotion(current);
+  const seriesHasMotion = deck.slides.some((slide) => documentHasMotion(slide));
+  return {
+    title: deck.title,
+    isSeries: deck.isSeries,
+    slides: deck.slides,
+    currentHasMotion,
+    seriesHasMotion,
+    canExport: currentHasMotion || deck.isSeries,
+  };
+}
 
 /** Arma un nombre de archivo seguro para el video WebM o GIF descargado. */
 export function motionExportFileName(baseName: string, format: MotionExportFormat): string {
@@ -101,9 +173,12 @@ export function planMotionExportDimensions(
 ): { width: number; height: number } {
   const w = Math.max(2, Math.round(sourceWidth));
   const h = Math.max(2, Math.round(sourceHeight));
+  const rawLimit = maxDimension !== undefined && Number.isFinite(maxDimension)
+    ? maxDimension
+    : motionExportFormatMeta[format].defaultMaxDimension;
   const limit = Math.max(
     motionExportLimits.maxDimension.min,
-    Math.min(motionExportLimits.maxDimension.max, Math.round(maxDimension ?? motionExportFormatMeta[format].defaultMaxDimension)),
+    Math.min(motionExportLimits.maxDimension.max, Math.round(rawLimit)),
   );
   const longest = Math.max(w, h);
   const scale = longest > limit ? limit / longest : 1;
@@ -118,29 +193,53 @@ export function planMotionExportDimensions(
 }
 
 /**
+ * Resuelve la duración en milisegundos de una lámina dentro del clip final.
+ * Si hay `autoAdvanceSeconds` explícito, lo respeta acotado a `0.5..15 s` y garantiza
+ * completar al menos las entradas de una sola vez (`entranceEndMs + 300 ms`) para no cortar gráficas a medias.
+ */
+export function resolveSlideDurationMs(
+  summary: ReturnType<typeof summarizeDocumentMotion>,
+  autoAdvanceSeconds: number | undefined,
+): number {
+  if (autoAdvanceSeconds !== undefined && Number.isFinite(autoAdvanceSeconds)) {
+    const requestedMs = Math.max(
+      motionExportLimits.minSlideDurationMs,
+      Math.min(motionTiming.maxDurationMs, Math.round(autoAdvanceSeconds * 1000)),
+    );
+    if (summary.entranceEndMs > 0) {
+      return Math.max(requestedMs, Math.min(motionTiming.maxDurationMs, summary.entranceEndMs + 300));
+    }
+    return requestedMs;
+  }
+  return summary.totalDurationMs > 0
+    ? summary.totalDurationMs
+    : motionExportLimits.staticSlideHoldMs;
+}
+
+/**
  * Genera la lista determinista de cuadros (`t = 0, Δt, 2Δt ...`) para uno o varios documentos.
- * Valida que haya al menos una lámina animada y que el total de cuadros respete los límites seguros.
+ * - En una sola lámina exige al menos una capa animada visible (`layer.motion`).
+ * - En series de 2+ láminas admite láminas animadas, estáticas o mixtas enlazadas con transiciones.
  */
 export function planMotionExportTimeline(
   docs: readonly TemplateDocument[],
-  options: {
-    format: MotionExportFormat;
-    fps?: number;
-    maxDimension?: number;
-  },
+  options: MotionExportPlanOptions,
 ): MotionExportPlan {
   if (!docs.length) {
     throw Error("Selecciona al menos una lámina para exportar la animación.");
   }
   const meta = motionExportFormatMeta[options.format];
+  const rawFps = options.fps !== undefined && Number.isFinite(options.fps)
+    ? options.fps
+    : meta.defaultFps;
   const fps = Math.max(
     motionExportLimits.fps.min,
-    Math.min(motionExportLimits.fps.max, Math.round(options.fps ?? meta.defaultFps)),
+    Math.min(motionExportLimits.fps.max, Math.round(rawFps)),
   );
 
   const summaries = docs.map((doc) => summarizeDocumentMotion(doc));
   const hasAnyMotion = summaries.some((summary) => summary.animatedLayers > 0 && summary.totalDurationMs > 0);
-  if (!hasAnyMotion) {
+  if (docs.length === 1 && !hasAnyMotion) {
     throw Error("Agrega al menos una animación en alguna capa antes de exportar WebM o GIF.");
   }
 
@@ -151,36 +250,71 @@ export function planMotionExportTimeline(
     options.maxDimension,
   );
 
+  const maxFrames = maxFramesForMotionFormat(options.format);
   const frameDurationMs = 1000 / fps;
-  const frameDurationUs = Math.round(1_000_000 / fps);
+  const defaultTransition: PptxTransition = options.transition ?? "none";
   const frames: MotionTimelineFrame[] = [];
+  const slides: MotionExportSlideSummary[] = [];
   let accumulatedMs = 0;
 
   for (let slideIndex = 0; slideIndex < docs.length; slideIndex += 1) {
+    const doc = docs[slideIndex];
     const summary = summaries[slideIndex];
-    const slideDurationMs = summary.totalDurationMs > 0
-      ? summary.totalDurationMs
-      : motionExportLimits.staticSlideHoldMs;
+    // Prioridad idéntica a PPTX: override del diálogo > metadato en `doc.series` > valor global.
+    const timing = resolveEffectiveSlidePptxTiming(
+      options.slideOverrides?.[doc.id],
+      doc.series,
+      { transition: defaultTransition, autoAdvanceSeconds: options.autoAdvanceSeconds },
+    );
+    // La primera lámina no tiene predecesora, por lo que siempre arranca limpia sin transición de entrada.
+    const effectiveTransition: PptxTransition = slideIndex === 0 ? "none" : timing.transition;
+    const slideDurationMs = resolveSlideDurationMs(summary, timing.autoAdvanceSeconds);
     const slideFrames = Math.max(1, Math.round((slideDurationMs / 1000) * fps));
 
+    // Ventana de transición acotada a 45 % de la lámina para que láminas cortas siempre se lean completas.
+    const transitionMs = effectiveTransition !== "none"
+      ? Math.min(motionTransitionDurationMs, Math.round(slideDurationMs * 0.45))
+      : 0;
+    const transitionFrames = effectiveTransition !== "none" && slideFrames > 1
+      ? Math.min(slideFrames - 1, Math.max(1, Math.round((transitionMs / 1000) * fps)))
+      : 0;
+
     for (let localIdx = 0; localIdx < slideFrames; localIdx += 1) {
-      if (frames.length >= motionExportLimits.maxFrames) {
-        throw Error(`La animación supera el máximo de ${motionExportLimits.maxFrames} cuadros. Reduce los pasos o baja los FPS.`);
+      if (frames.length >= maxFrames) {
+        const hint = options.format === "gif"
+          ? `La animación supera el máximo de ${maxFrames} cuadros para GIF. Baja los FPS, acorta la serie o exporta en WebM.`
+          : `La animación supera el máximo de ${maxFrames} cuadros. Reduce láminas, acorta tiempos o baja los FPS.`;
+        throw Error(hint);
       }
-      // En bucles `idle` puros evita repetir el último cuadro idéntico a t=0 para que el ciclo cierre fluido.
-      const slideTimeMs = summary.loopable
+      // En bucles `idle` puros de una sola lámina evita repetir el último cuadro idéntico a t=0 para cerrar fluido.
+      const useSeamlessLoop = docs.length === 1 && summary.loopable;
+      const slideTimeMs = useSeamlessLoop
         ? (localIdx / slideFrames) * slideDurationMs
         : Math.min(slideDurationMs, localIdx * frameDurationMs);
       const frameIndex = frames.length;
+      // Calcula inicio y fin directo desde el índice global para evitar deriva acumulada en series largas.
+      const timestampUs = Math.round((frameIndex * 1_000_000) / fps);
+      const durationUs = Math.round(((frameIndex + 1) * 1_000_000) / fps) - timestampUs;
+      const transition: SlideTransitionSpec | undefined = effectiveTransition !== "none" && localIdx < transitionFrames
+        // Progreso estrictamente en `(0, 1)` para no duplicar ni el último cuadro saliente ni el primero asentado.
+        ? { kind: effectiveTransition, progress: (localIdx + 1) / (transitionFrames + 1) }
+        : undefined;
       frames.push({
         slideIndex,
         frameIndex,
         slideTimeMs,
-        timestampUs: frameIndex * frameDurationUs,
-        durationUs: frameDurationUs,
+        timestampUs,
+        durationUs,
         delayMs: frameDurationMs,
+        ...(transition ? { transition } : {}),
       });
     }
+    slides.push({
+      index: slideIndex,
+      durationMs: slideDurationMs,
+      transition: effectiveTransition,
+      animatedLayers: summary.animatedLayers,
+    });
     accumulatedMs += slideDurationMs;
   }
 
@@ -190,6 +324,8 @@ export function planMotionExportTimeline(
     height,
     fps,
     totalDurationMs: accumulatedMs,
+    slideCount: docs.length,
+    slides,
     frames,
   };
 }

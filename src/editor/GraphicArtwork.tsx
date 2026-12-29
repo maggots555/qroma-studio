@@ -252,16 +252,17 @@ export function GraphicArtwork({
   }
   if (style === "spotlight") return <SpotlightArtwork item={item} />;
   if (isQrCodeStyle(style)) return <QrCodeArtwork item={item} logoImage={image} />;
-  if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} />;
-  if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
+  if (isRatingStarsStyle(style)) return <RatingStarsArtwork item={item} reveal={dataReveal} />;
+  if (isTimelineStyle(style)) return <TimelineArtwork item={item} reveal={dataReveal} />;
+  // `table` conserva hoy entrada de capa completa; el punto queda listo para un futuro revelado fila por fila.
   if (isTableStyle(style)) return <TableArtwork item={item} />;
-  if (isStackedBarStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <StackedBarArtwork item={chartItem} />} />;
+  if (isStackedBarStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <StackedBarArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isDumbbellChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <DumbbellChartArtwork item={chartItem} reveal={dataReveal} />} />;
-  if (isMultiSeriesStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <MultiSeriesArtwork item={chartItem} />} />;
-  if (isPictogramChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <PictogramChartArtwork item={chartItem} />} />;
+  if (isMultiSeriesStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <MultiSeriesArtwork item={chartItem} reveal={dataReveal} />} />;
+  if (isPictogramChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <PictogramChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isFunnelChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <FunnelChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isProgressRingStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ProgressRingArtwork item={chartItem} reveal={dataReveal} />} />;
-  if (isWaffleChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <WaffleChartArtwork item={chartItem} />} />;
+  if (isWaffleChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <WaffleChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.

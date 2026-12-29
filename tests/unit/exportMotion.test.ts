@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  maxFramesForMotionFormat,
   motionExportFileName,
   planMotionExportDimensions,
   planMotionExportTimeline,
   recommendedWebmBitrate,
 } from "../../src/editor/exportMotion";
 import { buildGif } from "../../src/editor/gifEncoder";
+import { motionTiming } from "../../src/editor/layerMotion";
 import { blank, layer } from "../../src/editor/model";
+import { computeTransitionGeometry, easeTransitionProgress } from "../../src/editor/motionTransitions";
 import { buildWebm, encodeEbmlVintSize } from "../../src/editor/webmMuxer";
 
 /** Crea un lienzo RGBA sólido de `width × height` con el color indicado (0..255). */
@@ -289,4 +292,123 @@ test("planMotionExportDimensions y planMotionExportTimeline preparan dimensiones
   for (let i = 1; i < planSeries.frames.length; i += 1) {
     assert.ok(planSeries.frames[i].timestampUs > planSeries.frames[i - 1].timestampUs);
   }
+});
+
+test("computeTransitionGeometry calcula fade, push y wipe con curva easeInOutCubic sin salir de límites", () => {
+  assert.equal(easeTransitionProgress(-0.5), 0);
+  assert.equal(easeTransitionProgress(0), 0);
+  assert.equal(easeTransitionProgress(0.5), 0.5);
+  assert.equal(easeTransitionProgress(1), 1);
+  assert.equal(easeTransitionProgress(2), 1);
+
+  const fadeMid = computeTransitionGeometry("fade", 0.5, 1080);
+  assert.equal(fadeMid.prevX, 0);
+  assert.equal(fadeMid.nextX, 0);
+  assert.equal(fadeMid.nextAlpha, 0.5);
+  assert.equal(fadeMid.nextClipWidth, null);
+
+  const pushMid = computeTransitionGeometry("push", 0.5, 1000);
+  assert.equal(pushMid.prevX, -500);
+  assert.equal(pushMid.nextX, 500);
+  assert.equal(pushMid.nextAlpha, 1);
+
+  const wipeMid = computeTransitionGeometry("wipe", 0.5, 800);
+  assert.equal(wipeMid.nextClipWidth, 400);
+  assert.equal(wipeMid.prevX, 0);
+});
+
+test("planMotionExportTimeline encadena series estáticas y mixtas respetando prioridad de transiciones y topes", () => {
+  // Una serie de 2+ láminas estáticas sí es válida como video/GIF con pausa y transiciones.
+  const s1 = {
+    ...blank("Portada", 1080, 1350),
+    id: "slide-1",
+    series: { id: "carrusel", name: "Carrusel", order: 1, transition: "fade" as const },
+  };
+  const s2 = {
+    ...blank("Datos", 1080, 1350),
+    id: "slide-2",
+    series: { id: "carrusel", name: "Carrusel", order: 2, transition: "push" as const, autoAdvanceSeconds: 3 },
+    layers: [
+      blank("Datos", 1080, 1350).layers[0],
+      layer("graphic", "Anillo", { style: "progressRing", motion: { dataReveal: true, step: 0 } }),
+    ],
+  };
+  const s3 = {
+    ...blank("Cierre", 1080, 1350),
+    id: "slide-3",
+    series: { id: "carrusel", name: "Carrusel", order: 3 },
+  };
+
+  const plan = planMotionExportTimeline([s1, s2, s3], {
+    format: "webm",
+    fps: 24,
+    transition: "wipe",
+    slideOverrides: { "slide-3": { transition: "fade", autoAdvanceSeconds: 1.5 } },
+  });
+
+  assert.equal(plan.slideCount, 3);
+  // Lámina 1 nunca lleva transición de entrada aunque doc.series.transition sea "fade".
+  assert.equal(plan.slides[0].transition, "none");
+  assert.equal(plan.slides[0].durationMs, 2400);
+  // Lámina 2 respeta su metadato `doc.series.transition` ("push") y `autoAdvanceSeconds` (3 s).
+  assert.equal(plan.slides[1].transition, "push");
+  assert.equal(plan.slides[1].durationMs, 3000);
+  // Lámina 3 respeta el override del diálogo ("fade", 1.5 s) por encima del global ("wipe").
+  assert.equal(plan.slides[2].transition, "fade");
+  assert.equal(plan.slides[2].durationMs, 1500);
+
+  // Los cuadros de transición de la lámina 2 tienen progreso estrictamente en (0, 1) sin duplicar extremos.
+  const slide2Transitions = plan.frames.filter((f) => f.slideIndex === 1 && f.transition);
+  assert.ok(slide2Transitions.length >= 1);
+  assert.equal(slide2Transitions[0].transition?.kind, "push");
+  assert.ok(slide2Transitions[0].transition!.progress > 0 && slide2Transitions[0].transition!.progress < 1);
+  assert.ok(slide2Transitions.at(-1)!.transition!.progress > 0 && slide2Transitions.at(-1)!.transition!.progress < 1);
+
+  // Los topes de cuadros distinguen WebM (1800) de GIF (360) y avisan sugiriendo WebM cuando GIF se excede.
+  assert.equal(maxFramesForMotionFormat("webm"), 1800);
+  assert.equal(maxFramesForMotionFormat("gif"), 360);
+  const longSeries = Array.from({ length: 12 }, (_, idx) => ({
+    ...blank(`Lámina ${idx + 1}`, 1080, 1080),
+    id: `long-${idx + 1}`,
+  }));
+  assert.throws(
+    () => planMotionExportTimeline(longSeries, { format: "gif", fps: 15 }),
+    /360 cuadros para GIF.*WebM/,
+  );
+  // La misma serie de 12 láminas sí entra cómodamente en WebM y sin deriva acumulada en microsegundos.
+  const webmLong = planMotionExportTimeline(longSeries, { format: "webm", fps: 24 });
+  assert.equal(webmLong.slideCount, 12);
+  const lastFrame = webmLong.frames.at(-1)!;
+  assert.equal(lastFrame.timestampUs + lastFrame.durationUs, Math.round((webmLong.frames.length * 1_000_000) / 24));
+
+  // Un `autoAdvanceSeconds` más corto que las entradas de la lámina se extiende para no cortar la gráfica a medias,
+  // un override `null` vuelve al ritmo natural y valores NaN en fps/maxDimension caen al valor seguro por defecto.
+  const slowAnimated = {
+    ...blank("Gráfica larga", 1080, 1350),
+    id: "slow-slide",
+    series: { id: "carrusel", name: "Carrusel", order: 2, autoAdvanceSeconds: 5 },
+    layers: [
+      blank("Gráfica larga", 1080, 1350).layers[0],
+      layer("graphic", "Anillo", { style: "progressRing", motion: { dataReveal: true, step: 8 } }),
+    ],
+  };
+  const extendedPlan = planMotionExportTimeline([s1, slowAnimated], {
+    format: "webm",
+    fps: Number.NaN,
+    maxDimension: Number.NaN,
+    slideOverrides: { "slow-slide": { autoAdvanceSeconds: 0.6 } },
+  });
+  assert.equal(extendedPlan.fps, 30);
+  assert.equal(extendedPlan.height, 1080);
+  // step 8 + dataReveal + 300 ms mínimo de lectura, aunque se pidió 0.6 s.
+  const expectedEntranceEnd = 8 * motionTiming.staggerMs + motionTiming.dataRevealMs;
+  assert.ok(extendedPlan.slides[1].durationMs >= expectedEntranceEnd + 300);
+
+  const manualResetPlan = planMotionExportTimeline([s1, slowAnimated], {
+    format: "webm",
+    fps: 24,
+    slideOverrides: { "slow-slide": { autoAdvanceSeconds: null } },
+  });
+  // Al pasar null en override, ignora `series.autoAdvanceSeconds: 5` y usa la duración natural.
+  assert.equal(manualResetPlan.slides[1].durationMs, expectedEntranceEnd + motionTiming.defaultHoldMs);
 });

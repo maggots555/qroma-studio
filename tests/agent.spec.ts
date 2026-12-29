@@ -9198,6 +9198,136 @@ test("MCP: qroma_medir resume animaciones y qroma_componer exporta .qroma + .png
   }
 });
 
+test("MCP Fase 2: qroma_medir resume serie animada, qroma_componer exporta serie a WebM y qroma_presentar a GIF", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-series-motion-mcp-"));
+  const seriesRecipe = {
+    name: "Carrusel Fase 2",
+    base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+    transition: "push",
+    slides: [
+      {
+        name: "Portada",
+        autoAdvanceSeconds: 1.5,
+        changes: [
+          {
+            op: "add", kind: "badge", name: "Titular",
+            set: {
+              x: 60, y: 240, width: 520, height: 110, color: "#2563eb", ink: "#ffffff",
+              text: "Carrusel en movimiento", fontSize: 34, bold: true,
+              motion: { entrance: "fadeUp", step: 0 },
+            },
+          },
+        ],
+      },
+      {
+        name: "Gráficas Fase 2",
+        autoAdvanceSeconds: 2,
+        changes: [
+          {
+            op: "add", kind: "graphic", name: "Dona",
+            set: {
+              style: "donutChart", x: 50, y: 50, width: 250, height: 250, color: "#38bdf8",
+              design: { chartValues: [60, 25, 15], chartShowValues: true },
+              motion: { dataReveal: true, step: 0 },
+            },
+          },
+          {
+            op: "add", kind: "graphic", name: "Tendencia",
+            set: {
+              style: "sparkline", x: 330, y: 60, width: 260, height: 180, color: "#34d399",
+              design: { chartValues: [12, 28, 22, 45, 52], chartShowArea: true },
+              motion: { dataReveal: true, step: 1 },
+            },
+          },
+          {
+            op: "add", kind: "graphic", name: "Waffle",
+            set: {
+              style: "waffleChart", x: 50, y: 340, width: 230, height: 230, color: "#f59e0b",
+              design: { chartValues: [72, 28] },
+              motion: { dataReveal: true, step: 2 },
+            },
+          },
+          {
+            op: "add", kind: "graphic", name: "Hitos",
+            set: {
+              style: "timeline", x: 310, y: 350, width: 280, height: 220, color: "#a78bfa",
+              design: { chartLabelColor: "#e2e8f0" },
+              motion: { dataReveal: true, step: 3 },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  try {
+    // 1) qroma_medir resume las animaciones a nivel de serie sin alterar las medidas estáticas.
+    const measureRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { serie: seriesRecipe, soloAvisos: true },
+    });
+    expect(measureRes.isError, JSON.stringify(measureRes.content)).not.toBe(true);
+    const measured = toolData(measureRes) as {
+      motion?: { animatedSlides: number; staticSlides: number; totalAnimatedLayers: number; estimatedDurationMs: number };
+    };
+    expect(measured.motion?.animatedSlides).toBe(2);
+    expect(measured.motion?.totalAnimatedLayers).toBe(5);
+    expect((measured.motion?.estimatedDurationMs ?? 0)).toBeGreaterThanOrEqual(3000);
+
+    // 2) qroma_componer genera las 2 láminas + el video WebM completo de la serie con transiciones.
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie: seriesRecipe,
+        directorio: outDir,
+        actualizar: true,
+        animacion: "webm",
+        fps: 24,
+        ladoMaximoAnimacion: 480,
+        transicion: "fade",
+      },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as {
+      count: number;
+      webm: string;
+      motionFrameCount: number;
+      motionWidth: number;
+      motionHeight: number;
+    };
+    expect(composed.count).toBe(2);
+    expect(composed.motionWidth % 2).toBe(0);
+    expect(composed.motionHeight % 2).toBe(0);
+    expect(composed.motionFrameCount).toBeGreaterThanOrEqual(60);
+    const webmBytes = await readFile(composed.webm);
+    expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+
+    // 3) qroma_presentar toma la carpeta de .qroma generados y exporta el GIF animado de la serie.
+    const presentRes = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        directorio: outDir,
+        formato: "gif",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        transicion: "push",
+        avanceAutomatico: 1.5,
+      },
+    });
+    expect(presentRes.isError, JSON.stringify(presentRes.content)).not.toBe(true);
+    const presented = toolData(presentRes) as { count: number; gif: string; motionFrameCount: number };
+    expect(presented.count).toBe(2);
+    expect(presented.motionFrameCount).toBeGreaterThanOrEqual(30);
+    const gifBytes = await readFile(presented.gif);
+    expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+    expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

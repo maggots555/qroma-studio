@@ -1,4 +1,4 @@
-/* Estilos locales para la sección de animación del Inspector. */
+/* Estilos locales para la sección de animación del Inspector, alineados al tema oscuro del editor. */
 .motion-fields {
   display: flex;
   flex-direction: column;
@@ -13,17 +13,17 @@
   width: 100%;
   margin-top: 2px;
   padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line, #e4e4e7);
+  border-radius: 7px;
+  border: 1px solid var(--control-border);
   background: transparent;
-  color: var(--ink-soft, #52525b);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .motion-reset-btn:hover:not(:disabled) {
-  border-color: var(--ink-muted, #a1a1aa);
-  color: var(--ink, #18181b);
-  background: rgba(0, 0, 0, 0.03);
+  border-color: var(--muted);
+  color: #ffffff;
+  background: var(--soft);
 }

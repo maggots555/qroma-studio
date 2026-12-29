@@ -5,6 +5,7 @@ import { contrastInkOnHex } from "./chartExtras";
 import { measureChartTextWidth } from "./chartRefLabel";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { staggeredItemReveal } from "./motionGeometry";
 import {
   groupedBarGeometry,
   isGroupedBarStyle,
@@ -98,11 +99,14 @@ function MultiSeriesLegend({
  * Dibuja las gráficas comparativas multi-serie absolutas `groupedBar` y `multiLine`
  * en Konva, compartiendo cálculo y leyenda con `qroma_medir`, PNG, PDF y PPTX.
  */
-export function MultiSeriesArtwork({ item }: { item: LayerData }) {
+export function MultiSeriesArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
   const fontFamily = canvasFont(item.font);
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(reveal) ? reveal : 1));
 
   if (isGroupedBarStyle(item.style)) {
     const geo = groupedBarGeometry(item);
+    const totalBars = geo.groups.reduce((sum, grp) => sum + grp.bars.length, 0);
+    let runningIndex = 0;
     return (
       <Group listening={false}>
         {geo.gridYs.map((gy, idx) => (
@@ -137,32 +141,44 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
         />
         {geo.groups.map((grp) => (
           <Group key={`gb-grp-${grp.index}`}>
-            {grp.bars.map((bar) => (
-              <Group key={`gb-bar-${grp.index}-${bar.seriesIndex}`}>
-                <Rect
-                  x={bar.x}
-                  y={bar.y}
-                  width={bar.width}
-                  height={bar.height}
-                  fill={bar.color}
-                  cornerRadius={[bar.radius, bar.radius, 0, 0]}
-                />
-                {geo.showValues && bar.valueText && (
-                  <Text
-                    x={bar.x - 10}
-                    y={Math.max(0, bar.y - geo.valueFontSize * 1.28 - 2)}
-                    width={bar.width + 20}
-                    text={bar.valueText}
-                    fontFamily={fontFamily}
-                    fontSize={geo.valueFontSize}
-                    fontStyle="bold"
-                    fill={geo.textColor}
-                    align="center"
-                    wrap="none"
-                  />
-                )}
-              </Group>
-            ))}
+            {grp.bars.map((bar) => {
+              const barOrder = runningIndex;
+              runningIndex += 1;
+              const factor = staggeredItemReveal(safeReveal, barOrder, totalBars);
+              const barHeight = bar.height * factor;
+              const barY = geo.baselineY - barHeight;
+              const barRadius = Math.min(bar.radius, barHeight / 2);
+              const valueOpacity = safeReveal >= 1 ? 1 : Math.max(0, Math.min(1, (factor - 0.45) / 0.55));
+              return (
+                <Group key={`gb-bar-${grp.index}-${bar.seriesIndex}`}>
+                  {barHeight > 0.1 && (
+                    <Rect
+                      x={bar.x}
+                      y={barY}
+                      width={bar.width}
+                      height={barHeight}
+                      fill={bar.color}
+                      cornerRadius={[barRadius, barRadius, 0, 0]}
+                    />
+                  )}
+                  {geo.showValues && bar.valueText && valueOpacity > 0.01 && (
+                    <Text
+                      x={bar.x - 10}
+                      y={Math.max(0, bar.y - geo.valueFontSize * 1.28 - 2)}
+                      width={bar.width + 20}
+                      text={bar.valueText}
+                      fontFamily={fontFamily}
+                      fontSize={geo.valueFontSize}
+                      fontStyle="bold"
+                      fill={geo.textColor}
+                      opacity={valueOpacity}
+                      align="center"
+                      wrap="none"
+                    />
+                  )}
+                </Group>
+              );
+            })}
             {geo.hasLabels && grp.label && (
               <Text
                 x={grp.centerX - grp.slotW / 2}
@@ -188,6 +204,14 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
   }
 
   const geo = multiLineGeometry(item);
+  // Barrido horizontal izquierdo → derecho sincronizado para todas las series y sus nodos.
+  const clipRight = geo.plotX + geo.plotW * safeReveal + geo.strokeWidth;
+  const lineDotAlpha = (ptX: number) => {
+    if (safeReveal >= 1) return 1;
+    const progress = geo.plotW > 0 ? (ptX - geo.plotX) / geo.plotW : 0;
+    return Math.max(0, Math.min(1, (safeReveal - progress + 0.06) / 0.14));
+  };
+  const calloutAlpha = safeReveal >= 1 ? 1 : Math.max(0, Math.min(1, (safeReveal - 0.65) / 0.35));
   return (
     <Group listening={false}>
       {geo.gridYs.map((gy, idx) => (
@@ -236,26 +260,47 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
           />
         </Group>
       )}
-      {geo.lines.map((line) => (
-        <Group key={`ml-line-${line.index}`}>
-          <Path
-            data={line.path}
-            stroke={line.color}
-            strokeWidth={geo.strokeWidth}
-            lineCap="round"
-            lineJoin="round"
-          />
-          {geo.showDots && line.points.map((pt) => (
-            <Circle
-              key={`ml-dot-${line.index}-${pt.index}`}
-              x={pt.x}
-              y={pt.y}
-              radius={geo.dotRadius}
-              fill={line.color}
-              stroke="#ffffff"
-              strokeWidth={1.5}
+      {safeReveal > 0.001 && (
+        <Group
+          {...(safeReveal < 1 && {
+            clipFunc: (ctx) => {
+              // Margen generoso fuera de la frontera derecha para no recortar trazos gruesos junto a los bordes.
+              ctx.beginPath();
+              ctx.rect(-48, -48, Math.max(0, clipRight + 48), item.height + 96);
+            },
+          })}
+        >
+          {geo.lines.map((line) => (
+            <Path
+              key={`ml-line-${line.index}`}
+              data={line.path}
+              stroke={line.color}
+              strokeWidth={geo.strokeWidth}
+              lineCap="round"
+              lineJoin="round"
             />
           ))}
+        </Group>
+      )}
+      {geo.showDots && geo.lines.map((line) => (
+        <Group key={`ml-dots-${line.index}`}>
+          {line.points.map((pt) => {
+            const alpha = lineDotAlpha(pt.x);
+            if (alpha <= 0.01) return null;
+            const dotScale = safeReveal >= 1 ? 1 : 0.4 + 0.6 * alpha;
+            return (
+              <Circle
+                key={`ml-dot-${line.index}-${pt.index}`}
+                x={pt.x}
+                y={pt.y}
+                radius={geo.dotRadius * dotScale}
+                fill={line.color}
+                stroke="#ffffff"
+                strokeWidth={1.5}
+                opacity={alpha}
+              />
+            );
+          })}
         </Group>
       ))}
       {geo.xLabels.map((lbl) => (
@@ -277,24 +322,26 @@ export function MultiSeriesArtwork({ item }: { item: LayerData }) {
       {geo.refLine && (
         <MultiSeriesRefLine plotX={geo.plotX} plotW={geo.plotW} refLine={geo.refLine} fontFamily={fontFamily} />
       )}
-      {item.design?.chartCallouts?.length ? (
-        <ChartCalloutsArtwork
-          fontFamily={fontFamily}
-          callouts={layoutChartCallouts(
-            item.design.chartCallouts
-              .map((callout) => {
-                const line = geo.lines[callout.seriesIndex ?? 0];
-                const pt = line?.points[callout.index];
-                if (!line || !pt) return null;
-                return { callout, x: pt.x, y: pt.y, defaultColor: line.color };
-              })
-              .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
-            item.width,
-            item.height,
-            Math.max(11, Math.min(16, Math.round(item.height * 0.042))),
-            (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
-          )}
-        />
+      {item.design?.chartCallouts?.length && calloutAlpha > 0.01 ? (
+        <Group opacity={calloutAlpha}>
+          <ChartCalloutsArtwork
+            fontFamily={fontFamily}
+            callouts={layoutChartCallouts(
+              item.design.chartCallouts
+                .map((callout) => {
+                  const line = geo.lines[callout.seriesIndex ?? 0];
+                  const pt = line?.points[callout.index];
+                  if (!line || !pt) return null;
+                  return { callout, x: pt.x, y: pt.y, defaultColor: line.color };
+                })
+                .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+              item.width,
+              item.height,
+              Math.max(11, Math.min(16, Math.round(item.height * 0.042))),
+              (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+            )}
+          />
+        </Group>
       ) : null}
       <MultiSeriesLegend items={geo.legendItems} fontFamily={fontFamily} color={geo.legendTextColor} />
     </Group>

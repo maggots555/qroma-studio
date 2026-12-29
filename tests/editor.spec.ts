@@ -6777,6 +6777,102 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
   expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
 });
 
+test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas dataReveal en el navegador", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const slide1 = {
+    ...blank("Portada F2", 640, 640),
+    id: "serie-f2-1",
+    series: { id: "serie-f2", name: "Serie Animada F2", order: 1 },
+    layers: [
+      { ...blank("Portada F2", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Titular", {
+        x: 60, y: 240, width: 520, height: 120, ink: "#ffffff",
+        text: "Resumen trimestral", fontSize: 44, bold: true, align: "center",
+      }),
+    ],
+  };
+  const slide2 = {
+    ...blank("Datos F2", 640, 640),
+    id: "serie-f2-2",
+    series: { id: "serie-f2", name: "Serie Animada F2", order: 2, transition: "push" as const },
+    layers: [
+      { ...blank("Datos F2", 640, 640).layers[0], color: "#0f172a" },
+      layer("graphic", "Dona", {
+        style: "donutChart", x: 60, y: 60, width: 260, height: 260, color: "#38bdf8",
+        design: { chartValues: [55, 30, 15], chartShowValues: true, chartCenterText: "100%" },
+        motion: { dataReveal: true, step: 0 },
+      }),
+      layer("graphic", "Estrellas", {
+        style: "ratingStars", x: 350, y: 150, width: 230, height: 52, color: "#fbbf24",
+        design: { segments: 5, progress: 90 },
+        motion: { dataReveal: true, step: 1 },
+      }),
+      layer("graphic", "Hitos", {
+        style: "timeline", x: 60, y: 360, width: 520, height: 220, color: "#34d399",
+        design: { chartLabelColor: "#e2e8f0" },
+        motion: { dataReveal: true, step: 2 },
+      }),
+    ],
+  };
+
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const doc of docs) tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [slide1, slide2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  // Abre la serie desde la lámina 1 (estática) para verificar que `WebM / GIF` se habilita para toda la serie.
+  await page.getByRole("button", { name: "Vista previa de Portada F2" }).click();
+  await page.getByRole("dialog", { name: "Portada F2" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const seriesDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await expect(seriesDialog).toBeVisible();
+  await expect(seriesDialog.getByRole("button", { name: "Toda la serie (2)" })).toHaveAttribute("aria-pressed", "true");
+  await seriesDialog.getByLabel("Transición entre láminas del video").selectOption("push");
+  await seriesDialog.getByLabel("Pausa por lámina en segundos").fill("1.5");
+
+  // 1) Exporta la serie completa a WebM (verificando firma EBML).
+  await seriesDialog.getByRole("button", { name: "WebM", exact: true }).click();
+  await seriesDialog.getByRole("button", { name: "24 fps", exact: true }).click();
+  await seriesDialog.getByRole("button", { name: "720 px", exact: true }).click();
+  const [webmDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    seriesDialog.getByRole("button", { name: "Descargar WebM" }).click(),
+  ]);
+  expect(webmDownload.suggestedFilename()).toBe("Serie Animada F2.webm");
+  const webmBytes = await readFile((await webmDownload.path())!);
+  expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+
+  // 2) Reabre y exporta la misma serie a GIF (verificando cabecera GIF89a + trailer 0x3B).
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const gifDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await gifDialog.getByRole("button", { name: "GIF", exact: true }).click();
+  await gifDialog.getByRole("button", { name: "12 fps", exact: true }).click();
+  await gifDialog.getByRole("button", { name: "480 px", exact: true }).click();
+  const [gifDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    gifDialog.getByRole("button", { name: "Descargar GIF" }).click(),
+  ]);
+  expect(gifDownload.suggestedFilename()).toBe("Serie Animada F2.gif");
+  const gifBytes = await readFile((await gifDownload.path())!);
+  expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+});
+
 
 
 

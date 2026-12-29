@@ -8,6 +8,8 @@ import { renderMotionBase64 } from "./exportMotionBrowser";
 import { extractDocumentPdfLinks } from "./pdfLinks";
 import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes";
 export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
+export { renderArchiveSeriesMotion } from "./seriesMotionPack";
+import { summarizeSeriesMotion } from "./motionWarnings";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -475,6 +477,7 @@ export async function measureSeries(
     });
   }
   const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
+  const motion = summarizeSeriesMotion(composedDocs.map(({ doc, item }) => ({ layers: doc.layers, series: item.series ?? doc.series })));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1
@@ -490,6 +493,7 @@ export async function measureSeries(
     totalInfo,
     ...(sharedWarnings.length ? { sharedWarnings } : {}),
     ...(speakingTime.words > 0 ? { speakingTime } : {}),
+    ...(motion ? { motion } : {}),
     slides,
     ...(preview ? { preview } : {}),
   };

@@ -57,13 +57,15 @@ export function progressFromRatingValue(stars: number, segments: number): number
  */
 export function ratingStarsGeometry(
   item: Pick<LayerData, "width" | "height" | "ink" | "design">,
+  reveal = 1,
 ) {
   const w = Math.max(1, item.width);
   const h = Math.max(1, item.height);
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(reveal) ? reveal : 1));
   const rawSegments = Math.round(item.design?.segments ?? defaultRatingSegments);
   const segments = Math.max(progressBarLimits.segments.min, Math.min(progressBarLimits.segments.max, rawSegments));
   const rawProgress = item.design?.progress ?? defaultRatingProgress;
-  const progress = Math.max(progressBarLimits.progress.min, Math.min(progressBarLimits.progress.max, rawProgress));
+  const progress = Math.max(progressBarLimits.progress.min, Math.min(progressBarLimits.progress.max, rawProgress)) * safeReveal;
 
   // Calcula el tamaño máximo de cada estrella manteniendo separación limpia del 16 % entre estrellas vecinas.
   const gapRatio = 0.16;

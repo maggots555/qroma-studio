@@ -11,8 +11,8 @@ import { shapeShadowProps } from "./shapeShadow";
  * Soporta estrellas vacías (`design.trackColor`), llenas (`color` o degradado), medias estrellas
  * exactas mediante recorte horizontal (`clipWidth`), sombra corta y borde sólido/degradado/discontinuo.
  */
-export function RatingStarsArtwork({ item }: { item: LayerData }) {
-  const geo = ratingStarsGeometry(item);
+export function RatingStarsArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
+  const geo = ratingStarsGeometry(item, reveal);
   const shadow = shapeShadowProps(
     item.shapeShadow ?? 0,
     item.width,

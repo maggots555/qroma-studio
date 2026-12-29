@@ -1,3 +1,4 @@
+import { resolveSlideDurationMs } from "./exportMotion";
 import {
   acceptsLayerMotion,
   isActiveMotion,
@@ -68,4 +69,39 @@ export function measuredDocumentMotion(
   const summary = summarizeDocumentMotion(doc);
   if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0) return undefined;
   return summary;
+}
+
+/** Resumen compacto de animaciones a nivel de serie completa para `qroma_medir`. */
+export type SeriesMotionSummary = {
+  animatedSlides: number;
+  staticSlides: number;
+  totalAnimatedLayers: number;
+  estimatedDurationMs: number;
+};
+
+/**
+ * Agrega el estado de animaciones de todas las láminas medidas de una serie.
+ * Devuelve `undefined` si ninguna lámina tiene capas animadas, evitando ruido en series estáticas.
+ */
+export function summarizeSeriesMotion(
+  docs: readonly Pick<TemplateDocument, "layers" | "series">[],
+): SeriesMotionSummary | undefined {
+  let animatedSlides = 0;
+  let staticSlides = 0;
+  let totalAnimatedLayers = 0;
+  let estimatedDurationMs = 0;
+
+  for (const doc of docs) {
+    const summary = summarizeDocumentMotion(doc);
+    if (summary.animatedLayers > 0) {
+      animatedSlides += 1;
+      totalAnimatedLayers += summary.animatedLayers;
+    } else {
+      staticSlides += 1;
+    }
+    estimatedDurationMs += resolveSlideDurationMs(summary, doc.series?.autoAdvanceSeconds);
+  }
+
+  if (animatedSlides === 0) return undefined;
+  return { animatedSlides, staticSlides, totalAnimatedLayers, estimatedDurationMs };
 }

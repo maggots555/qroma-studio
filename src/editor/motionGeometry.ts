@@ -66,19 +66,20 @@ export function slicePolylineByFraction(
 
 /**
  * Calcula el progreso individual (`0..1`) del elemento `index` dentro de una serie de `total`
- * elementos (barras, etapas de embudo o filas de mancuerna) a partir del progreso global `reveal`.
+ * elementos (barras, etapas de embudo, celdas de matriz o filas) a partir del progreso global `reveal`.
  *
- * Reserva 35 % del recorrido para escalonar los inicios en cascada y 65 % para el crecimiento
- * propio de cada elemento, garantizando que en `reveal = 1` todos los elementos valgan exactamente 1.
+ * `staggerSpan` (defecto `0.35`) indica qué fracción del recorrido reparte los inicios en cascada
+ * y el resto (`1 - staggerSpan`) se dedica al crecimiento de cada elemento, garantizando que en
+ * `reveal = 1` todos los elementos valgan exactamente 1.
  */
-export function staggeredItemReveal(reveal: number, index: number, total: number): number {
+export function staggeredItemReveal(reveal: number, index: number, total: number, staggerSpan = 0.35): number {
   const r = clamp01(reveal);
   if (r <= 0) return 0;
   if (r >= 1 || total <= 1) return r;
   const safeIndex = Math.max(0, Math.min(total - 1, index));
-  const staggerSpan = 0.35;
-  const itemSpan = 1 - staggerSpan;
-  const start = (safeIndex / (total - 1)) * staggerSpan;
+  const safeSpan = Math.max(0.05, Math.min(0.9, Number.isFinite(staggerSpan) ? staggerSpan : 0.35));
+  const itemSpan = 1 - safeSpan;
+  const start = (safeIndex / (total - 1)) * safeSpan;
   return clamp01((r - start) / itemSpan);
 }
 

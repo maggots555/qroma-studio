@@ -9,7 +9,7 @@ import { ExportDeckDialog } from "./ExportDeckDialog";
 import { planDeckExportSlides } from "./exportDeck";
 import { ExportImageControls } from "./ExportImageControls";
 import { ExportMotionDialog } from "./ExportMotionDialog";
-import { documentHasMotion } from "./layerMotion";
+import { planMotionExportSlides } from "./exportMotion";
 import { GraphicGallery } from "./GraphicGallery";
 import type { GalleryStyle } from "./graphicGalleryOptions";
 import type { LayerData, TemplateDocument } from "./model";
@@ -45,7 +45,7 @@ export function EditorDialogs({
   const [deckOpen, setDeckOpen] = useState(false);
   const [motionOpen, setMotionOpen] = useState(false);
   const piece = doc.type === "piece";
-  const hasMotion = documentHasMotion(doc);
+  const motionPlan = dialog === "preview" ? planMotionExportSlides(doc, catalog) : null;
   const deckPlan = deckOpen && dialog === "preview" ? planDeckExportSlides(doc, catalog) : null;
   return (
     <>
@@ -69,7 +69,15 @@ export function EditorDialogs({
         />
       )}
       {dialog === "preview" && (
-        <Dialog title="Vista previa" onClose={onClose} wide>
+        <Dialog
+          title="Vista previa"
+          onClose={() => {
+            setDeckOpen(false);
+            setMotionOpen(false);
+            onClose();
+          }}
+          wide
+        >
           <PreviewArtwork doc={doc} fontsReady={fontsReady} />
           {error && <p role="alert">{error}</p>}
           <div className="dialog-actions">
@@ -83,7 +91,7 @@ export function EditorDialogs({
               primary={piece}
               onExportPng={piece ? onExport : undefined}
               onExportDeck={() => setDeckOpen(true)}
-              onExportMotion={hasMotion ? () => setMotionOpen(true) : undefined}
+              onExportMotion={motionPlan?.canExport ? () => setMotionOpen(true) : undefined}
             />
             {!piece && (
               <button className="primary" onClick={onCreatePiece}>
@@ -101,9 +109,11 @@ export function EditorDialogs({
           onClose={() => setDeckOpen(false)}
         />
       )}
-      {motionOpen && dialog === "preview" && hasMotion && (
+      {motionOpen && dialog === "preview" && motionPlan?.canExport && (
         <ExportMotionDialog
           doc={doc}
+          slides={motionPlan.slides}
+          title={motionPlan.title}
           onClose={() => setMotionOpen(false)}
         />
       )}

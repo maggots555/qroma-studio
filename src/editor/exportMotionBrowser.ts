@@ -1,3 +1,4 @@
+import type { PptxTransition } from "./deckSourcePlan";
 import {
   motionExportFileName,
   motionExportFormatMeta,
@@ -8,8 +9,10 @@ import {
 } from "./exportMotion";
 import { buildGif, type GifFrameInput } from "./gifEncoder";
 import type { TemplateDocument } from "./model";
+import { compositeSlideTransition } from "./motionTransitions";
 import { surface } from "./photoRender";
 import { withAnimatedScene } from "./sceneMotion";
+import type { SlidePptxTimingOverride } from "./slidePptxTiming";
 import { download } from "./storage";
 import { buildWebm, type WebmEncodedChunk, type WebmVideoCodec } from "./webmMuxer";
 
@@ -32,6 +35,12 @@ export type MotionExportOptions = {
   title?: string;
   fps?: number;
   maxDimension?: number;
+  /** Transición por defecto entre láminas de una serie cuando la lámina no fija una propia. */
+  transition?: PptxTransition;
+  /** Pausa opcional en segundos por lámina cuando la lámina no fija `autoAdvanceSeconds` propio. */
+  autoAdvanceSeconds?: number;
+  /** Sobrescrituras por id de documento elegidas en el diálogo del navegador. */
+  slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
 };
@@ -99,6 +108,7 @@ function drawScaledFrame(
   targetW: number,
   targetH: number,
 ): void {
+  targetCtx.globalAlpha = 1;
   targetCtx.fillStyle = "#ffffff";
   targetCtx.fillRect(0, 0, targetW, targetH);
   const scale = Math.min(targetW / source.width, targetH / source.height);
@@ -113,7 +123,8 @@ function drawScaledFrame(
 
 /**
  * Recorre los cuadros planificados de uno o varios documentos montando Konva una sola vez por lámina.
- * Entrega cada cuadro ya escalado al consumidor (`VideoEncoder` o `buildGif`).
+ * Cuando la línea de tiempo incluye transiciones entre láminas (`fade`, `push`, `wipe`), guarda solo
+ * una instantánea 2D del último cuadro saliente y la mezcla con la lámina entrante sin montar dos Stage.
  */
 async function renderPlannedFrames(
   docs: readonly TemplateDocument[],
@@ -127,6 +138,14 @@ async function renderPlannedFrames(
   const ctx = scaled.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw Error("No se pudo inicializar el lienzo 2D para exportar la animación.");
 
+  // Solo reserva lienzos auxiliares cuando la serie realmente usa alguna transición entre láminas.
+  const hasTransitions = docs.length > 1 && frames.some((frame) => frame.transition !== undefined);
+  const prevEndCanvas = hasTransitions ? surface(targetW, targetH) : null;
+  const prevEndCtx = prevEndCanvas ? prevEndCanvas.getContext("2d") : null;
+  const incomingCanvas = hasTransitions ? surface(targetW, targetH) : null;
+  const incomingCtx = incomingCanvas ? incomingCanvas.getContext("2d") : null;
+  let hasPrevSnapshot = false;
+
   // Agrupa los cuadros por índice de lámina para montar Konva una sola vez por documento.
   let cursor = 0;
   while (cursor < frames.length) {
@@ -139,21 +158,39 @@ async function renderPlannedFrames(
 
     const doc = docs[slideIndex];
     const renderScale = Math.min(1, Math.min(targetW / doc.width, targetH / doc.height));
+    const stageLabel = docs.length > 1
+      ? `Lámina ${slideIndex + 1} de ${docs.length} · Capturando cuadros`
+      : "Capturando cuadros";
     await withAnimatedScene(
       doc,
       async ({ renderAt }) => {
+        let lastFrameWasTransition = false;
         for (const frame of batch) {
           if (options.signal?.aborted) {
             throw Error("Exportación cancelada.");
           }
           const rawCanvas = renderAt(frame.slideTimeMs);
-          drawScaledFrame(rawCanvas, ctx, targetW, targetH);
+          if (frame.transition && hasPrevSnapshot && prevEndCanvas && incomingCanvas && incomingCtx) {
+            drawScaledFrame(rawCanvas, incomingCtx, targetW, targetH);
+            compositeSlideTransition(ctx, prevEndCanvas, incomingCanvas, frame.transition, targetW, targetH);
+            lastFrameWasTransition = true;
+          } else {
+            drawScaledFrame(rawCanvas, ctx, targetW, targetH);
+            lastFrameWasTransition = false;
+          }
           await onFrame(frame, scaled, ctx);
-          options.onProgress?.(frame.frameIndex + 1, frames.length, "Capturando cuadros");
+          options.onProgress?.(frame.frameIndex + 1, frames.length, stageLabel);
           // Cede cada 3 cuadros para que la interfaz muestre progreso fluido sin frenar la captura.
           if ((frame.frameIndex + 1) % 3 === 0) {
             await yieldFrame();
           }
+        }
+        // Conserva la instantánea final de esta lámina para mezclar la transición de entrada de la siguiente.
+        if (hasTransitions && slideIndex < docs.length - 1 && prevEndCtx) {
+          const sourceSnapshot = lastFrameWasTransition && incomingCanvas ? incomingCanvas : scaled;
+          prevEndCtx.globalAlpha = 1;
+          prevEndCtx.drawImage(sourceSnapshot, 0, 0, targetW, targetH);
+          hasPrevSnapshot = true;
         }
       },
       { scale: renderScale, initialTimeMs: batch[0]?.slideTimeMs },
@@ -173,6 +210,9 @@ export async function renderMotionExport(
     format: options.format,
     fps: options.fps,
     maxDimension: options.maxDimension,
+    transition: options.transition,
+    autoAdvanceSeconds: options.autoAdvanceSeconds,
+    slideOverrides: options.slideOverrides,
   });
   const baseName = options.title ?? docs[0].series?.name ?? docs[0].name;
   const fileName = motionExportFileName(baseName, options.format);
@@ -287,21 +327,65 @@ export async function renderMotionExport(
   };
 }
 
-/** Genera y descarga el archivo animado WebM o GIF del documento abierto directo en el navegador. */
+/** Genera y descarga el archivo animado WebM o GIF de una lámina o serie directo en el navegador. */
 export async function downloadMotionExport(
-  doc: TemplateDocument,
+  docOrDocs: TemplateDocument | readonly TemplateDocument[],
   options: MotionExportOptions,
 ): Promise<MotionExportResult> {
-  const result = await renderMotionExport([doc], options);
+  const docs = Array.isArray(docOrDocs) ? docOrDocs : [docOrDocs];
+  const result = await renderMotionExport(docs, options);
   download(result.fileName, result.blob);
   return result;
 }
 
+/** Convierte un Blob binario a base64 dentro del navegador para entregarlo al CLI/MCP. */
+function motionBlobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(Error("No se pudieron leer los bytes de la animación exportada."));
+        return;
+      }
+      const commaIndex = reader.result.indexOf(",");
+      resolve(commaIndex >= 0 ? reader.result.slice(commaIndex + 1) : reader.result);
+    };
+    reader.onerror = () => reject(Error("No se pudo convertir la animación exportada a base64."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
- * Renderiza la animación del documento dentro de Chromium y devuelve sus bytes en base64
+ * Renderiza la animación de una o varias láminas dentro de Chromium y devuelve sus bytes en base64
  * junto con duración, cuadros y dimensiones para que CLI y MCP escriban el mismo archivo
  * que descarga la persona en el navegador.
  */
+export async function renderSeriesMotionBase64(
+  docs: readonly TemplateDocument[],
+  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds">,
+): Promise<{
+  motionFileName: string;
+  motionBase64: string;
+  motionExtension: MotionExportFormat;
+  motionDurationMs: number;
+  motionFrameCount: number;
+  motionWidth: number;
+  motionHeight: number;
+}> {
+  const result = await renderMotionExport(docs, options);
+  const motionBase64 = await motionBlobToBase64(result.blob);
+  return {
+    motionFileName: result.fileName,
+    motionBase64,
+    motionExtension: result.format,
+    motionDurationMs: result.durationMs,
+    motionFrameCount: result.frameCount,
+    motionWidth: result.width,
+    motionHeight: result.height,
+  };
+}
+
+/** Atajo para renderizar a base64 una sola lámina animada dentro de Chromium. */
 export async function renderMotionBase64(
   doc: TemplateDocument,
   options: Pick<MotionExportOptions, "format" | "fps" | "maxDimension">,
@@ -313,26 +397,6 @@ export async function renderMotionBase64(
   motionWidth: number;
   motionHeight: number;
 }> {
-  const result = await renderMotionExport([doc], options);
-  const motionBase64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(Error("No se pudieron leer los bytes de la animación exportada."));
-        return;
-      }
-      const commaIndex = reader.result.indexOf(",");
-      resolve(commaIndex >= 0 ? reader.result.slice(commaIndex + 1) : reader.result);
-    };
-    reader.onerror = () => reject(Error("No se pudo convertir la animación exportada a base64."));
-    reader.readAsDataURL(result.blob);
-  });
-  return {
-    motionBase64,
-    motionExtension: result.format,
-    motionDurationMs: result.durationMs,
-    motionFrameCount: result.frameCount,
-    motionWidth: result.width,
-    motionHeight: result.height,
-  };
+  const { motionFileName: _fileName, ...rest } = await renderSeriesMotionBase64([doc], options);
+  return rest;
 }

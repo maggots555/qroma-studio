@@ -16,7 +16,8 @@ import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 import { planMotionPlayback, playbackSceneTimeMs } from "../../src/editor/motionPlaybackPlan";
-import { planMotionExportTimeline } from "../../src/editor/exportMotion";
+import { planMotionExportSlides, planMotionExportTimeline } from "../../src/editor/exportMotion";
+import { motionTiming } from "../../src/editor/layerMotion";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
   assert.equal(planStartup({
@@ -327,7 +328,33 @@ test("planMotionExportTimeline rechaza documentos sin animación y acota FPS par
   const gifPlan = planMotionExportTimeline([animated], { format: "gif", fps: 15, maxDimension: 640 });
   assert.equal(gifPlan.format, "gif");
   assert.equal(gifPlan.height, 640);
-  assert.equal(gifPlan.frames.length, Math.round((2800 / 1000) * 15));
+  assert.equal(gifPlan.frames.length, Math.round((motionTiming.idleCycleMs / 1000) * 15));
   // En bucle `idle` puro, el último cuadro queda un paso antes de cerrar el ciclo para evitar cuadro duplicado.
-  assert.ok(gifPlan.frames.at(-1)!.slideTimeMs < 2800);
+  assert.ok(gifPlan.frames.at(-1)!.slideTimeMs < motionTiming.idleCycleMs);
+});
+
+test("planMotionExportSlides habilita WebM/GIF en láminas animadas o en cualquier serie de 2+ láminas", () => {
+  const standaloneStatic = blank("Suelto", 1080, 1080);
+  assert.equal(planMotionExportSlides(standaloneStatic, [standaloneStatic]).canExport, false);
+
+  const standaloneAnimated = {
+    ...standaloneStatic,
+    layers: [
+      standaloneStatic.layers[0],
+      layer("text", "Título", { text: "Hola", motion: { entrance: "fadeUp", step: 0 } }),
+    ],
+  };
+  const animatedPlan = planMotionExportSlides(standaloneAnimated, [standaloneAnimated]);
+  assert.equal(animatedPlan.canExport, true);
+  assert.equal(animatedPlan.isSeries, false);
+  assert.equal(animatedPlan.currentHasMotion, true);
+
+  // En una serie de 2+ láminas, aunque sean estáticas, habilita exportación de serie con transiciones.
+  const slideA = { ...blank("L1", 1080, 1350), id: "a", series: { id: "s", name: "Guía", order: 1 } };
+  const slideB = { ...blank("L2", 1080, 1350), id: "b", series: { id: "s", name: "Guía", order: 2 } };
+  const seriesPlan = planMotionExportSlides(slideA, [slideB, slideA]);
+  assert.equal(seriesPlan.canExport, true);
+  assert.equal(seriesPlan.isSeries, true);
+  assert.equal(seriesPlan.title, "Guía");
+  assert.deepEqual(seriesPlan.slides.map((d) => d.id), ["a", "b"]);
 });

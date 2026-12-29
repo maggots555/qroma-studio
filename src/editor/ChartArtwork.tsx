@@ -219,34 +219,58 @@ export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: n
 
   if (isDonutChartStyle(style)) {
     const geo = donutChartGeometry(item);
+    const safeReveal = Math.max(0, Math.min(1, Number.isFinite(reveal) ? reveal : 1));
     const outsideFontSize = geo.hasLabels ? geo.labelFontSize : geo.valueFontSize;
+    // Radio de recorte angular generoso para no cortar sectores destacados desplazados ni sombras.
+    const sweepClipRadius = Math.hypot(w, h);
+    /** Opacidad suave de la etiqueta de un sector conforme el barrido radial cruza su ángulo medio. */
+    const sliceLabelOpacity = (midAngle: number) => {
+      if (safeReveal >= 1) return 1;
+      const midProgress = Math.max(0, Math.min(1, (midAngle - geo.startAngleRad) / (Math.PI * 2)));
+      return Math.max(0, Math.min(1, (safeReveal - (midProgress - 0.05)) / 0.18));
+    };
+    const centerAlpha = safeReveal >= 1 ? 1 : Math.max(0, Math.min(1, safeReveal * 1.4));
     return (
       <Group>
         {/* Pista anular sutil visible en separaciones y cuando todos los valores son 0. */}
         {geo.trackPath && (
           <Path data={geo.trackPath} fill={geo.trackColor} opacity={0.14} />
         )}
-        {/* Sectores proporcionales con color por dato y desplazamiento radial opcional en el dato destacado. */}
-        {geo.slices.map((slice) => (
-          <Path
-            key={`slice-${slice.index}`}
-            data={slice.path}
-            x={slice.offsetX}
-            y={slice.offsetY}
-            fill={slice.color}
-            {...(geo.strokeWidth > 0 && {
-              ...borderStrokePaintProps(item, w, h, geo.stroke),
-              strokeWidth: geo.strokeWidth,
-              lineJoin: "round" as const,
-              ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
+        {/* Sectores proporcionales: en `dataReveal` se descubren con barrido angular nativo `ctx.arc`. */}
+        {safeReveal > 0.001 && (
+          <Group
+            {...(safeReveal < 1 && {
+              clipFunc: (ctx) => {
+                ctx.beginPath();
+                ctx.moveTo(geo.cx, geo.cy);
+                ctx.arc(geo.cx, geo.cy, sweepClipRadius, geo.startAngleRad, geo.startAngleRad + Math.PI * 2 * safeReveal, false);
+                ctx.closePath();
+              },
             })}
-            {...shadow}
-          />
-        ))}
+          >
+            {geo.slices.map((slice) => (
+              <Path
+                key={`slice-${slice.index}`}
+                data={slice.path}
+                x={slice.offsetX}
+                y={slice.offsetY}
+                fill={slice.color}
+                {...(geo.strokeWidth > 0 && {
+                  ...borderStrokePaintProps(item, w, h, geo.stroke),
+                  strokeWidth: geo.strokeWidth,
+                  lineJoin: "round" as const,
+                  ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
+                })}
+                {...shadow}
+              />
+            ))}
+          </Group>
+        )}
         {/* Porcentajes centrados sobre el arco cuando caben dentro del anillo. */}
         {geo.slices.map((slice) => {
           const insideWidth = Math.max(72, geo.valueFontSize * (geo.decimals > 0 ? 5.2 : 4.5));
-          return slice.insideText ? (
+          const alpha = sliceLabelOpacity(slice.midAngle);
+          return slice.insideText && alpha > 0.01 ? (
             <Text
               key={`donut-in-${slice.index}`}
               x={slice.insideX - insideWidth / 2}
@@ -257,6 +281,7 @@ export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: n
               fontSize={geo.valueFontSize}
               fontStyle="bold"
               fill={slice.insideColor}
+              opacity={alpha}
               align="center"
               wrap="none"
               listening={false}
@@ -264,8 +289,9 @@ export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: n
           ) : null;
         })}
         {/* Etiquetas radiales externas (permiten envolver en 2 líneas si etiqueta + porcentaje es larga). */}
-        {geo.slices.map((slice) => (
-          slice.outsideText ? (
+        {geo.slices.map((slice) => {
+          const alpha = sliceLabelOpacity(slice.midAngle);
+          return slice.outsideText && alpha > 0.01 ? (
             <Text
               key={`donut-out-${slice.index}`}
               x={slice.outsideX}
@@ -277,15 +303,16 @@ export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: n
               lineHeight={1.15}
               fontStyle={geo.hasLabels ? "normal" : "bold"}
               fill={geo.textColor}
+              opacity={alpha}
               align={slice.outsideAlign}
               wrap="word"
               listening={false}
             />
-          ) : null
-        ))}
+          ) : null;
+        })}
         {/* Dato central nativo dentro del agujero de la dona (`chartCenterText` / `chartCenterSubtext`). */}
-        {geo.centerText && (
-          <Group listening={false}>
+        {geo.centerText && centerAlpha > 0.01 && (
+          <Group listening={false} opacity={centerAlpha}>
             {geo.centerText.text && (
               <Text
                 x={geo.centerText.x}
@@ -352,5 +379,5 @@ export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: n
   }
 
   // `sparkline`: delega en su componente hermano para mantener `ChartArtwork.tsx` bajo el tope de 500 líneas.
-  return <SparklineArtwork item={item} shadow={shadow} />;
+  return <SparklineArtwork item={item} shadow={shadow} reveal={reveal} />;
 }

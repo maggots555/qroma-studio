@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { rename, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import {
   deckOrderModes,
   orderDeckSourceEntries,
@@ -13,53 +13,14 @@ import {
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
+import { exportMotionFromQromaFiles } from "./qroma-motion-series.mjs";
 import {
   freshOutputDirectory,
   resolveExistingDirectory,
   withRenderer,
   writeSeriesComposition,
 } from "./qroma-render.mjs";
-
-/**
- * Comprueba que cada ruta exista, sea un archivo regular y termine en `.qroma`.
- */
-async function resolveExplicitQromaPaths(files) {
-  if (!Array.isArray(files)) throw Error("La lista de archivos debe ser un arreglo de rutas .qroma.");
-  const resolved = [];
-  for (const item of files) {
-    if (typeof item !== "string" || !item.trim() || extname(item).toLowerCase() !== ".qroma") {
-      throw Error(`Ruta inválida: ${String(item)}. Indica archivos con extensión .qroma.`);
-    }
-    const fullPath = resolve(item);
-    const info = await stat(fullPath).catch(() => {
-      throw Error(`No se encontró el archivo .qroma: ${item}`);
-    });
-    if (!info.isFile()) {
-      throw Error(`La ruta debe apuntar a un archivo regular .qroma: ${item}`);
-    }
-    resolved.push(fullPath);
-  }
-  return resolved;
-}
-
-/**
- * Lista los archivos `.qroma` regulares dentro de una carpeta, ignorando subcarpetas y temporales.
- */
-async function listDirectoryQromaPaths(directoryPath) {
-  const folder = await resolveExistingDirectory(directoryPath);
-  const entries = await readdir(folder, { withFileTypes: true });
-  const paths = entries
-    .filter((entry) =>
-      entry.isFile() &&
-      !entry.name.startsWith(".qroma-tmp-") &&
-      extname(entry.name).toLowerCase() === ".qroma",
-    )
-    .map((entry) => join(folder, entry.name));
-  if (!paths.length) {
-    throw Error("La carpeta indicada no contiene archivos .qroma.");
-  }
-  return { folder, paths };
-}
+import { listDirectoryQromaPaths, resolveExplicitQromaPaths } from "./qroma-source-files.mjs";
 
 /**
  * Reúne cualquier cantidad de archivos `.qroma` (de una carpeta o una lista explícita)
@@ -75,8 +36,31 @@ export async function exportDeckFromQromaFiles({
   quality,
   pptxImageFormat,
   transition,
+  autoAdvanceSeconds,
+  fps,
+  maxDimension,
   order = "auto",
 } = {}) {
+  if (format === "webm" || format === "gif") {
+    if (quality !== undefined || pptxImageFormat !== undefined) {
+      throw Error("Usa calidad e imagenPptx solo con formatos pdf, pptx o ambos.");
+    }
+    return exportMotionFromQromaFiles({
+      directory,
+      files,
+      format,
+      title,
+      output,
+      fps,
+      maxDimension,
+      transition,
+      autoAdvanceSeconds,
+      order,
+    });
+  }
+  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined) {
+    throw Error("Usa fps, ladoMaximoAnimacion y avanceAutomatico solo con formato webm o gif.");
+  }
   const hasDir = directory !== undefined;
   const hasFiles = files !== undefined;
   if (hasDir === hasFiles) {
@@ -229,58 +213,118 @@ export async function exportDeckFromQromaFiles({
  * de `exportDeckFromQromaFiles`.
  */
 export async function composeSeriesWithDeck(input, options = {}) {
+  const { motionFormat, motionFps, motionMaxDimension, ...seriesOptions } = options;
+  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif") {
+    throw Error("Formato de animación inválido. Usa webm o gif.");
+  }
   const totalSlideCount = input && typeof input === "object" && Array.isArray(input.slides)
     ? input.slides.length
     : undefined;
   const repackFullDirectory = shouldRepackDirectoryDeckOnPartialUpdate({
-    update: Boolean(options.update),
-    deckFormat: options.deckFormat,
-    selectedSlides: options.slides,
+    update: Boolean(seriesOptions.update),
+    deckFormat: seriesOptions.deckFormat,
+    selectedSlides: seriesOptions.slides,
     totalSlideCount,
   });
-
-  if (!repackFullDirectory) {
-    return writeSeriesComposition(input, options);
-  }
-
-  // Valida las opciones de presentación antes de renderizar láminas para fallar rápido si algo viene mal.
-  parseDeckExportFormats(options.deckFormat);
-  resolveDeckQuality(options.quality);
-  resolvePptxImageFormat(options.pptxImageFormat);
-  resolvePptxTransition(options.transition);
-
-  // Primero actualiza atómicamente los pares `.png` + `.qroma` solicitados sin emitir un deck parcial.
-  const composed = await writeSeriesComposition(input, {
-    ...options,
-    deckFormat: undefined,
-  });
-
-  // Con la carpeta ya actualizada, re-empaqueta el deck completo respetando el orden de la serie.
+  const repackFullMotion = Boolean(
+    motionFormat &&
+    seriesOptions.update &&
+    Array.isArray(seriesOptions.slides) &&
+    seriesOptions.slides.length > 0 &&
+    (totalSlideCount === undefined || seriesOptions.slides.length < totalSlideCount),
+  );
   const seriesTitle = input && typeof input === "object" && typeof input.name === "string" && input.name.trim()
     ? input.name.trim()
     : undefined;
-  const deck = await exportDeckFromQromaFiles({
-    directory: composed.directory,
-    format: options.deckFormat,
-    title: seriesTitle,
-    quality: options.quality,
-    pptxImageFormat: options.pptxImageFormat,
-    transition: options.transition,
-    order: "auto",
-  });
+
+  // Valida temprano opciones de presentación/transición/animación antes de renderizar láminas.
+  if (repackFullDirectory) {
+    parseDeckExportFormats(seriesOptions.deckFormat);
+    resolveDeckQuality(seriesOptions.quality);
+    resolvePptxImageFormat(seriesOptions.pptxImageFormat);
+  }
+  if (repackFullDirectory || motionFormat) {
+    resolvePptxTransition(seriesOptions.transition);
+  }
+  if (motionFps !== undefined && (!Number.isInteger(motionFps) || motionFps < 6 || motionFps > 60)) {
+    throw Error("fps debe ser un entero entre 6 y 60.");
+  }
+  if (motionMaxDimension !== undefined && (!Number.isInteger(motionMaxDimension) || motionMaxDimension < 240 || motionMaxDimension > 1920)) {
+    throw Error("ladoMaximoAnimacion debe ser un entero entre 240 y 1920.");
+  }
+
+  let composed;
+  if (!repackFullDirectory) {
+    composed = await writeSeriesComposition(input, seriesOptions);
+  } else {
+    // Primero actualiza atómicamente los pares `.png` + `.qroma` solicitados sin emitir un deck parcial.
+    const partial = await writeSeriesComposition(input, {
+      ...seriesOptions,
+      deckFormat: undefined,
+    });
+    // Con la carpeta ya actualizada, re-empaqueta el deck completo respetando el orden de la serie.
+    const deck = await exportDeckFromQromaFiles({
+      directory: partial.directory,
+      format: seriesOptions.deckFormat,
+      title: seriesTitle,
+      quality: seriesOptions.quality,
+      pptxImageFormat: seriesOptions.pptxImageFormat,
+      transition: seriesOptions.transition,
+      order: "auto",
+    });
+    composed = {
+      ...partial,
+      ...(deck.pdf ? { pdf: deck.pdf, pdfLinks: deck.pdfLinks, pdfBytes: deck.pdfBytes } : {}),
+      ...(deck.pptx
+        ? {
+            pptx: deck.pptx,
+            pptxLinks: deck.pptxLinks,
+            pptxBytes: deck.pptxBytes,
+            pptxNotesCount: deck.pptxNotesCount,
+          }
+        : {}),
+      deckSlideCount: deck.count,
+      deckOrderBy: deck.orderBy,
+    };
+  }
+
+  if (!motionFormat) return composed;
+
+  // Empaqueta el video WebM/GIF de la serie reutilizando exactamente los archivos `.qroma` ya generados.
+  const motionOut = await exportMotionFromQromaFiles(
+    repackFullMotion
+      ? {
+          directory: composed.directory,
+          format: motionFormat,
+          title: seriesTitle,
+          output: composed.directory,
+          fps: motionFps,
+          maxDimension: motionMaxDimension,
+          transition: seriesOptions.transition,
+          order: "auto",
+        }
+      : {
+          files: composed.slides.map((slide) => slide.qroma),
+          format: motionFormat,
+          title: seriesTitle,
+          output: composed.directory,
+          fps: motionFps,
+          maxDimension: motionMaxDimension,
+          transition: seriesOptions.transition,
+          order: "explicito",
+          selectedSlides: seriesOptions.slides,
+          totalSlides: totalSlideCount,
+        },
+  );
 
   return {
     ...composed,
-    ...(deck.pdf ? { pdf: deck.pdf, pdfLinks: deck.pdfLinks, pdfBytes: deck.pdfBytes } : {}),
-    ...(deck.pptx
-      ? {
-          pptx: deck.pptx,
-          pptxLinks: deck.pptxLinks,
-          pptxBytes: deck.pptxBytes,
-          pptxNotesCount: deck.pptxNotesCount,
-        }
-      : {}),
-    deckSlideCount: deck.count,
-    deckOrderBy: deck.orderBy,
+    [motionFormat]: motionOut[motionFormat],
+    motionDurationMs: motionOut.motionDurationMs,
+    motionFrameCount: motionOut.motionFrameCount,
+    motionWidth: motionOut.motionWidth,
+    motionHeight: motionOut.motionHeight,
+    motionBytes: motionOut.motionBytes,
+    ...(repackFullMotion ? { motionSlideCount: motionOut.count } : {}),
   };
 }
