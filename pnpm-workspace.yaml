@@ -3,3 +3,8 @@
 minimumReleaseAgeExclude:
   - konva@10.10.0
   - lucide-react@1.77.0
+
+# Qroma solo usa el perfil libre AAC-LC (MIT + LGPL de FFmpeg WASM) dentro de @audio/encode-aac.
+# Se omite @audio/encode-aac-fdk porque trae la licencia restrictiva Fraunhofer FDK-AAC para HE-AAC.
+ignoredOptionalDependencies:
+  - "@audio/encode-aac-fdk"

@@ -1,3 +1,4 @@
+import { encodePcmToAacWasm, hasWasmAudioSupport } from "./aacWasmEncoder";
 import {
   motionAudioChannels,
   motionAudioSampleRate,
@@ -5,17 +6,27 @@ import {
 } from "./audioTrack";
 
 /**
- * Adaptador WebCodecs (`AudioEncoder` / `AudioData`) para codificar pistas de audio en MP4 y WebM.
+ * Adaptador unificado para codificar pistas de audio en MP4 y WebM en el navegador.
  *
- * Estrategia multi-plataforma:
- * - En **MP4**: prioriza `mp4a.40.2` (AAC-LC) cuando el navegador lo ofrece (Chrome/Edge en macOS y Windows)
- *   y cae automáticamente a `opus` (estándar ISO BMFF `Opus` + `dOps`) en navegadores sin AAC propietario
- *   (como Chromium Linux / Playwright).
- * - En **WebM**: utiliza siempre `opus` (`A_OPUS`), el códec estándar nativo de WebM.
+ * Estrategia multi-plataforma (compatible con WhatsApp, Instagram, iOS, Android y escritorio):
+ * - En **MP4**: prioriza `mp4a.40.2` (AAC-LC) nativo vía WebCodecs `AudioEncoder` (Chrome/Edge
+ *   en Windows y macOS, Safari) y, cuando el navegador no trae AAC-LC nativo (Chromium en Linux,
+ *   Firefox), usa automáticamente el codificador libre AAC-LC en WebAssembly (`aacWasmEncoder.ts`,
+ *   FFmpeg MIT/LGPL cargado bajo demanda) para entregar siempre MP4 con audio AAC-LC universal.
+ * - En **WebM**: utiliza siempre `opus` (`A_OPUS`) vía WebCodecs, el códec estándar nativo de WebM.
  */
 
 /** Códec de audio seleccionado para empaquetar dentro del contenedor de video. */
 export type MotionAudioCodec = "aac" | "opus";
+
+/** Motor empleado para codificar la pista de audio (`webcodecs` nativo o `wasm` bajo demanda). */
+export type MotionAudioEngine = "webcodecs" | "wasm";
+
+/** Capacidad de codificación de audio detectada en el navegador actual para un contenedor dado. */
+export type MotionAudioSupport = {
+  codec: MotionAudioCodec;
+  engine: MotionAudioEngine;
+};
 
 /** Paquete de audio comprimido entregado por `AudioEncoder`. */
 export type EncodedAudioChunkItem = {
@@ -54,54 +65,85 @@ function parseOpusPreSkip(description?: Uint8Array): number {
   return description[10]! | (description[11]! << 8);
 }
 
-/** Resuelve la mejor configuración de `AudioEncoder` soportada para el contenedor indicado. */
-async function resolveAudioCodecConfig(
-  format: "mp4" | "webm",
+/** Comprueba si WebCodecs `AudioEncoder` soporta un códec específico a 48 kHz estéreo. */
+async function probeWebCodecsCandidate(
+  codec: MotionAudioCodec,
+  webCodec: string,
+  frameSize: number,
 ): Promise<{ codec: MotionAudioCodec; frameSize: number; config: AudioEncoderConfig } | null> {
   if (!hasWebCodecsAudioSupport()) return null;
-  const candidates: Array<{ codec: MotionAudioCodec; webCodec: string; frameSize: number }> = format === "mp4"
-    ? [
-        { codec: "aac", webCodec: "mp4a.40.2", frameSize: 1024 },
-        { codec: "opus", webCodec: "opus", frameSize: 960 },
-      ]
-    : [{ codec: "opus", webCodec: "opus", frameSize: 960 }];
-
-  for (const candidate of candidates) {
-    const config: AudioEncoderConfig = {
-      codec: candidate.webCodec,
-      sampleRate: motionAudioSampleRate,
-      numberOfChannels: motionAudioChannels,
-      bitrate: AUDIO_BITRATE,
-    };
-    try {
-      const support = await AudioEncoder.isConfigSupported(config);
-      if (support.supported) {
-        return { codec: candidate.codec, frameSize: candidate.frameSize, config: support.config ?? config };
-      }
-    } catch {
-      // Intenta el siguiente códec disponible.
+  const config: AudioEncoderConfig = {
+    codec: webCodec,
+    sampleRate: motionAudioSampleRate,
+    numberOfChannels: motionAudioChannels,
+    bitrate: AUDIO_BITRATE,
+  };
+  try {
+    const support = await AudioEncoder.isConfigSupported(config);
+    if (support.supported) {
+      return { codec, frameSize, config: support.config ?? config };
     }
+  } catch {
+    // Códec no soportado por el navegador actual.
+  }
+  return null;
+}
+
+/**
+ * Comprueba de forma asíncrona el códec y motor que usará el navegador actual para `format`.
+ * En MP4 garantiza AAC-LC universal (nativo WebCodecs primero, WASM libre como respaldo).
+ */
+export async function probeAudioEncodingInfo(format: "mp4" | "webm"): Promise<MotionAudioSupport | null> {
+  if (format === "mp4") {
+    if (await probeWebCodecsCandidate("aac", "mp4a.40.2", 1024)) {
+      return { codec: "aac", engine: "webcodecs" };
+    }
+    if (hasWasmAudioSupport()) {
+      return { codec: "aac", engine: "wasm" };
+    }
+    if (await probeWebCodecsCandidate("opus", "opus", 960)) {
+      return { codec: "opus", engine: "webcodecs" };
+    }
+    return null;
+  }
+  if (await probeWebCodecsCandidate("opus", "opus", 960)) {
+    return { codec: "opus", engine: "webcodecs" };
   }
   return null;
 }
 
 /** Comprueba de forma asíncrona qué códec de audio (`"aac"`, `"opus"` o `null`) soporta este navegador. */
 export async function probeAudioEncodingSupport(format: "mp4" | "webm"): Promise<MotionAudioCodec | null> {
-  const resolved = await resolveAudioCodecConfig(format);
-  return resolved ? resolved.codec : null;
+  const info = await probeAudioEncodingInfo(format);
+  return info ? info.codec : null;
 }
 
 /**
- * Codifica un PCM estéreo a 48 kHz en paquetes comprimidos AAC-LC u Opus mediante WebCodecs `AudioEncoder`.
+ * Codifica un PCM estéreo a 48 kHz en paquetes comprimidos AAC-LC (para MP4) u Opus (para WebM).
+ * En MP4 prioriza WebCodecs `mp4a.40.2` nativo y cae automáticamente a `aacWasmEncoder.ts` para
+ * garantizar compatibilidad universal con WhatsApp, iOS, Android y redes sociales.
  */
 export async function encodeAudioTrack(
   pcm: PreparedAudioPcm,
   format: "mp4" | "webm",
   signal?: AbortSignal,
 ): Promise<EncodedAudioTrack> {
-  const resolved = await resolveAudioCodecConfig(format);
+  let resolved: { codec: MotionAudioCodec; frameSize: number; config: AudioEncoderConfig } | null = null;
+
+  if (format === "mp4") {
+    resolved = await probeWebCodecsCandidate("aac", "mp4a.40.2", 1024);
+    if (!resolved && hasWasmAudioSupport()) {
+      return encodePcmToAacWasm(pcm, Math.round(AUDIO_BITRATE / 1000), signal);
+    }
+    if (!resolved) {
+      resolved = await probeWebCodecsCandidate("opus", "opus", 960);
+    }
+  } else {
+    resolved = await probeWebCodecsCandidate("opus", "opus", 960);
+  }
+
   if (!resolved) {
-    throw Error("Este navegador no soporta codificación de audio por WebCodecs (AudioEncoder).");
+    throw Error("Este navegador no soporta codificación de audio compatible para este formato.");
   }
 
   const chunks: EncodedAudioChunkItem[] = [];

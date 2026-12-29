@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Music, Trash2 } from "lucide-react";
-import { probeAudioEncodingSupport, type MotionAudioCodec } from "./audioEncoder";
+import { probeAudioEncodingInfo, type MotionAudioSupport } from "./audioEncoder";
 import { maxMotionAudioBytes, type MotionAudioInput } from "./audioTrack";
 import "./ExportAudioControls.css";
 
@@ -20,14 +20,14 @@ export function ExportAudioControls({
   onChange: (next: MotionAudioInput | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [codec, setCodec] = useState<MotionAudioCodec | null | "checking">("checking");
+  const [support, setSupport] = useState<MotionAudioSupport | null | "checking">("checking");
   const [localError, setLocalError] = useState("");
 
   useEffect(() => {
     let active = true;
-    setCodec("checking");
-    void probeAudioEncodingSupport(format).then((supported) => {
-      if (active) setCodec(supported);
+    setSupport("checking");
+    void probeAudioEncodingInfo(format).then((detected) => {
+      if (active) setSupport(detected);
     });
     return () => {
       active = false;
@@ -63,8 +63,17 @@ export function ExportAudioControls({
     onChange({ ...value, ...patch });
   }
 
-  const audioUnsupported = codec === null;
+  const audioUnsupported = support === null;
   const volumePct = Math.round((value?.volume ?? 0.85) * 100);
+  const codecLabel = support && support !== "checking"
+    ? support.codec === "aac"
+      ? support.engine === "wasm"
+        ? "AAC-LC (WASM)"
+        : "AAC-LC"
+      : format === "webm"
+        ? "Opus (WebM)"
+        : "Opus (ISO BMFF)"
+    : null;
 
   return (
     <div className="export-audio-box">
@@ -167,10 +176,10 @@ export function ExportAudioControls({
             />
             Repetir audio si es más corto que el video
           </label>
-          {codec !== "checking" && codec && (
+          {codecLabel && (
             <p className="export-audio-codec-hint">
               Códec de audio en este navegador:{" "}
-              <strong>{codec === "aac" ? "AAC-LC" : format === "webm" ? "Opus (WebM)" : "Opus (ISO BMFF)"}</strong>{" "}
+              <strong>{codecLabel}</strong>{" "}
               a 48 kHz estéreo.
             </p>
           )}
@@ -179,7 +188,7 @@ export function ExportAudioControls({
 
       {audioUnsupported && (
         <p className="export-audio-codec-hint">
-          Este navegador no expone WebCodecs AudioEncoder; el video se exportará sin sonido.
+          Este navegador no soporta codificación de audio para este formato; el video se exportará sin sonido.
         </p>
       )}
       {localError && <p className="export-motion-error" role="alert">{localError}</p>}

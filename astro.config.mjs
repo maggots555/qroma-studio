@@ -9,4 +9,13 @@ export default defineConfig({
   base,
   integrations: [react()],
   devToolbar: { enabled: false },
+  vite: {
+    build: {
+      rolldownOptions: {
+        // @audio/encode-aac-fdk es opcional para HE-AAC y se omite por su licencia Fraunhofer FDK;
+        // Qroma solo usa el perfil libre AAC-LC (FFmpeg WASM / WebCodecs).
+        external: ["@audio/encode-aac-fdk"],
+      },
+    },
+  },
 });

@@ -7283,10 +7283,12 @@ test("Fase 6 · coreografía de 1 clic, animación en lote y exportación MP4 co
   const mdatIdx = mp4Bytes.indexOf(Buffer.from("mdat"));
   expect(moovIdx).toBeGreaterThan(8);
   expect(mdatIdx).toBeGreaterThan(moovIdx);
-  // Pista 1 de video (vide) + pista 2 de audio (soun) incrustadas en el MP4 fast-start.
+  // Pista 1 de video (vide) + pista 2 de audio AAC-LC (soun + mp4a + esds) incrustadas en el MP4 fast-start.
   expect(countFourCc(mp4Bytes, "trak")).toBeGreaterThanOrEqual(2);
   expect(mp4Bytes.includes(Buffer.from("vide"))).toBe(true);
   expect(mp4Bytes.includes(Buffer.from("soun"))).toBe(true);
+  expect(mp4Bytes.includes(Buffer.from("mp4a"))).toBe(true);
+  expect(mp4Bytes.includes(Buffer.from("esds"))).toBe(true);
 });
 
 

@@ -63,6 +63,10 @@ async function compileRenderer() {
     build: {
       write: false,
       lib: { entry: join(root, "src/editor/agentRender.ts"), formats: ["es"] },
+      rolldownOptions: {
+        // Mantiene excluido el paquete opcional propietario de HE-AAC; Qroma usa solo AAC-LC libre.
+        external: ["@audio/encode-aac-fdk"],
+      },
     },
   });
   // Vite devuelve un resultado por configuración de salida cuando compila en modo biblioteca.

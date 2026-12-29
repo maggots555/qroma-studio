@@ -9782,6 +9782,8 @@ test("MCP Fase 6: choreograph, remasterización .qroma en una llamada con slides
     expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
     expect(mp4Bytes.includes(Buffer.from("vide"))).toBe(true);
     expect(mp4Bytes.includes(Buffer.from("soun"))).toBe(true);
+    expect(mp4Bytes.includes(Buffer.from("mp4a"))).toBe(true);
+    expect(mp4Bytes.includes(Buffer.from("esds"))).toBe(true);
 
     // Verifica con qroma_abrir que la remasterización conservó transición/autoAdvance heredados y agregó motion.
     const openedSlide1 = await client.callTool({

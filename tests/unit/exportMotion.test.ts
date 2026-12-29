@@ -8,6 +8,7 @@ import {
   recommendedWebmBitrate,
 } from "../../src/editor/exportMotion";
 import { buildGif } from "../../src/editor/gifEncoder";
+import { encodePcmToAacWasm, parseAdtsFrames } from "../../src/editor/aacWasmEncoder";
 import { applyAudioEnvelope, resolveAudioEnvelopePlan } from "../../src/editor/audioTrack";
 import { buildAacAudioSpecificConfig, buildOpusDopsBox } from "../../src/editor/mp4AudioTrack";
 import { buildAvcDecoderConfig, buildMp4, splitAnnexBNalus } from "../../src/editor/mp4Muxer";
@@ -607,4 +608,51 @@ test("Fase 6 Lote 3: audioTrack envolventes y muxing de 2 pistas en MP4 (AAC y O
   // SimpleBlock pista 1 (`0x81 0x00 0x00 0x80`) y pista 2 (`0x82 0x00 0x00 0x80`).
   assert.equal(countSubsequence(webm, [0x81, 0x00, 0x00, 0x80]), 1);
   assert.equal(countSubsequence(webm, [0x82, 0x00, 0x00, 0x80]), 1);
+});
+
+test("parseAdtsFrames extrae tramas crudas AAC-LC (7 B y 9 B con CRC) y encodePcmToAacWasm genera MP4 mp4a/esds real", async () => {
+  // 1. Prueba del analizador ADTS puro con una trama sin CRC (7 B) y una con CRC (9 B).
+  const payloadA = new Uint8Array([0x21, 0x10, 0x04, 0x60]);
+  const frameLenA = 7 + payloadA.length;
+  const adtsA = new Uint8Array([
+    0xff, 0xf1, 0x4c, 0x80 | ((frameLenA >>> 11) & 0x03), (frameLenA >>> 3) & 0xff, ((frameLenA & 0x07) << 5) | 0x1f, 0xfc,
+    ...payloadA,
+  ]);
+  const payloadB = new Uint8Array([0x21, 0x00, 0x49, 0x90, 0x02]);
+  const frameLenB = 9 + payloadB.length;
+  const adtsB = new Uint8Array([
+    0xff, 0xf0, 0x4c, 0x80 | ((frameLenB >>> 11) & 0x03), (frameLenB >>> 3) & 0xff, ((frameLenB & 0x07) << 5) | 0x1f, 0xfc,
+    0xaa, 0xbb, // CRC de 16 bits
+    ...payloadB,
+  ]);
+  const combined = new Uint8Array(adtsA.length + adtsB.length);
+  combined.set(adtsA, 0);
+  combined.set(adtsB, adtsA.length);
+  const extracted = parseAdtsFrames(combined);
+  assert.equal(extracted.length, 2);
+  assert.deepEqual([...extracted[0]!], [...payloadA]);
+  assert.deepEqual([...extracted[1]!], [...payloadB]);
+  assert.throws(() => parseAdtsFrames(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])), /sincronización/i);
+
+  // 2. Codificación real en WebAssembly (FFmpeg AAC-LC) de 0.5 s estéreo a 48 kHz lista para mp4Muxer.
+  const sr = 48_000;
+  const totalFrames = sr / 2;
+  const left = new Float32Array(totalFrames);
+  const right = new Float32Array(totalFrames);
+  for (let i = 0; i < totalFrames; i += 1) {
+    left[i] = Math.sin((2 * Math.PI * 440 * i) / sr) * 0.4;
+    right[i] = Math.sin((2 * Math.PI * 554.37 * i) / sr) * 0.4;
+  }
+  const encoded = await encodePcmToAacWasm({
+    channels: [left, right],
+    sampleRate: sr,
+    numberOfChannels: 2,
+    totalFrames,
+  });
+  assert.equal(encoded.codec, "aac");
+  assert.equal(encoded.sampleRate, 48_000);
+  assert.equal(encoded.channels, 2);
+  assert.deepEqual([...encoded.decoderConfig!], [0x11, 0x90]);
+  assert.ok(encoded.chunks.length >= 22 && encoded.chunks.length <= 26);
+  assert.ok(encoded.chunks.every((c) => c.data.length > 0 && c.durationUs === 21_333));
 });
