@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Presentation } from "lucide-react";
+import { Download, Film, Presentation } from "lucide-react";
 import {
   exportFormatMeta,
   exportFormats,
@@ -20,12 +20,14 @@ export function ExportImageControls({
   primary = false,
   onExportPng,
   onExportDeck,
+  onExportMotion,
 }: {
   doc: TemplateDocument;
   disabled: boolean;
   primary?: boolean;
   onExportPng?: () => void;
   onExportDeck?: () => void;
+  onExportMotion?: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("png");
   const [quality, setQuality] = useState<number>(exportQualityLimits.default);
@@ -99,6 +101,16 @@ export function ExportImageControls({
           >
             <Presentation />
             PDF / PPTX
+          </button>
+        )}
+        {onExportMotion && (
+          <button
+            type="button"
+            disabled={disabled || busy}
+            onClick={onExportMotion}
+          >
+            <Film />
+            WebM / GIF
           </button>
         )}
       </div>

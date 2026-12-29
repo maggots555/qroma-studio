@@ -1,16 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import Konva from "konva";
-import {
-  Stage,
-  Layer,
-  Group,
-  Rect,
-  Line,
-  Transformer,
-} from "react-konva";
-import { ensureDocumentFonts } from "./fonts";
+import { Stage, Layer, Group, Rect, Line, Transformer } from "react-konva";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
@@ -22,14 +12,15 @@ import { isGraphicStyle } from "./graphics";
 import { layerBlendProps } from "./layerBlend";
 import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
+import { evaluateLayerMotion } from "./layerMotion";
+import { motionGroupTransform } from "./motionGeometry";
 import { TextMaskedGroup } from "./TextMaskedGroup";
-import { photoDuotoneProps } from "./photoDuotone";
-import { photoOverlayProps, photoToneAdjustments } from "./photoStyle";
-import { loadImage, renderPhoto, toBlob, type Bitmap } from "./photoRender";
+import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
 import { PhotoArtwork, PhotoLayer } from "./PhotoArtwork";
 import { ConnectorArtwork, ConnectorHandles } from "./ConnectorArtwork";
 import { connectorIsAttached, isConnector } from "./connectors";
+import { withAnimatedScene } from "./sceneMotion";
 import { download } from "./storage";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
 import { CanvasGuides } from "./CanvasGuides";
@@ -96,6 +87,8 @@ function Artwork({
   image,
   fontsReady,
   onPhotoReady,
+  dataReveal = 1,
+  strokeReveal = 1,
 }: {
   item: LayerData;
   image?: Bitmap;
@@ -103,6 +96,8 @@ function Artwork({
   // navegador lo mediría con Arial del sistema y luego lo movería.
   fontsReady: boolean;
   onPhotoReady?: () => void;
+  dataReveal?: number;
+  strokeReveal?: number;
 }) {
   const w = l.width,
     h = l.height;
@@ -123,7 +118,12 @@ function Artwork({
     return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
   }
   if (l.kind === "graphic" && isGraphicStyle(l.style)) {
-    return <BlurredGroup item={l}><GraphicArtwork item={{ ...l, style: l.style }} image={image} /></BlurredGroup>;
+    const blurCacheKey = dataReveal < 1 || strokeReveal < 1 ? `${dataReveal.toFixed(3)}:${strokeReveal.toFixed(3)}` : undefined;
+    return (
+      <BlurredGroup item={l} cacheKey={blurCacheKey}>
+        <GraphicArtwork item={{ ...l, style: l.style }} image={image} dataReveal={dataReveal} strokeReveal={strokeReveal} />
+      </BlurredGroup>
+    );
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
@@ -149,6 +149,8 @@ type SceneProps = {
   stageRef?: React.RefObject<Konva.Stage | null>;
   images?: ReadonlyMap<string, Bitmap>;
   fontsReady?: boolean;
+  /** Instante del reloj determinista en milisegundos; si se omite, el lienzo permanece en estado final editable. */
+  motionTimeMs?: number;
 };
 /**
  * Dibuja las capas visibles en el orden del documento y limita el dibujo a los bordes del anuncio.
@@ -177,7 +179,9 @@ export function Scene({
   stageRef,
   images,
   fontsReady = true,
+  motionTimeMs,
 }: SceneProps) {
+  const isAnimating = motionTimeMs !== undefined;
   const transformer = useRef<Konva.Transformer>(null);
   const content = useRef<Konva.Group>(null);
   const connectors = useConnectorPreview(doc.layers, content, onChange);
@@ -192,7 +196,7 @@ export function Scene({
     // Si la capa deja de estar disponible, cierra el borrador para que no reaparezca al volver a mostrarla.
     if (textSession && !editingLayer) setTextSession(null);
   }, [textSession, editingLayer]);
-  const interactive = Boolean(onSelect);
+  const interactive = Boolean(onSelect) && !isAnimating;
   // El recuadro del lienzo solo representa las capas visibles que el documento permite transformar.
   const movableSelection = interactive && selection
     ? doc.layers.filter((layer) => selection.includes(layer.id) && layer.visible && canTransformLayer(layer, doc.type))
@@ -297,9 +301,18 @@ export function Scene({
               const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               const hasGlass = backdropBlurRadius(l) > 0;
               const activeItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
+              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs);
+              const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
               const renderArtwork = (onPhotoReady?: () => void) => {
                 const artNode = (
-                  <Artwork item={activeItem} image={images?.get(l.id)} fontsReady={fontsReady} onPhotoReady={onPhotoReady} />
+                  <Artwork
+                    item={activeItem}
+                    image={images?.get(l.id)}
+                    fontsReady={fontsReady}
+                    onPhotoReady={onPhotoReady}
+                    dataReveal={motionFrame.dataRevealProgress}
+                    strokeReveal={motionFrame.strokeRevealProgress}
+                  />
                 );
                 if (!hasGlass) return artNode;
                 // Con vidrio esmerilado, el fondo difuminado se pinta al 100 % y la opacidad regula solo el tinte encima.
@@ -315,20 +328,24 @@ export function Scene({
               return <Group
                 key={l.id}
                 id={l.id}
-                listening={transformable}
-                x={l.x}
-                y={l.y}
+                listening={interactive && transformable}
+                x={groupTransform.x}
+                y={groupTransform.y}
+                offsetX={groupTransform.offsetX}
+                offsetY={groupTransform.offsetY}
+                scaleX={groupTransform.scaleX}
+                scaleY={groupTransform.scaleY}
                 width={l.width}
                 height={l.height}
                 rotation={l.rotation}
-                opacity={hasGlass ? 1 : l.opacity}
+                opacity={groupTransform.opacity}
                 clipFunc={clipFunc}
                 {...(!hasGlass && layerBlendProps(l.blend))}
-                draggable={draggable}
-                onClick={transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}
-                onTap={transformable ? () => onSelect?.(l.id) : undefined}
-                onDblClick={editableText ? ({ currentTarget }) => beginTextEdit(l, currentTarget) : undefined}
-                onDblTap={editableText ? ({ currentTarget }) => beginTextEdit(l, currentTarget) : undefined}
+                draggable={interactive && draggable}
+                onClick={interactive && transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}
+                onTap={interactive && transformable ? () => onSelect?.(l.id) : undefined}
+                onDblClick={interactive && editableText ? ({ currentTarget }) => beginTextEdit(l, currentTarget) : undefined}
+                onDblTap={interactive && editableText ? ({ currentTarget }) => beginTextEdit(l, currentTarget) : undefined}
                 onDragStart={(event) => startDrag(l, event)}
                 onDragMove={(event) => {
                   moveDrag(event);
@@ -354,7 +371,7 @@ export function Scene({
                   connectors.reset();
                 }}
               >
-                {connector ? <ConnectorArtwork item={l} points={connectors.localPoints(l)} /> : <>
+                {connector ? <ConnectorArtwork item={l} points={connectors.localPoints(l)} strokeReveal={motionFrame.strokeRevealProgress} /> : <>
                   <Rect width={l.width} height={l.height} fill="transparent" />
                   {isTextClip && clipFrame ? (
                     <TextMaskedGroup
@@ -410,71 +427,16 @@ export function Scene({
 }
 /**
  * Prepara el lienzo del anuncio con sus fuentes e imágenes y lo mantiene vivo durante la operación.
- * La escala reduce la superficie cuando solo se necesita leer las medidas lógicas de las capas.
- * La superficie opcional se mide en píxeles y permite exportar regiones sin reservar el lienzo completo.
+ * Reutiliza `withAnimatedScene` en modo estático (`initialTimeMs = undefined`) para compartir
+ * exactamente el mismo renderizador entre PNG, medición y exportación animada.
  */
-export async function withRenderedScene<T>(
+export function withRenderedScene<T>(
   doc: TemplateDocument,
   useStage: (stage: Konva.Stage) => T | Promise<T>,
   scale = 1,
   renderViewport?: SceneProps["renderViewport"],
 ): Promise<T> {
-  const visible = doc.layers.filter((layer) => layer.visible);
-  const images = new Map<string, Bitmap>();
-  for (const l of visible) {
-    // Un logo dibujado con texto y símbolo ya tiene lo necesario para exportarse.
-    if (
-      (l.kind === "photo" || l.kind === "logo") &&
-      !l.assetId &&
-      !hasBrandArtwork(l)
-    )
-      throw Error("Agrega una imagen en «" + l.name + "».");
-    if (l.assetId) {
-      try {
-        images.set(
-          l.id,
-          await renderPhoto(
-            l.assetId,
-            l.maskId,
-            l.enhanced,
-            l.design?.photoFilter,
-            photoOverlayProps(l),
-            photoDuotoneProps(l),
-            photoToneAdjustments(l),
-          ),
-        );
-      } catch {
-        throw Error("No se pudo cargar la imagen de «" + l.name + "».");
-      }
-    } else if (l.kind === "graphic" && l.style === "qrCode" && l.design?.qrLogoAssetId) {
-      try { images.set(l.id, await loadImage(l.design.qrLogoAssetId)); } catch {
-        throw Error("No se pudo cargar el logo del código QR «" + l.name + "».");
-      }
-    }
-  }
-  // Sin esto, Konva mediría el texto con la fuente del sistema.
-  await ensureDocumentFonts(doc);
-  const root = createRoot(document.createElement("div"));
-  const ref = { current: null as Konva.Stage | null };
-  try {
-    const originalRatio = Konva.pixelRatio;
-    try {
-      // Usa un píxel físico por unidad del lienzo aunque el equipo tenga una pantalla de alta densidad.
-      Konva.pixelRatio = 1;
-      flushSync(() =>
-        root.render(
-          <Scene doc={doc} scale={scale} renderViewport={renderViewport} images={images} stageRef={ref} />,
-        ),
-      );
-    } finally {
-      Konva.pixelRatio = originalRatio;
-    }
-    const stage = ref.current;
-    if (!stage) throw Error("No se pudo preparar el lienzo del anuncio.");
-    return await useStage(stage);
-  } finally {
-    root.unmount();
-  }
+  return withAnimatedScene(doc, ({ stage }) => useStage(stage), { scale, renderViewport });
 }
 
 /** Devuelve el PNG al tamaño original en píxeles, independientemente del zoom del editor. */

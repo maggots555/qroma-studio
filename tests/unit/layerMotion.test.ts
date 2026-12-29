@@ -1,0 +1,389 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { z } from "zod";
+import { sanitizeSchemaForGemini } from "../../src/editor/aiProviders";
+import { warningsOnlyMeasurementReport } from "../../src/editor/compactMeasurement";
+import { patchConnectorStyle } from "../../src/editor/connectorStylePatch";
+import { resolveRecipeMotion } from "../../src/editor/recipeMotionFields";
+import {
+  acceptsDataReveal,
+  acceptsDrawStroke,
+  acceptsLayerMotion,
+  cleanLayerMotion,
+  documentHasMotion,
+  evaluateLayerMotion,
+  layerMotionDelayMs,
+  layerMotionSchema,
+  motionAmplitudes,
+  motionTiming,
+  neutralLayerMotionFrame,
+  patchLayerMotion,
+  summarizeDocumentMotion,
+} from "../../src/editor/layerMotion";
+import { blank, documentSchema, layer } from "../../src/editor/model";
+import { motionGroupTransform, slicePolylineByFraction, staggeredItemReveal } from "../../src/editor/motionGeometry";
+import { measuredDocumentMotion, motionWarnings } from "../../src/editor/motionWarnings";
+import { progressBarGeometry } from "../../src/editor/progressBarGeometry";
+import { progressRingGeometry } from "../../src/editor/progressRingGeometry";
+import { normalizeRecipe } from "../../src/editor/recipeShape";
+
+/** Comprueba recursivamente que ningún nodo de un esquema Gemini tenga números en `enum`. */
+function hasNumericEnum(node: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  if (Array.isArray(node)) return node.some(hasNumericEnum);
+  const record = node as Record<string, unknown>;
+  if (Array.isArray(record.enum) && record.enum.some((entry) => typeof entry === "number")) {
+    return true;
+  }
+  return Object.values(record).some(hasNumericEnum);
+}
+
+test("layerMotionSchema acepta valores declarativos y su traducción a Gemini no lleva números en enum", () => {
+  const valid = layerMotionSchema.parse({
+    entrance: "fadeUp",
+    step: 3,
+    dataReveal: true,
+    idle: "float",
+  });
+  assert.deepEqual(valid, { entrance: "fadeUp", step: 3, dataReveal: true, idle: "float" });
+
+  // Rechaza pasos fuera de rango o decimales.
+  assert.equal(layerMotionSchema.safeParse({ step: -1 }).success, false);
+  assert.equal(layerMotionSchema.safeParse({ step: 21 }).success, false);
+  assert.equal(layerMotionSchema.safeParse({ step: 1.5 }).success, false);
+
+  // Verifica la regla estricta de Gemini: ningún número dentro de `enum`.
+  const jsonSchema = z.toJSONSchema(layerMotionSchema);
+  const geminiSchema = sanitizeSchemaForGemini(jsonSchema);
+  assert.equal(hasNumericEnum(geminiSchema), false);
+});
+
+test("reglas de compatibilidad semántica distinguen fondo, trazos y gráficas con datos", () => {
+  const bg = layer("background", "Fondo");
+  const card = layer("badge", "Tarjeta", { style: "badgeSquare" });
+  const conn = layer("graphic", "Conector", { style: "connector" });
+  const rule = layer("graphic", "Separador", { style: "ruleLine" });
+  const ring = layer("graphic", "KPI", { style: "progressRing" });
+  const bars = layer("graphic", "Barras", { style: "barChart" });
+  const text = layer("text", "Título", { text: "Hola" });
+
+  assert.equal(acceptsLayerMotion(bg), false);
+  assert.equal(acceptsLayerMotion(card), true);
+  assert.equal(acceptsDrawStroke(conn), true);
+  assert.equal(acceptsDrawStroke(rule), true);
+  assert.equal(acceptsDrawStroke(card), false);
+  assert.equal(acceptsDataReveal(ring), true);
+  assert.equal(acceptsDataReveal(bars), true);
+  assert.equal(acceptsDataReveal(text), false);
+});
+
+test("evaluateLayerMotion devuelve estado neutro en reposo (timeMs = undefined) y anima de forma determinista", () => {
+  const card = layer("badge", "Tarjeta", {
+    motion: { entrance: "fadeUp", step: 2 },
+  });
+
+  // Sin reloj activo, el estado es exactamente neutro para proteger PNG y qroma_medir.
+  assert.deepEqual(evaluateLayerMotion(card, undefined), neutralLayerMotionFrame);
+
+  // Antes de su turno (step 2 = 280 ms), la tarjeta permanece oculta y desplazada 16 px abajo.
+  const delay = layerMotionDelayMs(card.motion);
+  assert.equal(delay, 2 * motionTiming.staggerMs);
+  const before = evaluateLayerMotion(card, delay - 10);
+  assert.equal(before.opacityFactor, 0);
+  assert.equal(before.offsetY, motionAmplitudes.fadeUpPx);
+
+  // A mitad de la entrada, la opacidad sube y el desplazamiento baja suavemente.
+  const mid = evaluateLayerMotion(card, delay + motionTiming.entranceMs / 2);
+  assert.ok(mid.opacityFactor > 0.5 && mid.opacityFactor < 1);
+  assert.ok(mid.offsetY > 0 && mid.offsetY < motionAmplitudes.fadeUpPx);
+
+  // Al terminar la entrada, asienta exactamente en el estado final.
+  const settled = evaluateLayerMotion(card, delay + motionTiming.entranceMs);
+  assert.equal(settled.opacityFactor, 1);
+  assert.equal(settled.offsetY, 0);
+  assert.equal(settled.scale, 1);
+});
+
+test("evaluateLayerMotion calcula popScale, drawStroke, dataReveal e idle sin saltos", () => {
+  const badge = layer("badge", "Sello", { motion: { entrance: "popScale", step: 0 } });
+  const atStart = evaluateLayerMotion(badge, 0);
+  const atEnd = evaluateLayerMotion(badge, motionTiming.entranceMs);
+  assert.equal(atStart.opacityFactor, 0);
+  assert.equal(atStart.scale, motionAmplitudes.popScaleFrom);
+  assert.equal(atEnd.opacityFactor, 1);
+  assert.equal(atEnd.scale, 1);
+
+  const line = layer("graphic", "Flecha", {
+    style: "ruleLine",
+    motion: { entrance: "drawStroke", step: 1 },
+  });
+  assert.equal(evaluateLayerMotion(line, 0).strokeRevealProgress, 0);
+  assert.equal(evaluateLayerMotion(line, 0).opacityFactor, 0);
+  const midLine = evaluateLayerMotion(line, motionTiming.staggerMs + motionTiming.drawStrokeMs / 2);
+  assert.equal(midLine.opacityFactor, 1);
+  assert.ok(midLine.strokeRevealProgress > 0.5 && midLine.strokeRevealProgress < 1);
+  assert.equal(evaluateLayerMotion(line, motionTiming.staggerMs + motionTiming.drawStrokeMs).strokeRevealProgress, 1);
+
+  const ring = layer("graphic", "Anillo", {
+    style: "progressRing",
+    motion: { entrance: "fade", dataReveal: true, step: 0 },
+  });
+  assert.equal(evaluateLayerMotion(ring, 0).dataRevealProgress, 0);
+  const midRing = evaluateLayerMotion(ring, motionTiming.dataRevealMs / 2);
+  assert.ok(midRing.dataRevealProgress > 0.5 && midRing.dataRevealProgress < 1);
+  assert.equal(evaluateLayerMotion(ring, motionTiming.dataRevealMs).dataRevealProgress, 1);
+
+  // En t = 0 un personaje con solo `idle: "float"` arranca exactamente en 0 px y oscila hasta ±3 px.
+  const mascot = layer("photo", "Personaje", {
+    assetId: "studio-garabato-ok",
+    motion: { idle: "float" },
+  });
+  assert.equal(evaluateLayerMotion(mascot, 0).offsetY, 0);
+  const quarterCycle = evaluateLayerMotion(mascot, motionTiming.idleCycleMs / 4);
+  assert.ok(Math.abs(quarterCycle.offsetY + motionAmplitudes.idleFloatPx) < 1e-6);
+  const fullCycle = evaluateLayerMotion(mascot, motionTiming.idleCycleMs);
+  assert.ok(Math.abs(fullCycle.offsetY) < 1e-6);
+});
+
+test("summarizeDocumentMotion y patchLayerMotion limpian neutros y calculan duración consistente", () => {
+  assert.equal(cleanLayerMotion({ entrance: "none", dataReveal: false, idle: "none", step: 0 }), undefined);
+  assert.deepEqual(
+    patchLayerMotion({ entrance: "fadeUp", step: 1 }, { step: 3 }),
+    { entrance: "fadeUp", step: 3 },
+  );
+  assert.equal(patchLayerMotion({ entrance: "fadeUp", step: 1 }, null), undefined);
+
+  const staticDoc = blank("Estático", 1080, 1350);
+  assert.equal(documentHasMotion(staticDoc), false);
+  assert.equal(summarizeDocumentMotion(staticDoc).totalDurationMs, 0);
+
+  const animatedDoc = {
+    ...staticDoc,
+    layers: [
+      ...staticDoc.layers,
+      layer("badge", "Tarjeta 1", { motion: { entrance: "fadeUp", step: 1 } }),
+      layer("graphic", "Anillo", { style: "progressRing", motion: { dataReveal: true, step: 2 } }),
+      layer("text", "Oculto", { visible: false, text: "Borrador", motion: { entrance: "fade", step: 10 } }),
+    ],
+  };
+  assert.equal(documentHasMotion(animatedDoc), true);
+  const summary = summarizeDocumentMotion(animatedDoc);
+  assert.equal(summary.animatedLayers, 2);
+  assert.equal(summary.hiddenAnimatedLayers, 1);
+  assert.equal(summary.maxStep, 2);
+  assert.equal(summary.entranceEndMs, 2 * motionTiming.staggerMs + motionTiming.dataRevealMs);
+  assert.equal(summary.loopable, false);
+  assert.ok(summary.totalDurationMs >= motionTiming.minDurationMs);
+
+  // Un documento donde solo hay `idle` queda marcado como ciclo continuo `loopable`.
+  const idleOnlyDoc = {
+    ...staticDoc,
+    layers: [
+      ...staticDoc.layers,
+      layer("photo", "Garabato", { assetId: "studio-garabato-ok", motion: { idle: "pulse" } }),
+    ],
+  };
+  const idleSummary = summarizeDocumentMotion(idleOnlyDoc);
+  assert.equal(idleSummary.loopable, true);
+  assert.equal(idleSummary.totalDurationMs, motionTiming.idleCycleMs);
+});
+
+test("normalizeRecipe traduce alias comunes de animación en inglés y español hacia layer.motion", () => {
+  const normalized = normalizeRecipe({
+    name: "Tarjeta animada",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [
+      {
+        op: "add",
+        kind: "badge",
+        name: "Tarjeta",
+        set: {
+          text: "Paso 1",
+          entrance: "fade-up",
+          order: "2",
+          idle: "flotar",
+        },
+      },
+      {
+        op: "add",
+        kind: "graphic",
+        name: "KPI",
+        set: {
+          style: "progressRing",
+          animation: { type: "pop-scale", stagger: 3, "data-reveal": "true" },
+        },
+      },
+      {
+        op: "edit",
+        layer: "Tarjeta",
+        set: { motion: null },
+      },
+    ],
+  }) as { changes: Array<{ set?: Record<string, unknown> }> };
+
+  assert.deepEqual(normalized.changes[0]?.set?.motion, {
+    entrance: "fadeUp",
+    step: 2,
+    idle: "float",
+  });
+  assert.deepEqual(normalized.changes[1]?.set?.motion, {
+    entrance: "popScale",
+    step: 3,
+    dataReveal: true,
+  });
+  assert.equal(normalized.changes[2]?.set?.motion, null);
+
+  // Valida que un documento armado con motion válido pasa documentSchema v1 sin problemas.
+  const doc = {
+    ...blank("Animado", 1080, 1350),
+    layers: [
+      blank("Animado", 1080, 1350).layers[0],
+      layer("graphic", "KPI", { style: "progressRing", motion: { entrance: "popScale", step: 1, dataReveal: true } }),
+    ],
+  };
+  assert.equal(documentSchema.safeParse(doc).success, true);
+
+  // cleanLayerMotion no deja `{ step: 2 }` huérfano cuando se apagan todos los efectos.
+  assert.equal(cleanLayerMotion({ entrance: "none", step: 2 }), undefined);
+});
+
+test("normalizeRecipe, resolveRecipeMotion y patchConnectorStyle integran motion y limpian campos al cambiar estilo", () => {
+  // 1. `design.motion` anidado por error se rescata a `set.motion` y normaliza alias.
+  const normalized = normalizeRecipe({
+    name: "Flujo completo",
+    base: { type: "blank", width: 1080, height: 1350 },
+    changes: [
+      {
+        op: "add",
+        kind: "graphic",
+        name: "Separador",
+        set: {
+          style: "ruleLine",
+          design: { motion: { entrance: "draw-stroke", order: 2 } },
+        },
+      },
+    ],
+  }) as { changes: Array<{ set?: Record<string, unknown> }> };
+  assert.deepEqual(normalized.changes[0]?.set?.motion, { entrance: "drawStroke", step: 2 });
+
+  // 2. Edición parcial de step conserva entrance y dataReveal; `motion: null` limpia por completo.
+  const ring = layer("graphic", "Anillo", {
+    style: "progressRing",
+    motion: { entrance: "fadeUp", step: 1, dataReveal: true },
+  });
+  const editedSet = resolveRecipeMotion(ring.motion, { motion: { step: 3 } });
+  const updatedRing = patchConnectorStyle(ring, editedSet);
+  assert.deepEqual(updatedRing.motion, { entrance: "fadeUp", step: 3, dataReveal: true });
+
+  const clearedSet = resolveRecipeMotion(updatedRing.motion, { motion: null });
+  const clearedRing = patchConnectorStyle(updatedRing, clearedSet);
+  assert.equal(clearedRing.motion, undefined);
+
+  // 3. Cambiar el estilo de `progressRing` a `star` limpia `dataReveal` automáticamente sin perder `fadeUp` ni `step`.
+  const switchedRing = patchConnectorStyle(updatedRing, { style: "star" });
+  assert.deepEqual(switchedRing.motion, { entrance: "fadeUp", step: 3 });
+  assert.equal(documentSchema.safeParse({ ...blank("Cambio estilo", 1080, 1350), layers: [blank("Cambio estilo", 1080, 1350).layers[0], switchedRing] }).success, true);
+
+  // 4. Cambiar `ruleLine` (con solo `drawStroke`) a `star` elimina `motion` completo sin dejar `{ step: 2 }` huérfano.
+  const sep = layer("graphic", "Separador", {
+    style: "ruleLine",
+    motion: { entrance: "drawStroke", step: 2 },
+  });
+  const switchedLine = patchConnectorStyle(sep, { style: "star" });
+  assert.equal(switchedLine.motion, undefined);
+
+  // 5. Solicitudes explícitas inválidas siguen conservándose para que `documentSchema` las rechace con mensaje claro.
+  const badBg = patchConnectorStyle(blank("Mal", 1080, 1080).layers[0], { motion: { entrance: "fade" } });
+  assert.equal(documentSchema.safeParse({ ...blank("Mal", 1080, 1080), layers: [badBg] }).success, false);
+  const badText = patchConnectorStyle(layer("text", "Título", { text: "X" }), { motion: { dataReveal: true } });
+  assert.equal(documentSchema.safeParse({ ...blank("Mal", 1080, 1080), layers: [blank("Mal", 1080, 1080).layers[0], badText] }).success, false);
+});
+
+test("motionGeometry recorta polilíneas por longitud de arco, escalona gráficas y centra escala con rotación", () => {
+  // Polilínea en L de 100 + 100 = 200 px: al 25 % llega a (50, 0), al 50 % a la esquina (100, 0) y al 75 % a (100, 50).
+  const poly = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
+  assert.deepEqual(slicePolylineByFraction(poly, 0), []);
+  assert.deepEqual(slicePolylineByFraction(poly, 0.25), [{ x: 0, y: 0 }, { x: 50, y: 0 }]);
+  assert.deepEqual(slicePolylineByFraction(poly, 0.5), [{ x: 0, y: 0 }, { x: 100, y: 0 }]);
+  assert.deepEqual(slicePolylineByFraction(poly, 0.75), [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }]);
+  assert.deepEqual(slicePolylineByFraction(poly, 1), poly);
+
+  // Cascada de 4 elementos: el primero adelanta al último y en reveal = 1 todos llegan exactos a 1.
+  const firstMid = staggeredItemReveal(0.4, 0, 4);
+  const lastMid = staggeredItemReveal(0.4, 3, 4);
+  assert.ok(firstMid > lastMid && firstMid > 0.5);
+  assert.equal(staggeredItemReveal(1, 0, 4), 1);
+  assert.equal(staggeredItemReveal(1, 3, 4), 1);
+
+  // Escala centrada con rotación 90°: el pivote coincide exactamente con el centro proyectado de la caja.
+  const rotated = { x: 200, y: 100, width: 100, height: 40, rotation: 90, opacity: 0.8 };
+  const staticT = motionGroupTransform(rotated, { opacityFactor: 0.5, offsetX: 10, offsetY: 20, scale: 0.9 }, false, false);
+  assert.deepEqual(staticT, { x: 200, y: 100, offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, opacity: 0.8 });
+
+  const scaledT = motionGroupTransform(rotated, { opacityFactor: 0.5, offsetX: 0, offsetY: 12, scale: 0.94 }, true, false);
+  // Con 90°, el centro local (50, 20) rota a (-20, 50) -> centro mundial (180, 150) + offsetY 12 = (180, 162).
+  assert.ok(Math.abs(scaledT.x - 180) < 1e-6);
+  assert.ok(Math.abs(scaledT.y - 162) < 1e-6);
+  assert.equal(scaledT.offsetX, 50);
+  assert.equal(scaledT.offsetY, 20);
+  assert.equal(scaledT.scaleX, 0.94);
+  assert.ok(Math.abs(scaledT.opacity - 0.4) < 1e-6);
+
+  // `progressRingGeometry` y `progressBarGeometry` respetan `reveal` sin cambiar el tamaño tipográfico al contar.
+  const ringLayer = layer("graphic", "Anillo", {
+    style: "progressRing",
+    width: 240,
+    height: 240,
+    design: { progress: 80 },
+  });
+  const ringFull = progressRingGeometry(ringLayer, 1);
+  const ringHalf = progressRingGeometry(ringLayer, 0.5);
+  assert.equal(ringHalf.progress, 40);
+  assert.equal(ringHalf.centerText, "40%");
+  assert.equal(ringHalf.centerFontSize, ringFull.centerFontSize);
+  assert.ok(ringHalf.sweepDeg < ringFull.sweepDeg);
+
+  const barLayer = layer("graphic", "Barra", {
+    style: "progressBar",
+    width: 400,
+    height: 24,
+    design: { progress: 60 },
+  });
+  const barFull = progressBarGeometry(barLayer, 1);
+  const barHalf = progressBarGeometry(barLayer, 0.5);
+  assert.equal(barHalf.progress, 30);
+  assert.ok(Math.abs(barHalf.fillWidth - barFull.fillWidth / 2) < 0.01);
+});
+
+test("motionWarnings y measuredDocumentMotion informan coreografía sin ensuciar diseños estáticos", () => {
+  const base = blank("Coreografía", 1080, 1350);
+  assert.equal(measuredDocumentMotion(base), undefined);
+  assert.deepEqual(motionWarnings(base), []);
+
+  const unStaggered = {
+    ...base,
+    layers: [
+      base.layers[0],
+      layer("badge", "A", { motion: { entrance: "fadeUp" } }),
+      layer("badge", "B", { motion: { entrance: "fadeUp" } }),
+      layer("badge", "C", { motion: { entrance: "popScale" } }),
+      layer("text", "Oculta", { visible: false, text: "Nota", motion: { entrance: "fade" } }),
+    ],
+  };
+  const warns = motionWarnings(unStaggered);
+  assert.ok(warns.some((w) => w.code === "MOTION_NO_STAGGER" && w.severity === "info" && w.count === 3));
+  assert.ok(warns.some((w) => w.code === "MOTION_HIDDEN_LAYER" && w.layer === "Oculta"));
+  const summary = measuredDocumentMotion(unStaggered);
+  assert.equal(summary?.animatedLayers, 3);
+  assert.equal(summary?.hiddenAnimatedLayers, 1);
+
+  // `warningsOnlyMeasurementReport` conserva `motion` cuando existe y lo omite en diseños estáticos.
+  const compactWithMotion = warningsOnlyMeasurementReport({
+    name: "Animado", width: 1080, height: 1350, safeArea: null, layers: unStaggered.layers, warnings: warns, motion: summary,
+  });
+  assert.deepEqual(compactWithMotion.motion, summary);
+  const compactStatic = warningsOnlyMeasurementReport({
+    name: "Estático", width: 1080, height: 1350, safeArea: null, layers: base.layers, warnings: [],
+  });
+  assert.equal("motion" in compactStatic, false);
+});

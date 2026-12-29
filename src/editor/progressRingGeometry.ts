@@ -133,10 +133,13 @@ function ringTextStackPositions(
  */
 export function progressRingGeometry(
   item: Pick<LayerData, "width" | "height" | "color" | "ink" | "design"> & Partial<Pick<LayerData, "font">>,
+  reveal = 1,
 ) {
   const w = Math.max(24, item.width);
   const h = Math.max(24, item.height);
-  const progress = Math.max(0, Math.min(100, item.design?.progress ?? defaultProgressRingPercent));
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(reveal) ? reveal : 1));
+  const targetProgress = Math.max(0, Math.min(100, item.design?.progress ?? defaultProgressRingPercent));
+  const progress = targetProgress * safeReveal;
   const thicknessPct = Math.max(8, Math.min(60, item.design?.arcThickness ?? defaultProgressRingThickness));
   const startAngle = item.design?.angle ?? 0;
   const outerRadius = Math.max(10, Math.min(w, h) / 2 - 2);
@@ -151,16 +154,18 @@ export function progressRingGeometry(
 
   const decimals = item.design?.chartDecimals;
   const percentUnit = item.design?.chartPercentSpace ? "\u00a0%" : "%";
-  const formattedProgress = decimals !== undefined
-    ? `${progress.toFixed(decimals)}${percentUnit}`
-    : `${Number.isInteger(progress) ? progress : Number(progress.toFixed(1))}${percentUnit}`;
-  const centerText = item.design?.chartCenterText?.trim() || formattedProgress;
+  const formatPct = (val: number) => (decimals !== undefined
+    ? `${val.toFixed(decimals)}${percentUnit}`
+    : `${Number.isInteger(val) ? val : Number(val.toFixed(1))}${percentUnit}`);
+  // Mide el tamaño de fuente contra el porcentaje final para evitar saltos tipográficos durante el conteo `dataReveal`.
+  const finalCenterText = item.design?.chartCenterText?.trim() || formatPct(targetProgress);
+  const centerText = item.design?.chartCenterText?.trim() || formatPct(Math.round(progress * 10) / 10);
   const centerSubtext = item.design?.chartCenterSubtext?.trim() ?? "";
   const customFontSize = item.design?.chartFontSize;
   const rawCenterSize = customFontSize !== undefined
     ? Math.round(customFontSize)
-    : Math.max(12, Math.min(64, Math.round(innerRadius * (centerText.length > 5 ? 0.44 : 0.54))));
-  const fittedCenter = fitRingTextSize(centerText, rawCenterSize, 11, centerMaxWidth, fontFamily, true);
+    : Math.max(12, Math.min(64, Math.round(innerRadius * (finalCenterText.length > 5 ? 0.44 : 0.54))));
+  const fittedCenter = fitRingTextSize(finalCenterText, rawCenterSize, 11, centerMaxWidth, fontFamily, true);
   const centerFontSize = fittedCenter.fontSize;
 
   const rawSubSize = centerSubtext
@@ -170,18 +175,17 @@ export function progressRingGeometry(
   // Cuando `design.chartShowValues` está activo, muestra el complemento restante (ej. "35.8 % por igualar").
   const showRemainder = Boolean(item.design?.chartShowValues);
   const remainder = Math.max(0, Math.round((100 - progress) * 100) / 100);
-  const remainderBody = decimals !== undefined
-    ? `${remainder.toFixed(decimals)}${percentUnit}`
-    : `${Number.isInteger(remainder) ? remainder : Number(remainder.toFixed(1))}${percentUnit}`;
+  const finalRemainder = Math.max(0, Math.round((100 - targetProgress) * 100) / 100);
   const remainderLabel = item.design?.chartLabels?.[1]?.trim() || "restante";
-  const remainderText = showRemainder ? `${remainderBody} ${remainderLabel}` : "";
+  const remainderText = showRemainder ? `${formatPct(remainder)} ${remainderLabel}` : "";
+  const finalRemainderText = showRemainder ? `${formatPct(finalRemainder)} ${remainderLabel}` : "";
   const rawRemainderSize = remainderText
     ? Math.max(8, Math.min(20, Math.round(centerFontSize * 0.26)))
     : 0;
 
-  // Primera pasada: estima las alturas con el ancho ecuatorial para ubicar cada línea dentro del círculo.
+  // Primera pasada: estima las alturas con el ancho ecuatorial y el texto final para evitar parpadeo en `dataReveal`.
   const firstSub = fitRingTextSize(centerSubtext, rawSubSize, 9, centerMaxWidth, fontFamily, false);
-  const firstRem = fitRingTextSize(remainderText, rawRemainderSize, 8, centerMaxWidth, fontFamily, false);
+  const firstRem = fitRingTextSize(finalRemainderText, rawRemainderSize, 8, centerMaxWidth, fontFamily, false);
   const firstPos = ringTextStackPositions(
     cy,
     centerFontSize,
@@ -202,7 +206,7 @@ export function progressRingGeometry(
   const remMaxWidth = remainderText
     ? ringChordWidth(cy, innerRadius, centerMaxWidth, firstPos.remY, firstPos.remY + firstRem.fontSize * 1.2)
     : centerMaxWidth;
-  const fittedRemainder = fitRingTextSize(remainderText, firstRem.fontSize, 8, remMaxWidth, fontFamily, false);
+  const fittedRemainder = fitRingTextSize(finalRemainderText, firstRem.fontSize, 8, remMaxWidth, fontFamily, false);
   const remainderFontSize = fittedRemainder.fontSize;
 
   const finalPos = ringTextStackPositions(

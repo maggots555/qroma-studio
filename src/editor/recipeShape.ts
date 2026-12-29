@@ -22,7 +22,7 @@ const layerKeys = new Set([
   "x", "y", "width", "height", "rotation", "visible", "locked", "opacity", "blend",
   "color", "ink", "text", "wordStyles", "fontSize", "font", "bold", "italic", "align",
   "assetId", "fit", "photoZoom", "focusX", "focusY", "enhanced", "reflection", "contactShadow", "shapeShadow",
-  "editable", "style", "design", "connector", "clipTo",
+  "editable", "style", "design", "motion", "connector", "clipTo",
 ]);
 const numberKeys = new Set([
   "x", "y", "width", "height", "rotation", "opacity", "fontSize", "focusX", "focusY", "photoZoom", "contactShadow", "shapeShadow",

@@ -327,10 +327,13 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  */
 export async function writeComposition(
   input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality } = {},
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension } = {},
 ) {
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
+  }
+  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif") {
+    throw Error("Formato de animación inválido. Usa webm o gif.");
   }
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
@@ -343,21 +346,54 @@ export async function writeComposition(
   const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
-      const { qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview, ...design } = await page.evaluate(
-        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat }) =>
-          (await import(entry)).renderComposition(input, includePreview, archiveUrl, generatedWithAi, imageSources, undefined, false, resolvedQuality, imageFormat),
-        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat },
+      const {
+        qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview,
+        motionBase64, motionExtension, motionDurationMs, motionFrameCount, motionWidth, motionHeight,
+        ...design
+      } = await page.evaluate(
+        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension }) =>
+          (await import(entry)).renderComposition(
+            input, includePreview, archiveUrl, generatedWithAi, imageSources, undefined, false, resolvedQuality, imageFormat,
+            motionFormat, motionFps, motionMaxDimension,
+          ),
+        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension },
       );
       const ext = imageExtension || "png";
       const staged = await inPhase(`guardar ${ext.toUpperCase()} y .qroma`, () =>
         stageRenderedPair(directory, "arte", qromaBase64, imageBase64, !owned, tempToken, tempFiles, ext),
       );
-      if (staged.pendingRenames.length) {
+      const pendingRenames = [...staged.pendingRenames];
+      let motionPath;
+      if (motionBase64 && motionExtension) {
+        motionPath = join(directory, `arte.${motionExtension}`);
+        const motionBytes = Buffer.from(motionBase64, "base64");
+        if (!owned) {
+          const motionTmp = join(directory, `.qroma-tmp-${tempToken}-arte.${motionExtension}`);
+          tempFiles.push(motionTmp);
+          await inPhase(`guardar ${motionExtension.toUpperCase()}`, () => writeFile(motionTmp, motionBytes));
+          pendingRenames.push({ from: motionTmp, to: motionPath });
+        } else {
+          await inPhase(`guardar ${motionExtension.toUpperCase()}`, () => writeFile(motionPath, motionBytes));
+        }
+      }
+      if (pendingRenames.length) {
         await inPhase("actualizar archivos existentes", () =>
-          Promise.all(staged.pendingRenames.map(({ from, to }) => rename(from, to))),
+          Promise.all(pendingRenames.map(({ from, to }) => rename(from, to))),
         );
       }
-      return { ...design, qroma: staged.qromaPath, [ext]: staged.imagePath, preview };
+      return {
+        ...design,
+        qroma: staged.qromaPath,
+        [ext]: staged.imagePath,
+        ...(motionPath && motionExtension ? {
+          [motionExtension]: motionPath,
+          motionDurationMs,
+          motionFrameCount,
+          motionWidth,
+          motionHeight,
+        } : {}),
+        preview,
+      };
     }, { archive: opened, images });
   } catch (error) {
     if (owned) {

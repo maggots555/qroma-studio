@@ -15,6 +15,7 @@ import { isHorizontalBarChart } from "./horizontalBarChart";
 import type { LayerData } from "./model";
 import { shapeShadowProps } from "./shapeShadow";
 import { SparklineArtwork } from "./SparklineArtwork";
+import { staggeredItemReveal } from "./motionGeometry";
 
 /**
  * Dibuja las gráficas paramétricas con datos reales (`barChart` y `sparkline`) en Konva.
@@ -23,7 +24,7 @@ import { SparklineArtwork } from "./SparklineArtwork";
  * - `barChart`: línea base sutil, pistas suaves por columna, barras redondeadas arriba, barra destacada, borde y sombra.
  * - `sparkline`: guías horizontales discretas, área degradada opcional, curva suave/recta y nodos con punto destacado.
  */
-export function ChartArtwork({ item }: { item: LayerData }) {
+export function ChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
   const { width: w, height: h, style } = item;
   const fontFamily = canvasFont(item.font);
   const shadow = shapeShadowProps(
@@ -37,7 +38,7 @@ export function ChartArtwork({ item }: { item: LayerData }) {
 
   if (isBarChartStyle(style)) {
     if (isHorizontalBarChart(item)) {
-      return <HorizontalBarChartArtwork item={item} fontFamily={fontFamily} shadow={shadow} />;
+      return <HorizontalBarChartArtwork item={item} fontFamily={fontFamily} shadow={shadow} reveal={reveal} />;
     }
     const geo = barChartGeometry(item);
     return (
@@ -65,6 +66,11 @@ export function ChartArtwork({ item }: { item: LayerData }) {
         <Line points={[geo.plotX, geo.baselineY, w, geo.baselineY]} stroke={geo.trackColor} strokeWidth={geo.baselineThickness} opacity={0.45} lineCap="round" />
         {/* Barras de datos reales con color individual, degradado o destaque y borde opcional. */}
         {geo.bars.map((bar) => {
+          const factor = staggeredItemReveal(reveal, bar.index, geo.bars.length);
+          const barHeight = bar.height * factor;
+          const barY = geo.baselineY - barHeight;
+          const barRadius = Math.min(bar.radius, barHeight / 2);
+          if (barHeight <= 0.1) return null;
           const stripeTile = shouldStripeBar(item.design?.patternFill, bar.index, item.design?.chartHighlightIndex)
             ? barStripePatternCanvas(bar.solidColor ?? item.color)
             : null;
@@ -72,13 +78,13 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             <Group key={`bar-${bar.index}`}>
               <Rect
                 x={bar.x}
-                y={bar.y}
+                y={barY}
                 width={bar.width}
-                height={bar.height}
-                {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, bar.height))}
-                cornerRadius={[bar.radius, bar.radius, 0, 0]}
+                height={barHeight}
+                {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, barHeight))}
+                cornerRadius={[barRadius, barRadius, 0, 0]}
                 {...(geo.strokeWidth > 0 && {
-                  ...borderStrokePaintProps(item, bar.width, bar.height, geo.stroke),
+                  ...borderStrokePaintProps(item, bar.width, barHeight, geo.stroke),
                   strokeWidth: geo.strokeWidth,
                   lineJoin: "round" as const,
                   ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
@@ -88,12 +94,12 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               {stripeTile && (
                 <Rect
                   x={bar.x}
-                  y={bar.y}
+                  y={barY}
                   width={bar.width}
-                  height={bar.height}
+                  height={barHeight}
                   fillPatternImage={stripeTile as unknown as HTMLImageElement}
                   fillPatternRepeat="repeat"
-                  cornerRadius={[bar.radius, bar.radius, 0, 0]}
+                  cornerRadius={[barRadius, barRadius, 0, 0]}
                   listening={false}
                 />
               )}
@@ -131,8 +137,10 @@ export function ChartArtwork({ item }: { item: LayerData }) {
           </Group>
         )}
         {/* Valores numéricos formateados sobre cada columna cuando chartShowValues está activo. */}
-        {geo.showValues && geo.bars.map((bar) => (
-          bar.valueText ? (
+        {geo.showValues && geo.bars.map((bar) => {
+          const factor = staggeredItemReveal(reveal, bar.index, geo.bars.length);
+          const valueOpacity = reveal >= 1 ? 1 : Math.max(0, Math.min(1, (factor - 0.45) / 0.55));
+          return bar.valueText && valueOpacity > 0.01 ? (
             <Text
               key={`val-${bar.index}`}
               // Centra el valor exactamente sobre el eje horizontal de la barra (sin empujar las barras extremas).
@@ -144,13 +152,14 @@ export function ChartArtwork({ item }: { item: LayerData }) {
               fontSize={geo.valueFontSize}
               fontStyle="bold"
               fill={geo.textColor}
+              opacity={valueOpacity}
               align="center"
               wrap="none"
               ellipsis
               listening={false}
             />
-          ) : null
-        ))}
+          ) : null;
+        })}
         {/* Etiquetas cortas centradas bajo la línea base cuando chartLabels está definido. */}
         {geo.hasLabels && geo.bars.map((bar) => (
           bar.label ? (
@@ -171,36 +180,38 @@ export function ChartArtwork({ item }: { item: LayerData }) {
             />
           ) : null
         ))}
-        {/* Anotaciones nativas (`design.chartCallouts`) evitando tapar cifras de `chartShowValues` y bordes. */}
-        {item.design?.chartCallouts?.length ? (
-          <ChartCalloutsArtwork
-            fontFamily={fontFamily}
-            callouts={layoutChartCallouts(
-              item.design.chartCallouts
-                .map((callout) => {
-                  const bar = geo.bars[callout.index];
-                  if (!bar) return null;
-                  // Si la cifra está impresa arriba de la barra, deja aire suficiente para que el círculo marcador (r=5.5) no roce los dígitos.
-                  const anchorY = geo.showValues && bar.valueText ? Math.max(8, bar.valueY - 10) : bar.y;
-                  return { callout, x: bar.centerX, y: anchorY, defaultColor: bar.solidColor ?? item.color };
-                })
-                .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
-              w,
-              h,
-              Math.max(11, Math.min(16, Math.round(h * 0.042))),
-              (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
-              {
-                avoidBoxes: geo.showValues
-                  ? geo.bars
-                    .filter((b) => Boolean(b.valueText))
-                    .map((b) => {
-                      const tw = Math.min(geo.slotWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
-                      return { x: b.centerX - tw / 2, y: b.valueY - 2, width: tw, height: geo.valueFontSize + 6 };
-                    })
-                  : [],
-              },
-            )}
-          />
+        {/* Anotaciones nativas (`design.chartCallouts`) entrando suavemente al completarse el crecimiento de barras. */}
+        {item.design?.chartCallouts?.length && (reveal >= 1 || reveal > 0.65) ? (
+          <Group opacity={reveal >= 1 ? 1 : Math.min(1, (reveal - 0.65) / 0.35)}>
+            <ChartCalloutsArtwork
+              fontFamily={fontFamily}
+              callouts={layoutChartCallouts(
+                item.design.chartCallouts
+                  .map((callout) => {
+                    const bar = geo.bars[callout.index];
+                    if (!bar) return null;
+                    // Si la cifra está impresa arriba de la barra, deja aire suficiente para que el círculo marcador (r=5.5) no roce los dígitos.
+                    const anchorY = geo.showValues && bar.valueText ? Math.max(8, bar.valueY - 10) : bar.y;
+                    return { callout, x: bar.centerX, y: anchorY, defaultColor: bar.solidColor ?? item.color };
+                  })
+                  .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+                w,
+                h,
+                Math.max(11, Math.min(16, Math.round(h * 0.042))),
+                (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+                {
+                  avoidBoxes: geo.showValues
+                    ? geo.bars
+                      .filter((b) => Boolean(b.valueText))
+                      .map((b) => {
+                        const tw = Math.min(geo.slotWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
+                        return { x: b.centerX - tw / 2, y: b.valueY - 2, width: tw, height: geo.valueFontSize + 6 };
+                      })
+                    : [],
+                },
+              )}
+            />
+          </Group>
         ) : null}
       </Group>
     );

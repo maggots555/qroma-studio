@@ -17,11 +17,14 @@ export function BlurredGroup({
   item,
   children,
   renderChildren,
+  cacheKey,
 }: {
   item: LayerData;
   children?: React.ReactNode;
   /** Variante con callback `onReady` para re-cachear cuando una foto asíncrona termina de decodificarse. */
   renderChildren?: (onReady: () => void) => React.ReactNode;
+  /** Clave extra (p. ej. progreso de `dataReveal`/`strokeReveal`) para refrescar el caché durante animación. */
+  cacheKey?: string;
 }) {
   const blur = photoUsesFramedBlur(item) ? 0 : shapeBlurRadius(item);
   const groupRef = useRef<Konva.Group>(null);
@@ -49,6 +52,7 @@ export function BlurredGroup({
       item.shapeShadow ?? 0,
       JSON.stringify(item.design ?? null),
       readyTick,
+      cacheKey ?? "",
     ].join("|")
     : "";
 

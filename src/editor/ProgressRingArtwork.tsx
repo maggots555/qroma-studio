@@ -1,4 +1,4 @@
-import { Circle, Group, Path, Text } from "react-konva";
+import { Circle, Group, Shape, Text } from "react-konva";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
 import { progressRingGeometry } from "./progressRingGeometry";
@@ -8,8 +8,8 @@ import { shapeShadowProps } from "./shapeShadow";
  * Dibuja el anillo KPI compacto (`progressRing`) en Konva:
  * pista circular de fondo, arco activo redondeado (sólido o degradado lineal) y cifra central con subtítulo opcional.
  */
-export function ProgressRingArtwork({ item }: { item: LayerData }) {
-  const geo = progressRingGeometry(item);
+export function ProgressRingArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
+  const geo = progressRingGeometry(item, reveal);
   const fontFamily = canvasFont(item.font);
   const shadow = shapeShadowProps(
     item.shapeShadow ?? 0,
@@ -31,10 +31,13 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
         strokeWidth={geo.strokeWidth}
         {...shadow}
       />
-      {/* Arco activo redondeado (sólido o degradado) siguiendo `design.progress` y `design.angle`. */}
-      {geo.activePath && (
-        <Path
-          data={geo.activePath}
+      {/* Arco activo redondeado trazado directo con `ctx.arc` para evitar cortes del `lineCap` por redondeo SVG. */}
+      {geo.sweepDeg > 0.01 && (
+        <Shape
+          key={geo.gradientFill ? "ring-grad" : "ring-solid"}
+          width={item.width}
+          height={item.height}
+          listening={false}
           strokeWidth={geo.strokeWidth}
           lineCap="round"
           {...(geo.gradientFill
@@ -44,6 +47,13 @@ export function ProgressRingArtwork({ item }: { item: LayerData }) {
                 strokeLinearGradientColorStops: [0, geo.color, 1, geo.endColor],
               }
             : { stroke: geo.color })}
+          sceneFunc={(ctx, shape) => {
+            const startRad = ((geo.startAngle - 90) * Math.PI) / 180;
+            const sweepRad = (Math.min(360, geo.sweepDeg) * Math.PI) / 180;
+            ctx.beginPath();
+            ctx.arc(geo.cx, geo.cy, geo.radius, startRad, startRad + sweepRad, false);
+            ctx.strokeShape(shape);
+          }}
         />
       )}
       {/* Dato central KPI (por defecto el porcentaje formateado). */}

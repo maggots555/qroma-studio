@@ -6,8 +6,10 @@ import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
 import { layoutGridForDocument } from "./layoutGrid";
 import type { TemplateDocument } from "./model";
+import { MotionPreviewBar } from "./MotionPreviewBar";
 import { Scene } from "./Scene";
 import { canvasHorizontalSpacing, type useCanvasZoom } from "./useCanvasZoom";
+import { useMotionPlayer } from "./useMotionPlayer";
 
 type Props = {
   doc: TemplateDocument;
@@ -53,6 +55,7 @@ export function EditorWorkspace({
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [showColumnsGrid, setShowColumnsGrid] = useState(false);
   const layoutGrid = showColumnsGrid ? layoutGridForDocument(doc) : undefined;
+  const motionPlayer = useMotionPlayer(doc, aiWorking);
 
   /** Empieza a desplazar la vista con la mano y registra el punto de partida en píxeles de pantalla. */
   function beginPan(event: PointerEvent<HTMLDivElement>) {
@@ -174,12 +177,23 @@ export function EditorWorkspace({
                 snapGuides={snapGuides}
                 safeArea={showSafeArea ? safeArea : undefined}
                 layoutGrid={layoutGrid}
+                motionTimeMs={motionPlayer.sceneTimeMs}
               />
               {aiWorking && <AiCanvasMotion phase={aiPhase} />}
             </div>
           </div>
         </div>
       </div>
+      <MotionPreviewBar
+        summary={motionPlayer.summary}
+        status={motionPlayer.status}
+        timeMs={motionPlayer.timeMs}
+        disabled={aiWorking}
+        onPlay={motionPlayer.play}
+        onPause={motionPlayer.pause}
+        onStop={motionPlayer.stop}
+        onSeek={motionPlayer.seek}
+      />
       <div className="workspace-foot">
         <div className="canvas-mode">
           <span className="mode-dot" />

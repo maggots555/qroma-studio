@@ -232,6 +232,9 @@ async function main() {
       laminas: laminas.optional(),
       formato: deckFormat.optional().describe("Solo con serie (o archivo de serie): además de imagen y .qroma, exporta la presentación en pdf, pptx o ambos. Con directorio + actualizar: true + laminas re-empaqueta todos los .qroma de esa carpeta."),
       formatoImagen: z.enum(["png", "jpeg", "webp"]).optional().describe("Formato de imagen de salida para cada pieza o lámina: png (defecto, sin pérdida), webp o jpeg."),
+      animacion: z.enum(["webm", "gif"]).optional().describe("Solo con receta individual que incluya layer.motion: exporta además la animación determinista en webm o gif con el mismo motor del navegador."),
+      fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en webm, 15 en gif)."),
+      ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en webm, 640 en gif)."),
       calidad: deckQuality.optional().describe(`Calidad en porcentaje (${qualityRangeText}) para formatoImagen webp/jpeg o para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: pptxTransition.optional().describe(`Con formato: transición OOXML opcional en PowerPoint (${transitionsText}).`),
@@ -239,7 +242,7 @@ async function main() {
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -248,6 +251,12 @@ async function main() {
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
     if (formato && !isSeries) throw Error("Usa formato solo con una serie.");
+    if ((fps !== undefined || ladoMaximoAnimacion !== undefined) && !animacion) {
+      throw Error("Usa fps y ladoMaximoAnimacion junto con animacion.");
+    }
+    if (animacion && isSeries) {
+      throw Error("Por ahora animacion aplica a una receta individual; las series animadas llegarán en la siguiente fase.");
+    }
     if ((imagenPptx !== undefined || transicion !== undefined) && !formato) {
       throw Error("Usa imagenPptx y transicion junto con formato en una serie.");
     }
@@ -265,6 +274,7 @@ async function main() {
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
       imageFormat: formatoImagen, quality: calidad,
+      motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
     }));
   });
 

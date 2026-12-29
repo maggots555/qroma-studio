@@ -1,0 +1,71 @@
+import {
+  acceptsLayerMotion,
+  isActiveMotion,
+  summarizeDocumentMotion,
+  type DocumentMotionSummary,
+} from "./layerMotion";
+import type { TemplateDocument } from "./model";
+
+/** Aviso informativo de coreografía emitido por `qroma_medir` sin bloquear la exportación. */
+export type MotionMeasurementWarning = {
+  code: "MOTION_HIDDEN_LAYER" | "MOTION_NO_STAGGER";
+  severity: "info";
+  layer?: string;
+  index?: number;
+  count?: number;
+  message: string;
+};
+
+/**
+ * Revisa la coreografía declarada en el documento y emite avisos informativos útiles
+ * para pulir la animación (capas ocultas con `motion` o 3+ capas entrando al mismo tiempo).
+ * Nunca modifica la geometría medida: `qroma_medir` sigue evaluando el diseño en reposo.
+ */
+export function motionWarnings(doc: Pick<TemplateDocument, "layers">): MotionMeasurementWarning[] {
+  const warnings: MotionMeasurementWarning[] = [];
+  let visibleStepZeroCount = 0;
+
+  for (let index = 0; index < doc.layers.length; index += 1) {
+    const item = doc.layers[index];
+    if (!acceptsLayerMotion(item) || !isActiveMotion(item.motion)) continue;
+    if (!item.visible) {
+      warnings.push({
+        code: "MOTION_HIDDEN_LAYER",
+        severity: "info",
+        layer: item.name,
+        index,
+        message: `La capa oculta «${item.name}» conserva metadatos de animación que no se verán al exportar.`,
+      });
+      continue;
+    }
+    const hasEntranceOrReveal =
+      (item.motion?.entrance !== undefined && item.motion.entrance !== "none") ||
+      item.motion?.dataReveal === true;
+    if (hasEntranceOrReveal && (item.motion?.step ?? 0) === 0) {
+      visibleStepZeroCount += 1;
+    }
+  }
+
+  if (visibleStepZeroCount >= 3) {
+    warnings.push({
+      code: "MOTION_NO_STAGGER",
+      severity: "info",
+      count: visibleStepZeroCount,
+      message: `${visibleStepZeroCount} capas entran a la vez en el paso 0. Usa motion.step (1, 2, 3…) para escalonar la aparición.`,
+    });
+  }
+
+  return warnings;
+}
+
+/**
+ * Devuelve el resumen de duración y capas animadas para incluirlo en `qroma_medir`
+ * solo cuando el documento contiene al menos una capa con animación.
+ */
+export function measuredDocumentMotion(
+  doc: Pick<TemplateDocument, "layers">,
+): DocumentMotionSummary | undefined {
+  const summary = summarizeDocumentMotion(doc);
+  if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0) return undefined;
+  return summary;
+}

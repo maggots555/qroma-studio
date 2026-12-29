@@ -1,11 +1,12 @@
 import { acceptsLayerBlend } from "./layerBlend";
 import { isConnector } from "./connectors";
+import { sanitizeInheritedMotion } from "./layerMotion";
 import type { LayerData } from "./model";
 import { acceptsShapeShadow } from "./shapeShadow";
 
 /**
- * Actualización segura del estilo de una capa que valida y limpia `connector`, `shapeShadow`
- * y `blend` cuando cambia de tipo.
+ * Actualización segura del estilo de una capa que valida y limpia `connector`, `shapeShadow`,
+ * `blend` y campos de `motion` incompatibles cuando cambia de tipo o estilo.
  *
  * Vive fuera de `connectors.ts` para romper el ciclo de importación ESM heredado
  * (`graphics` → `bubbleGeometry` → `layerLayout` → `connectors` → `shapeShadow` → `graphics`)
@@ -30,6 +31,13 @@ export function patchConnectorStyle(item: LayerData, patch: Partial<LayerData>):
       throw Error("Usa la mezcla en una capa que no sea el fondo.");
     }
     delete next.blend;
+  }
+  // Al cambiar de estilo o asignar imagen, retira efectos de `motion` heredados que ya no apliquen (como dataReveal o drawStroke).
+  if (Object.hasOwn(patch, "motion") && patch.motion === undefined) delete next.motion;
+  if (next.motion !== undefined) {
+    const cleaned = sanitizeInheritedMotion(next, Object.hasOwn(patch, "motion") ? patch.motion : undefined);
+    if (cleaned) next.motion = cleaned;
+    else delete next.motion;
   }
   return next;
 }

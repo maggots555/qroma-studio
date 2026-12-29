@@ -1,0 +1,131 @@
+import { RotateCcw } from "lucide-react";
+import {
+  acceptsDataReveal,
+  acceptsDrawStroke,
+  acceptsLayerMotion,
+  isActiveMotion,
+  layerMotionDelayMs,
+  motionStepLimits,
+  patchLayerMotion,
+  type LayerMotion,
+  type MotionEntrance,
+  type MotionIdle,
+} from "./layerMotion";
+import type { LayerData } from "./model";
+import "./MotionFields.css";
+
+/** Etiquetas en español para las entradas editoriales del selector en el inspector. */
+const entranceLabels: Record<MotionEntrance, string> = {
+  none: "Sin entrada",
+  fade: "Desvanecer",
+  fadeUp: "Subida suave",
+  popScale: "Escala pop",
+  drawStroke: "Trazar línea",
+};
+
+/** Etiquetas en español para el movimiento ambiental continuo después de aparecer. */
+const idleLabels: Record<MotionIdle, string> = {
+  none: "Quieto",
+  float: "Flotar suave",
+  pulse: "Pulso suave",
+};
+
+/**
+ * Controles del Inspector para configurar `layer.motion` en cualquier capa encima del fondo.
+ * Expone exactamente los mismos campos del documento v1 que usan las recetas, el chat BYOK y el MCP:
+ * entrada, revelado progresivo de datos (solo en gráficas compatibles), orden `step` y movimiento `idle`.
+ */
+export function MotionFields({
+  item,
+  change,
+}: {
+  item: LayerData;
+  change: (patch: Partial<LayerData>) => void;
+}) {
+  if (!acceptsLayerMotion(item)) return null;
+
+  const motion = item.motion;
+  const active = isActiveMotion(motion);
+  const canStroke = acceptsDrawStroke(item);
+  const canReveal = acceptsDataReveal(item);
+  const entrance: MotionEntrance = motion?.entrance ?? "none";
+  const idle: MotionIdle = motion?.idle ?? "none";
+  const step = motion?.step ?? 0;
+  const delayMs = layerMotionDelayMs(motion);
+
+  /** Aplica un ajuste parcial sobre `layer.motion` limpiando valores neutros antes de guardar. */
+  function updateMotion(patch: Partial<LayerMotion> | null) {
+    change({ motion: patchLayerMotion(motion, patch) });
+  }
+
+  const entranceOptions: MotionEntrance[] = canStroke
+    ? ["none", "fade", "fadeUp", "popScale", "drawStroke"]
+    : ["none", "fade", "fadeUp", "popScale"];
+
+  return (
+    <div className="motion-fields">
+      <label>
+        Entrada
+        <select
+          aria-label="Entrada de animación"
+          value={entrance}
+          onChange={(event) => updateMotion({ entrance: event.target.value as MotionEntrance })}
+        >
+          {entranceOptions.map((option) => (
+            <option key={option} value={option}>{entranceLabels[option]}</option>
+          ))}
+        </select>
+      </label>
+
+      {canReveal && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={Boolean(motion?.dataReveal)}
+            onChange={(event) => updateMotion({ dataReveal: event.target.checked })}
+          />
+          Revelar datos desde cero
+        </label>
+      )}
+
+      <label>
+        Movimiento continuo
+        <select
+          aria-label="Movimiento continuo"
+          value={idle}
+          onChange={(event) => updateMotion({ idle: event.target.value as MotionIdle })}
+        >
+          {(["none", "float", "pulse"] as const).map((option) => (
+            <option key={option} value={option}>{idleLabels[option]}</option>
+          ))}
+        </select>
+      </label>
+
+      {active && (
+        <>
+          <div className="range-title">
+            <span>Orden en secuencia</span>
+            <span>Paso {step} ({delayMs === 0 ? "0 ms" : `+${delayMs} ms`})</span>
+          </div>
+          <input
+            aria-label="Orden en secuencia"
+            type="range"
+            min={motionStepLimits.min}
+            max={motionStepLimits.max}
+            step={1}
+            value={step}
+            onChange={(event) => updateMotion({ step: Number(event.target.value) })}
+          />
+          <button
+            type="button"
+            className="motion-reset-btn"
+            onClick={() => updateMotion(null)}
+          >
+            <RotateCcw size={13} aria-hidden="true" />
+            Quitar animación
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

@@ -6677,6 +6677,106 @@ test("editor muestra controles exactos en dumbbellChart (2 series) y persiste po
   await expect(page.getByLabel("Mostrar porcentaje restante")).toBeChecked();
 });
 
+test("Animaciones en el editor: Inspector, vista previa interactiva y exportación GIF/WebM en el navegador", async ({ page }) => {
+  const starter = {
+    schemaVersion: 1 as const,
+    id: "demo-motion-e2e",
+    revision: 1,
+    name: "Demo Animación",
+    width: 640,
+    height: 640,
+    type: "template" as const,
+    source: null,
+    createdAt: "2026-12-28T20:00:00.000Z",
+    layers: [
+      layer("background", "Fondo", { id: "bg-m", width: 640, height: 640, color: "#f8fafc" }),
+      layer("badge", "Tarjeta", {
+        id: "card-m", x: 60, y: 60, width: 520, height: 110, color: "#1d4ed8", ink: "#ffffff",
+        text: "Avance trimestral", fontSize: 34, bold: true,
+      }),
+      layer("graphic", "Anillo KPI", {
+        id: "ring-m", style: "progressRing", x: 180, y: 220, width: 280, height: 280, color: "#2563eb",
+        design: { progress: 78, chartCenterSubtext: "meta" },
+      }),
+    ],
+  };
+
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  await page.evaluate(async (doc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, starter);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Animación" }).click();
+  await page.getByRole("dialog", { name: "Demo Animación" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // En un diseño estático no se muestra la barra de vista previa de animación.
+  await expect(page.getByRole("region", { name: "Vista previa de animación" })).toHaveCount(0);
+
+  // Configura `fadeUp` en la tarjeta desde la sección Animación del Inspector.
+  await page.getByRole("button", { name: "Tarjeta", exact: true }).click();
+  await page.locator("summary", { hasText: "Animación" }).click();
+  await page.getByLabel("Entrada de animación").selectOption("fadeUp");
+
+  // Configura `popScale` + `dataReveal` + paso 2 en `progressRing`.
+  await page.getByRole("button", { name: "Anillo KPI", exact: true }).click();
+  await page.locator("summary", { hasText: "Animación" }).click();
+  await page.getByLabel("Entrada de animación").selectOption("popScale");
+  await page.getByLabel("Revelar datos desde cero").check();
+  await page.getByLabel("Orden en secuencia").fill("2");
+
+  // Aparece la barra de vista previa y permite inspeccionar el inicio y el final.
+  const previewBar = page.getByRole("region", { name: "Vista previa de animación" });
+  await expect(previewBar).toBeVisible();
+  await previewBar.getByRole("button", { name: "Reproducir animación" }).click();
+  await expect(previewBar.getByRole("button", { name: "Detener y volver a editar" })).toBeVisible();
+  await previewBar.getByRole("button", { name: "Detener y volver a editar" }).click();
+
+  // Abre Vista previa -> WebM / GIF y exporta GIF y WebM reales en Chromium.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const motionDialog = page.getByRole("dialog", { name: "Exportar animación" });
+  await expect(motionDialog).toBeVisible();
+
+  // 1) Exporta GIF y comprueba cabecera GIF89a + trailer 0x3B.
+  await motionDialog.getByRole("button", { name: "GIF", exact: true }).click();
+  const [gifDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    motionDialog.getByRole("button", { name: "Descargar GIF" }).click(),
+  ]);
+  expect(gifDownload.suggestedFilename()).toBe("Demo Animación.gif");
+  const gifPath = await gifDownload.path();
+  const gifBytes = await readFile(gifPath!);
+  expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+
+  // 2) Reabre WebM / GIF y exporta WebM real por WebCodecs verificando firma EBML `1A 45 DF A3`.
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const webmDialog = page.getByRole("dialog", { name: "Exportar animación" });
+  await webmDialog.getByRole("button", { name: "WebM", exact: true }).click();
+  const [webmDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    webmDialog.getByRole("button", { name: "Descargar WebM" }).click(),
+  ]);
+  expect(webmDownload.suggestedFilename()).toBe("Demo Animación.webm");
+  const webmPath = await webmDownload.path();
+  const webmBytes = await readFile(webmPath!);
+  expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+});
+
 
 
 

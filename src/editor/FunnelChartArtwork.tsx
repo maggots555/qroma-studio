@@ -3,22 +3,24 @@ import { contrastInkOnHex } from "./chartExtras";
 import { canvasFont } from "./fonts";
 import { funnelChartGeometry } from "./funnelChartGeometry";
 import type { LayerData } from "./model";
+import { staggeredItemReveal } from "./motionGeometry";
 
 /**
  * Dibuja la gráfica paramétrica de embudo (`funnelChart`) con trapecios centrados,
  * etiquetas de etapa a la izquierda, cifras con contraste automático dentro del trapecio
  * (o a la derecha si es estrecho) y pastillas de retención entre etapas (`↓ 56%`).
  */
-export function FunnelChartArtwork({ item }: { item: LayerData }) {
+export function FunnelChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
   const geo = funnelChartGeometry(item);
   const fontFamily = canvasFont(item.font);
 
   return (
     <Group listening={false}>
       {geo.stages.map((stage) => {
+        const factor = staggeredItemReveal(reveal, stage.index, geo.stages.length);
         const pillH = Math.max(18, geo.rateFontSize + 8);
         return (
-          <Group key={`fn-${stage.index}`}>
+          <Group key={`fn-${stage.index}`} opacity={reveal >= 1 ? 1 : factor}>
             {/* Etiqueta de categoría alineada a la izquierda del embudo. */}
             {geo.hasLabels && stage.label && (
               <Text
@@ -37,8 +39,10 @@ export function FunnelChartArtwork({ item }: { item: LayerData }) {
                 ellipsis
               />
             )}
-            {/* Trapecio proporcional de la etapa con borde exterior opcional. */}
+            {/* Trapecio proporcional de la etapa; en `dataReveal` se expande horizontalmente desde su centro. */}
             <Path
+              x={reveal >= 1 ? 0 : stage.centerX * (1 - factor)}
+              scaleX={reveal >= 1 ? 1 : Math.max(0.001, factor)}
               data={stage.path}
               fill={stage.color}
               {...(geo.strokeWidth > 0 && {

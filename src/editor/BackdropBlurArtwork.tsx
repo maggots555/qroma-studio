@@ -132,11 +132,10 @@ export function BackdropBlurArtwork({ item }: { item: LayerData }) {
           );
         }
 
-        // Recorta a la silueta local de la tarjeta y pinta la copia difuminada 1:1 al 100 % de opacidad.
+        // Recorta a la silueta local de la tarjeta y respeta la opacidad heredada del <Group> (1 en reposo, animada en fade/fadeUp/popScale).
         rawCtx.save();
         rawCtx.clip(localPath);
         rawCtx.setTransform(1, 0, 0, 1, 0, 0);
-        rawCtx.globalAlpha = 1;
         rawCtx.globalCompositeOperation = "source-over";
         rawCtx.filter = `blur(${physBlur.toFixed(2)}px)`;
         rawCtx.drawImage(buf, originX, originY);

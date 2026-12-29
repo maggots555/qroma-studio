@@ -8,6 +8,8 @@ import { EditorHelp } from "./EditorHelp";
 import { ExportDeckDialog } from "./ExportDeckDialog";
 import { planDeckExportSlides } from "./exportDeck";
 import { ExportImageControls } from "./ExportImageControls";
+import { ExportMotionDialog } from "./ExportMotionDialog";
+import { documentHasMotion } from "./layerMotion";
 import { GraphicGallery } from "./GraphicGallery";
 import type { GalleryStyle } from "./graphicGalleryOptions";
 import type { LayerData, TemplateDocument } from "./model";
@@ -41,7 +43,9 @@ export function EditorDialogs({
   onClose, onGraphic, onBrandKit, onNewDocument, onRetouch, onShare, onCreatePiece, onExport,
 }: Props) {
   const [deckOpen, setDeckOpen] = useState(false);
+  const [motionOpen, setMotionOpen] = useState(false);
   const piece = doc.type === "piece";
+  const hasMotion = documentHasMotion(doc);
   const deckPlan = deckOpen && dialog === "preview" ? planDeckExportSlides(doc, catalog) : null;
   return (
     <>
@@ -79,6 +83,7 @@ export function EditorDialogs({
               primary={piece}
               onExportPng={piece ? onExport : undefined}
               onExportDeck={() => setDeckOpen(true)}
+              onExportMotion={hasMotion ? () => setMotionOpen(true) : undefined}
             />
             {!piece && (
               <button className="primary" onClick={onCreatePiece}>
@@ -94,6 +99,12 @@ export function EditorDialogs({
           title={deckPlan.title}
           slides={deckPlan.slides}
           onClose={() => setDeckOpen(false)}
+        />
+      )}
+      {motionOpen && dialog === "preview" && hasMotion && (
+        <ExportMotionDialog
+          doc={doc}
+          onClose={() => setMotionOpen(false)}
         />
       )}
       {dialog === "help" && (

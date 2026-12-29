@@ -1,5 +1,5 @@
 import { Group, Line, Path, Rect } from "react-konva";
-import { arcPath, isArcStyle } from "./arcGeometry";
+import { arcPath, arcSettings, isArcStyle } from "./arcGeometry";
 import { badgeBorderProps, isBorderedGraphicStyle, shapeBorderGeometry } from "./badgeBorder";
 import { borderStrokePaintProps } from "./borderGradient";
 import { bubbleBorderInset, bubblePath, isBubbleStyle } from "./bubbleGeometry";
@@ -88,7 +88,17 @@ function SpotlightArtwork({ item }: { item: LayerData }) {
  * Dibuja las formas vectoriales del catálogo, los marcos con grosor real y el halo de luz radial.
  * Comparte el mismo renderizado entre el lienzo interactivo, la medición y la exportación PNG.
  */
-export function GraphicArtwork({ item, image }: { item: LayerData & { style: GraphicStyle }; image?: Bitmap }) {
+export function GraphicArtwork({
+  item,
+  image,
+  dataReveal = 1,
+  strokeReveal = 1,
+}: {
+  item: LayerData & { style: GraphicStyle };
+  image?: Bitmap;
+  dataReveal?: number;
+  strokeReveal?: number;
+}) {
   const { width: w, height: h, style } = item;
   if (style === "plain") {
     // El rectángulo básico admite degradado, esquinas redondeadas proporcionales (frameCut), borde sólido/discontinuo,
@@ -171,7 +181,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isProgressBarStyle(style)) {
     // La barra de progreso dibuja pista de fondo, relleno activo (sólido o degradado) y contorno opcional por encima.
     // Cuando `design.segments` está entre 2 y 12, dibuja bloques iguales estilo historias con relleno progresivo.
-    const bar = progressBarGeometry(item);
+    const bar = progressBarGeometry(item, dataReveal);
     const shadow = shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle);
     if (bar.segmentBoxes.length > 0) {
       return <Group>
@@ -246,13 +256,13 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
   if (isTimelineStyle(style)) return <TimelineArtwork item={item} />;
   if (isTableStyle(style)) return <TableArtwork item={item} />;
   if (isStackedBarStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <StackedBarArtwork item={chartItem} />} />;
-  if (isDumbbellChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <DumbbellChartArtwork item={chartItem} />} />;
+  if (isDumbbellChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <DumbbellChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isMultiSeriesStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <MultiSeriesArtwork item={chartItem} />} />;
   if (isPictogramChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <PictogramChartArtwork item={chartItem} />} />;
-  if (isFunnelChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <FunnelChartArtwork item={chartItem} />} />;
-  if (isProgressRingStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ProgressRingArtwork item={chartItem} />} />;
+  if (isFunnelChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <FunnelChartArtwork item={chartItem} reveal={dataReveal} />} />;
+  if (isProgressRingStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ProgressRingArtwork item={chartItem} reveal={dataReveal} />} />;
   if (isWaffleChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <WaffleChartArtwork item={chartItem} />} />;
-  if (isChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ChartArtwork item={chartItem} />} />;
+  if (isChartStyle(style)) return <ChartWithFootnote item={item} render={(chartItem) => <ChartArtwork item={chartItem} reveal={dataReveal} />} />;
   if (style === "speedLines") {
     // Las líneas de velocidad se trazan en píxeles reales para mantener puntas afiladas en cualquier proporción.
     return <Path data={speedLinesPath(w, h, item.design)} fill={item.color} />;
@@ -263,10 +273,14 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)} />;
   }
   if (isRuleLineStyle(style)) {
-    // La línea divisoria se traza en píxeles reales sobre el eje mayor con grosor y patrón sin deformarse al escalar.
+    // La línea divisoria se traza en píxeles reales sobre el eje mayor; con `drawStroke` extiende el punto final.
+    const safeReveal = Math.max(0, Math.min(1, Number.isFinite(strokeReveal) ? strokeReveal : 1));
+    if (safeReveal <= 0.001) return null;
     const rule = ruleLineGeometry(item);
+    const [x1, y1, x2, y2] = rule.points;
+    const points = safeReveal < 1 ? [x1, y1, x1 + (x2 - x1) * safeReveal, y1 + (y2 - y1) * safeReveal] : rule.points;
     return <Line
-      points={rule.points}
+      points={points}
       stroke={item.color}
       strokeWidth={rule.strokeWidth}
       lineCap={rule.lineCap}
@@ -274,7 +288,7 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
       {...shapeShadowProps(item.shapeShadow ?? 0, w, h, { x: 1, y: 1 }, item.design?.shapeShadowColor, item.design?.shadowStyle)}
     />;
   }
-  if (isDimensionLineStyle(style)) return <DimensionLineArtwork item={item} />;
+  if (isDimensionLineStyle(style)) return <DimensionLineArtwork item={item} strokeReveal={strokeReveal} />;
   if (isBubbleStyle(style)) {
     // Los globos se calculan en píxeles reales para que la cola, las burbujas y el borde mantengan proporción.
     const rawBorder = badgeBorderProps(item);
@@ -329,8 +343,13 @@ export function GraphicArtwork({ item, image }: { item: LayerData & { style: Gra
     </Group>;
   }
   const graphic = graphics[style];
-  // Los arcos usan sus ajustes guardados. Cada forma escala su trazado a la caja de la capa.
-  const path = isArcStyle(style) ? arcPath(style, item.design) : graphic.path;
+  // Los arcos usan sus ajustes guardados y durante `drawStroke` barren su ángulo de 0 a `arcSweep`.
+  const safeStrokeReveal = Math.max(0, Math.min(1, Number.isFinite(strokeReveal) ? strokeReveal : 1));
+  if (isArcStyle(style) && safeStrokeReveal <= 0.001) return null;
+  const arcDesign = isArcStyle(style) && safeStrokeReveal < 1
+    ? { ...item.design, arcSweep: Math.max(1, arcSettings(item.design).arcSweep * safeStrokeReveal) }
+    : item.design;
+  const path = isArcStyle(style) ? arcPath(style, arcDesign) : graphic.path;
   // Las formas rellenas compatibles y stickers de reacción admiten borde cómic (sólido o discontinuo) sin deformarse al escalar.
   const { strokeWidth: safeStrokeWidth, inset, stroke, dash } = isBorderedGraphicStyle(style)
     ? shapeBorderGeometry(item)

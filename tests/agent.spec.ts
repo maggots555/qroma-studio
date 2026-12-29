@@ -9094,6 +9094,110 @@ test("Paquetes 3 y 4 por MCP: progressRing (resto), waffleChart (WAFFLE_NORMALIZ
   }
 });
 
+test("MCP: qroma_medir resume animaciones y qroma_componer exporta .qroma + .png + .gif + .webm deterministas", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-motion-mcp-"));
+  const recipe = {
+    name: "Tarjeta animada MCP",
+    base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+    changes: [
+      {
+        op: "add", kind: "badge", name: "Titular",
+        set: {
+          x: 60, y: 60, width: 520, height: 96, color: "#2563eb", ink: "#ffffff",
+          text: "Qroma Motion", fontSize: 36, bold: true,
+          motion: { entrance: "fadeUp", step: 0 },
+        },
+      },
+      {
+        op: "add", kind: "graphic", name: "Anillo KPI",
+        set: {
+          style: "progressRing", x: 180, y: 200, width: 280, height: 280, color: "#38bdf8",
+          design: { progress: 84, chartCenterSubtext: "listo", chartLabelColor: "#ffffff" },
+          motion: { entrance: "popScale", step: 1, dataReveal: true },
+        },
+      },
+      {
+        op: "add", kind: "graphic", name: "Separador",
+        set: {
+          style: "ruleLine", x: 100, y: 520, width: 440, height: 10, color: "#38bdf8",
+          motion: { entrance: "drawStroke", step: 2 },
+        },
+      },
+    ],
+  };
+
+  try {
+    // 1) qroma_medir reporta resumen `motion` sin alterar la medición geométrica estática.
+    const measureRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { compacto: true, receta: recipe },
+    });
+    expect(measureRes.isError, JSON.stringify(measureRes.content)).not.toBe(true);
+    const measured = toolData(measureRes) as {
+      motion?: { animatedLayers: number; maxStep: number; totalDurationMs: number };
+      warnings: Array<{ code: string }>;
+    };
+    expect(measured.motion?.animatedLayers).toBe(3);
+    expect(measured.motion?.maxStep).toBe(2);
+    expect((measured.motion?.totalDurationMs ?? 0)).toBeGreaterThanOrEqual(2400);
+
+    // 2) qroma_componer exporta GIF con el mismo motor determinista y guarda `layer.motion` en `.qroma`.
+    const gifRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: recipe,
+        directorio: outDir,
+        actualizar: true,
+        animacion: "gif",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+      },
+    });
+    expect(gifRes.isError, JSON.stringify(gifRes.content)).not.toBe(true);
+    const gifOut = toolData(gifRes) as { qroma: string; png: string; gif: string; motionFrameCount: number };
+    const gifBytes = await readFile(gifOut.gif);
+    expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+    expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+    expect(gifOut.motionFrameCount).toBeGreaterThanOrEqual(20);
+
+    // 3) qroma_componer exporta WebM real por WebCodecs en el mismo directorio.
+    const webmRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: recipe,
+        directorio: outDir,
+        actualizar: true,
+        animacion: "webm",
+        fps: 24,
+        ladoMaximoAnimacion: 480,
+      },
+    });
+    expect(webmRes.isError, JSON.stringify(webmRes.content)).not.toBe(true);
+    const webmOut = toolData(webmRes) as { webm: string; motionWidth: number; motionHeight: number };
+    const webmBytes = await readFile(webmOut.webm);
+    expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    expect(webmOut.motionWidth % 2).toBe(0);
+    expect(webmOut.motionHeight % 2).toBe(0);
+
+    // 4) qroma_abrir recupera intacto `layer.motion` desde el `.qroma` generado.
+    const openRes = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: gifOut.qroma },
+    });
+    expect(openRes.isError, JSON.stringify(openRes.content)).not.toBe(true);
+    const opened = toolData(openRes) as { layers: Array<{ name: string; motion?: Record<string, unknown> }> };
+    expect(opened.layers.find((l) => l.name === "Anillo KPI")?.motion).toEqual({
+      entrance: "popScale",
+      step: 1,
+      dataReveal: true,
+    });
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

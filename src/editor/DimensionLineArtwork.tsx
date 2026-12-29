@@ -51,7 +51,7 @@ function measureFittedDimensionLabel(
  * Comparte el mismo cálculo geométrico entre pantalla, medición y exportación PNG:
  * topes perpendiculares, doble flecha, trazo partido exacto y etiqueta centrada opcional (`item.text`).
  */
-export function DimensionLineArtwork({ item }: { item: LayerData }) {
+export function DimensionLineArtwork({ item, strokeReveal = 1 }: { item: LayerData; strokeReveal?: number }) {
   const baseGeo = dimensionLineGeometry(item);
   const fontFamily = canvasFont(item.font);
   const fontStyle = item.bold ? "bold" : "normal";
@@ -75,8 +75,18 @@ export function DimensionLineArtwork({ item }: { item: LayerData }) {
   // La medida usa `item.ink` si contrasta; como respaldo hereda el color de trazo.
   const labelFill = item.ink || item.color;
 
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(strokeReveal) ? strokeReveal : 1));
+  if (safeReveal <= 0.001) return null;
+  const horizontal = item.width >= item.height;
+  // Durante `drawStroke`, la cota se extiende progresivamente a lo largo de su eje principal.
+  const revealClip = safeReveal < 1
+    ? (horizontal
+        ? { clipX: 0, clipY: 0, clipWidth: item.width * safeReveal, clipHeight: item.height }
+        : { clipX: 0, clipY: 0, clipWidth: item.width, clipHeight: item.height * safeReveal })
+    : {};
+
   return (
-    <Group>
+    <Group {...revealClip}>
       {/* Topes perpendiculares en ambos extremos de la cota. */}
       {geo.ticks.map((points, idx) => (
         <Line

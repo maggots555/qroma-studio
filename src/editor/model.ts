@@ -33,6 +33,7 @@ import { validateQrDesign } from "./qrCodeGeometry";
 import { validateTableDesign } from "./tableGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
+import { layerMotionSchema, validateLayerMotion } from "./layerMotion";
 import { documentSeriesSchema } from "./documentSeries";
 import { speakerNotesSchema } from "./speakerNotes";
 
@@ -155,6 +156,7 @@ export const layerSchema = z.object({
   ]),
   // Los ajustes son opcionales para abrir documentos v1 que ya tenían estos estilos.
   design: layerDesignSchema.optional(),
+  motion: layerMotionSchema.optional(),
 });
 // Los grupos apuntan a la pila de capas y su nombre los distingue dentro de la plantilla.
 export const groupNameSchema = z.string().min(1).max(160).refine((name) => name === name.trim());
@@ -186,10 +188,7 @@ export const documentSchema = z
     schemaVersion: z.literal(1),
     id,
     revision: number.int().nonnegative(),
-    name: z
-      .string()
-      .max(160)
-      .refine((name) => name.trim().length > 0),
+    name: z.string().max(160).refine((name) => name.trim().length > 0),
     width: size,
     height: size,
     type: z.enum(["template", "piece"]),
@@ -208,11 +207,9 @@ export const documentSchema = z
   })
   .superRefine((doc, ctx) => {
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
-    if (layers.size !== doc.layers.length)
-      ctx.addIssue({
-        code: "custom",
-        message: "Identificadores de capa repetidos",
-      });
+    if (layers.size !== doc.layers.length) {
+      ctx.addIssue({ code: "custom", message: "Identificadores de capa repetidos" });
+    }
     if ((doc.type === "piece") !== Boolean(doc.source))
       ctx.addIssue({ code: "custom", message: "Origen de pieza inválido" });
     // Las piezas identifican su plantilla mediante source, que ya conserva la marca en su revisión.
@@ -311,6 +308,7 @@ export const documentSchema = z
       validateTableDesign(item, index, ctx, fontNames);
       validateHandDrawnDesign(item, index, ctx);
       validateQrDesign(item, index, ctx);
+      validateLayerMotion(item, index, ctx);
     }
     // Una capa pertenece a un solo grupo. Las claves y los nombres distinguen los grupos.
     const grouped = new Set<string>();

@@ -1,0 +1,62 @@
+/* Barra compacta de vista previa de animaciones en el espacio de trabajo. */
+.motion-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--line, #e4e4e7);
+  background: var(--panel, #ffffff);
+  font-size: 12px;
+  color: var(--ink-soft, #52525b);
+}
+
+.motion-play-btn,
+.motion-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e4e4e7);
+  background: var(--surface, #f8f8fa);
+  color: var(--ink, #18181b);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.motion-play-btn {
+  padding: 0 10px;
+}
+
+.motion-play-btn.is-active {
+  border-color: var(--accent, #2563eb);
+  background: var(--accent, #2563eb);
+  color: #ffffff;
+}
+
+.motion-stop-btn {
+  width: 28px;
+  padding: 0;
+}
+
+.motion-play-btn:hover:not(:disabled),
+.motion-stop-btn:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.motion-scrubber {
+  flex: 1;
+  min-width: 100px;
+  accent-color: var(--accent, #2563eb);
+  cursor: pointer;
+}
+
+.motion-time-readout {
+  min-width: 82px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft, #52525b);
+  white-space: nowrap;
+}

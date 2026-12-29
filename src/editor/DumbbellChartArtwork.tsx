@@ -2,13 +2,14 @@ import { Circle, Group, Line, Text } from "react-konva";
 import { dumbbellChartGeometry } from "./dumbbellChartGeometry";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { staggeredItemReveal } from "./motionGeometry";
 
 /**
  * Dibuja la gráfica editorial de mancuernas / brecha (`dumbbellChart`) en Konva:
  * guías verticales opcionales, puente horizontal entre ambas series, nodos contrastados
  * con halo blanco, etiquetas exteriores anti-colisión y delta (`Δ`) opcional centrado.
  */
-export function DumbbellChartArtwork({ item }: { item: LayerData }) {
+export function DumbbellChartArtwork({ item, reveal = 1 }: { item: LayerData; reveal?: number }) {
   const geo = dumbbellChartGeometry(item);
   const fontFamily = canvasFont(item.font);
   const showGrid = Boolean(item.design?.chartShowGrid);
@@ -62,11 +63,16 @@ export function DumbbellChartArtwork({ item }: { item: LayerData }) {
 
       {/* Filas de mancuernas con puente de brecha, nodos y etiquetas hacia afuera para evitar colisiones. */}
       {geo.rows.map((row) => {
+        const factor = staggeredItemReveal(reveal, row.index, geo.rows.length);
         const leftX = Math.min(row.x0, row.x1);
         const rightX = Math.max(row.x0, row.x1);
+        const activeRightX = reveal >= 1 ? rightX : leftX + (rightX - leftX) * factor;
         const midX = (leftX + rightX) / 2;
         const leftText = row.s0IsLeft ? row.text0 : row.text1;
         const rightText = row.s0IsLeft ? row.text1 : row.text0;
+        const endOpacity = reveal >= 1 ? 1 : Math.max(0, Math.min(1, (factor - 0.35) / 0.65));
+        const dotX0 = reveal >= 1 ? row.x0 : (row.s0IsLeft ? leftX : activeRightX);
+        const dotX1 = reveal >= 1 ? row.x1 : (row.s0IsLeft ? activeRightX : leftX);
         return (
           <Group key={`db-row-${row.index}`}>
             {geo.labelColW > 0 && row.label && (
@@ -84,15 +90,17 @@ export function DumbbellChartArtwork({ item }: { item: LayerData }) {
                 ellipsis
               />
             )}
-            {/* Puente sutil horizontal que marca la magnitud exacta de la brecha. */}
-            <Line
-              points={[leftX, row.y, rightX, row.y]}
-              stroke={geo.trackColor}
-              strokeWidth={bridgeH}
-              lineCap="round"
-              opacity={0.85}
-            />
-            {row.showDelta && (
+            {/* Puente sutil horizontal que crece desde el nodo izquierdo hacia el derecho durante `dataReveal`. */}
+            {factor > 0.01 && (
+              <Line
+                points={[leftX, row.y, activeRightX, row.y]}
+                stroke={geo.trackColor}
+                strokeWidth={bridgeH}
+                lineCap="round"
+                opacity={0.85}
+              />
+            )}
+            {row.showDelta && endOpacity > 0.01 && (
               <Text
                 x={midX - row.deltaWidth / 2}
                 y={row.y - geo.dotRadius - geo.deltaFontSize - 4}
@@ -102,14 +110,18 @@ export function DumbbellChartArtwork({ item }: { item: LayerData }) {
                 fontSize={geo.deltaFontSize}
                 fontStyle="bold"
                 fill={geo.textColor}
-                opacity={0.82}
+                opacity={0.82 * endOpacity}
                 align="center"
                 wrap="none"
               />
             )}
-            <Circle x={row.x0} y={row.y} radius={geo.dotRadius} fill={row.color0} stroke="#ffffff" strokeWidth={2} />
-            <Circle x={row.x1} y={row.y} radius={geo.dotRadius} fill={row.color1} stroke="#ffffff" strokeWidth={2} />
-            {leftText && (
+            {factor > 0.01 && (
+              <>
+                <Circle x={dotX0} y={row.y} radius={geo.dotRadius} fill={row.color0} stroke="#ffffff" strokeWidth={2} opacity={reveal >= 1 ? 1 : Math.min(1, factor * 2)} />
+                <Circle x={dotX1} y={row.y} radius={geo.dotRadius} fill={row.color1} stroke="#ffffff" strokeWidth={2} opacity={reveal >= 1 ? 1 : Math.min(1, factor * 2)} />
+              </>
+            )}
+            {leftText && factor > 0.01 && (
               <Text
                 x={Math.max(geo.labelColW + 2, leftX - geo.dotRadius - 8 - geo.valueTextWidth)}
                 y={row.y - geo.valueFontSize * 0.56}
@@ -119,11 +131,12 @@ export function DumbbellChartArtwork({ item }: { item: LayerData }) {
                 fontSize={geo.valueFontSize}
                 fontStyle="bold"
                 fill={geo.textColor}
+                opacity={reveal >= 1 ? 1 : Math.min(1, factor * 1.8)}
                 align="right"
                 wrap="none"
               />
             )}
-            {rightText && (
+            {rightText && endOpacity > 0.01 && (
               <Text
                 x={rightX + geo.dotRadius + 8}
                 y={row.y - geo.valueFontSize * 0.56}
@@ -133,6 +146,7 @@ export function DumbbellChartArtwork({ item }: { item: LayerData }) {
                 fontSize={geo.valueFontSize}
                 fontStyle="bold"
                 fill={geo.textColor}
+                opacity={endOpacity}
                 align="left"
                 wrap="none"
               />

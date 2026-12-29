@@ -1920,7 +1920,7 @@ test("compactCatalog reduce fotos, formas y esquema sin perder notas ni reglas d
   });
   assert.deepEqual(compactSchema.layerSet.design, ["progress", "segments"]);
   assert.deepEqual(compactSchema.layerSet.connector, ["route", "dash"]);
-  assert.deepEqual(compactSchema.layerSet.partialMergeInEdit, ["design", "connector"]);
+  assert.deepEqual(compactSchema.layerSet.partialMergeInEdit, ["design", "connector", "motion"]);
 
   // Verifica que editar un solo campo de `design` o `connector` conserva el resto de propiedades actuales.
   const bar = layer("graphic", "Progreso", {

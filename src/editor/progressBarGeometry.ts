@@ -64,14 +64,16 @@ function segmentedProgressUnits(progress: number, segments: number): number {
  */
 export function progressBarGeometry(
   item: Pick<LayerData, "width" | "height" | "ink" | "design">,
+  reveal = 1,
 ) {
   const w = Math.max(1, item.width);
   const h = Math.max(1, item.height);
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(reveal) ? reveal : 1));
   const rawBorder = item.design?.badgeBorderWidth ?? 0;
   const cut = item.design?.frameCut ?? defaultProgressBarCut;
   const cutFraction = Math.min(50, Math.max(0, cut)) / 100;
   const rawProgress = item.design?.progress ?? defaultProgress;
-  const progress = Math.min(progressBarLimits.progress.max, Math.max(progressBarLimits.progress.min, rawProgress));
+  const progress = Math.min(progressBarLimits.progress.max, Math.max(progressBarLimits.progress.min, rawProgress)) * safeReveal;
   const rawSegments = Math.round(item.design?.segments ?? defaultProgressSegments);
   const segments = Math.min(progressBarLimits.segments.max, Math.max(progressBarLimits.segments.min, rawSegments));
 

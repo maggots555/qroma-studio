@@ -1,4 +1,5 @@
 import { parseChartColorsString, parseChartLabelsInput } from "./chartExtras";
+import { foldMotionFields } from "./recipeMotionFields";
 import { normalizeRotationPivot } from "./layerRotation";
 import {
   bubbleTailSideAliases,
@@ -30,6 +31,10 @@ import type { LayerData } from "./model";
 export function foldDesignFields(set: Record<string, unknown>) {
   const originalDesign = asRecord(set.design);
   const design = { ...originalDesign };
+  // Si el modelo anidó `motion` dentro de `design`, lo sube a la raíz de `set` antes de normalizarlo.
+  if (design.motion !== undefined && set.motion === undefined) set.motion = design.motion;
+  delete design.motion;
+  foldMotionFields(set);
   let askedForGradient = false;
   for (const key of designKeys) {
     if (set[key] !== undefined && design[key] === undefined) design[key] = set[key];

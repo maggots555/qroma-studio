@@ -15,6 +15,8 @@ import { moveSlideOrder, planDeckExportSlides } from "../../src/editor/exportDec
 import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
+import { planMotionPlayback, playbackSceneTimeMs } from "../../src/editor/motionPlaybackPlan";
+import { planMotionExportTimeline } from "../../src/editor/exportMotion";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
   assert.equal(planStartup({
@@ -283,4 +285,49 @@ test("planSelectionStack habilita apilado solo en 2+ capas desbloqueadas sin con
     connector: { start: { x: 0, y: 0.5, layerId: a.id }, end: { x: 1, y: 0.5 }, thickness: 3, route: "straight" },
   });
   assert.equal(planSelectionStack([a, attachedConn]).enabled, false);
+});
+
+test("planMotionPlayback controla reproducción, pausa, búsqueda y vuelve a reposo al editar", () => {
+  const idle = { status: "idle" as const, timeMs: 0 };
+  assert.equal(playbackSceneTimeMs(idle), undefined);
+
+  // En un documento sin animaciones (duración 0) nunca sale de reposo.
+  assert.deepEqual(planMotionPlayback(idle, { type: "play" }, 0), idle);
+
+  // Reproducir desde reposo arranca en 0 ms y expone el reloj a Scene.
+  const playing = planMotionPlayback(idle, { type: "play" }, 3200);
+  assert.deepEqual(playing, { status: "playing", timeMs: 0 });
+  assert.equal(playbackSceneTimeMs(playing), 0);
+
+  // Avanzar más allá del final pausa en el último milisegundo para revisar el estado asentado.
+  const ended = planMotionPlayback(playing, { type: "tick", timeMs: 3500 }, 3200);
+  assert.deepEqual(ended, { status: "paused", timeMs: 3200 });
+
+  // Volver a pulsar Play desde el final reinicia el clip en 0 ms.
+  assert.deepEqual(planMotionPlayback(ended, { type: "play" }, 3200), { status: "playing", timeMs: 0 });
+
+  // Mover el deslizador acota al rango y deja en pausa; editar el documento regresa a modo editable.
+  const scrubbed = planMotionPlayback(playing, { type: "seek", timeMs: 1200 }, 3200);
+  assert.deepEqual(scrubbed, { status: "paused", timeMs: 1200 });
+  assert.deepEqual(planMotionPlayback(scrubbed, { type: "documentEdited" }, 3200), idle);
+  assert.deepEqual(planMotionPlayback(playing, { type: "documentChanged" }, 3200), idle);
+});
+
+test("planMotionExportTimeline rechaza documentos sin animación y acota FPS para WebM y GIF", () => {
+  const doc = blank("Clip", 1080, 1350);
+  assert.throws(() => planMotionExportTimeline([doc], { format: "gif" }), /animación/);
+
+  const animated = {
+    ...doc,
+    layers: [
+      doc.layers[0],
+      layer("photo", "Personaje", { assetId: "studio-garabato-ok", motion: { idle: "float" } }),
+    ],
+  };
+  const gifPlan = planMotionExportTimeline([animated], { format: "gif", fps: 15, maxDimension: 640 });
+  assert.equal(gifPlan.format, "gif");
+  assert.equal(gifPlan.height, 640);
+  assert.equal(gifPlan.frames.length, Math.round((2800 / 1000) * 15));
+  // En bucle `idle` puro, el último cuadro queda un paso antes de cerrar el ciclo para evitar cuadro duplicado.
+  assert.ok(gifPlan.frames.at(-1)!.slideTimeMs < 2800);
 });

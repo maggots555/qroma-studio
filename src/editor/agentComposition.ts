@@ -15,15 +15,9 @@ import { fitContainerChangeSchema } from "./containerFit";
 import { resolveFitContainerOperation } from "./containerGroupFit";
 import { loadAnchorOpaqueMap } from "./anchorOpaque";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
-import {
-  captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument,
-  renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences,
-} from "./layerGroups";
+import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument, renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences } from "./layerGroups";
 import { transformLayerSelection } from "./selectionTransform";
-import {
-  assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid,
-  type LayerData, type TemplateDocument,
-} from "./model";
+import { assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, type LayerData, type TemplateDocument } from "./model";
 import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
 import { photoMetadataOf } from "./garabatoMetadata";
 import { photoSamples } from "./photoCatalog";
@@ -42,7 +36,9 @@ import { styleWord } from "./wordStyles";
 import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
+import { layerMotionSchema } from "./layerMotion";
 import { resolveRecipeGradient } from "./recipeDesignFields";
+import { resolveRecipeMotion } from "./recipeMotionFields";
 import { formatChangeError } from "./recipeErrorContext";
 import { recipeValidationHint } from "./recipeValidationHints";
 
@@ -52,8 +48,9 @@ const layerName = layerSchema.shape.name.min(1);
 // Las recetas anteriores usan nombres. Una clave permite distinguir capas con el mismo nombre al abrir un archivo.
 const layerRef = z.union([layerName, z.strictObject({ id: layerSchema.shape.id })]);
 // El agente modifica los campos del editor. Qroma asigna claves y resuelve clipTo por nombre o { id }.
-const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, clipTo: true }).extend({
+const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, clipTo: true, motion: true }).extend({
   clipTo: layerRef.nullable().optional().describe("Nombre o { id } de la capa marco que recorta esta capa a su interior, o null para quitar el recorte."),
+  motion: layerMotionSchema.nullable().optional().describe("Animación declarativa de la capa, o null para quitarla al editar."),
 }).partial().strict();
 const axis = z.enum(["x", "y"]);
 const coordinate = z.number().min(0).max(1);
@@ -249,8 +246,8 @@ function checkAsset(assetId: string | null, embeddedIds: ReadonlySet<string> | u
 }
 
 /** Resuelve la referencia `clipTo` de una receta (nombre o `{ id }`) a la clave interna de la capa marco, u omite el campo con `null`. */
-function resolveRecipeClip(layers: readonly LayerData[], set: z.infer<typeof layerProperties>): Partial<LayerData> {
-  if (!("clipTo" in set)) return set as Partial<LayerData>;
+function resolveRecipeClip(layers: readonly LayerData[], set: z.infer<typeof layerProperties>): Partial<Omit<LayerData, "motion">> & { motion?: z.infer<typeof layerMotionSchema> | null } {
+  if (!("clipTo" in set)) return set as Partial<Omit<LayerData, "motion">> & { motion?: z.infer<typeof layerMotionSchema> | null };
   const { clipTo, ...rest } = set;
   return { ...rest, clipTo: clipTo ? findLayer(layers, clipTo).id : undefined };
 }
@@ -258,7 +255,7 @@ function resolveRecipeClip(layers: readonly LayerData[], set: z.infer<typeof lay
 /** Toma la geometría del estilo, conserva el nombre pedido y aplica el giro por pivote si viene indicado. */
 function addLayer(doc: TemplateDocument, { kind, name, set, pivot }: Extract<Change, { op: "add" }>) {
   const { width, height } = doc;
-  const properties = resolveRecipeGradient({ kind, style: "plain" }, set ? resolveRecipeClip(doc.layers, set) : {});
+  const properties = resolveRecipeGradient({ kind, style: "plain" }, set ? resolveRecipeMotion(undefined, resolveRecipeClip(doc.layers, set)) : {});
   const style = properties.style;
   const pattern = style && techDesignOf(style);
   const created = layer(kind, name, {
@@ -353,7 +350,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   switch (change.op) {
     case "edit": {
       // Resuelve el relleno, el marco de recorte y el pivote de giro opcional antes de actualizar referencias dependientes.
-      const resolved = resolveRecipeGradient(item, resolveRecipeClip(layers, change.set));
+      const resolved = resolveRecipeGradient(item, resolveRecipeMotion(item.motion, resolveRecipeClip(layers, change.set)));
       const set = applyEditRotationPivot(item, resolved, change.pivot);
       const { font } = set;
       const fontPatch = font !== undefined && font !== item.font ? changeLayerFont(item, font) : {};

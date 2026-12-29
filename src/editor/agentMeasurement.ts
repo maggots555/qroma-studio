@@ -48,6 +48,7 @@ import { chartInternalWarnings, type ChartInternalWarning } from "./chartWarning
 import { tableWarnings, type TableTightWarning } from "./tableGeometry";
 import { timelineWarnings, type TimelineTightWarning } from "./timelineGeometry";
 import { measureQrCode, type MeasuredQrCode, type QrCodeWarning } from "./qrCodeWarnings";
+import { measuredDocumentMotion, motionWarnings, type MotionMeasurementWarning } from "./motionWarnings";
 import type { UnknownStyleWarning, WrongPaintFieldWarning } from "./recipeAudit";
 import { wordTextNodeName } from "./WordTextArtwork";
 import { layoutWordText } from "./wordTextLayout";
@@ -57,7 +58,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
   | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | UnknownStyleWarning
-  | SpatialLayoutWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning
+  | SpatialLayoutWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning | MotionMeasurementWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -423,13 +424,7 @@ export async function measureDocument(
     warnings.push(...logoCoverageWarnings(doc, art));
     // Oculta las letras para leer el fondo real. El lienzo se descarta al terminar, así que no hace falta restaurarlas.
     if (probes.length) {
-      for (const node of [
-        ...art.find(`.${canvasTextNodeName}`),
-        ...art.find(`.${textExtrusionNodeName}`),
-        ...art.find(`.${wordTextNodeName}`),
-        ...art.find(`.${curvedTextNodeName}`),
-        ...art.find(`.${marqueeTextNodeName}`),
-      ]) node.hide();
+      for (const node of [...art.find(`.${canvasTextNodeName}`), ...art.find(`.${textExtrusionNodeName}`), ...art.find(`.${wordTextNodeName}`), ...art.find(`.${curvedTextNodeName}`), ...art.find(`.${marqueeTextNodeName}`)]) node.hide();
       const pixels = stage.toCanvas({ pixelRatio: 1 });
       warnings.push(...contrastWarnings(pixels, probes, doc.palette?.colors));
     }
@@ -447,16 +442,17 @@ export async function measureDocument(
     warnings.push(...paletteWarnings(doc, paletteOptions));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));
+    warnings.push(...motionWarnings(doc));
     for (const [cardIndex, margins] of measuredCardInnerMargins(doc, layers)) {
       const target = layers.find((entry) => entry.index === cardIndex);
       if (target) target.innerMargins = margins;
     }
-    // El grupo reporta la caja de todos sus miembros, que es la esquina que usa transform-group.
     const groups = doc.groups?.map((group) => {
       const members = groupLayers(doc, group);
       return { name: group.name, layers: members.map((item) => item.name), bounds: layerSelectionBounds(members, doc.layers) };
     });
-    return { name, width, height, units: "px" as const, safeArea, layers, warnings, ...(groups?.length && { groups }) };
+    const motion = measuredDocumentMotion(doc);
+    return { name, width, height, units: "px" as const, safeArea, layers, warnings, ...(motion && { motion }), ...(groups?.length && { groups }) };
   }, scale);
 }
 

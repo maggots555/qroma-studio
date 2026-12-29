@@ -11,6 +11,7 @@ import { pointAlongPathFromEnd, trimPolylineFromEnd } from "./connectorRouting";
 import type { ConnectorSnap } from "./connectorPorts";
 import { canvasFont } from "./fonts";
 import type { LayerData } from "./model";
+import { slicePolylineByFraction } from "./motionGeometry";
 
 /** Calcula los tres vértices (6 números) de una punta de flecha triangular alineada con el segmento adyacente. */
 function arrowTriangle(tip: ConnectorPoint, next: ConnectorPoint, length: number, width: number): number[] | null {
@@ -103,7 +104,9 @@ function ConnectorLabel({ item, points }: { item: LayerData; points: ConnectorPo
 }
 
 /** Dibuja el mismo tramo (recto, con codos o curvo), patrón de línea, remates, borde cómic y etiqueta opcional. */
-export function ConnectorArtwork({ item, points }: { item: LayerData; points: ConnectorPoints }) {
+export function ConnectorArtwork({ item, points, strokeReveal = 1 }: { item: LayerData; points: ConnectorPoints; strokeReveal?: number }) {
+  const safeReveal = Math.max(0, Math.min(1, Number.isFinite(strokeReveal) ? strokeReveal : 1));
+  if (safeReveal <= 0.001) return null;
   const { start, end } = points;
   const {
     thickness, startCap, endCap, route, dash, outlineWidth, outlineColor, length, pointerLength, pointerWidth, dotRadius,
@@ -111,7 +114,13 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   const rawPath = connectorPathPoints(item, points);
   const { cornerRadius } = connectorSettings(item);
   const isRoundedBend = (route === "elbow" || route === "chamfer" || route === "bracket") && cornerRadius > 0 && rawPath.length >= 3;
-  const path = isRoundedBend ? roundPolylinePoints(rawPath, cornerRadius) : rawPath;
+  const fullPath = isRoundedBend ? roundPolylinePoints(rawPath, cornerRadius) : rawPath;
+  const isPartialStroke = safeReveal < 1;
+  // Con `drawStroke` activo recorta la polilínea a la fracción de longitud real para dibujar el tramo progresivamente.
+  const path = isPartialStroke ? slicePolylineByFraction(fullPath, safeReveal) : fullPath;
+  if (path.length < 2) return null;
+  const showEndCap = !isPartialStroke || safeReveal >= 0.92;
+  const labelOpacity = isPartialStroke ? Math.max(0, Math.min(1, (safeReveal - 0.6) / 0.4)) : 1;
   // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
   const lineJoin = path.length > 2 ? "round" : "miter";
 
@@ -122,12 +131,12 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
       <Arrow points={flatPoints}
         stroke={item.color} fill={item.color} strokeWidth={thickness} lineCap="round" lineJoin={lineJoin}
         pointerAtBeginning={startCap === "arrow" && pointerLength > 0}
-        pointerAtEnding={endCap === "arrow" && pointerLength > 0}
+        pointerAtEnding={showEndCap && endCap === "arrow" && pointerLength > 0}
         pointerLength={pointerLength} pointerWidth={pointerWidth}
         hitStrokeWidth={Math.max(thickness, 12)} />
       {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
-      {endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
-      <ConnectorLabel item={item} points={points} />
+      {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+      {labelOpacity > 0.01 && <Group opacity={labelOpacity}><ConnectorLabel item={item} points={points} /></Group>}
     </>;
   }
 
@@ -140,14 +149,21 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   const startTrim = startCap === "arrow" && pointerLength > 0
     ? trimDist
     : startCap === "target" ? targetRing : 0;
-  const endTrim = endCap === "arrow" && pointerLength > 0
+  const endTrim = showEndCap && endCap === "arrow" && pointerLength > 0
     ? trimDist
-    : endCap === "target" ? targetRing : 0;
+    : showEndCap && endCap === "target" ? targetRing : 0;
   const hasBothTrimmed = startTrim > 0 && endTrim > 0;
   let drawShaft = true;
   if (route === "curve" || isRoundedBend || startCap === "target" || endCap === "target") {
-    // Acota el recorte en conectores diminutos para evitar que el trazo se invierta o cruce la mira opuesta.
-    const capBudget = hasBothTrimmed ? length * 0.45 : length * 0.85;
+    // En trazado parcial `drawStroke` acota el recorte contra la longitud actual del tramo, no la total.
+    let activeLength = length;
+    if (isPartialStroke) {
+      activeLength = 0;
+      for (let i = 1; i < path.length; i += 1) {
+        activeLength += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      }
+    }
+    const capBudget = hasBothTrimmed ? activeLength * 0.45 : activeLength * 0.85;
     if (startTrim > 0 && shaft.length >= 2) {
       shaft = trimPolylineFromEnd(shaft, true, Math.min(startTrim, capBudget));
     }
@@ -174,7 +190,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
   const endRef = route === "curve" || isRoundedBend ? pointAlongPathFromEnd(path, false, pointerLength) : path[path.length - 2];
   const startTri = startCap === "arrow" && startRef
     ? arrowTriangle(path[0], startRef, pointerLength, pointerWidth) : null;
-  const endTri = endCap === "arrow" && endRef
+  const endTri = showEndCap && endCap === "arrow" && endRef
     ? arrowTriangle(path[path.length - 1], endRef, pointerLength, pointerWidth) : null;
   const outerStroke = thickness + outlineWidth * 2;
   const hitWidth = Math.max(outerStroke, 12);
@@ -188,7 +204,7 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
       {endTri && <Line points={endTri} closed fill={outlineColor} stroke={outlineColor}
         strokeWidth={outerStroke} lineJoin="round" listening={false} />}
       {startCap === "dot" && <Circle {...start} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
-      {endCap === "dot" && <Circle {...end} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
+      {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
     </>}
     {drawShaft && <Line points={flatShaft} stroke={item.color} strokeWidth={thickness}
       lineCap="round" lineJoin="round" dash={dashPattern} hitStrokeWidth={hitWidth} />}
@@ -197,16 +213,16 @@ export function ConnectorArtwork({ item, points }: { item: LayerData; points: Co
     {endTri && <Line points={endTri} closed fill={item.color} stroke={item.color}
       strokeWidth={thickness} lineJoin="round" />}
     {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
-    {endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+    {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
     {startCap === "target" && (
       <TargetCap point={start} dotRadius={dotRadius} thickness={thickness} color={item.color}
         outlineWidth={outlineWidth} outlineColor={outlineColor} />
     )}
-    {endCap === "target" && (
+    {showEndCap && endCap === "target" && (
       <TargetCap point={end} dotRadius={dotRadius} thickness={thickness} color={item.color}
         outlineWidth={outlineWidth} outlineColor={outlineColor} />
     )}
-    <ConnectorLabel item={item} points={points} />
+    {labelOpacity > 0.01 && <Group opacity={labelOpacity}><ConnectorLabel item={item} points={points} /></Group>}
   </>;
 }
 

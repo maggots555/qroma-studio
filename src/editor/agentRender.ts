@@ -3,6 +3,8 @@ import type { TemplateDocument } from "./model";
 import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
 import { exportFormatMeta, exportQualityLimits, type ExportFormat } from "./exportFormat";
 import { renderExportFormats } from "./exportImage";
+import type { MotionExportFormat } from "./exportMotion";
+import { renderMotionBase64 } from "./exportMotionBrowser";
 import { extractDocumentPdfLinks } from "./pdfLinks";
 import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes";
 export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
@@ -305,6 +307,9 @@ export async function renderComposition(
   includeJpeg = false,
   quality = exportQualityLimits.default,
   imageFormat: ExportFormat = "png",
+  motionFormat?: MotionExportFormat,
+  motionFps?: number,
+  motionMaxDimension?: number,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
@@ -313,6 +318,9 @@ export async function renderComposition(
   const qroma = await pack(doc);
   const rendered = await renderExportFormats(doc, imageFormat, includeJpeg, quality);
   const preview = includePreview ? await previewOf(rendered.png ?? rendered.image) : undefined;
+  const motionOutput = motionFormat
+    ? await renderMotionBase64(doc, { format: motionFormat, fps: motionFps, maxDimension: motionMaxDimension })
+    : undefined;
   const [qromaBase64, imageBase64, pngBase64, jpegBase64] = await Promise.all([
     blobToBase64(qroma),
     blobToBase64(rendered.image),
@@ -325,6 +333,7 @@ export async function renderComposition(
     ...(doc.notes && { notes: doc.notes }), ...(links.length && { links }),
     preview, qromaBase64, imageBase64, imageExtension: exportFormatMeta[imageFormat].extension,
     pngBase64: imageFormat === "png" ? imageBase64 : pngBase64, jpegBase64,
+    ...(motionOutput && motionOutput),
   };
 }
 

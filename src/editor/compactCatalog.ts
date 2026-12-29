@@ -511,28 +511,24 @@ export function compactCatalogSchema(fullSchema: unknown) {
     }
   }
 
-  // 3. Campos disponibles en `set`, separando los objetos anidados `design` y `connector` junto con sus enums cortos.
+  // 3. Campos disponibles en `set`, separando los objetos anidados `design`, `connector` y `motion` con sus enums/rangos.
   const setProps = isRecord(setNode.properties) ? setNode.properties : {};
-  const designNode = resolveRef(setProps.design, defs);
-  const connectorNode = resolveRef(setProps.connector, defs);
-  const designProps = isRecord(designNode.properties) ? designNode.properties : {};
-  const connectorProps = isRecord(connectorNode.properties) ? connectorNode.properties : {};
-  const designFields = Object.keys(designProps);
-  const connectorFields = Object.keys(connectorProps);
+  const designProps = isRecord(resolveRef(setProps.design, defs).properties) ? (resolveRef(setProps.design, defs).properties as JsonRecord) : {};
+  const connectorProps = isRecord(resolveRef(setProps.connector, defs).properties) ? (resolveRef(setProps.connector, defs).properties as JsonRecord) : {};
+  const motionObj = variantsOf(setProps.motion, defs).find((v) => isRecord(v.properties)) ?? resolveRef(setProps.motion, defs);
+  const motionProps = isRecord(motionObj.properties) ? motionObj.properties : {};
+  const nestedSkip = new Set(["design", "connector", "motion"]);
   const layerSetValues = {
-    ...extractFieldValues(setProps, defs, { skip: new Set(["design", "connector"]) }),
+    ...extractFieldValues(setProps, defs, { skip: nestedSkip }),
     ...extractFieldValues(designProps, defs, { prefix: "design" }),
     ...extractFieldValues(connectorProps, defs, { prefix: "connector" }),
+    ...extractFieldValues(motionProps, defs, { prefix: "motion" }),
   };
-  // Publica los rangos numéricos no triviales derivados de Zod (`i:` = entero; omite `0..1` y `>0` obvios).
-  const layerRanges = extractFieldRanges(setProps, defs, { skip: new Set(["design", "connector"]), skipTrivial: true });
-  const designRanges = extractFieldRanges(designProps, defs, { skipTrivial: true });
-  const connectorRanges = extractFieldRanges(connectorProps, defs, { skipTrivial: true });
-  // Omite el prefijo "design." y agrupa límites simétricos (`*OffsetXY`, `photoTone`) para ahorrar bytes.
   const rawLayerRanges = compactAxisRanges({
-    ...layerRanges,
-    ...designRanges,
-    ...Object.fromEntries(Object.entries(connectorRanges).map(([k, v]) => [`connector.${k}`, v])),
+    ...extractFieldRanges(setProps, defs, { skip: nestedSkip, skipTrivial: true }),
+    ...extractFieldRanges(designProps, defs, { skipTrivial: true }),
+    ...Object.fromEntries(Object.entries(extractFieldRanges(connectorProps, defs, { skipTrivial: true })).map(([k, v]) => [`connector.${k}`, v])),
+    ...Object.fromEntries(Object.entries(extractFieldRanges(motionProps, defs, { skipTrivial: true })).map(([k, v]) => [`motion.${k}`, v])),
   });
   const layerSetRanges: Record<string, string> = {};
   const omittedRanges = new Set([
@@ -554,11 +550,11 @@ export function compactCatalogSchema(fullSchema: unknown) {
     operations,
     subSchemas: compactDesignSubSchemas(),
     layerSet: {
-      fields: Object.keys(setProps), design: designFields, connector: connectorFields,
+      fields: Object.keys(setProps), design: Object.keys(designProps), connector: Object.keys(connectorProps), motion: Object.keys(motionProps),
       connectorNote: "set.connector usa proporciones de 0 a 1 (connect usa píxeles).",
       ...(Object.keys(layerSetValues).length ? { values: layerSetValues } : {}),
       ...(Object.keys(layerSetRanges).length ? { ranges: layerSetRanges } : {}),
-      partialMergeInEdit: ["design", "connector"],
+      partialMergeInEdit: ["design", "connector", "motion"],
     },
   };
 }

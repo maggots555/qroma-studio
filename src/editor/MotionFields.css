@@ -1,0 +1,29 @@
+/* Estilos locales para la sección de animación del Inspector. */
+.motion-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.motion-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e4e4e7);
+  background: transparent;
+  color: var(--ink-soft, #52525b);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.motion-reset-btn:hover:not(:disabled) {
+  border-color: var(--ink-muted, #a1a1aa);
+  color: var(--ink, #18181b);
+  background: rgba(0, 0, 0, 0.03);
+}

@@ -9,6 +9,7 @@ import { measureChartTextWidth } from "./chartRefLabel";
 import { shapeFillProps } from "./gradientFill";
 import { horizontalBarChartGeometry } from "./horizontalBarChart";
 import type { LayerData } from "./model";
+import { staggeredItemReveal } from "./motionGeometry";
 import type { shapeShadowProps } from "./shapeShadow";
 
 /**
@@ -19,10 +20,12 @@ export function HorizontalBarChartArtwork({
   item,
   fontFamily,
   shadow,
+  reveal = 1,
 }: {
   item: LayerData;
   fontFamily: string;
   shadow: ReturnType<typeof shapeShadowProps>;
+  reveal?: number;
 }) {
   const { height: h } = item;
   const geo = horizontalBarChartGeometry(item);
@@ -58,6 +61,10 @@ export function HorizontalBarChartArtwork({
       />
       {/* Barras de ranking creciendo de izquierda a derecha con extremo derecho redondeado. */}
       {geo.bars.map((bar) => {
+        const factor = staggeredItemReveal(reveal, bar.index, geo.bars.length);
+        const barWidth = bar.width * factor;
+        const barRadius = Math.min(bar.radius, barWidth / 2);
+        if (barWidth <= 0.1) return null;
         const stripeTile = shouldStripeBar(item.design?.patternFill, bar.index, item.design?.chartHighlightIndex)
           ? barStripePatternCanvas(bar.solidColor ?? item.color)
           : null;
@@ -66,12 +73,12 @@ export function HorizontalBarChartArtwork({
             <Rect
               x={bar.x}
               y={bar.y}
-              width={bar.width}
+              width={barWidth}
               height={bar.height}
-              {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, bar.width, bar.height))}
-              cornerRadius={[0, bar.radius, bar.radius, 0]}
+              {...(bar.solidColor ? { fill: bar.solidColor } : shapeFillProps(item, barWidth, bar.height))}
+              cornerRadius={[0, barRadius, barRadius, 0]}
               {...(geo.strokeWidth > 0 && {
-                ...borderStrokePaintProps(item, bar.width, bar.height, geo.stroke),
+                ...borderStrokePaintProps(item, barWidth, bar.height, geo.stroke),
                 strokeWidth: geo.strokeWidth,
                 lineJoin: "round" as const,
                 ...(geo.dash ? { dash: geo.dash, lineCap: "round" as const } : {}),
@@ -82,11 +89,11 @@ export function HorizontalBarChartArtwork({
               <Rect
                 x={bar.x}
                 y={bar.y}
-                width={bar.width}
+                width={barWidth}
                 height={bar.height}
                 fillPatternImage={stripeTile as unknown as HTMLImageElement}
                 fillPatternRepeat="repeat"
-                cornerRadius={[0, bar.radius, bar.radius, 0]}
+                cornerRadius={[0, barRadius, barRadius, 0]}
                 listening={false}
               />
             )}
@@ -144,8 +151,10 @@ export function HorizontalBarChartArtwork({
         ) : null
       ))}
       {/* Valores numéricos alineados a la derecha de cada barra horizontal. */}
-      {geo.showValues && geo.bars.map((bar) => (
-        bar.valueText ? (
+      {geo.showValues && geo.bars.map((bar) => {
+        const factor = staggeredItemReveal(reveal, bar.index, geo.bars.length);
+        const valueOpacity = reveal >= 1 ? 1 : Math.max(0, Math.min(1, (factor - 0.45) / 0.55));
+        return bar.valueText && valueOpacity > 0.01 ? (
           <Text
             key={`hval-${bar.index}`}
             x={bar.valueX}
@@ -156,41 +165,44 @@ export function HorizontalBarChartArtwork({
             fontSize={geo.valueFontSize}
             fontStyle="bold"
             fill={geo.textColor}
+            opacity={valueOpacity}
             align="left"
             wrap="none"
             ellipsis
             listening={false}
           />
-        ) : null
-      ))}
-      {/* Anotaciones nativas (`design.chartCallouts`) evitando tapar cifras de `chartShowValues` en barras horizontales. */}
-      {item.design?.chartCallouts?.length ? (
-        <ChartCalloutsArtwork
-          fontFamily={fontFamily}
-          callouts={layoutChartCallouts(
-            item.design.chartCallouts
-              .map((callout) => {
-                const bar = geo.bars[callout.index];
-                if (!bar) return null;
-                return { callout, x: bar.x + bar.width, y: bar.centerY, defaultColor: bar.solidColor ?? item.color };
-              })
-              .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
-            item.width,
-            h,
-            Math.max(11, Math.min(16, Math.round(h * 0.042))),
-            (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
-            {
-              avoidBoxes: geo.showValues
-                ? geo.bars
-                  .filter((b) => Boolean(b.valueText))
-                  .map((b) => {
-                    const tw = Math.min(b.valueBoxWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
-                    return { x: b.valueX - 2, y: b.centerY - geo.valueFontSize * 0.65, width: tw, height: geo.valueFontSize * 1.3 };
-                  })
-                : [],
-            },
-          )}
-        />
+        ) : null;
+      })}
+      {/* Anotaciones nativas (`design.chartCallouts`) entrando suavemente al completarse las barras horizontales. */}
+      {item.design?.chartCallouts?.length && (reveal >= 1 || reveal > 0.65) ? (
+        <Group opacity={reveal >= 1 ? 1 : Math.min(1, (reveal - 0.65) / 0.35)}>
+          <ChartCalloutsArtwork
+            fontFamily={fontFamily}
+            callouts={layoutChartCallouts(
+              item.design.chartCallouts
+                .map((callout) => {
+                  const bar = geo.bars[callout.index];
+                  if (!bar) return null;
+                  return { callout, x: bar.x + bar.width, y: bar.centerY, defaultColor: bar.solidColor ?? item.color };
+                })
+                .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+              item.width,
+              h,
+              Math.max(11, Math.min(16, Math.round(h * 0.042))),
+              (txt, size, bold = true) => measureChartTextWidth(txt, size, fontFamily, bold),
+              {
+                avoidBoxes: geo.showValues
+                  ? geo.bars
+                    .filter((b) => Boolean(b.valueText))
+                    .map((b) => {
+                      const tw = Math.min(b.valueBoxWidth, measureChartTextWidth(b.valueText, geo.valueFontSize, fontFamily, true) + 10);
+                      return { x: b.valueX - 2, y: b.centerY - geo.valueFontSize * 0.65, width: tw, height: geo.valueFontSize * 1.3 };
+                    })
+                  : [],
+              },
+            )}
+          />
+        </Group>
       ) : null}
     </Group>
   );

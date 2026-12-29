@@ -15,6 +15,8 @@ import type { PaletteAgreement, TemplateDocument } from "./model";
 import { BlendField } from "./BlendField";
 import { ClipFields } from "./ClipFields";
 import { acceptsLayerBlend } from "./layerBlend";
+import { acceptsLayerMotion } from "./layerMotion";
+import { MotionFields } from "./MotionFields";
 import { ShapeShadowField } from "./ShapeShadowField";
 import { ShapeBlurField } from "./ShapeBlurField";
 import { BackdropBlurField } from "./BackdropBlurField";
@@ -363,6 +365,11 @@ export function Inspector({
                 <AnchorFields item={l} layers={layers} onMove={(position) => change(position)} />
               )}
             </Section>}
+            {acceptsLayerMotion(l) && (
+              <Section name="Animación" defaultOpen={Boolean(l.motion)}>
+                <MotionFields item={l} change={change} />
+              </Section>
+            )}
             {(photo || text) && (
               <Section name="Permisos en producción" defaultOpen={false}>
                 {(photo ? (["asset", "crop"] as const) : (["text"] as const)).map(
