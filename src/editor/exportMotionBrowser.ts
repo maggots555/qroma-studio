@@ -1,3 +1,5 @@
+import { encodeAudioTrack, type EncodedAudioTrack } from "./audioEncoder";
+import { prepareAudioTrackPcm, type MotionAudioInput } from "./audioTrack";
 import type { PptxTransition } from "./deckSourcePlan";
 import { applyExportSpeedMultiplier } from "./documentMotion";
 import {
@@ -46,6 +48,8 @@ export type MotionExportOptions = {
   slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
   /** Multiplicador temporal opcional de ritmo (`0.5..2`) aplicado a todas las láminas al exportar. */
   speedMultiplier?: number;
+  /** Pista de audio opcional (MP3, WAV, M4A, OGG o WebM) solo para MP4 y WebM. */
+  audio?: MotionAudioInput;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
 };
@@ -203,6 +207,17 @@ export async function renderMotionExport(
     };
   }
 
+  // Prepara y codifica la pista de audio con la duración exacta de los cuadros del video para cero desfases al cierre.
+  let audioTrack: EncodedAudioTrack | undefined;
+  if (options.audio) {
+    const exactVideoDurationMs = Math.round((plan.frames.length / plan.fps) * 1000);
+    options.onProgress?.(0, plan.frames.length, "Preparando pista de audio");
+    const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs);
+    if (options.signal?.aborted) throw Error("Exportación cancelada.");
+    options.onProgress?.(0, plan.frames.length, "Codificando audio");
+    audioTrack = await encodeAudioTrack(pcm, options.format, options.signal);
+  }
+
   const pumpFrames = (onFrame: (frame: MotionTimelineFrame, canvas: HTMLCanvasElement) => Promise<void>) =>
     renderPlannedFrames(
       effectiveDocs,
@@ -219,6 +234,7 @@ export async function renderMotionExport(
       height: plan.height,
       fps: plan.fps,
       totalFrames: plan.frames.length,
+      audioTrack,
       signal: options.signal,
       onProgress: options.onProgress,
       pumpFrames,
@@ -241,6 +257,7 @@ export async function renderMotionExport(
     fps: plan.fps,
     durationMs: plan.totalDurationMs,
     totalFrames: plan.frames.length,
+    audioTrack,
     signal: options.signal,
     onProgress: options.onProgress,
     pumpFrames,
@@ -281,6 +298,29 @@ function motionBlobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** Referencia serializable de audio servido en memoria dentro de Chromium para CLI y MCP. */
+export type MotionAudioSource = {
+  url: string;
+  volume?: number;
+  trimStartSeconds?: number;
+  fadeOutSeconds?: number;
+  loop?: boolean;
+};
+
+/** Carga una pista de audio servida por URL interna y la convierte a `MotionAudioInput`. */
+async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<MotionAudioInput | undefined> {
+  if (!source?.url) return undefined;
+  const response = await fetch(source.url);
+  if (!response.ok) throw Error("No se pudo leer la pista de audio en el renderizador de Qroma.");
+  return {
+    data: await response.blob(),
+    volume: source.volume,
+    trimStartSeconds: source.trimStartSeconds,
+    fadeOutSeconds: source.fadeOutSeconds,
+    loop: source.loop,
+  };
+}
+
 /**
  * Renderiza la animación de una o varias láminas dentro de Chromium y devuelve sus bytes en base64
  * junto con duración, cuadros y dimensiones para que CLI y MCP escriban el mismo archivo
@@ -288,7 +328,9 @@ function motionBlobToBase64(blob: Blob): Promise<string> {
  */
 export async function renderSeriesMotionBase64(
   docs: readonly TemplateDocument[],
-  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds" | "speedMultiplier">,
+  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds" | "speedMultiplier"> & {
+    audioSource?: MotionAudioSource;
+  },
 ): Promise<{
   motionFileName: string;
   motionBase64: string;
@@ -298,7 +340,9 @@ export async function renderSeriesMotionBase64(
   motionWidth: number;
   motionHeight: number;
 }> {
-  const result = await renderMotionExport(docs, options);
+  const { audioSource, ...restOptions } = options;
+  const audio = await fetchMotionAudioSource(audioSource);
+  const result = await renderMotionExport(docs, { ...restOptions, ...(audio ? { audio } : {}) });
   const motionBase64 = await motionBlobToBase64(result.blob);
   return {
     motionFileName: result.fileName,
@@ -314,7 +358,7 @@ export async function renderSeriesMotionBase64(
 /** Atajo para renderizar a base64 una sola lámina animada dentro de Chromium. */
 export async function renderMotionBase64(
   doc: TemplateDocument,
-  options: Pick<MotionExportOptions, "format" | "fps" | "maxDimension">,
+  options: Pick<MotionExportOptions, "format" | "fps" | "maxDimension"> & { audioSource?: MotionAudioSource },
 ): Promise<{
   motionBase64: string;
   motionExtension: MotionExportFormat;

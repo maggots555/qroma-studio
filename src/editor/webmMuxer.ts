@@ -1,5 +1,8 @@
+import type { EncodedAudioTrack } from "./audioEncoder";
+import { buildWebmAudioTrackEntry } from "./webmAudioTrack";
+
 /**
- * Empaquetador EBML/Matroska puro en TypeScript para contenedores WebM (VP8 y VP9).
+ * Empaquetador EBML/Matroska puro en TypeScript para contenedores WebM (VP8/VP9 + audio Opus opcional).
  *
  * Recibe cuadros ya codificados por `VideoEncoder` (WebCodecs) con sus marcas de tiempo exactas
  * en microsegundos y devuelve los bytes de un archivo `.webm` válido sin depender de librerías
@@ -26,6 +29,8 @@ export type WebmMuxOptions = {
   codec: WebmVideoCodec;
   /** Duración total del clip en milisegundos. */
   durationMs: number;
+  /** Pista de audio Opus opcional (pista #2) para intercalar en los Clusters. */
+  audioTrack?: EncodedAudioTrack;
 };
 
 // Constantes de identificadores EBML/Matroska oficiales para WebM.
@@ -136,17 +141,17 @@ function ebmlString(id: readonly number[], text: string): Uint8Array {
   return ebmlElement(id, textEncoder.encode(text));
 }
 
-/** Construye un `SimpleBlock` de la pista de video 1 con marca relativa al `Cluster`. */
-function buildSimpleBlock(chunk: WebmEncodedChunk, relativeTimeMs: number): Uint8Array {
+/** Construye un `SimpleBlock` de la pista indicada (`1` = video, `2` = audio) con marca relativa al `Cluster`. */
+function buildSimpleBlock(trackNumber: 1 | 2, data: Uint8Array, isKeyFrame: boolean, relativeTimeMs: number): Uint8Array {
   const clampedRel = Math.max(-32768, Math.min(32767, Math.round(relativeTimeMs)));
   const header = new Uint8Array(4);
-  // 0x81 = VINT de 1 byte para la pista número 1.
-  header[0] = 0x81;
+  // VINT de 1 byte: 0x81 para pista 1 (video), 0x82 para pista 2 (audio).
+  header[0] = 0x80 | trackNumber;
   header[1] = (clampedRel >> 8) & 0xff;
   header[2] = clampedRel & 0xff;
   // Bit 7 (0x80) señala cuadro clave (`keyframe`).
-  header[3] = chunk.isKeyFrame ? 0x80 : 0x00;
-  return ebmlElement(ID_SIMPLE_BLOCK, concatBytes([header, chunk.data]));
+  header[3] = isKeyFrame ? 0x80 : 0x00;
+  return ebmlElement(ID_SIMPLE_BLOCK, concatBytes([header, data]));
 }
 
 /**
@@ -193,24 +198,45 @@ export function buildWebm(chunks: readonly WebmEncodedChunk[], options: WebmMuxO
     ]),
   );
 
-  const tracks = ebmlElement(
-    ID_TRACKS,
-    ebmlElement(
-      ID_TRACK_ENTRY,
-      concatBytes([
-        ebmlUint(ID_TRACK_NUMBER, 1),
-        ebmlUint(ID_TRACK_UID, 1),
-        // TrackType = 1 identifica una pista de video según Matroska/WebM.
-        ebmlUint(ID_TRACK_TYPE, 1),
-        ebmlString(ID_CODEC_ID, options.codec),
-        videoTrack,
-      ]),
-    ),
+  const videoTrackEntry = ebmlElement(
+    ID_TRACK_ENTRY,
+    concatBytes([
+      ebmlUint(ID_TRACK_NUMBER, 1),
+      ebmlUint(ID_TRACK_UID, 1),
+      // TrackType = 1 identifica una pista de video según Matroska/WebM.
+      ebmlUint(ID_TRACK_TYPE, 1),
+      ebmlString(ID_CODEC_ID, options.codec),
+      videoTrack,
+    ]),
   );
 
-  // Agrupa cuadros en Clusters abriendo uno nuevo en cada keyframe (después del primero) o al pasar 30 s.
+  const audioTrack = options.audioTrack && options.audioTrack.chunks.length > 0 ? options.audioTrack : undefined;
+  const trackEntries: Uint8Array[] = [videoTrackEntry];
+  if (audioTrack) {
+    trackEntries.push(
+      buildWebmAudioTrackEntry(audioTrack, { concatBytes, ebmlElement, ebmlUint, ebmlString, encodeFloat64 }),
+    );
+  }
+  const tracks = ebmlElement(ID_TRACKS, concatBytes(trackEntries));
+
+  // Intercala bloques de video y audio en orden cronológico para reproducción progresiva sin desfases.
+  type MuxPacket = { trackNumber: 1 | 2; data: Uint8Array; timestampUs: number; isKeyFrame: boolean };
+  const packets: MuxPacket[] = chunks.map((chunk) => ({
+    trackNumber: 1,
+    data: chunk.data,
+    timestampUs: chunk.timestampUs,
+    isKeyFrame: chunk.isKeyFrame,
+  }));
+  if (audioTrack) {
+    for (const chunk of audioTrack.chunks) {
+      packets.push({ trackNumber: 2, data: chunk.data, timestampUs: chunk.timestampUs, isKeyFrame: true });
+    }
+    packets.sort((a, b) => (a.timestampUs !== b.timestampUs ? a.timestampUs - b.timestampUs : a.trackNumber - b.trackNumber));
+  }
+
+  // Agrupa paquetes en Clusters abriendo uno nuevo en cada keyframe de video (después del primero) o al pasar 30 s.
   const clusters: Uint8Array[] = [];
-  let clusterStartMs = Math.max(0, Math.round(chunks[0].timestampUs / 1000));
+  let clusterStartMs = Math.max(0, Math.round(packets[0]!.timestampUs / 1000));
   let clusterBlocks: Uint8Array[] = [];
 
   const flushCluster = () => {
@@ -224,15 +250,16 @@ export function buildWebm(chunks: readonly WebmEncodedChunk[], options: WebmMuxO
     clusterBlocks = [];
   };
 
-  for (let i = 0; i < chunks.length; i += 1) {
-    const chunk = chunks[i];
-    const frameMs = Math.max(0, Math.round(chunk.timestampUs / 1000));
+  for (let i = 0; i < packets.length; i += 1) {
+    const pkt = packets[i]!;
+    const frameMs = Math.max(0, Math.round(pkt.timestampUs / 1000));
     const span = frameMs - clusterStartMs;
-    if (i > 0 && ((chunk.isKeyFrame && span >= 1000) || span > MAX_CLUSTER_SPAN_MS || span < 0)) {
+    const isVideoKey = pkt.trackNumber === 1 && pkt.isKeyFrame;
+    if (i > 0 && ((isVideoKey && span >= 1000) || span > MAX_CLUSTER_SPAN_MS || span < 0)) {
       flushCluster();
       clusterStartMs = frameMs;
     }
-    clusterBlocks.push(buildSimpleBlock(chunk, frameMs - clusterStartMs));
+    clusterBlocks.push(buildSimpleBlock(pkt.trackNumber, pkt.data, pkt.isKeyFrame, frameMs - clusterStartMs));
   }
   flushCluster();
 

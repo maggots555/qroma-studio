@@ -1,5 +1,8 @@
+import type { EncodedAudioTrack } from "./audioEncoder";
+import { buildMp4AudioTrak } from "./mp4AudioTrack";
+
 /**
- * Empaquetador ISO BMFF (`.mp4`) puro en TypeScript para video H.264 (AVC).
+ * Empaquetador ISO BMFF (`.mp4`) puro en TypeScript para video H.264 (AVC) con pista de audio opcional (AAC-LC u Opus).
  *
  * Coloca la caja `moov` antes de `mdat` (*fast-start*) e incluye relación de píxeles
  * cuadrada (`pasp`) y tabla de cuadros clave (`stss`) para máxima compatibilidad con
@@ -27,6 +30,8 @@ export type Mp4MuxOptions = {
   avcDecoderConfig?: Uint8Array;
   /** Escala de tiempo interna (defecto `90000` ticks/s, entero exacto para 12, 15, 24, 25, 30 y 60 fps). */
   timescale?: number;
+  /** Pista de audio codificada opcional (AAC-LC u Opus) para empaquetar junto al video. */
+  audioTrack?: EncodedAudioTrack;
 };
 
 const DEFAULT_TIMESCALE = 90000;
@@ -262,8 +267,11 @@ function buildMoov(params: {
   syncSampleNumbers: readonly number[];
   sampleSizes: readonly number[];
   sampleOffsets: readonly number[];
+  audioTrack?: EncodedAudioTrack;
+  audioOffsets?: readonly number[];
 }): Uint8Array {
-  const { width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes, sampleOffsets } = params;
+  const { width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes, sampleOffsets, audioTrack, audioOffsets } = params;
+  const hasAudio = Boolean(audioTrack && audioTrack.chunks.length > 0 && audioOffsets);
 
   const mvhd = fullBox(
     "mvhd", 0, 0,
@@ -275,7 +283,7 @@ function buildMoov(params: {
     new Uint8Array(10),      // reserved
     identityMatrix(),
     new Uint8Array(24),      // pre_defined
-    u32(2),                  // next_track_ID
+    u32(hasAudio ? 3 : 2),   // next_track_ID
   );
 
   // flags = 0x000003 (track_enabled | track_in_movie).
@@ -325,6 +333,15 @@ function buildMoov(params: {
   const mdia = box("mdia", mdhd, hdlr, minf);
   const trak = box("trak", tkhd, mdia);
 
+  if (hasAudio && audioTrack && audioOffsets) {
+    const audioTrak = buildMp4AudioTrak({
+      track: audioTrack,
+      movieTimescale: timescale,
+      movieDurationTicks: totalTicks,
+      sampleOffsets: audioOffsets,
+    });
+    return box("moov", mvhd, trak, audioTrak);
+  }
   return box("moov", mvhd, trak);
 }
 
@@ -357,14 +374,18 @@ export function buildMp4(chunks: readonly Mp4EncodedChunk[], options: Mp4MuxOpti
     if (i === 0 || chunks[i].isKeyFrame) syncSampleNumbers.push(i + 1);
   }
   const sampleSizes = samples.map((sample) => sample.length);
+  const audioTrack = options.audioTrack && options.audioTrack.chunks.length > 0 ? options.audioTrack : undefined;
+  const audioSamples = audioTrack ? audioTrack.chunks.map((chunk) => chunk.data) : [];
 
   // Pasada 1: construye `moov` con offsets provisionales para medir su tamaño exacto en bytes.
   const zeroOffsets = sampleSizes.map(() => 0);
+  const zeroAudioOffsets = audioSamples.map(() => 0);
   const draftMoov = buildMoov({
-    width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes, sampleOffsets: zeroOffsets,
+    width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes,
+    sampleOffsets: zeroOffsets, audioTrack, audioOffsets: zeroAudioOffsets,
   });
 
-  // Pasada 2: ubica `mdat` justo después de `ftyp + moov` y escribe el offset absoluto de cada muestra.
+  // Pasada 2: ubica `mdat` justo después de `ftyp + moov` y escribe el offset absoluto de video y audio.
   const mdatPayloadStart = ftyp.length + draftMoov.length + 8;
   const realOffsets: number[] = [];
   let cursor = mdatPayloadStart;
@@ -372,10 +393,16 @@ export function buildMp4(chunks: readonly Mp4EncodedChunk[], options: Mp4MuxOpti
     realOffsets.push(cursor);
     cursor += size;
   }
+  const realAudioOffsets: number[] = [];
+  for (const audioSample of audioSamples) {
+    realAudioOffsets.push(cursor);
+    cursor += audioSample.length;
+  }
   const moov = buildMoov({
-    width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes, sampleOffsets: realOffsets,
+    width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes,
+    sampleOffsets: realOffsets, audioTrack, audioOffsets: realAudioOffsets,
   });
-  const mdat = box("mdat", ...samples);
+  const mdat = box("mdat", ...samples, ...audioSamples);
 
   return concatBytes([ftyp, moov, mdat]);
 }

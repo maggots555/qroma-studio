@@ -12,8 +12,12 @@ import {
   rememberDocumentMotion,
 } from "../../src/editor/documentMotion.ts";
 import { expandSeriesRecipe } from "../../src/editor/seriesComposition.ts";
+import { mergeRemasteredSlideMetadata } from "../../src/editor/agentSeriesArchives.ts";
+import { buildSeriesArchiveUrlMap, collectSeriesArchivePaths, resolveSlideArchiveUrl } from "../../scripts/qroma-series-archives.mjs";
 import { foldDocumentMotion, foldMotionFields } from "../../src/editor/recipeMotionFields.ts";
 import { formatCountUpText, hasCountableNumber } from "../../src/editor/motionCountUp.ts";
+import { applyChoreographChange, buildChoreographyPatches, normalizeChoreographChange } from "../../src/editor/motionChoreography.ts";
+import { projectWordTextCountUp, type WordTextLayoutResult } from "../../src/editor/wordTextCountUp.ts";
 import {
   acceptsCountUp,
   acceptsDataReveal,
@@ -645,4 +649,152 @@ test("Fase 5 Lote 1: conteo KPI countUp y animaciones de salida exit", () => {
   const rawSet: Record<string, unknown> = { motion: { conteo: "true", salida: "fade-out" } };
   foldMotionFields(rawSet);
   assert.deepEqual(rawSet.motion, { countUp: true, exit: "fade" });
+});
+
+test("Fase 6 Lote 1: projectWordTextCountUp elimina huecos y choreograph coreografía una lámina entera", () => {
+  // 1. Simula "$200 M – $400 M" donde "$100" mide 60 px (vs 100 px de "$200"): el espacio entre "$100" y "M" se mantiene exacto (12 px) y se recentra.
+  const fakeLayout: WordTextLayoutResult = {
+    family: "Bricolage Grotesque",
+    tracking: 0,
+    leading: 1.15,
+    fontSize: 72,
+    fits: true,
+    scale: 1,
+    height: 90,
+    lines: [{
+      text: "$200 M – $400 M",
+      x: 100,
+      y: 0,
+      width: 400,
+      height: 90,
+      baseline: 72,
+      words: [
+        { text: "$200", index: 0, ink: "#38bdf8", bold: true, italic: false, requestedSize: 72, fontSize: 72, x: 0, width: 100 },
+        { text: "M", index: 1, ink: "#38bdf8", bold: true, italic: false, requestedSize: 72, fontSize: 72, x: 112, width: 48 },
+        { text: "–", index: 2, ink: "#38bdf8", bold: true, italic: false, requestedSize: 72, fontSize: 72, x: 172, width: 28 },
+        { text: "$400", index: 3, ink: "#34d399", customInk: true, bold: true, italic: false, requestedSize: 72, fontSize: 72, x: 212, width: 100 },
+        { text: "M", index: 4, ink: "#38bdf8", bold: true, italic: false, requestedSize: 72, fontSize: 72, x: 324, width: 76 },
+      ],
+    }],
+  };
+  const projected = projectWordTextCountUp(
+    fakeLayout,
+    { width: 600, align: "center" },
+    0.5,
+    (text) => (text === "$100" ? 60 : text === "$200" ? 80 : text.length * 20),
+  );
+  const line = projected.lines[0]!;
+  assert.equal(line.words[0]!.text, "$100");
+  assert.equal(line.words[0]!.width, 60);
+  // El hueco entre "$100" y "M" sigue siendo exactamente 12 px (sin hueco fantasma de 52 px).
+  assert.equal(line.words[1]!.x, 72);
+  assert.equal(line.words[3]!.text, "$200");
+  // Al 100 % devuelve exactamente la misma referencia `fakeLayout` sin recomputar nada.
+  assert.equal(projectWordTextCountUp(fakeLayout, { width: 600, align: "center" }, 1), fakeLayout);
+
+  // 2. `buildChoreographyPatches` ordena por lectura, activa dataReveal en gráficas, countUp en KPI y salidas opcionales.
+  const baseDoc = blank("Coreo", 1080, 1350);
+  const title = layer("text", "Titular", { x: 60, y: 80, width: 960, height: 90, text: "Resumen anual", fontSize: 54 });
+  const kpi = layer("text", "KPI", { x: 60, y: 220, width: 420, height: 100, text: "$400 M", fontSize: 64 });
+  const chart = layer("graphic", "Barras", { style: "barChart", x: 60, y: 380, width: 960, height: 420 });
+  const rule = layer("graphic", "Separador", { style: "ruleLine", x: 60, y: 180, width: 960, height: 6 });
+  const hidden = layer("text", "Oculta", { x: 60, y: 900, visible: false, text: "No tocar" });
+  const allLayers = [baseDoc.layers[0], chart, kpi, title, rule, hidden];
+
+  const patches = buildChoreographyPatches(allLayers, { preset: "editorial", withExit: true, canvasWidth: 1080 });
+  assert.equal(patches.length, 4);
+  assert.equal(patches[0]!.id, title.id);
+  const kpiMotion = patches.find((u) => u.id === kpi.id)?.patch.motion;
+  assert.equal(kpiMotion?.countUp, true);
+  assert.equal(kpiMotion?.exit, "fadeDown");
+  const chartMotion = patches.find((u) => u.id === chart.id)?.patch.motion;
+  assert.equal(chartMotion?.dataReveal, true);
+  const ruleMotion = patches.find((u) => u.id === rule.id)?.patch.motion;
+  assert.equal(ruleMotion?.entrance, "drawStroke");
+
+  // 3. `normalizeChoreographChange` + `applyChoreographChange` limpian, extraen desde `set` y rechazan Fondo explícito.
+  const rawChange: Record<string, unknown> = { op: "choreograph" };
+  const rawNested: Record<string, unknown> = { preset: "dynamic", conSalida: "true", speed: "0.85x" };
+  normalizeChoreographChange(rawChange, rawNested);
+  assert.equal(rawChange.preset, "dinamico");
+  assert.equal(rawChange.withExit, true);
+  assert.equal(rawChange.speed, 0.85);
+  assert.equal(Object.keys(rawNested).length, 0);
+
+  const mutableDoc = { width: 1080, layers: [baseDoc.layers[0], title, kpi, chart] };
+  assert.throws(() => applyChoreographChange(mutableDoc, { preset: "editorial", layers: ["Fondo"] }, (ref) => {
+    const found = mutableDoc.layers.find((l) => l.name === ref);
+    if (!found) throw Error("no");
+    return found;
+  }), /no admite animación/i);
+  applyChoreographChange(mutableDoc, { preset: "datos", withExit: false }, (ref) => {
+    const found = mutableDoc.layers.find((l) => l.name === ref);
+    if (!found) throw Error("no");
+    return found;
+  });
+  assert.equal(kpi.motion?.countUp, true);
+  assert.equal(chart.motion?.dataReveal, true);
+  assert.equal(kpi.motion?.exit, undefined);
+
+  applyChoreographChange(mutableDoc, { preset: "limpiar" }, () => title);
+  assert.equal(kpi.motion, undefined);
+  assert.equal(chart.motion, undefined);
+});
+
+test("Fase 6 Lote 2: remasterización de series .qroma en una llamada con slides[i].base y herencia de metadatos", () => {
+  // 1. Serie sin base raíz: cada lámina parte de su propio .qroma y conserva slugs fieles al archivo.
+  const expanded = expandSeriesRecipe({
+    slides: [
+      { base: { type: "qroma", path: "/tmp/01-portada-14-dias.qroma" }, changes: [{ op: "choreograph", preset: "editorial" }] },
+      { base: { type: "qroma", path: "/tmp/02-cronologia.qroma" }, transition: "wipe", changes: [] },
+    ],
+  });
+  assert.equal(expanded.length, 2);
+  assert.equal(expanded[0]!.slug, "01-portada-14-dias");
+  assert.equal(expanded[1]!.slug, "02-cronologia");
+  assert.equal(expanded[0]!.seriesMerge?.preserveSlideName, true);
+  assert.equal(expanded[0]!.seriesMerge?.explicitTransition, false);
+  assert.equal(expanded[1]!.seriesMerge?.explicitTransition, true);
+
+  // 2. Si falta base en raíz y en alguna lámina, falla con mensaje claro.
+  assert.throws(() => expandSeriesRecipe({
+    slides: [
+      { base: { type: "qroma", path: "/tmp/01.qroma" }, changes: [] },
+      { changes: [] },
+    ],
+  }), /Falta base/);
+
+  // 3. `mergeRemasteredSlideMetadata` conserva nombre y metadatos `series` heredados del .qroma si no se sobrescribieron.
+  const archiveDoc = {
+    ...blank("Portada · 14 días", 1080, 1350),
+    series: { id: "concord-orig", name: "Concord · Sony", order: 1, transition: "push" as const, autoAdvanceSeconds: 4.3 },
+  };
+  const remasteredDoc = blank("01-portada-14-dias", 1080, 1350);
+  mergeRemasteredSlideMetadata(remasteredDoc, expanded[0]!.series, archiveDoc, expanded[0]!.seriesMerge);
+  assert.equal(remasteredDoc.name, "Portada · 14 días");
+  assert.deepEqual(remasteredDoc.series, {
+    id: "concord-orig", name: "Concord · Sony", order: 1, transition: "push", autoAdvanceSeconds: 4.3,
+  });
+  // Cuando la lámina 2 sí fijó `transition: "wipe"`, sobrescribe solo la transición y conserva el resto.
+  const remastered2 = blank("02-cronologia", 1080, 1350);
+  mergeRemasteredSlideMetadata(remastered2, expanded[1]!.series, { ...archiveDoc, series: { ...archiveDoc.series, order: 2 } }, expanded[1]!.seriesMerge);
+  assert.equal(remastered2.series?.transition, "wipe");
+  assert.equal(remastered2.series?.autoAdvanceSeconds, 4.3);
+
+  // 4. `collectSeriesArchivePaths` deduplica rutas, filtra por `onlySlides` y mapea a URLs aisladas.
+  const collected = collectSeriesArchivePaths({
+    slides: [
+      { base: { type: "qroma", path: "/tmp/01-portada-14-dias.qroma" }, changes: [] },
+      { base: { type: "qroma", path: "/tmp/02-cronologia.qroma" }, changes: [] },
+    ],
+  }, [2]);
+  assert.equal(collected.archivePaths.length, 1);
+  const urlMap = buildSeriesArchiveUrlMap(["https://qroma.local/archivo-local/0.qroma"], collected.pathToIndex);
+  assert.equal(
+    resolveSlideArchiveUrl(expanded[1]!.recipe, urlMap, undefined),
+    "https://qroma.local/archivo-local/0.qroma",
+  );
+  assert.throws(() => collectSeriesArchivePaths({
+    slides: [{ base: { type: "qroma", path: "/tmp/no-es-qroma.png" }, changes: [] }],
+  }), /\.qroma/);
 });

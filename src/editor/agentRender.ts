@@ -1,10 +1,11 @@
 import { compose, compositionCatalog } from "./agentComposition";
 import type { TemplateDocument } from "./model";
-import { documentSeriesSchema, type DocumentSeries } from "./documentSeries";
+import type { DocumentSeries } from "./documentSeries";
+import { createSeriesArchiveResolver, mergeRemasteredSlideMetadata, type SlideSeriesMergeOptions } from "./agentSeriesArchives";
 import { exportFormatMeta, exportQualityLimits, type ExportFormat } from "./exportFormat";
 import { renderExportFormats } from "./exportImage";
 import type { MotionExportFormat } from "./exportMotion";
-import { renderMotionBase64 } from "./exportMotionBrowser";
+import { renderMotionBase64, type MotionAudioSource } from "./exportMotionBrowser";
 import { extractDocumentPdfLinks } from "./pdfLinks";
 import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes";
 export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
@@ -34,12 +35,7 @@ import { formatLayoutGridSummary, layoutGridForDocument } from "./layoutGrid";
 import { safeAreaForDocument } from "./safeArea";
 import { pack } from "./storage";
 import { photoMetadataOf } from "./garabatoMetadata";
-import {
-  filterCatalogImagesByCategory,
-  filterCatalogImagesByQuery,
-  photoCategoryCounts,
-  type PhotoCatalogCategory,
-} from "./photoCatalogFilter";
+import { filterCatalogImagesByCategory, filterCatalogImagesByQuery, photoCategoryCounts, type PhotoCatalogCategory } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
 import { formatSeriesSlideError } from "./recipeErrorContext";
 import { expandSeriesRecipe, formatAggregatedSeriesErrors, resolveSeriesPanoramicPalettes, resolveSeriesSlideExtendedColors, selectSeriesSlides, seriesSharedLayerNames, seriesWantsStripPreview } from "./seriesComposition";
@@ -304,24 +300,19 @@ function blobToBase64(blob: Blob): Promise<string> {
  */
 export async function renderComposition(
   input: unknown, includePreview: boolean, archiveUrl?: string, generatedWithAi = false,
-  imageSources: readonly AgentImageSource[] = [],
-  series?: DocumentSeries,
-  includeJpeg = false,
-  quality = exportQualityLimits.default,
-  imageFormat: ExportFormat = "png",
-  motionFormat?: MotionExportFormat,
-  motionFps?: number,
-  motionMaxDimension?: number,
+  imageSources: readonly AgentImageSource[] = [], series?: DocumentSeries, includeJpeg = false,
+  quality = exportQualityLimits.default, imageFormat: ExportFormat = "png",
+  motionFormat?: MotionExportFormat, motionFps?: number, motionMaxDimension?: number, seriesMerge?: SlideSeriesMergeOptions, motionAudioSource?: MotionAudioSource,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   const doc = await compose(input, archive, await stageAgentImages(imageSources, archive));
   if (generatedWithAi) doc.origin = "ai";
-  if (series) doc.series = documentSeriesSchema.parse(series);
+  if (series) mergeRemasteredSlideMetadata(doc, series, archive?.doc, seriesMerge);
   const qroma = await pack(doc);
   const rendered = await renderExportFormats(doc, imageFormat, includeJpeg, quality);
   const preview = includePreview ? await previewOf(rendered.png ?? rendered.image) : undefined;
   const motionOutput = motionFormat
-    ? await renderMotionBase64(doc, { format: motionFormat, fps: motionFps, maxDimension: motionMaxDimension })
+    ? await renderMotionBase64(doc, { format: motionFormat, fps: motionFps, maxDimension: motionMaxDimension, audioSource: motionAudioSource })
     : undefined;
   const [qromaBase64, imageBase64, pngBase64, jpegBase64] = await Promise.all([
     blobToBase64(qroma),
@@ -332,6 +323,7 @@ export async function renderComposition(
   const links = extractDocumentPdfLinks(doc);
   return {
     name: doc.name, width: doc.width, height: doc.height,
+    ...(doc.series && { series: doc.series }),
     ...(doc.notes && { notes: doc.notes }), ...(links.length && { links }),
     preview, qromaBase64, imageBase64, imageExtension: exportFormatMeta[imageFormat].extension,
     pngBase64: imageFormat === "png" ? imageBase64 : pngBase64, jpegBase64,
@@ -390,14 +382,8 @@ export function expandSeries(input: unknown, onlySlides?: readonly number[]) {
  * adjunta una sola hoja de contacto PNG con las láminas medidas etiquetadas en orden.
  */
 export async function measureSeries(
-  input: unknown,
-  archiveUrl?: string,
-  includePreview = false,
-  imageSources: readonly AgentImageSource[] = [],
-  compact = false,
-  warningsOnly = false,
-  onlySlides?: readonly number[],
-  noPalette = false,
+  input: unknown, archiveUrl?: string, includePreview = false, imageSources: readonly AgentImageSource[] = [],
+  compact = false, warningsOnly = false, onlySlides?: readonly number[], noPalette = false, slideArchiveUrls?: Record<string, string>,
 ) {
   const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
   // Calcula las uniones y extensiones de paleta desde la serie completa para que `laminas: [n]` las respete.
@@ -405,16 +391,19 @@ export async function measureSeries(
   const slideExtendedColors = resolveSeriesSlideExtendedColors(input);
   const sharedLayerNames = seriesSharedLayerNames(input);
   const stripPreview = seriesWantsStripPreview(input);
-  // Carga también las imágenes del .qroma de origen para que contraste, opaqueBounds y clear-light midan igual que en una sola receta.
-  const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
-  const originalLayerIds = archive && new Set(archive.doc.layers.map(({ id }) => id));
-  const localIds = await stageAgentImages(imageSources, archive);
+  // Registra primero las imágenes locales y luego abre cada .qroma único reservando esas claves para cero colisiones.
+  const rootArchive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
+  const localIds = await stageAgentImages(imageSources, rootArchive);
+  const resolveArchive = createSeriesArchiveResolver(archiveUrl, slideArchiveUrls, localIds);
   const sheetEntries: SeriesContactEntry[] = [], composeErrors: string[] = [];
   // Compone y valida todas las láminas antes de medir o renderizar vistas previas para no desperdiciar PNG si otra lámina falla.
-  const composedDocs: Array<{ item: (typeof expanded)[number]; doc: TemplateDocument }> = [];
+  const composedDocs: Array<{ item: (typeof expanded)[number]; doc: TemplateDocument; originalLayerIds?: ReadonlySet<string> }> = [];
   for (const item of expanded) {
     try {
-      composedDocs.push({ item, doc: await compose(item.recipe, archive, localIds) });
+      const { archive, originalLayerIds } = await resolveArchive(item);
+      const doc = await compose(item.recipe, archive, localIds);
+      mergeRemasteredSlideMetadata(doc, item.series, archive?.doc, item.seriesMerge);
+      composedDocs.push({ item, doc, originalLayerIds });
     } catch (error) {
       composeErrors.push(formatSeriesSlideError(item.index + 1, item.name, error, item.sharedCount));
     }
@@ -422,12 +411,10 @@ export async function measureSeries(
   if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
   let slideWidth = 1080, slideHeight = 1080;
   const measuredSlides: Array<{
-    item: (typeof expanded)[number];
-    doc: TemplateDocument;
-    report: Awaited<ReturnType<typeof measureDocument>>;
-    warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
+    item: (typeof expanded)[number]; doc: TemplateDocument;
+    report: Awaited<ReturnType<typeof measureDocument>>; warnings: Awaited<ReturnType<typeof measureDocument>>["warnings"];
   }> = [];
-  for (const { item, doc } of composedDocs) {
+  for (const { item, doc, originalLayerIds } of composedDocs) {
     slideWidth = doc.width; slideHeight = doc.height;
     try {
       const report = await measureDocument(doc, originalLayerIds, {
@@ -477,7 +464,7 @@ export async function measureSeries(
     });
   }
   const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
-  const motion = summarizeSeriesMotion(composedDocs.map(({ doc, item }) => ({ layers: doc.layers, series: item.series ?? doc.series, motion: doc.motion })));
+  const motion = summarizeSeriesMotion(composedDocs.map(({ doc }) => ({ layers: doc.layers, series: doc.series, motion: doc.motion })));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1

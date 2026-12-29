@@ -7,6 +7,7 @@ import { IconBtn } from "./LayerPanels";
 import type { LayerLayoutAction } from "./layerLayout";
 import type { LayerData } from "./model";
 import { SelectionCardFit } from "./SelectionCardFit";
+import { SelectionMotionFields } from "./SelectionMotionFields";
 import { SelectionStackFields } from "./SelectionStackFields";
 import { SelectionTransformFields } from "./SelectionTransformFields";
 
@@ -80,6 +81,10 @@ export function SelectionLayout({
             selectedLayers={selectedLayers}
             layers={layers}
             fontsReady={fontsReady}
+            patchLayers={patchLayers}
+          />
+          <SelectionMotionFields
+            selectedLayers={selectedLayers}
             patchLayers={patchLayers}
           />
         </>

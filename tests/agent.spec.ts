@@ -9660,6 +9660,185 @@ test("MCP Fase 5: countUp KPI, animaciones de salida y exportación MP4 fast-sta
   }
 });
 
+/** Genera un WAV PCM válido de 48 kHz mono para probar pistas de audio locales por MCP sin archivos externos. */
+function buildAgentTestWav(seconds = 2): Buffer {
+  const sampleRate = 48000;
+  const numSamples = Math.round(sampleRate * seconds);
+  const dataSize = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write("WAVE", 8, "ascii");
+  buf.write("fmt ", 12, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < numSamples; i += 1) {
+    buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 330 * i) / sampleRate) * 10000), 44 + i * 2);
+  }
+  return buf;
+}
+
+test("MCP Fase 6: choreograph, remasterización .qroma en una llamada con slides[i].base y audio en MP4/WebM", async () => {
+  const client = await connectQroma();
+  const baseDir = await mkdtemp(join(tmpdir(), "qroma-phase6-base-"));
+  const remasterDir = await mkdtemp(join(tmpdir(), "qroma-phase6-remaster-"));
+  try {
+    // 1) El esquema compacto expone la operación choreograph con sus presets y opciones.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true, operaciones: ["choreograph"] },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: { operations: Record<string, { fields?: string[] }> };
+    };
+    expect(schemaData.schema.operations.choreograph).toBeDefined();
+
+    // 2) Crea 2 láminas .qroma estáticas con transición push y pausa de 3 s en su metadato de serie.
+    const initialSeries = {
+      name: "Serie Base F6",
+      base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+      transition: "push",
+      autoAdvanceSeconds: 3,
+      slides: [
+        {
+          name: "Portada KPI",
+          changes: [
+            {
+              op: "add", kind: "text", name: "KPI",
+              set: {
+                x: 60, y: 180, width: 520, height: 140, ink: "#38bdf8",
+                text: "$320 M", fontSize: 72, bold: true, align: "center",
+              },
+            },
+          ],
+        },
+        {
+          name: "Cierre F6",
+          changes: [
+            {
+              op: "add", kind: "badge", name: "Resultado",
+              set: {
+                x: 90, y: 240, width: 460, height: 110, color: "#2563eb", ink: "#ffffff",
+                text: "+94 % alcance", fontSize: 34, bold: true,
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const baseCompose = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie: initialSeries, directorio: baseDir, actualizar: true },
+    });
+    expect(baseCompose.isError, JSON.stringify(baseCompose.content)).not.toBe(true);
+    const baseSlides = (toolData(baseCompose) as { slides: Array<{ qroma: string }> }).slides;
+
+    const wavPath = join(remasterDir, "pista.wav");
+    await writeFile(wavPath, buildAgentTestWav(2));
+
+    // 3) Remasteriza ambos .qroma en UNA sola llamada (sin base raíz), aplicando choreograph y exportando MP4 con audio.
+    const remasterRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie: {
+          name: "Serie Remaster F6",
+          slides: [
+            {
+              base: { type: "qroma", path: baseSlides[0].qroma },
+              changes: [{ op: "choreograph", preset: "editorial", withExit: true }],
+            },
+            {
+              base: { type: "qroma", path: baseSlides[1].qroma },
+              changes: [{ op: "choreograph", preset: "dinamico", withExit: true }],
+            },
+          ],
+        },
+        directorio: remasterDir,
+        actualizar: true,
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        audio: wavPath,
+        volumenAudio: 0.75,
+        desvanecidoAudio: 0.5,
+      },
+    });
+    expect(remasterRes.isError, JSON.stringify(remasterRes.content)).not.toBe(true);
+    const remastered = toolData(remasterRes) as {
+      slides: Array<{ qroma: string }>;
+      mp4?: string;
+    };
+    expect(typeof remastered.mp4).toBe("string");
+    const mp4Bytes = await readFile(remastered.mp4!);
+    expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
+    expect(mp4Bytes.includes(Buffer.from("vide"))).toBe(true);
+    expect(mp4Bytes.includes(Buffer.from("soun"))).toBe(true);
+
+    // Verifica con qroma_abrir que la remasterización conservó transición/autoAdvance heredados y agregó motion.
+    const openedSlide1 = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: remastered.slides[0].qroma },
+    });
+    expect(openedSlide1.isError, JSON.stringify(openedSlide1.content)).not.toBe(true);
+    const doc1 = toolData(openedSlide1) as {
+      series?: { transition?: string; autoAdvanceSeconds?: number };
+      layers: Array<{ name: string; motion?: { entrance?: string; exit?: string; countUp?: boolean } }>;
+    };
+    expect(doc1.series).toMatchObject({ transition: "push", autoAdvanceSeconds: 3 });
+    expect(doc1.layers.find((l) => l.name === "KPI")?.motion).toMatchObject({
+      entrance: "fadeUp",
+      countUp: true,
+    });
+    expect(doc1.layers.find((l) => l.name === "KPI")?.motion?.exit).not.toBe("none");
+
+    // 4) qroma_presentar exporta WebM con pista Opus incrustada usando el mismo archivo de audio.
+    const webmRes = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        directorio: remasterDir,
+        formato: "webm",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        audio: wavPath,
+        inicioAudio: 0.2,
+        volumenAudio: 0.6,
+        titulo: "Serie F6 WebM Audio",
+      },
+    });
+    expect(webmRes.isError, JSON.stringify(webmRes.content)).not.toBe(true);
+    const webmOut = toolData(webmRes) as { webm: string };
+    const webmBytes = await readFile(webmOut.webm);
+    expect(webmBytes.subarray(0, 4)).toEqual(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    expect(webmBytes.includes(Buffer.from("A_OPUS"))).toBe(true);
+    expect(webmBytes.includes(Buffer.from("OpusHead"))).toBe(true);
+
+    // 5) Rechaza explícitamente combinar audio con formatos sin sonido (GIF y PDF).
+    const badGif = await client.callTool({
+      name: "qroma_presentar",
+      arguments: { directorio: remasterDir, formato: "gif", audio: wavPath },
+    });
+    expect(badGif.isError).toBe(true);
+    const badPdf = await client.callTool({
+      name: "qroma_presentar",
+      arguments: { directorio: remasterDir, formato: "pdf", audio: wavPath },
+    });
+    expect(badPdf.isError).toBe(true);
+  } finally {
+    await client.close();
+    await rm(baseDir, { recursive: true, force: true });
+    await rm(remasterDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

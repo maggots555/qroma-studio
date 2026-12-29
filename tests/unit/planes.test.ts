@@ -16,6 +16,12 @@ import { planPhotoPalette } from "../../src/editor/photoPalette";
 import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 import { planMotionPlayback, playbackSceneTimeMs } from "../../src/editor/motionPlaybackPlan";
+import {
+  buildSelectionMotionPatches,
+  planDocumentChoreography,
+  planSelectionMotion,
+  sharedSelectionMotion,
+} from "../../src/editor/motionChoreography";
 import { buildSeriesPreviewTimeline, planSeriesPreviewPlayback, resolveSeriesPreviewAt, type SeriesPreviewPlaybackState } from "../../src/editor/seriesPreviewPlan";
 import { planMotionExportSlides, planMotionExportTimeline } from "../../src/editor/exportMotion";
 import { applyExportSpeedMultiplier, documentWithMotion } from "../../src/editor/documentMotion";
@@ -432,4 +438,47 @@ test("seriesPreviewPlan encadena segmentos, resuelve transiciones y navega entre
   state = planSeriesPreviewPlayback(state, { type: "play" }, timeline);
   assert.equal(state.status, "playing");
   assert.equal(state.timeMs, 0);
+});
+
+test("planSelectionMotion habilita animación en lote solo con 2+ capas y respeta bloqueos y drawStroke", () => {
+  const bg = blank("Lote", 800, 800).layers[0];
+  const title = layer("text", "Titular", { x: 40, y: 60, width: 400, height: 80, text: "Hola" });
+  const rule = layer("graphic", "Línea", { style: "ruleLine", x: 40, y: 180, width: 300, height: 8 });
+  const locked = layer("text", "Fija", { x: 40, y: 260, locked: true, text: "Quieta" });
+
+  assert.equal(planSelectionMotion([title]).visible, false);
+  const onlyLocked = planSelectionMotion([bg, locked]);
+  assert.equal(onlyLocked.visible, true);
+  assert.equal(onlyLocked.enabled, false);
+
+  const mixed = planSelectionMotion([title, rule, locked]);
+  assert.equal(mixed.visible, true);
+  assert.equal(mixed.enabled, true);
+  assert.equal(mixed.eligibleCount, 2);
+
+  // drawStroke en lote se aplica en ruleLine y cae a fade en text sin romper el contrato.
+  const strokePatches = buildSelectionMotionPatches([title, rule, locked], { kind: "patch", patch: { entrance: "drawStroke" } });
+  assert.equal(strokePatches.length, 2);
+  assert.equal(strokePatches.find((u) => u.id === rule.id)?.patch.motion?.entrance, "drawStroke");
+  assert.equal(strokePatches.find((u) => u.id === title.id)?.patch.motion?.entrance, "fade");
+
+  // Escalonar ordena por lectura (y) y asigna step 0, 1.
+  const staggered = buildSelectionMotionPatches([rule, title], { kind: "stagger" });
+  assert.equal(staggered[0].id, title.id);
+  assert.equal(staggered[0].patch.motion?.step, undefined);
+  assert.equal(staggered[1].id, rule.id);
+  assert.equal(staggered[1].patch.motion?.step, 1);
+
+  // `sharedSelectionMotion` refleja coincidencia exacta o cadena vacía cuando las capas difieren.
+  const aFade = layer("text", "A", { text: "A", motion: { entrance: "fadeUp", exit: "fade" } });
+  const bFade = layer("text", "B", { text: "B", motion: { entrance: "fadeUp", exit: "fadeDown" } });
+  assert.deepEqual(sharedSelectionMotion([aFade, bFade]), {
+    entrance: "fadeUp", exit: "", idle: "none", hasAnyMotion: true,
+  });
+
+  // `planDocumentChoreography` deshabilita si solo hay fondo/bloqueadas y activa limpiar solo si hay animadas.
+  assert.equal(planDocumentChoreography([bg, locked]).canApply, false);
+  assert.equal(planDocumentChoreography([bg, title]).canApply, true);
+  assert.equal(planDocumentChoreography([bg, title]).canClear, false);
+  assert.equal(planDocumentChoreography([bg, aFade]).canClear, true);
 });

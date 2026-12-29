@@ -21,7 +21,7 @@ const serverVersion = typeof packageMeta.version === "string" ? packageMeta.vers
  * Permite que cualquier agente (incluso sin la skill local) siga el flujo correcto de Qroma.
  */
 const serverInstructions = [
-  "Qroma Studio diseña, mide y exporta piezas gráficas, carruseles y presentaciones editables (.png, .qroma, .pdf, .pptx, .webm y .gif).",
+  "Qroma Studio diseña, mide y exporta piezas gráficas, carruseles y presentaciones editables (.png, .qroma, .pdf, .pptx, .mp4, .webm y .gif).",
   "",
   "Flujo recomendado:",
   "1. Catálogo: llama `qroma_catalogo` con `partes` (ej. [\"fotos\", \"formas\", \"fuentes\"]) y `compacto: true`. Inspecciona visualmente solo los 2 a 8 candidatos elegidos con `recursos` + `vistaPrevia: true`.",
@@ -70,7 +70,7 @@ async function main() {
   const receta = z.record(z.string(), jsonValue)
     .describe("Receta de un diseño con name, base, changes y palette opcional según qroma_catalogo (parte: 'esquema').");
   const serie = z.record(z.string(), jsonValue)
-    .describe("Serie de 2 a 12 láminas con base compartida, slides ([{ name, theme?, tokens?, changes, palette? }]) y opcionales name, palette, tokens, shared, panoramic y stripPreview.");
+    .describe("Serie de 2 a 12 láminas con base compartida (u opcional si cada lámina trae slides[i].base, p. ej. { type: 'qroma', path } para remasterizar en una sola llamada), slides ([{ name?, base?, theme?, tokens?, changes, palette?, motion? }]) y opcionales name, palette, tokens, shared, panoramic, motion y stripPreview.");
   const archivo = nonEmptyPath
     .describe("Ruta local (preferiblemente absoluta, ej. en /tmp) a un archivo .json con receta o serie (detecta serie automáticamente si contiene slides).");
   const laminas = z.array(z.number().int().min(1).max(12)).min(1).max(12)
@@ -92,6 +92,15 @@ async function main() {
   const deckOrder = z.enum(deckOrderModes);
   const qualityRangeText = `${deckSourceQualityLimits.min} a ${deckSourceQualityLimits.max}, defecto ${deckSourceQualityLimits.default}`;
   const transitionsText = pptxTransitions.join(", ");
+  // Validadores compartidos de pista de audio opcional para exportaciones de video MP4 y WebM.
+  const audioPathSchema = nonEmptyPath.optional()
+    .describe("Solo con video mp4 o webm: ruta local a un archivo de audio (MP3, WAV, M4A, OGG o WebM, hasta 24 MB) que se incrusta al exportar sin modificar el .qroma.");
+  const audioVolumeSchema = z.number().min(0).max(1).optional()
+    .describe("Con audio: volumen de salida de 0 a 1 (defecto 0.85).");
+  const audioStartSchema = z.number().min(0).max(600).optional()
+    .describe("Con audio: segundo desde donde empieza a sonar la pista (0 a 600, defecto 0).");
+  const audioFadeOutSchema = z.number().min(0).max(10).optional()
+    .describe("Con audio: duración del desvanecido final en segundos (0 a 10, defecto 1.5).");
 
   /** Registra la última etapa de cada herramienta y le entrega la señal de cancelación del protocolo. */
   function register(name, options, handler) {
@@ -236,6 +245,10 @@ async function main() {
       animacion: z.enum(["mp4", "webm", "gif"]).optional().describe("Exporta además la animación determinista en mp4 (H.264), webm o gif con el mismo motor del navegador (en receta individual con layer.motion o en serie completa con transiciones)."),
       fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
+      audio: audioPathSchema,
+      volumenAudio: audioVolumeSchema,
+      inicioAudio: audioStartSchema,
+      desvanecidoAudio: audioFadeOutSchema,
       calidad: deckQuality.optional().describe(`Calidad en porcentaje (${qualityRangeText}) para formatoImagen webp/jpeg o para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: pptxTransition.optional().describe(`Con formato o animacion en una serie: transición entre láminas (${transitionsText}).`),
@@ -243,7 +256,7 @@ async function main() {
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, audio, volumenAudio, inicioAudio, desvanecidoAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -254,6 +267,10 @@ async function main() {
     if (formato && !isSeries) throw Error("Usa formato solo con una serie.");
     if ((fps !== undefined || ladoMaximoAnimacion !== undefined) && !animacion) {
       throw Error("Usa fps y ladoMaximoAnimacion junto con animacion.");
+    }
+    const hasAudioArgs = audio !== undefined || volumenAudio !== undefined || inicioAudio !== undefined || desvanecidoAudio !== undefined;
+    if (hasAudioArgs && animacion !== "mp4" && animacion !== "webm") {
+      throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo junto con animacion mp4 o webm.");
     }
     if (imagenPptx !== undefined && !formato) {
       throw Error("Usa imagenPptx junto con formato en una serie.");
@@ -271,12 +288,14 @@ async function main() {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
         motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
+        audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeOut: desvanecidoAudio,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
       imageFormat: formatoImagen, quality: calidad,
       motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
+      audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeOut: desvanecidoAudio,
     }));
   });
 
@@ -295,10 +314,14 @@ async function main() {
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato mp4, webm o gif: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
       avanceAutomatico: z.number().min(0.5).max(15).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio."),
       velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato mp4, webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
+      audio: audioPathSchema,
+      volumenAudio: audioVolumeSchema,
+      inicioAudio: audioStartSchema,
+      desvanecidoAudio: audioFadeOutSchema,
       orden: deckOrder.optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, orden }) => {
+  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, audio, volumenAudio, inicioAudio, desvanecidoAudio, orden }) => {
     return result(await exportDeckFromQromaFiles({
       directory: directorio,
       files: archivos,
@@ -312,6 +335,10 @@ async function main() {
       maxDimension: ladoMaximoAnimacion,
       autoAdvanceSeconds: avanceAutomatico,
       speedMultiplier: velocidad,
+      audioPath: audio,
+      audioVolume: volumenAudio,
+      audioStart: inicioAudio,
+      audioFadeOut: desvanecidoAudio,
       order: orden ?? "auto",
     }));
   });

@@ -37,6 +37,7 @@ import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { layerMotionSchema } from "./layerMotion";
+import { applyChoreographChange, choreographChangeSchema } from "./motionChoreography";
 import { documentMotionSchema, rememberDocumentMotion } from "./documentMotion";
 import { resolveRecipeGradient } from "./recipeDesignFields";
 import { resolveRecipeMotion } from "./recipeMotionFields";
@@ -103,7 +104,7 @@ const compositionSchema = z.strictObject({
       .describe("Mueve, escala o gira rígidamente dos o más capas seleccionadas sin agruparlas (pivot por defecto center)."),
     anchorChangeSchema(layerRef),
     connectChangeSchema(layerRef),
-    fitContainerChangeSchema(layerRef),
+    fitContainerChangeSchema(layerRef), choreographChangeSchema(layerRef),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
     z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
     z.strictObject({ op: z.literal("rename-group"), group: groupNameSchema, name: groupNameSchema }),
@@ -335,14 +336,13 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   }
   if (change.op === "fit-container") {
     await ensureDocumentFonts(doc);
-    const updates = resolveFitContainerOperation(layers, change, (ref) => findLayer(layers, ref), localMeasuredTextBounds);
     const byId = new Map(layers.map((entry) => [entry.id, entry]));
-    for (const { id, patch } of updates) {
-      const target = byId.get(id);
-      if (target) Object.assign(target, patch);
+    for (const { id, patch } of resolveFitContainerOperation(layers, change, (ref) => findLayer(layers, ref), localMeasuredTextBounds)) {
+      const target = byId.get(id); if (target) Object.assign(target, patch);
     }
     return;
   }
+  if (change.op === "choreograph") { applyChoreographChange(doc, change, (ref) => findLayer(layers, ref)); return; }
   const item = findLayer(layers, change.layer);
   // Una capa que venía bloqueada requiere desbloqueo explícito antes de cambiar su diseño.
   if (item.locked && !(change.op === "edit" && change.set.locked === false)) {

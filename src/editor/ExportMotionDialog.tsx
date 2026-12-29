@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Film } from "lucide-react";
+import type { MotionAudioInput } from "./audioTrack";
 import { pptxAutoAdvanceLimits, type PptxTransition } from "./deckSourcePlan";
 import { Dialog } from "./Dialogs";
 import { motionSpeedPresets } from "./documentMotion";
+import { ExportAudioControls } from "./ExportAudioControls";
 import { moveSlideOrder } from "./exportDeck";
 import {
   motionExportFormatMeta,
@@ -66,6 +68,7 @@ export function ExportMotionDialog({
     };
   }, [webmSupported]);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
+  const [audio, setAudio] = useState<MotionAudioInput | null>(null);
   const [transition, setTransition] = useState<PptxTransition>("fade");
   const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
   const [orderedIds, setOrderedIds] = useState<string[]>(() => allSlides.map((item) => item.id));
@@ -186,6 +189,7 @@ export function ExportMotionDialog({
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
         speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
+        audio: format !== "gif" && audio ? audio : undefined,
         signal: controller.signal,
         onProgress: (done, total, stage) => setProgress({ done, total, stage }),
       });
@@ -309,6 +313,15 @@ export function ExportMotionDialog({
             ))}
           </div>
         </div>
+
+        {(format === "mp4" || format === "webm") && (
+          <ExportAudioControls
+            format={format}
+            value={audio}
+            disabled={busy}
+            onChange={setAudio}
+          />
+        )}
 
         {planPreview.plan && (
           <p className="export-motion-summary">

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
 import type { LayerData } from "./model";
-import { formatCountUpText } from "./motionCountUp";
+import { projectWordTextCountUp } from "./wordTextCountUp";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
@@ -18,7 +18,11 @@ export const wordTextNodeName = "layer-word-text";
 /** Dibuja todas las palabras dentro de una sola capa, con las posiciones que calcula Qroma. */
 export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: LayerData; fontsReady: boolean; countUp?: number }) {
   // Espera las fuentes de Qroma para evitar que el navegador mida con otra familia.
-  const layout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
+  const baseLayout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
+  const layout = useMemo(
+    () => (baseLayout && countUp < 1 ? projectWordTextCountUp(baseLayout, item, countUp) : baseLayout),
+    [baseLayout, item, countUp],
+  );
   if (!layout) return null;
   const hollow = isTextHollow(item);
   const effects = textEffects(item.design, layout.fontSize, item.ink);
@@ -129,7 +133,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
                   (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${word.fontSize * layout.tracking}px`;
                   const x = line.x + word.x + dx;
                   const y = line.baseline + dy;
-                  const drawnWord = countUp < 1 ? formatCountUpText(word.text, countUp) : word.text;
+                  const drawnWord = word.text;
                   if (effects.strokeWidth && effects.strokeWidth > 0) {
                     ctx.strokeStyle = color;
                     ctx.lineWidth = effects.strokeWidth;
@@ -159,7 +163,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
               }
               const x = line.x + word.x;
-              const drawnWord = countUp < 1 ? formatCountUpText(word.text, countUp) : word.text;
+              const drawnWord = word.text;
               if (hollow) {
                 // En modo texto hueco dibuja únicamente el contorno (heredando el color de palabra si no hubo textOutlineColor).
                 const strokeColor = item.design?.textOutlineColor ?? word.ink;

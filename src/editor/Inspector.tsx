@@ -16,6 +16,7 @@ import { BlendField } from "./BlendField";
 import { ClipFields } from "./ClipFields";
 import { acceptsLayerBlend } from "./layerBlend";
 import { acceptsLayerMotion } from "./layerMotion";
+import { MotionChoreographyFields } from "./MotionChoreographyFields";
 import { MotionFields } from "./MotionFields";
 import { ShapeShadowField } from "./ShapeShadowField";
 import { ShapeBlurField } from "./ShapeBlurField";
@@ -232,6 +233,7 @@ export function Inspector({
       </div>
       {document && onPalette && <PaletteFields doc={document} onChange={onPalette} />}
       {document && onNotes && <SpeakerNotesFields doc={document} onChange={onNotes} />}
+      {document && patchLayers && <MotionChoreographyFields doc={document} patchLayers={patchLayers} />}
       {savedGroup ? savedGroup.content : group ? (
         <SelectionLayout
           count={group.count}

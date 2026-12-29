@@ -8,6 +8,7 @@ import {
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
+import { resolveMotionAudioInput } from "./qroma-local-audio.mjs";
 import {
   freshOutputDirectory,
   resolveExistingDirectory,
@@ -35,8 +36,8 @@ function validateOptionalNumberRange(value, min, max, label) {
 
 /**
  * Reúne archivos `.qroma` (desde una carpeta o una lista explícita) y exporta un solo video
- * WebM o GIF animado con transiciones entre láminas usando exactamente el mismo motor Konva,
- * WebCodecs y GIF89a del navegador, escribiendo el archivo final de forma atómica.
+ * MP4, WebM o GIF animado con transiciones entre láminas (y pista de audio opcional en MP4/WebM)
+ * usando exactamente el mismo motor Konva, WebCodecs y GIF89a del navegador, escribiendo de forma atómica.
  */
 export async function exportMotionFromQromaFiles({
   directory,
@@ -49,6 +50,10 @@ export async function exportMotionFromQromaFiles({
   transition,
   autoAdvanceSeconds,
   speedMultiplier,
+  audioPath,
+  audioVolume,
+  audioStart,
+  audioFadeOut,
   order = "auto",
   selectedSlides,
   totalSlides,
@@ -70,6 +75,14 @@ export async function exportMotionFromQromaFiles({
   const resolvedTransition = resolvePptxTransition(transition);
   const resolvedAutoAdvance = resolvePptxAutoAdvanceSeconds(autoAdvanceSeconds);
   const resolvedSpeedMultiplier = validateOptionalNumberRange(speedMultiplier, 0.5, 2, "velocidad");
+  // Valida y lee el archivo de audio local antes de abrir Chromium para fallar rápido si no existe o excede 24 MB.
+  const resolvedAudio = await resolveMotionAudioInput({
+    audioPath,
+    audioVolume,
+    audioStart,
+    audioFadeOut,
+    format,
+  });
 
   let sourceFolder;
   let archivePaths;
@@ -93,7 +106,7 @@ export async function exportMotionFromQromaFiles({
   const tempToken = randomBytes(6).toString("hex");
   let tmpPath;
   try {
-    return await withRenderer(async (page, entry, { archiveUrls }) => {
+    return await withRenderer(async (page, entry, { archiveUrls, audioUrl }) => {
       const sources = archivePaths.map((filePath, index) => ({
         inputIndex: index,
         url: archiveUrls[index],
@@ -101,6 +114,7 @@ export async function exportMotionFromQromaFiles({
         file: filePath,
       }));
       const fallbackFolder = sourceFolder ? basename(sourceFolder) : undefined;
+      const audioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : undefined;
       const rendered = await inPhase(`renderizar animación ${format.toUpperCase()}`, () =>
         page.evaluate(
           async ({ entry, sources, options }) =>
@@ -119,6 +133,7 @@ export async function exportMotionFromQromaFiles({
               transition: resolvedTransition,
               autoAdvanceSeconds: resolvedAutoAdvance,
               speedMultiplier: resolvedSpeedMultiplier,
+              audioSource,
               selectedSlides,
               totalSlides,
             },
@@ -148,7 +163,7 @@ export async function exportMotionFromQromaFiles({
         motionHeight: rendered.motionHeight,
         motionBytes: bytes.length,
       };
-    }, { archivePaths });
+    }, { archivePaths, audio: resolvedAudio?.file });
   } catch (error) {
     if (ownedDir) {
       await rm(targetDir, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import type { EncodedAudioTrack } from "./audioEncoder";
 import { recommendedWebmBitrate, type MotionTimelineFrame } from "./exportMotion";
 import { buildMp4, type Mp4EncodedChunk } from "./mp4Muxer";
 import { buildWebm, type WebmEncodedChunk, type WebmVideoCodec } from "./webmMuxer";
@@ -166,6 +167,7 @@ export async function encodeVideoToMp4(params: {
   height: number;
   fps: number;
   totalFrames: number;
+  audioTrack?: EncodedAudioTrack;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
   pumpFrames: FramePump;
@@ -201,7 +203,7 @@ export async function encodeVideoToMp4(params: {
       });
     },
   });
-  return buildMp4(chunks, { width: params.width, height: params.height, avcDecoderConfig });
+  return buildMp4(chunks, { width: params.width, height: params.height, avcDecoderConfig, audioTrack: params.audioTrack });
 }
 
 /** Codifica todos los cuadros a VP8/VP9 vía WebCodecs y devuelve los bytes de un `.webm` EBML. */
@@ -211,6 +213,7 @@ export async function encodeVideoToWebm(params: {
   fps: number;
   durationMs: number;
   totalFrames: number;
+  audioTrack?: EncodedAudioTrack;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
   pumpFrames: FramePump;
@@ -243,6 +246,7 @@ export async function encodeVideoToWebm(params: {
     height: params.height,
     codec: resolved.muxCodec,
     durationMs: params.durationMs,
+    audioTrack: params.audioTrack,
   });
   return { bytes, codec: resolved.muxCodec };
 }

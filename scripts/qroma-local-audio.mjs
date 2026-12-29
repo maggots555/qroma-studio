@@ -1,0 +1,106 @@
+import { basename, extname, resolve } from "node:path";
+import { maxMotionAudioBytes } from "../src/editor/audioTrack.ts";
+import { inPhase } from "./qroma-diagnostics.mjs";
+import { readBoundedLocalFile } from "./qroma-local-file.mjs";
+
+/**
+ * Lectura y validación segura de un archivo de audio local (MP3, WAV, M4A, OGG o WebM)
+ * para adjuntarlo al exportar video MP4 o WebM desde CLI y MCP sin exponer rutas a Chromium.
+ */
+
+const allowedAudioExtensions = new Set([".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".webm"]);
+
+/** Identifica el tipo MIME real de un archivo de audio por firma binaria y extensión conocida. */
+function detectAudioMime(bytes, filePath) {
+  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") {
+    return "audio/wav";
+  }
+  if (bytes.length >= 4 && bytes.toString("ascii", 0, 4) === "OggS") {
+    return "audio/ogg";
+  }
+  if (bytes.length >= 8 && bytes.toString("ascii", 4, 8) === "ftyp") {
+    return "audio/mp4";
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    return "audio/webm";
+  }
+  if (
+    (bytes.length >= 3 && bytes.toString("ascii", 0, 3) === "ID3") ||
+    (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)
+  ) {
+    return "audio/mpeg";
+  }
+  const ext = extname(filePath).toLowerCase();
+  if (allowedAudioExtensions.has(ext)) {
+    return "application/octet-stream";
+  }
+  throw Error("Elige un archivo de audio válido (MP3, WAV, M4A, OGG o WebM).");
+}
+
+/** Valida un número opcional dentro de un rango cerrado para los ajustes de la pista de audio. */
+function validateAudioRange(value, min, max, label) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw Error(`${label} debe ser un número entre ${min} y ${max}.`);
+  }
+  return value;
+}
+
+/**
+ * Valida las opciones de audio para CLI/MCP y lee desde disco los bytes acotados del archivo local
+ * cuando se indicó `audioPath`. Rechaza combinaciones inválidas (como audio junto a GIF/PDF/PPTX).
+ */
+export async function resolveMotionAudioInput({
+  audioPath,
+  audioVolume,
+  audioStart,
+  audioFadeOut,
+  format,
+} = {}) {
+  const hasAudioAdjustments = audioVolume !== undefined || audioStart !== undefined || audioFadeOut !== undefined;
+  if (!audioPath && !hasAudioAdjustments) return undefined;
+
+  if (format !== "mp4" && format !== "webm") {
+    throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo al exportar video mp4 o webm.");
+  }
+  if (!audioPath || typeof audioPath !== "string" || !audioPath.trim()) {
+    throw Error("Indica la ruta del archivo en audio para usar volumenAudio, inicioAudio o desvanecidoAudio.");
+  }
+  const trimmed = audioPath.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
+    throw Error("Indica una ruta de archivo local para la pista de audio.");
+  }
+
+  const volume = validateAudioRange(audioVolume, 0, 1, "volumenAudio");
+  const trimStartSeconds = validateAudioRange(audioStart, 0, 600, "inicioAudio");
+  const fadeOutSeconds = validateAudioRange(audioFadeOut, 0, 10, "desvanecidoAudio");
+
+  const resolvedPath = resolve(trimmed);
+  const loaded = await inPhase("leer pista de audio", async () => {
+    try {
+      const bytes = await readBoundedLocalFile(resolvedPath, maxMotionAudioBytes, {
+        notFile: "La ruta de audio debe apuntar a un archivo regular.",
+        tooLarge: "El archivo de audio supera los 24 MB permitidos.",
+        changed: "El archivo de audio cambió durante la lectura. Vuelve a intentarlo.",
+      });
+      return { bytes, contentType: detectAudioMime(bytes, resolvedPath), name: basename(resolvedPath) };
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+        throw Error("No se encontró el archivo de audio indicado.");
+      }
+      if (error?.code === "EACCES" || error?.code === "EPERM") {
+        throw Error("El MCP no tiene permiso de lectura para el archivo de audio indicado.");
+      }
+      throw error;
+    }
+  });
+
+  return {
+    file: loaded,
+    options: {
+      ...(volume !== undefined ? { volume } : {}),
+      ...(trimStartSeconds !== undefined ? { trimStartSeconds } : {}),
+      ...(fadeOutSeconds !== undefined ? { fadeOutSeconds } : {}),
+    },
+  };
+}

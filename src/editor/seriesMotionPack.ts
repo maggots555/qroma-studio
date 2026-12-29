@@ -8,7 +8,7 @@ import {
 } from "./deckSourcePlan";
 import { seriesDeckBaseName } from "./exportDeck";
 import type { MotionExportFormat } from "./exportMotion";
-import { renderSeriesMotionBase64 } from "./exportMotionBrowser";
+import { renderSeriesMotionBase64, type MotionAudioSource } from "./exportMotionBrowser";
 import type { TemplateDocument } from "./model";
 import { assets } from "./storage";
 
@@ -39,6 +39,7 @@ export async function renderArchiveSeriesMotion(
     transition?: PptxTransition;
     autoAdvanceSeconds?: number;
     speedMultiplier?: number;
+    audioSource?: MotionAudioSource;
     selectedSlides?: readonly number[];
     totalSlides?: number;
   },
@@ -83,6 +84,7 @@ export async function renderArchiveSeriesMotion(
         transition: options.transition,
         autoAdvanceSeconds: options.autoAdvanceSeconds,
         speedMultiplier: options.speedMultiplier,
+        audioSource: options.audioSource,
       },
     );
 

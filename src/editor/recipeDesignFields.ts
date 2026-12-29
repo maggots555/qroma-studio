@@ -1,6 +1,7 @@
 import { parseChartColorsString, parseChartLabelsInput } from "./chartExtras";
 import { foldMotionFields } from "./recipeMotionFields";
 import { normalizeRotationPivot } from "./layerRotation";
+import { normalizeChoreographChange } from "./motionChoreography";
 import {
   bubbleTailSideAliases,
   chartOrientationAliases,
@@ -447,5 +448,8 @@ export function normalizeSpatialChange(hinted: string, next: Record<string, unkn
     if (typeof next.axis === "string" && fitContainerAxisAliases[fold(next.axis)]) {
       next.axis = fitContainerAxisAliases[fold(next.axis)];
     }
+  } else if (hinted === "choreograph" || hinted === "coreografiar" || hinted === "coreografia") {
+    next.op = "choreograph";
+    normalizeChoreographChange(next, set);
   }
 }

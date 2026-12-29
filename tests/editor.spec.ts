@@ -7156,6 +7156,139 @@ test("Fase 5 · countUp KPI, animaciones de salida, vista previa continua de ser
   expect(mdatIdx).toBeGreaterThan(moovIdx);
 });
 
+/** Genera en memoria un archivo WAV PCM de 16 bits válido (48 kHz mono) para probar pistas de audio sin externos. */
+function buildTestWavBuffer(seconds = 2): Buffer {
+  const sampleRate = 48000;
+  const numSamples = Math.round(sampleRate * seconds);
+  const dataSize = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write("WAVE", 8, "ascii");
+  buf.write("fmt ", 12, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM lineal
+  buf.writeUInt16LE(1, 22); // 1 canal (mono)
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < numSamples; i += 1) {
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12000);
+    buf.writeInt16LE(sample, 44 + i * 2);
+  }
+  return buf;
+}
+
+/** Cuenta cuántas cajas ISO BMFF con un código FourCC dado aparecen en un búfer MP4. */
+function countFourCc(bytes: Buffer, fourCc: string): number {
+  const needle = Buffer.from(fourCc, "ascii");
+  let count = 0;
+  let offset = 0;
+  while (offset !== -1) {
+    offset = bytes.indexOf(needle, offset);
+    if (offset !== -1) {
+      count += 1;
+      offset += needle.length;
+    }
+  }
+  return count;
+}
+
+test("Fase 6 · coreografía de 1 clic, animación en lote y exportación MP4 con pista de audio", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const doc = {
+    ...blank("Demo Fase 6", 640, 640),
+    id: "f6-slide-1",
+    revision: 1,
+    layers: [
+      { ...blank("Demo Fase 6", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Cifra KPI", {
+        x: 60, y: 140, width: 520, height: 140, ink: "#38bdf8",
+        text: "$450 M", fontSize: 72, bold: true, align: "center",
+      }),
+      layer("text", "Resumen", {
+        x: 80, y: 340, width: 480, height: 90, ink: "#e2e8f0",
+        text: "Crecimiento anual sostenido", fontSize: 28, align: "center",
+      }),
+    ],
+  };
+  await page.evaluate(async (savedDoc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(savedDoc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, doc);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Demo Fase 6" }).click();
+  await page.getByRole("dialog", { name: "Demo Fase 6" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Aplica la coreografía de 1 clic «Editorial» con salidas al cierre desde el Inspector.
+  await page.locator("summary", { hasText: "Coreografía de animación" }).click();
+  await page.getByRole("checkbox", { name: "Incluir salidas al cierre" }).check();
+  await page.getByRole("group", { name: "Presets de coreografía" })
+    .getByRole("button", { name: "Editorial", exact: true }).click();
+
+  // Comprueba que la cifra KPI recibió countUp y salida automática.
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Cifra KPI", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Contar cifras desde cero" })).toBeChecked();
+  await expect(page.getByLabel("Salida de animación")).not.toHaveValue("none");
+
+  // 2) Selecciona ambas capas con Mayús y edita su salida y escalonamiento en lote.
+  await layers.getByRole("button", { name: "Resumen", exact: true }).click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("heading", { name: "Animación en lote" })).toBeVisible();
+  await page.getByLabel("Salida en lote").selectOption("fade");
+  await page.getByRole("button", { name: "Escalonar", exact: true }).click();
+
+  await layers.getByRole("button", { name: "Resumen", exact: true }).click();
+  await expect(page.getByLabel("Salida de animación")).toHaveValue("fade");
+
+  // 3) Exporta a MP4 adjuntando una pista WAV generada en memoria y verifica doble pista (video + audio).
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("button", { name: "Video / GIF" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Exportar animación" });
+  await expect(exportDialog.getByRole("button", { name: "MP4", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await exportDialog.getByLabel("Seleccionar archivo de audio").setInputFiles({
+    name: "fondo.wav",
+    mimeType: "audio/wav",
+    buffer: buildTestWavBuffer(2),
+  });
+  await expect(exportDialog).toContainText("fondo.wav");
+  await expect(exportDialog).toContainText("48 kHz estéreo");
+
+  await exportDialog.getByRole("button", { name: "24 fps", exact: true }).click();
+  await exportDialog.getByRole("button", { name: "720 px", exact: true }).click();
+  const [mp4Download] = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Descargar MP4" }).click(),
+  ]);
+  const mp4Bytes = await readFile((await mp4Download.path())!);
+  expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+  const moovIdx = mp4Bytes.indexOf(Buffer.from("moov"));
+  const mdatIdx = mp4Bytes.indexOf(Buffer.from("mdat"));
+  expect(moovIdx).toBeGreaterThan(8);
+  expect(mdatIdx).toBeGreaterThan(moovIdx);
+  // Pista 1 de video (vide) + pista 2 de audio (soun) incrustadas en el MP4 fast-start.
+  expect(countFourCc(mp4Bytes, "trak")).toBeGreaterThanOrEqual(2);
+  expect(mp4Bytes.includes(Buffer.from("vide"))).toBe(true);
+  expect(mp4Bytes.includes(Buffer.from("soun"))).toBe(true);
+});
+
 
 
 

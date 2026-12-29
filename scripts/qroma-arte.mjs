@@ -10,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--audio <archivo>] [--volumen-audio 0-1] [--inicio-audio <seg>] [--desvanecido-audio 0-10] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--audio <archivo>] [--volumen-audio 0-1] [--inicio-audio <seg>] [--desvanecido-audio 0-10] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -33,6 +33,7 @@ function readArgs(args) {
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
     formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined,
+    audio: undefined, volumenAudio: undefined, inicioAudio: undefined, desvanecidoAudio: undefined,
     titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
@@ -43,7 +44,7 @@ function readArgs(args) {
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -94,6 +95,26 @@ function readArgs(args) {
           throw Error(`Valor inválido en --velocidad: ${value}. Usa un número entre 0.5 y 2.`);
         }
         options.velocidad = num;
+      } else if (arg === "--audio") {
+        options.audio = value.trim();
+      } else if (arg === "--volumen-audio") {
+        const num = Number(value.trim());
+        if (!Number.isFinite(num) || num < 0 || num > 1) {
+          throw Error(`Valor inválido en --volumen-audio: ${value}. Usa un número entre 0 y 1.`);
+        }
+        options.volumenAudio = num;
+      } else if (arg === "--inicio-audio") {
+        const num = Number(value.trim());
+        if (!Number.isFinite(num) || num < 0 || num > 600) {
+          throw Error(`Valor inválido en --inicio-audio: ${value}. Usa un número entre 0 y 600.`);
+        }
+        options.inicioAudio = num;
+      } else if (arg === "--desvanecido-audio") {
+        const num = Number(value.trim());
+        if (!Number.isFinite(num) || num < 0 || num > 10) {
+          throw Error(`Valor inválido en --desvanecido-audio: ${value}. Usa un número entre 0 y 10.`);
+        }
+        options.desvanecidoAudio = num;
       } else if (arg === "--titulo") options.titulo = value.trim();
       else if (arg === "--salida") options.salida = value.trim();
       else if (arg === "--calidad") {
@@ -140,6 +161,7 @@ async function main(argv) {
   if (options.formatoImagen && command !== "componer") throw Error(help);
   if (options.animacion && command !== "componer") throw Error(help);
   if ((options.fps !== undefined || options.ladoMaximo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
+  if ((options.audio || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.desvanecidoAudio !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.titulo || options.salida || options.orden || options.avanceAutomatico !== undefined) && command !== "presentar") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
@@ -197,7 +219,11 @@ async function main(argv) {
       throw Error("Usa --fps y --lado-maximo junto con --animacion.");
     }
     if (options.velocidad !== undefined) {
-      throw Error("Usa --velocidad solo con presentar --formato webm|gif (en recetas fija motion.speed).");
+      throw Error("Usa --velocidad solo con presentar --formato mp4|webm|gif (en recetas fija motion.speed).");
+    }
+    const hasAudioArgs = options.audio || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.desvanecidoAudio !== undefined;
+    if (hasAudioArgs && options.animacion !== "mp4" && options.animacion !== "webm") {
+      throw Error("Usa --audio, --volumen-audio, --inicio-audio y --desvanecido-audio solo junto con --animacion mp4 o webm.");
     }
     const imageUsesQuality = options.formatoImagen === "jpeg" || options.formatoImagen === "webp";
     if (options.calidad !== undefined && !options.formato && !imageUsesQuality) {
@@ -218,6 +244,10 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          audioPath: options.audio,
+          audioVolume: options.volumenAudio,
+          audioStart: options.inicioAudio,
+          audioFadeOut: options.desvanecidoAudio,
         })
       : await writeComposition(recipe, {
           output: positional[1],
@@ -228,6 +258,10 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          audioPath: options.audio,
+          audioVolume: options.volumenAudio,
+          audioStart: options.inicioAudio,
+          audioFadeOut: options.desvanecidoAudio,
         });
     console.log(JSON.stringify(composed, null, 2));
   } else if (command === "presentar" && positional.length >= 1 && !options.vista && !options.recurso) {
@@ -243,6 +277,10 @@ async function main(argv) {
       maxDimension: options.ladoMaximo,
       autoAdvanceSeconds: options.avanceAutomatico,
       speedMultiplier: options.velocidad,
+      audioPath: options.audio,
+      audioVolume: options.volumenAudio,
+      audioStart: options.inicioAudio,
+      audioFadeOut: options.desvanecidoAudio,
       order: options.orden ?? "auto",
     };
     let result;

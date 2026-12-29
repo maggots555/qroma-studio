@@ -16,6 +16,8 @@ const tokenMapSchema = z.record(z.string().min(1).max(64), tokenValueSchema);
 
 const slideSchema = z.strictObject({
   name: z.string().trim().min(1).max(160).optional(),
+  /** Base opcional propia de esta lámina (p. ej. `{ type: "qroma", path }` para remasterizar un carrusel). */
+  base: z.record(z.string(), z.unknown()).optional(),
   theme: z.enum(seriesThemes).optional(),
   tokens: tokenMapSchema.optional(),
   changes: z.array(z.unknown()).default([]),
@@ -34,7 +36,8 @@ const slideSchema = z.strictObject({
 
 const seriesSchema = z.strictObject({
   name: z.string().trim().min(1).max(160).optional(),
-  base: z.record(z.string(), z.unknown()),
+  /** Base compartida opcional: puede omitirse si cada lámina define su propio `slides[i].base`. */
+  base: z.record(z.string(), z.unknown()).optional(),
   size: z.strictObject({ width: z.number(), height: z.number() }).optional(),
   palette: z.record(z.string(), z.unknown()).nullable().optional(),
   /** Paletas opcionales por tema (`dark`/`light`); se heredan cuando la lámina no fija `palette` propia. */
@@ -61,10 +64,19 @@ const seriesSchema = z.strictObject({
  * Calcula el ancho de una lámina dentro de la serie (`size.width` o `base.width`) para proyectar
  * capas panorámicas continuas (`panoramic`) desde la tira completa al marco individual de cada lámina.
  */
-function resolveSeriesSlideWidth(base: Record<string, unknown>, size?: { width: number; height: number }): number | null {
+function resolveSeriesSlideWidth(base: Record<string, unknown> | undefined, size?: { width: number; height: number }): number | null {
   if (size && Number.isFinite(size.width) && size.width > 0) return size.width;
-  const raw = base.width;
+  const raw = base?.width;
   return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+}
+
+/** Extrae el nombre base sin extensión de una ruta `.qroma` para generar slugs fieles al archivo original. */
+function qromaBaseFileName(base: Record<string, unknown>): string | undefined {
+  if (base.type !== "qroma" || typeof base.path !== "string") return undefined;
+  const trimmed = base.path.trim().replace(/\\/g, "/");
+  const file = trimmed.slice(trimmed.lastIndexOf("/") + 1);
+  const stem = file.replace(/\.qroma$/i, "").trim();
+  return stem || undefined;
 }
 
 /**
@@ -138,6 +150,13 @@ export type ExpandedSlideRecipe = {
   sharedCount: number;
   series: DocumentSeries;
   recipe: Record<string, unknown>;
+  /** Metadatos de herencia al remasterizar una lámina desde `.qroma` sin sobrescribir campos omitidos. */
+  seriesMerge?: {
+    preserveSlideName?: boolean;
+    explicitSeriesName?: boolean;
+    explicitTransition?: boolean;
+    explicitAutoAdvance?: boolean;
+  };
 };
 
 /**
@@ -198,7 +217,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     throw error;
   }
 
-  const slideWidth = resolveSeriesSlideWidth(parsed.base, parsed.size);
+  const slideWidth = resolveSeriesSlideWidth(parsed.base ?? parsed.slides[0]?.base, parsed.size);
   if (parsed.panoramic.length > 0 && slideWidth === null) {
     throw Error("Serie inválida: las capas panoramic requieren base.width o size.width numérico.");
   }
@@ -211,7 +230,13 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
   const expanded: ExpandedSlideRecipe[] = [];
   const errors: string[] = [];
   parsed.slides.forEach((slide, index) => {
-    const name = slide.name ?? `Lámina ${String(index + 1).padStart(2, "0")}`;
+    const rawSlideBase = slide.base ?? parsed.base;
+    const fallbackStem = rawSlideBase ? qromaBaseFileName(rawSlideBase) : undefined;
+    const name = slide.name ?? fallbackStem ?? `Lámina ${String(index + 1).padStart(2, "0")}`;
+    if (!rawSlideBase) {
+      errors.push(formatSeriesSlideError(index + 1, name, Error("Falta base en la serie o en esta lámina."), parsed.shared.length));
+      return;
+    }
     const panoramicForSlide = slideWidth !== null
       ? projectPanoramicChanges(parsed.panoramic, index, slideWidth)
       : [];
@@ -226,7 +251,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     // Concatena shared, las capas panorámicas proyectadas a esta lámina y finalmente los cambios propios.
     const rawCombined: Record<string, unknown> = {
       name,
-      base: structuredClone(parsed.base),
+      base: structuredClone(rawSlideBase),
       changes: [
         ...structuredClone(parsed.shared),
         ...panoramicForSlide,
@@ -270,6 +295,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     }
     const slideTransition = slide.transition ?? parsed.transition;
     const slideAutoAdvance = slide.autoAdvanceSeconds ?? parsed.autoAdvanceSeconds;
+    const isFromQroma = (normalized.base as Record<string, unknown> | undefined)?.type === "qroma";
     expanded.push({
       index,
       name,
@@ -283,6 +309,14 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
         ...(slideAutoAdvance !== undefined ? { autoAdvanceSeconds: slideAutoAdvance } : {}),
       },
       recipe: normalized,
+      ...(isFromQroma ? {
+        seriesMerge: {
+          preserveSlideName: slide.name === undefined,
+          explicitSeriesName: parsed.name !== undefined,
+          explicitTransition: slideTransition !== undefined,
+          explicitAutoAdvance: slideAutoAdvance !== undefined,
+        },
+      } : {}),
     });
   });
   // Acumula fallos de todas las láminas para que la persona o la IA corrijan todo en una sola pasada.
@@ -319,7 +353,7 @@ export function resolveSeriesPanoramicPalettes(
   const result = new Map<number, Map<string, PaletteCheckAgreement | null>>();
   const parsed = seriesSchema.safeParse(input);
   if (!parsed.success || !parsed.data.panoramic.length) return result;
-  const slideWidth = resolveSeriesSlideWidth(parsed.data.base, parsed.data.size);
+  const slideWidth = resolveSeriesSlideWidth(parsed.data.base ?? parsed.data.slides[0]?.base, parsed.data.size);
   if (slideWidth === null) return result;
 
   const slidePalettes = parsed.data.slides.map((slide) => {

@@ -11,8 +11,10 @@ import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } fro
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
+import { resolveMotionAudioInput } from "./qroma-local-audio.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
+import { buildSeriesArchiveUrlMap, collectSeriesArchivePaths, resolveSlideArchiveUrl } from "./qroma-series-archives.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
@@ -77,7 +79,7 @@ async function compileRenderer() {
 }
 
 /** Abre un navegador aislado, sirve los recursos de la llamada y lo cierra al terminar o al cancelar. */
-export async function withRenderer(action, { archive, revision, images = [], archivePaths = [] } = {}) {
+export async function withRenderer(action, { archive, revision, images = [], archivePaths = [], audio } = {}) {
   const signal = requestSignal();
   // Cada URL solo identifica bytes de esta llamada. Chromium nunca recibe las rutas de disco.
   const localImages = new Map(images.map((image, index) => [`/imagen-local/${index}`, image]));
@@ -138,6 +140,7 @@ export async function withRenderer(action, { archive, revision, images = [], arc
         }
         const image = localImages.get(pathname);
         if (image) return route.fulfill({ contentType: image.contentType, body: image.bytes });
+        if (pathname === "/audio-local" && audio) return route.fulfill({ contentType: audio.contentType, body: audio.bytes });
         const file = files.get(pathname);
         if (typeof file === "string") return route.fulfill({ contentType: "text/javascript", body: file });
         // El renderizador solo lee los recursos instalados en assets y en estas dos carpetas conocidas.
@@ -153,6 +156,7 @@ export async function withRenderer(action, { archive, revision, images = [], arc
       action(page, entry, {
         archiveUrl: archive ? origin + archivePath : undefined,
         revisionUrl: revision ? origin + revisionPath : undefined,
+        audioUrl: audio ? origin + "/audio-local" : undefined,
         imageSources,
         archiveUrls,
       }),
@@ -327,7 +331,7 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  */
 export async function writeComposition(
   input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension } = {},
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioVolume, audioStart, audioFadeOut } = {},
 ) {
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
@@ -335,6 +339,7 @@ export async function writeComposition(
   if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
+  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioVolume, audioStart, audioFadeOut, format: motionFormat });
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
@@ -345,18 +350,19 @@ export async function writeComposition(
   const tempFiles = [];
   const tempToken = randomBytes(6).toString("hex");
   try {
-    return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
+    return await withRenderer(async (page, entry, { archiveUrl, audioUrl, imageSources }) => {
+      const motionAudioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : undefined;
       const {
         qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview,
         motionBase64, motionExtension, motionDurationMs, motionFrameCount, motionWidth, motionHeight,
         ...design
       } = await page.evaluate(
-        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension }) =>
+        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource }) =>
           (await import(entry)).renderComposition(
             input, includePreview, archiveUrl, generatedWithAi, imageSources, undefined, false, resolvedQuality, imageFormat,
-            motionFormat, motionFps, motionMaxDimension,
+            motionFormat, motionFps, motionMaxDimension, undefined, motionAudioSource,
           ),
-        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension },
+        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource },
       );
       const ext = imageExtension || "png";
       const staged = await inPhase(`guardar ${ext.toUpperCase()} y .qroma`, () =>
@@ -394,7 +400,7 @@ export async function writeComposition(
         } : {}),
         preview,
       };
-    }, { archive: opened, images });
+    }, { archive: opened, images, audio: resolvedAudio?.file });
   } catch (error) {
     if (owned) {
       // El directorio es exclusivo de esta ejecución. Una falla no deja un solo archivo suelto.
@@ -436,16 +442,18 @@ function assertValidSelectedSlides(input, onlySlides) {
  * es true, adjunta una sola hoja de contacto PNG (o la miniatura nítida si solo se mide una lámina).
  */
 export async function readSeriesMeasurement(
-  input,
-  { includePreview = false, archive, images, compact = false, warningsOnly = false, slides, noPalette = false } = {},
+  input, { includePreview = false, archive, images, compact = false, warningsOnly = false, slides, noPalette = false } = {},
 ) {
   assertValidSelectedSlides(input, slides);
-  const opened = archive ?? await archiveForRecipe(input);
-  return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette }) =>
-      (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette),
-    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette },
-  ), { archive: opened, images });
+  const { archivePaths, pathToIndex } = archive ? { archivePaths: [], pathToIndex: {} } : collectSeriesArchivePaths(input, slides);
+  return withRenderer((page, entry, { archiveUrl, imageSources, archiveUrls }) => {
+    const slideArchiveUrls = buildSeriesArchiveUrlMap(archiveUrls, pathToIndex);
+    return page.evaluate(
+      async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls }) =>
+        (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls),
+      { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls },
+    );
+  }, { archive, archivePaths, images });
 }
 
 /**
@@ -472,7 +480,7 @@ export async function writeSeriesComposition(
     ? input.slides.length
     : undefined;
   const wantsDeck = Boolean(deckFormat);
-  const opened = archive ?? await archiveForRecipe(input);
+  const { archivePaths, pathToIndex } = archive ? { archivePaths: [], pathToIndex: {} } : collectSeriesArchivePaths(input, onlySlides);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "serie");
   const { directory, owned } = await inPhase(
     update ? "validar carpeta de serie" : "crear carpeta de serie",
@@ -481,7 +489,8 @@ export async function writeSeriesComposition(
   const tempFiles = [];
   const tempToken = randomBytes(6).toString("hex");
   try {
-    return await withRenderer(async (page, entry, { archiveUrl, imageSources }) => {
+    return await withRenderer(async (page, entry, { archiveUrl, imageSources, archiveUrls }) => {
+      const slideArchiveUrls = buildSeriesArchiveUrlMap(archiveUrls, pathToIndex);
       const expanded = await page.evaluate(
         async ({ entry, input, onlySlides }) => (await import(entry)).expandSeries(input, onlySlides),
         { entry, input, onlySlides },
@@ -492,12 +501,13 @@ export async function writeSeriesComposition(
       const composeErrors = [];
       // Renderiza cada lámina una sola vez dentro de la misma página (PNG + JPEG si se pidió PDF/PPTX).
       for (const item of expanded) {
+        const slideArchiveUrl = resolveSlideArchiveUrl(item.recipe, slideArchiveUrls, archiveUrl);
         let rendered;
         try {
           rendered = await page.evaluate(
-            async ({ entry, recipe, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat }) =>
-              (await import(entry)).renderComposition(recipe, false, archiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat),
-            { entry, recipe: item.recipe, archiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality, imageFormat },
+            async ({ entry, recipe, slideArchiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat, seriesMerge }) =>
+              (await import(entry)).renderComposition(recipe, false, slideArchiveUrl, generatedWithAi, imageSources, series, includeJpeg, resolvedQuality, imageFormat, undefined, undefined, undefined, seriesMerge),
+            { entry, recipe: item.recipe, slideArchiveUrl, generatedWithAi, imageSources, series: item.series, includeJpeg: wantsDeck, resolvedQuality, imageFormat, seriesMerge: item.seriesMerge },
           );
         } catch (error) {
           // Acumula fallos de composición/esquema para informar todas las láminas rotas antes de publicar archivos.
@@ -512,24 +522,15 @@ export async function writeSeriesComposition(
         );
         pendingRenames.push(...staged.pendingRenames);
         if (wantsDeck && (jpegBase64 || pngBase64)) {
+          const effSeries = design.series ?? item.series;
           deckSlides.push({
-            jpegBase64,
-            pngBase64,
-            width: design.width,
-            height: design.height,
-            name: design.name,
+            jpegBase64, pngBase64, width: design.width, height: design.height, name: design.name,
             ...(design.notes ? { notes: design.notes } : {}), ...(design.links?.length ? { links: design.links } : {}),
-            ...(item.series?.transition ? { transition: item.series.transition } : {}), ...(item.series?.autoAdvanceSeconds ? { autoAdvanceSeconds: item.series.autoAdvanceSeconds } : {}),
+            ...(effSeries?.transition ? { transition: effSeries.transition } : {}),
+            ...(effSeries?.autoAdvanceSeconds ? { autoAdvanceSeconds: effSeries.autoAdvanceSeconds } : {}),
           });
         }
-        slides.push({
-          index: item.index + 1,
-          name: design.name,
-          width: design.width,
-          height: design.height,
-          qroma: staged.qromaPath,
-          [ext]: staged.imagePath,
-        });
+        slides.push({ index: item.index + 1, name: design.name, width: design.width, height: design.height, qroma: staged.qromaPath, [ext]: staged.imagePath, ...(design.series?.name ? { _seriesName: design.series.name } : {}) });
       }
       if (composeErrors.length) throw Error(formatAggregatedSeriesErrors(composeErrors));
       const deckPaths = {};
@@ -540,23 +541,13 @@ export async function writeSeriesComposition(
       const pptxLinks = wantsDeck && (deckFormat === "pptx" || deckFormat === "ambos") ? totalLinks : 0;
       if (wantsDeck) {
         const formats = deckFormat === "ambos" ? ["pdf", "pptx"] : [deckFormat];
-        const seriesTitle = expanded[0]?.series?.name ?? "Serie";
+        const seriesTitle = slides[0]?._seriesName ?? expanded[0]?.series?.name ?? "Serie";
         for (const fmt of formats) {
-          const deck = await inPhase(`empaquetar ${fmt.toUpperCase()}`, () =>
-            page.evaluate(
-              async ({ entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition }) =>
-                (await import(entry)).packSeriesDeck(
-                  deckSlides,
-                  fmt,
-                  seriesTitle,
-                  onlySlides,
-                  totalSlideCount,
-                  resolvedPptxFormat,
-                  resolvedTransition,
-                ),
-              { entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition },
-            ),
-          );
+          const deck = await inPhase(`empaquetar ${fmt.toUpperCase()}`, () => page.evaluate(
+            async ({ entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition }) =>
+              (await import(entry)).packSeriesDeck(deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition),
+            { entry, deckSlides, fmt, seriesTitle, onlySlides, totalSlideCount, resolvedPptxFormat, resolvedTransition },
+          ));
           const deckPath = join(directory, deck.fileName);
           const deckBytes = Buffer.from(deck.base64, "base64");
           if (owned) {
@@ -582,12 +573,12 @@ export async function writeSeriesComposition(
       return {
         directory,
         count: slides.length,
-        slides,
+        slides: slides.map(({ _seriesName: _, ...slide }) => slide),
         ...(deckPaths.pdf ? { pdf: deckPaths.pdf, pdfLinks, pdfBytes: deckSizes.pdf } : {}),
         ...(deckPaths.pptx ? { pptx: deckPaths.pptx, pptxLinks, pptxBytes: deckSizes.pptx, pptxNotesCount } : {}),
         ...(update ? { updated: true } : {}),
       };
-    }, { archive: opened, images });
+    }, { archive, archivePaths, images });
   } catch (error) {
     if (owned) {
       // Si una lámina falla en una carpeta nueva, se retira completa para no entregar una serie incompleta.

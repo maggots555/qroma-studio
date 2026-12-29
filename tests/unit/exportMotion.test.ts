@@ -8,7 +8,10 @@ import {
   recommendedWebmBitrate,
 } from "../../src/editor/exportMotion";
 import { buildGif } from "../../src/editor/gifEncoder";
+import { applyAudioEnvelope, resolveAudioEnvelopePlan } from "../../src/editor/audioTrack";
+import { buildAacAudioSpecificConfig, buildOpusDopsBox } from "../../src/editor/mp4AudioTrack";
 import { buildAvcDecoderConfig, buildMp4, splitAnnexBNalus } from "../../src/editor/mp4Muxer";
+import { buildOpusHead } from "../../src/editor/webmAudioTrack";
 import { motionTiming } from "../../src/editor/layerMotion";
 import { blank, layer } from "../../src/editor/model";
 import { computeTransitionGeometry, easeTransitionProgress } from "../../src/editor/motionTransitions";
@@ -525,4 +528,83 @@ test("Fase 5 Lote 2: buildMp4 genera un contenedor ISO BMFF fast-start (moov ant
   const exitPlan = planMotionExportTimeline([exitDoc], { format: "mp4", fps: 30 });
   const lastFrame = exitPlan.frames[exitPlan.frames.length - 1];
   assert.equal(lastFrame.slideTimeMs, lastFrame.slideDurationMs);
+});
+
+test("Fase 6 Lote 3: audioTrack envolventes y muxing de 2 pistas en MP4 (AAC y Opus) y WebM (A_OPUS)", () => {
+  // 1. Envolvente de audio acota fadeIn + fadeOut en clips cortos y lleva los extremos a silencio.
+  const shortPlan = resolveAudioEnvelopePlan(0.8, { volume: 0.5, fadeInSeconds: 0.5, fadeOutSeconds: 2 });
+  assert.ok(shortPlan.fadeInSeconds + shortPlan.fadeOutSeconds <= 0.8 + 1e-6);
+  const ones = new Float32Array(4800).fill(1); // 0.1 s a 48 kHz
+  const shaped = applyAudioEnvelope(ones, 48000, { volume: 0.8, fadeInSeconds: 0.02, fadeOutSeconds: 0.02 });
+  assert.equal(shaped[0], 0);
+  assert.ok(Math.abs(shaped[2400]! - 0.8) < 1e-4);
+  assert.equal(shaped[shaped.length - 1], 0);
+
+  // 2. Cabeceras estándar AAC AudioSpecificConfig, dOps (19 B) y OpusHead (19 B).
+  assert.deepEqual([...buildAacAudioSpecificConfig(48000, 2)], [0x11, 0x90]);
+  const dops = buildOpusDopsBox(2, 48000, 312);
+  assert.equal(dops.length, 19);
+  assert.equal(Buffer.from(dops.subarray(4, 8)).toString("ascii"), "dOps");
+  assert.equal(dops[8], 0); // versión ISO BMFF = 0
+  assert.equal(new DataView(dops.buffer).getUint16(10, false), 312);
+  const opusHead = buildOpusHead(2, 48000, 312);
+  assert.equal(opusHead.length, 19);
+  assert.equal(Buffer.from(opusHead.subarray(0, 8)).toString("ascii"), "OpusHead");
+  assert.equal(new DataView(opusHead.buffer).getUint16(10, true), 312);
+
+  // 3. MP4 con pista de video + pista de audio AAC-LC (`mp4a` + `esds`, fast-start).
+  const sps = new Uint8Array([0x67, 0x4d, 0x40, 0x28, 0x9a, 0x62]);
+  const pps = new Uint8Array([0x68, 0xee, 0x3c, 0x80]);
+  const avcC = buildAvcDecoderConfig(sps, pps);
+  const idr = new Uint8Array([0x65, 0x88, 0x84, 0x21]);
+  const videoChunk = { data: new Uint8Array([0, 0, 0, 4, ...idr]), timestampUs: 0, durationUs: 33_333, isKeyFrame: true };
+  const aacPayload = new Uint8Array([0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c]);
+  const mp4Aac = buildMp4([videoChunk], {
+    width: 640, height: 640, avcDecoderConfig: avcC,
+    audioTrack: {
+      codec: "aac", sampleRate: 48000, channels: 2, preSkip: 0,
+      decoderConfig: new Uint8Array([0x11, 0x90]),
+      chunks: [{ data: aacPayload, timestampUs: 0, durationUs: 21_333 }],
+    },
+  });
+  const mp4AacAscii = Buffer.from(mp4Aac).toString("latin1");
+  assert.ok(mp4AacAscii.includes("mp4a"));
+  assert.ok(mp4AacAscii.includes("esds"));
+  assert.ok(mp4AacAscii.includes("soun"));
+  assert.ok(mp4AacAscii.includes("smhd"));
+  assert.ok(mp4AacAscii.indexOf("moov") < mp4AacAscii.indexOf("mdat"));
+  assert.equal(countSubsequence(mp4Aac, [...Buffer.from("trak")]), 2);
+
+  // 4. MP4 con pista de video + pista de audio Opus (`Opus` + `dOps`, fast-start).
+  const opusPayload = new Uint8Array([0xfc, 0xff, 0xfe]);
+  const mp4Opus = buildMp4([videoChunk], {
+    width: 640, height: 640, avcDecoderConfig: avcC,
+    audioTrack: {
+      codec: "opus", sampleRate: 48000, channels: 2, preSkip: 312,
+      chunks: [{ data: opusPayload, timestampUs: 0, durationUs: 20_000 }],
+    },
+  });
+  const mp4OpusAscii = Buffer.from(mp4Opus).toString("latin1");
+  assert.ok(mp4OpusAscii.includes("Opus"));
+  assert.ok(mp4OpusAscii.includes("dOps"));
+  assert.ok(mp4OpusAscii.indexOf("moov") < mp4OpusAscii.indexOf("mdat"));
+  assert.equal(countSubsequence(mp4Opus, [...Buffer.from("trak")]), 2);
+
+  // 5. WebM con pista de video + pista de audio Opus (`A_OPUS` + `OpusHead` + SimpleBlocks 0x81 y 0x82).
+  const webm = buildWebm(
+    [{ data: new Uint8Array([0x10, 0x20, 0x30]), timestampUs: 0, isKeyFrame: true }],
+    {
+      width: 640, height: 640, codec: "V_VP8", durationMs: 1000,
+      audioTrack: {
+        codec: "opus", sampleRate: 48000, channels: 2, preSkip: 312,
+        chunks: [{ data: opusPayload, timestampUs: 0, durationUs: 20_000 }],
+      },
+    },
+  );
+  const webmAscii = Buffer.from(webm).toString("latin1");
+  assert.ok(webmAscii.includes("A_OPUS"));
+  assert.ok(webmAscii.includes("OpusHead"));
+  // SimpleBlock pista 1 (`0x81 0x00 0x00 0x80`) y pista 2 (`0x82 0x00 0x00 0x80`).
+  assert.equal(countSubsequence(webm, [0x81, 0x00, 0x00, 0x80]), 1);
+  assert.equal(countSubsequence(webm, [0x82, 0x00, 0x00, 0x80]), 1);
 });
