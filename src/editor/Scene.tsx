@@ -301,7 +301,7 @@ export function Scene({
               const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               const hasGlass = backdropBlurRadius(l) > 0;
               const activeItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
-              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs);
+              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs, doc.motion);
               const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
               const renderArtwork = (onPhotoReady?: () => void) => {
                 const artNode = (

@@ -10,7 +10,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--orden auto|serie|archivo|explicito]";
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -32,7 +32,7 @@ function readArgs(args) {
     vista: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
-    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined,
+    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined,
     titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
@@ -43,7 +43,7 @@ function readArgs(args) {
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -88,6 +88,12 @@ function readArgs(args) {
           throw Error(`Valor inválido en --avance-automatico: ${value}. Usa un número entre 0.5 y 15.`);
         }
         options.avanceAutomatico = num;
+      } else if (arg === "--velocidad") {
+        const num = Number(value.trim());
+        if (!Number.isFinite(num) || num < 0.5 || num > 2) {
+          throw Error(`Valor inválido en --velocidad: ${value}. Usa un número entre 0.5 y 2.`);
+        }
+        options.velocidad = num;
       } else if (arg === "--titulo") options.titulo = value.trim();
       else if (arg === "--salida") options.salida = value.trim();
       else if (arg === "--calidad") {
@@ -190,6 +196,9 @@ async function main(argv) {
     if ((options.fps !== undefined || options.ladoMaximo !== undefined) && !options.animacion) {
       throw Error("Usa --fps y --lado-maximo junto con --animacion.");
     }
+    if (options.velocidad !== undefined) {
+      throw Error("Usa --velocidad solo con presentar --formato webm|gif (en recetas fija motion.speed).");
+    }
     const imageUsesQuality = options.formatoImagen === "jpeg" || options.formatoImagen === "webp";
     if (options.calidad !== undefined && !options.formato && !imageUsesQuality) {
       throw Error("Usa --calidad junto con --formato-imagen (jpeg o webp) o con --formato.");
@@ -233,6 +242,7 @@ async function main(argv) {
       fps: options.fps,
       maxDimension: options.ladoMaximo,
       autoAdvanceSeconds: options.avanceAutomatico,
+      speedMultiplier: options.velocidad,
       order: options.orden ?? "auto",
     };
     let result;

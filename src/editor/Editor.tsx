@@ -17,11 +17,8 @@ import {
   type LayerGroup,
 } from "./model";
 import { presets } from "./presets";
-import {
-  documents,
-  share,
-  storePhoto,
-} from "./storage";
+import { documents, share, storePhoto } from "./storage";
+import { documentWithMotion } from "./documentMotion";
 import { loadCanvasFonts } from "./fonts";
 import { publicUrl } from "./publicUrl";
 import { exportPNG } from "./Scene";
@@ -1259,7 +1256,7 @@ export default function Editor() {
               showSafeArea={showSafeArea} setShowSafeArea={setShowSafeArea}
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
-              onRename={(name) => edit({ ...doc, name })}
+              onRename={(name) => edit({ ...doc, name })} onMotion={(motion) => edit(documentWithMotion(doc, motion))}
               onShare={() => share(doc).catch(report)} onDuplicateSlide={() => void duplicateSlide(doc)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}
               undo={undo} redo={redo}

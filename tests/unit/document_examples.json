@@ -6841,6 +6841,157 @@
           }
         ]
       }
+    },
+    {
+      "name": "El documento v1 acepta ritmo global doc.motion y velocidad propia por capa layer.motion.speed",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "ritmo-global-y-capa",
+        "revision": 0,
+        "name": "Lámina con ritmo configurable",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "motion": {
+          "speed": 0.85,
+          "holdSeconds": 2.4
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": true,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#292733",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          },
+          {
+            "id": "grafica",
+            "name": "Anillo",
+            "kind": "graphic",
+            "x": 120,
+            "y": 200,
+            "width": 420,
+            "height": 420,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#2563eb",
+            "ink": "#1e293b",
+            "text": "",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "progressRing",
+            "motion": {
+              "entrance": "fadeUp",
+              "dataReveal": true,
+              "step": 1,
+              "speed": 0.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "El documento v1 rechaza doc.motion.speed fuera del rango 0.5 a 2",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "ritmo-global-invalido",
+        "revision": 0,
+        "name": "Ritmo fuera de rango",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "motion": {
+          "speed": 0.2
+        },
+        "layers": []
+      }
+    },
+    {
+      "name": "El documento v1 rechaza layer.motion.speed fuera del rango 0.5 a 2",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "ritmo-capa-invalido",
+        "revision": 0,
+        "name": "Velocidad de capa fuera de rango",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "titular",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 80,
+            "width": 600,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#1e293b",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "entrance": "fadeUp",
+              "speed": 3.5
+            }
+          }
+        ]
+      }
     }
   ]
 }

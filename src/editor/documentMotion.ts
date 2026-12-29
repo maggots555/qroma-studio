@@ -1,0 +1,148 @@
+import { z } from "zod";
+
+/**
+ * Contrato declarativo y utilidades puras para el ritmo global de animación del documento (`doc.motion`).
+ *
+ * Permite ajustar tanto la velocidad general de la coreografía (`speed`, de `0.5×` a `2×`)
+ * como la pausa final de lectura (`holdSeconds`, de `0.5` a `6 s`), manteniendo 100 % de
+ * compatibilidad con `.qroma` v1 y esquemas válidos para Gemini (sin números dentro de `enum`).
+ */
+
+/** Rango y paso compartidos para la velocidad de animación global y por capa. */
+export const motionSpeedLimits = {
+  min: 0.5,
+  max: 2,
+  step: 0.05,
+  default: 1,
+} as const;
+
+/** Atajos editoriales rápidos mostrados en el reproductor y en el diálogo de exportación. */
+export const motionSpeedPresets = [0.75, 0.9, 1, 1.25, 1.5] as const;
+
+/** Rango y valor por defecto (en segundos) de la pausa final de lectura tras las entradas. */
+export const motionHoldLimits = {
+  min: 0.5,
+  max: 6,
+  step: 0.1,
+  defaultSeconds: 1.8,
+} as const;
+
+/**
+ * Esquema estricto de `doc.motion` en el documento v1 (`.qroma`), en recetas y en series.
+ * Ambos campos son opcionales; si coinciden con los valores por defecto se omiten al limpiar.
+ */
+export const documentMotionSchema = z.strictObject({
+  speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
+    .describe("Ritmo global de la lámina (0.5 = más pausado, 1 = normal, 2 = doble de ágil). Escala el escalonamiento, las entradas, los datos y las transiciones.")
+    .optional(),
+  holdSeconds: z.number().min(motionHoldLimits.min).max(motionHoldLimits.max)
+    .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 6 s, defecto 1.8 s).")
+    .optional(),
+});
+
+export type DocumentMotion = z.infer<typeof documentMotionSchema>;
+
+/** Redondea a dos decimales para evitar ruido binario de punto flotante en el JSON del documento. */
+export function roundMotionNumber(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** Acota una velocidad opcional al rango válido `[0.5, 2]` con respaldo en `1`. */
+export function clampMotionSpeed(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return motionSpeedLimits.default;
+  return roundMotionNumber(Math.max(motionSpeedLimits.min, Math.min(motionSpeedLimits.max, value)));
+}
+
+/** Acota la pausa final opcional al rango válido `[0.5, 6]` segundos con respaldo en `1.8 s`. */
+export function clampMotionHoldSeconds(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return motionHoldLimits.defaultSeconds;
+  return roundMotionNumber(Math.max(motionHoldLimits.min, Math.min(motionHoldLimits.max, value)));
+}
+
+/**
+ * Limpia valores neutros (`speed === 1`, `holdSeconds === 1.8`) y devuelve `undefined`
+ * cuando no queda ningún ajuste distinto del defecto, manteniendo limpios los `.qroma`.
+ */
+export function cleanDocumentMotion(motion: DocumentMotion | undefined): DocumentMotion | undefined {
+  if (!motion) return undefined;
+  const cleaned: DocumentMotion = {};
+  if (motion.speed !== undefined && Number.isFinite(motion.speed)) {
+    const speed = clampMotionSpeed(motion.speed);
+    if (Math.abs(speed - motionSpeedLimits.default) >= 1e-4) cleaned.speed = speed;
+  }
+  if (motion.holdSeconds !== undefined && Number.isFinite(motion.holdSeconds)) {
+    const holdSeconds = clampMotionHoldSeconds(motion.holdSeconds);
+    if (Math.abs(holdSeconds - motionHoldLimits.defaultSeconds) >= 1e-4) cleaned.holdSeconds = holdSeconds;
+  }
+  return cleaned.speed !== undefined || cleaned.holdSeconds !== undefined ? cleaned : undefined;
+}
+
+/** Devuelve el factor de ritmo efectivo del documento (`0.5..2`, defecto `1`). */
+export function resolveDocumentSpeed(motion: DocumentMotion | undefined): number {
+  return clampMotionSpeed(motion?.speed);
+}
+
+/** Devuelve la pausa final efectiva del documento en milisegundos (`500..6000`, defecto `1800`). */
+export function resolveDocumentHoldMs(motion: DocumentMotion | undefined): number {
+  return Math.round(clampMotionHoldSeconds(motion?.holdSeconds) * 1000);
+}
+
+/** Devuelve el factor de velocidad efectivo de una capa individual (`0.5..2`, defecto `1`). */
+export function resolveLayerSpeed(speed: number | undefined): number {
+  return clampMotionSpeed(speed);
+}
+
+/**
+ * Calcula la velocidad combinada de una capa multiplicando el ritmo global del documento
+ * por la velocidad propia de la capa (`0.25..4.0`).
+ */
+export function effectiveLayerSpeed(
+  docMotion: DocumentMotion | undefined,
+  layerSpeed: number | undefined,
+): number {
+  return resolveDocumentSpeed(docMotion) * resolveLayerSpeed(layerSpeed);
+}
+
+/**
+ * Devuelve una copia inmutable del documento con `doc.motion` actualizado o limpiado.
+ * Sigue el mismo patrón de `documentWithNotes` y `documentWithPalette` para integrarse con Deshacer/Rehacer.
+ */
+export function documentWithMotion<T extends { motion?: DocumentMotion }>(
+  doc: T,
+  motion: DocumentMotion | null | undefined,
+): T {
+  const next = { ...doc };
+  const cleaned = motion === null ? undefined : cleanDocumentMotion(motion);
+  if (cleaned !== undefined) next.motion = cleaned;
+  else delete next.motion;
+  return next;
+}
+
+/**
+ * Aplica sobre el documento el ritmo global recibido en una receta o serie.
+ * `undefined` conserva el existente; `null` restablece los valores por defecto.
+ */
+export function rememberDocumentMotion(
+  doc: { motion?: DocumentMotion },
+  motion: DocumentMotion | null | undefined,
+): void {
+  if (motion === undefined) return;
+  const cleaned = motion === null ? undefined : cleanDocumentMotion(motion);
+  if (cleaned !== undefined) doc.motion = cleaned;
+  else delete doc.motion;
+}
+
+/**
+ * Devuelve una copia ligera del documento con un multiplicador temporal de velocidad de exportación
+ * aplicado sobre su ritmo propio, acotado al contrato `[0.5, 2]` y sin mutar el documento guardado.
+ */
+export function applyExportSpeedMultiplier<T extends { motion?: DocumentMotion }>(
+  doc: T,
+  multiplier: number | undefined,
+): T {
+  if (multiplier === undefined || !Number.isFinite(multiplier)) return doc;
+  const factor = clampMotionSpeed(multiplier);
+  if (Math.abs(factor - 1) < 1e-4) return doc;
+  const combinedSpeed = clampMotionSpeed(resolveDocumentSpeed(doc.motion) * factor);
+  return documentWithMotion(doc, { ...doc.motion, speed: combinedSpeed });
+}

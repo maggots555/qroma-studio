@@ -1,5 +1,6 @@
 import { z, ZodError } from "zod";
 import { pptxAutoAdvanceLimits, pptxTransitions } from "./deckSourcePlan";
+import { documentMotionSchema } from "./documentMotion";
 import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "./recipeErrorContext";
@@ -27,6 +28,8 @@ const slideSchema = z.strictObject({
   transition: z.enum(pptxTransitions).optional(),
   /** Segundos opcionales para avanzar automáticamente a la siguiente diapositiva en `.pptx`. */
   autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional(),
+  /** Ritmo global de animación opcional para esta lámina (sobrescribe el de la serie; admite alias/tokens y `null` para restablecer). */
+  motion: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 const seriesSchema = z.strictObject({
@@ -49,6 +52,8 @@ const seriesSchema = z.strictObject({
   transition: z.enum(pptxTransitions).optional(),
   /** Tiempo de avance automático por defecto (segundos) para `.pptx` (si la lámina no fija uno propio). */
   autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional(),
+  /** Ritmo global de animación por defecto heredado por todas las láminas (admite alias/tokens y `null` para restablecer). */
+  motion: z.record(z.string(), z.unknown()).nullable().optional(),
   slides: z.array(slideSchema).min(2).max(MAX_SERIES_SLIDES),
 });
 
@@ -234,6 +239,9 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     const palette = slide.palette !== undefined ? slide.palette : (themePalette !== undefined ? themePalette : parsed.palette);
     if (palette !== undefined) rawCombined.palette = structuredClone(palette);
     if (slide.notes !== undefined) rawCombined.notes = slide.notes;
+    // Prioridad del ritmo global: el propio de la lámina (incluye `null` para restablecer) > el general de la serie.
+    const slideMotion = slide.motion !== undefined ? slide.motion : parsed.motion;
+    if (slideMotion !== undefined) rawCombined.motion = structuredClone(slideMotion);
     let combined: Record<string, unknown>;
     try {
       combined = resolveSeriesTokens(rawCombined, tokens, name, hasUserTokens);
@@ -252,6 +260,10 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     let normalized: Record<string, unknown>;
     try {
       normalized = normalizeRecipe(combined) as Record<string, unknown>;
+      // Valida temprano el ritmo global ya normalizado y con tokens resueltos para reportar fallos por lámina.
+      if (normalized.motion !== undefined) {
+        documentMotionSchema.nullable().parse(normalized.motion);
+      }
     } catch (error) {
       errors.push(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));
       return;

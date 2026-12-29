@@ -34,6 +34,7 @@ import { validateTableDesign } from "./tableGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
 import { layerMotionSchema, validateLayerMotion } from "./layerMotion";
+import { documentMotionSchema } from "./documentMotion";
 import { documentSeriesSchema } from "./documentSeries";
 import { speakerNotesSchema } from "./speakerNotes";
 
@@ -198,10 +199,10 @@ export const documentSchema = z
     origin: z.literal("ai").optional(),
     // Instante de creación en UTC. Los documentos anteriores no lo traen y la biblioteca los trata como más antiguos.
     createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/).optional(),
-    // Los documentos anteriores no lo traen. Si falta, no hay acuerdo que vigilar.
     palette: paletteSchema.optional(),
     series: documentSeriesSchema.optional(),
     notes: speakerNotesSchema.optional(),
+    motion: documentMotionSchema.optional(),
     layers: z.array(layerSchema).max(200),
     groups: z.array(layerGroupSchema).max(100).optional(),
   })

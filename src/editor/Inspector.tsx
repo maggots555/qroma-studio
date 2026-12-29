@@ -367,7 +367,7 @@ export function Inspector({
             </Section>}
             {acceptsLayerMotion(l) && (
               <Section name="Animación" defaultOpen={Boolean(l.motion)}>
-                <MotionFields item={l} change={change} />
+                <MotionFields item={l} docMotion={document?.motion} change={change} />
               </Section>
             )}
             {(photo || text) && (

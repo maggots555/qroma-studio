@@ -411,4 +411,23 @@ test("planMotionExportTimeline encadena series estáticas y mixtas respetando pr
   });
   // Al pasar null en override, ignora `series.autoAdvanceSeconds: 5` y usa la duración natural.
   assert.equal(manualResetPlan.slides[1].durationMs, expectedEntranceEnd + motionTiming.defaultHoldMs);
+
+  // Fase 3: `speedMultiplier` y `doc.motion.speed` escalan duración de capas y ventana de transición.
+  const normalPlan = planMotionExportTimeline([s1, slowAnimated], {
+    format: "webm",
+    fps: 24,
+    transition: "fade",
+    slideOverrides: { "slow-slide": { autoAdvanceSeconds: null } },
+  });
+  const fasterPlan = planMotionExportTimeline([s1, slowAnimated], {
+    format: "webm",
+    fps: 24,
+    transition: "fade",
+    speedMultiplier: 1.5,
+    slideOverrides: { "slow-slide": { autoAdvanceSeconds: null } },
+  });
+  assert.ok(fasterPlan.slides[1].durationMs < normalPlan.slides[1].durationMs);
+  const normalTransFrames = normalPlan.frames.filter((f) => f.slideIndex === 1 && f.transition).length;
+  const fasterTransFrames = fasterPlan.frames.filter((f) => f.slideIndex === 1 && f.transition).length;
+  assert.ok(fasterTransFrames < normalTransFrames);
 });

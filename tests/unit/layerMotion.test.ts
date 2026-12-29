@@ -6,6 +6,14 @@ import { warningsOnlyMeasurementReport } from "../../src/editor/compactMeasureme
 import { patchConnectorStyle } from "../../src/editor/connectorStylePatch";
 import { resolveRecipeMotion } from "../../src/editor/recipeMotionFields";
 import {
+  applyExportSpeedMultiplier,
+  cleanDocumentMotion,
+  documentWithMotion,
+  rememberDocumentMotion,
+} from "../../src/editor/documentMotion.ts";
+import { expandSeriesRecipe } from "../../src/editor/seriesComposition.ts";
+import { foldDocumentMotion, foldMotionFields } from "../../src/editor/recipeMotionFields.ts";
+import {
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
@@ -456,4 +464,100 @@ test("Fase 2 · dataReveal acepta los 14 estilos de gráficas/infografías y rat
   assert.equal(seriesSummary?.staticSlides, 1);
   assert.equal(seriesSummary?.totalAnimatedLayers, 2);
   assert.ok((seriesSummary?.estimatedDurationMs ?? 0) >= 4800);
+});
+
+test("Fase 3: ritmo global doc.motion, velocidad por capa y herencia en series", () => {
+  // 1. Limpieza de valores neutros y protección contra metadatos huérfanos.
+  assert.equal(cleanDocumentMotion({ speed: 1, holdSeconds: 1.8 }), undefined);
+  assert.deepEqual(cleanDocumentMotion({ speed: 0.85, holdSeconds: 1.8 }), { speed: 0.85 });
+  assert.deepEqual(cleanDocumentMotion({ speed: 1, holdSeconds: 2.5 }), { holdSeconds: 2.5 });
+  assert.equal(cleanLayerMotion({ speed: 0.75 }), undefined);
+  assert.deepEqual(cleanLayerMotion({ entrance: "fadeUp", speed: 1 }), { entrance: "fadeUp" });
+  assert.deepEqual(cleanLayerMotion({ entrance: "fadeUp", speed: 0.75 }), { entrance: "fadeUp", speed: 0.75 });
+
+  // 2. Helpers inmutables y mutables de doc.motion.
+  const baseDoc = blank("Ritmo", 1080, 1350);
+  const slowerDoc = documentWithMotion(baseDoc, { speed: 0.8, holdSeconds: 2.5 });
+  assert.deepEqual(slowerDoc.motion, { speed: 0.8, holdSeconds: 2.5 });
+  assert.equal(baseDoc.motion, undefined);
+  assert.equal(documentWithMotion(slowerDoc, null).motion, undefined);
+  const mutable = structuredClone(baseDoc);
+  rememberDocumentMotion(mutable, { speed: 1.25 });
+  assert.deepEqual(mutable.motion, { speed: 1.25 });
+  rememberDocumentMotion(mutable, null);
+  assert.equal(mutable.motion, undefined);
+
+  // 3. Sincronía de `step`: dos capas en step 2 arrancan en el mismo milisegundo aunque tengan distinta `layer.motion.speed`.
+  const fastCard = layer("badge", "Rápida", { motion: { entrance: "fade", step: 2, speed: 1 } });
+  const slowChart = layer("graphic", "Gráfica lenta", { style: "progressRing", motion: { entrance: "fade", dataReveal: true, step: 2, speed: 0.5 } });
+  const docMotion = { speed: 0.8 };
+  const expectedDelay = (2 * motionTiming.staggerMs) / 0.8;
+  assert.equal(layerMotionDelayMs(fastCard.motion, docMotion), expectedDelay);
+  assert.equal(layerMotionDelayMs(slowChart.motion, docMotion), expectedDelay);
+
+  // Justo al terminar la entrada de la capa rápida, la gráfica con speed 0.5 todavía está a la mitad de su entrada.
+  const fastEndTime = expectedDelay + motionTiming.entranceMs / 0.8;
+  const fastFrame = evaluateLayerMotion(fastCard, fastEndTime, docMotion);
+  const slowFrame = evaluateLayerMotion(slowChart, fastEndTime, docMotion);
+  assert.equal(fastFrame.opacityFactor, 1);
+  assert.ok(slowFrame.opacityFactor > 0.5 && slowFrame.opacityFactor < 1);
+  assert.ok(slowFrame.dataRevealProgress > 0 && slowFrame.dataRevealProgress < 1);
+
+  // 4. `summarizeDocumentMotion` refleja doc.motion.speed, layer.motion.speed y holdSeconds explícito.
+  const docAnimated = {
+    ...blank("Clip", 1080, 1350),
+    motion: { speed: 2, holdSeconds: 0.6 },
+    layers: [blank("Clip", 1080, 1350).layers[0], layer("text", "Título", { motion: { entrance: "fadeUp", step: 0 } })],
+  };
+  const fastSummary = summarizeDocumentMotion(docAnimated);
+  assert.equal(fastSummary.speed, 2);
+  assert.equal(fastSummary.entranceEndMs, Math.round(motionTiming.entranceMs / 2));
+  assert.equal(fastSummary.holdMs, 600);
+  assert.equal(fastSummary.totalDurationMs, Math.round(motionTiming.entranceMs / 2) + 600);
+
+  // 5. `applyExportSpeedMultiplier` combina velocidades sin mutar el documento original.
+  const multiplied = applyExportSpeedMultiplier(slowerDoc, 0.75);
+  assert.equal(multiplied.motion?.speed, 0.6);
+  assert.equal(multiplied.motion?.holdSeconds, 2.5);
+  assert.equal(slowerDoc.motion?.speed, 0.8);
+
+  // 6. Normalización de alias en recetas (raíz y capa).
+  const rawRecipe: Record<string, unknown> = { name: "Demo", velocidad: "0.85x", pausaFinal: "2.2s" };
+  foldDocumentMotion(rawRecipe);
+  assert.deepEqual(rawRecipe.motion, { speed: 0.85, holdSeconds: 2.2 });
+  const rawSet: Record<string, unknown> = { motion: { entrada: "fade-up", velocidad: "1.25x" } };
+  foldMotionFields(rawSet);
+  assert.deepEqual(rawSet.motion, { entrance: "fadeUp", speed: 1.25 });
+
+  // 7. Herencia, sobrescritura, alias, tokens y validación temprana de `motion` en `expandSeriesRecipe`.
+  const expanded = expandSeriesRecipe({
+    name: "Serie con ritmo",
+    base: { type: "blank", width: 1080, height: 1350 },
+    tokens: { ritmoBase: 0.8 },
+    motion: { velocidad: "$ritmoBase", pausaFinal: 2.4 },
+    slides: [
+      { name: "Hereda", changes: [] },
+      { name: "Rápida", motion: { speed: 1.4 }, changes: [] },
+      { name: "Restablece", motion: null, changes: [] },
+    ],
+  });
+  assert.deepEqual(expanded[0].recipe.motion, { speed: 0.8, holdSeconds: 2.4 });
+  assert.deepEqual(expanded[1].recipe.motion, { speed: 1.4 });
+  assert.equal(expanded[2].recipe.motion, null);
+
+  assert.throws(
+    () => expandSeriesRecipe({
+      name: "Serie inválida",
+      base: { type: "blank", width: 1080, height: 1350 },
+      motion: { speed: 5 },
+      slides: [{ name: "Uno", changes: [] }, { name: "Dos", changes: [] }],
+    }),
+    /Lámina 1/,
+  );
+
+  // 8. Fusión parcial de `layer.motion.speed` en `patchLayerMotion` (conserva efectos y limpia `speed: 1`).
+  const patchedSlow = patchLayerMotion({ entrance: "fadeUp", step: 1 }, { speed: 0.75 });
+  assert.deepEqual(patchedSlow, { entrance: "fadeUp", step: 1, speed: 0.75 });
+  const patchedDefault = patchLayerMotion(patchedSlow, { speed: 1 });
+  assert.deepEqual(patchedDefault, { entrance: "fadeUp", step: 1 });
 });

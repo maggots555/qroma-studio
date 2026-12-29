@@ -477,7 +477,7 @@ export async function measureSeries(
     });
   }
   const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
-  const motion = summarizeSeriesMotion(composedDocs.map(({ doc, item }) => ({ layers: doc.layers, series: item.series ?? doc.series })));
+  const motion = summarizeSeriesMotion(composedDocs.map(({ doc, item }) => ({ layers: doc.layers, series: item.series ?? doc.series, motion: doc.motion })));
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1

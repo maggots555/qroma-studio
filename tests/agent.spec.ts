@@ -9328,6 +9328,120 @@ test("MCP Fase 2: qroma_medir resume serie animada, qroma_componer exporta serie
   }
 });
 
+test("MCP Fase 3: ritmo global doc.motion, velocidad por capa, herencia en serie y velocidad en qroma_presentar", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-motion-speed-mcp-"));
+  try {
+    // 1) El catálogo compacto expone `motion` en root.optional y `speed` en layerSet.motion.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: {
+        root: { optional: string[] };
+        layerSet: { motion: string[]; ranges?: Record<string, string> };
+      };
+    };
+    expect(schemaData.schema.root.optional).toContain("motion");
+    expect(schemaData.schema.layerSet.motion).toContain("speed");
+    expect(schemaData.schema.layerSet.ranges?.["motion.speed"]).toBe("0.5..2");
+
+    // 2) Serie con ritmo global heredado, velocidad propia por capa y sobrescritura por lámina.
+    const seriesRecipe = {
+      name: "Ritmo Fase 3",
+      base: { type: "blank", width: 640, height: 640, color: "#0f172a" },
+      motion: { speed: 0.75, holdSeconds: 2.2 },
+      slides: [
+        {
+          name: "Lámina lenta",
+          changes: [
+            {
+              op: "add", kind: "graphic", name: "Anillo",
+              set: {
+                style: "progressRing", x: 170, y: 170, width: 300, height: 300, color: "#38bdf8",
+                design: { progress: 82 },
+                motion: { entrance: "fadeUp", dataReveal: true, step: 1, speed: 0.7 },
+              },
+            },
+          ],
+        },
+        {
+          name: "Lámina ágil",
+          motion: { speed: 1.5, holdSeconds: 1.0 },
+          changes: [
+            {
+              op: "add", kind: "badge", name: "Cierre",
+              set: {
+                x: 100, y: 260, width: 440, height: 110, color: "#2563eb", ink: "#ffffff",
+                text: "Ritmo rápido", fontSize: 34, bold: true,
+                motion: { entrance: "popScale", step: 0 },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const measureRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: { serie: seriesRecipe, soloAvisos: true },
+    });
+    expect(measureRes.isError, JSON.stringify(measureRes.content)).not.toBe(true);
+    const measured = toolData(measureRes) as {
+      motion?: { animatedSlides: number; estimatedDurationMs: number };
+    };
+    expect(measured.motion?.animatedSlides).toBe(2);
+    // La lámina 1 lenta (0.75 × 0.7) + pausa 2.2 s + lámina 2 ágil (1.5× + 1 s) > 4.5 s.
+    expect(measured.motion?.estimatedDurationMs ?? 0).toBeGreaterThan(4500);
+
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie: seriesRecipe, directorio: outDir, actualizar: true },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as { slides: Array<{ qroma: string }> };
+
+    // 3) qroma_abrir confirma que `doc.motion` y `layer.motion.speed` quedaron guardados en los `.qroma`.
+    const openFirst = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.slides[0].qroma } });
+    const firstDoc = toolData(openFirst) as {
+      motion?: { speed?: number; holdSeconds?: number };
+      layers: Array<{ name: string; motion?: { speed?: number } }>;
+    };
+    expect(firstDoc.motion).toEqual({ speed: 0.75, holdSeconds: 2.2 });
+    expect(firstDoc.layers.find((l) => l.name === "Anillo")?.motion?.speed).toBe(0.7);
+
+    // 4) qroma_presentar acepta `velocidad` en GIF/WebM (acortando la duración) y la rechaza en PDF.
+    const [normalPresent, fastPresent, invalidPdf] = await Promise.all([
+      client.callTool({
+        name: "qroma_presentar",
+        arguments: { directorio: outDir, formato: "gif", fps: 12, ladoMaximoAnimacion: 360, titulo: "Normal" },
+      }),
+      client.callTool({
+        name: "qroma_presentar",
+        arguments: { directorio: outDir, formato: "gif", fps: 12, ladoMaximoAnimacion: 360, velocidad: 1.6, titulo: "Rapido" },
+      }),
+      client.callTool({
+        name: "qroma_presentar",
+        arguments: { directorio: outDir, formato: "pdf", velocidad: 1.5 },
+      }),
+    ]);
+    expect(normalPresent.isError, JSON.stringify(normalPresent.content)).not.toBe(true);
+    expect(fastPresent.isError, JSON.stringify(fastPresent.content)).not.toBe(true);
+    expect(invalidPdf.isError).toBe(true);
+
+    const normalData = toolData(normalPresent) as { motionDurationMs: number; gif: string };
+    const fastData = toolData(fastPresent) as { motionDurationMs: number; gif: string };
+    expect(fastData.motionDurationMs).toBeLessThan(normalData.motionDurationMs);
+    const fastBytes = await readFile(fastData.gif);
+    expect(fastBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

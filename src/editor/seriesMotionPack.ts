@@ -38,6 +38,7 @@ export async function renderArchiveSeriesMotion(
     maxDimension?: number;
     transition?: PptxTransition;
     autoAdvanceSeconds?: number;
+    speedMultiplier?: number;
     selectedSlides?: readonly number[];
     totalSlides?: number;
   },
@@ -81,6 +82,7 @@ export async function renderArchiveSeriesMotion(
         maxDimension: options.maxDimension,
         transition: options.transition,
         autoAdvanceSeconds: options.autoAdvanceSeconds,
+        speedMultiplier: options.speedMultiplier,
       },
     );
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Film } from "lucide-react";
 import { pptxAutoAdvanceLimits, type PptxTransition } from "./deckSourcePlan";
 import { Dialog } from "./Dialogs";
+import { motionSpeedPresets } from "./documentMotion";
 import { moveSlideOrder } from "./exportDeck";
 import {
   motionExportFormatMeta,
@@ -44,6 +45,7 @@ export function ExportMotionDialog({
   const [maxDimension, setMaxDimension] = useState<number>(
     motionExportFormatMeta[webmSupported ? "webm" : "gif"].defaultMaxDimension,
   );
+  const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [transition, setTransition] = useState<PptxTransition>("fade");
   const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
   const [orderedIds, setOrderedIds] = useState<string[]>(() => allSlides.map((item) => item.id));
@@ -91,6 +93,7 @@ export function ExportMotionDialog({
         transition: isSeries && scope === "series" ? transition : "none",
         autoAdvanceSeconds: isSeries && scope === "series" ? parsedAutoAdvance.value : undefined,
         slideOverrides: isSeries && scope === "series" ? slideOverrides : undefined,
+        speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
       });
       return { plan, error: "" };
     } catch (err) {
@@ -99,7 +102,7 @@ export function ExportMotionDialog({
         error: err instanceof Error ? err.message : "No se puede planificar la animación.",
       };
     }
-  }, [activeDocs, format, fps, maxDimension, isSeries, scope, transition, parsedAutoAdvance, slideOverrides]);
+  }, [activeDocs, format, fps, maxDimension, speedMultiplier, isSeries, scope, transition, parsedAutoAdvance, slideOverrides]);
 
   const meta = motionExportFormatMeta[format];
   const animatedSlideCount = useMemo(
@@ -161,6 +164,7 @@ export function ExportMotionDialog({
         transition: exportingSeries ? transition : "none",
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
+        speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
         signal: controller.signal,
         onProgress: (done, total, stage) => setProgress({ done, total, stage }),
       });
@@ -263,6 +267,23 @@ export function ExportMotionDialog({
                 onClick={() => setMaxDimension(option)}
               >
                 {option} px
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="export-motion-row">
+          <span className="export-motion-label">Ritmo</span>
+          <div className="segments" role="group" aria-label="Multiplicador de ritmo al exportar">
+            {motionSpeedPresets.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={speedMultiplier === option}
+                disabled={busy}
+                onClick={() => setSpeedMultiplier(option)}
+              >
+                {option === 1 ? "1×" : `${option}×`}
               </button>
             ))}
           </div>

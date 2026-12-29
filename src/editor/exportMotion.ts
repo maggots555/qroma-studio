@@ -1,4 +1,5 @@
 import type { PptxTransition } from "./deckSourcePlan";
+import { applyExportSpeedMultiplier, resolveDocumentSpeed } from "./documentMotion";
 import { planDeckExportSlides } from "./exportDeck";
 import { documentHasMotion, motionTiming, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -115,6 +116,8 @@ export type MotionExportPlanOptions = {
   autoAdvanceSeconds?: number;
   /** Sobrescrituras por id de documento elegidas en el diálogo del navegador. */
   slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
+  /** Multiplicador temporal opcional de ritmo (`0.5..2`) aplicado a todas las láminas al exportar. */
+  speedMultiplier?: number;
 };
 
 /** Plan de alcance para abrir el diálogo de exportación WebM/GIF desde el editor. */
@@ -237,15 +240,18 @@ export function planMotionExportTimeline(
     Math.min(motionExportLimits.fps.max, Math.round(rawFps)),
   );
 
-  const summaries = docs.map((doc) => summarizeDocumentMotion(doc));
+  const effectiveDocs = options.speedMultiplier !== undefined
+    ? docs.map((doc) => applyExportSpeedMultiplier(doc, options.speedMultiplier))
+    : docs;
+  const summaries = effectiveDocs.map((doc) => summarizeDocumentMotion(doc));
   const hasAnyMotion = summaries.some((summary) => summary.animatedLayers > 0 && summary.totalDurationMs > 0);
-  if (docs.length === 1 && !hasAnyMotion) {
+  if (effectiveDocs.length === 1 && !hasAnyMotion) {
     throw Error("Agrega al menos una animación en alguna capa antes de exportar WebM o GIF.");
   }
 
   const { width, height } = planMotionExportDimensions(
-    docs[0].width,
-    docs[0].height,
+    effectiveDocs[0].width,
+    effectiveDocs[0].height,
     options.format,
     options.maxDimension,
   );
@@ -257,8 +263,8 @@ export function planMotionExportTimeline(
   const slides: MotionExportSlideSummary[] = [];
   let accumulatedMs = 0;
 
-  for (let slideIndex = 0; slideIndex < docs.length; slideIndex += 1) {
-    const doc = docs[slideIndex];
+  for (let slideIndex = 0; slideIndex < effectiveDocs.length; slideIndex += 1) {
+    const doc = effectiveDocs[slideIndex];
     const summary = summaries[slideIndex];
     // Prioridad idéntica a PPTX: override del diálogo > metadato en `doc.series` > valor global.
     const timing = resolveEffectiveSlidePptxTiming(
@@ -271,9 +277,10 @@ export function planMotionExportTimeline(
     const slideDurationMs = resolveSlideDurationMs(summary, timing.autoAdvanceSeconds);
     const slideFrames = Math.max(1, Math.round((slideDurationMs / 1000) * fps));
 
-    // Ventana de transición acotada a 45 % de la lámina para que láminas cortas siempre se lean completas.
+    // Ventana de transición escalada al ritmo global de la lámina y acotada a 45 % para que siempre se lea completa.
+    const scaledTransitionBaseMs = Math.round(motionTransitionDurationMs / resolveDocumentSpeed(doc.motion));
     const transitionMs = effectiveTransition !== "none"
-      ? Math.min(motionTransitionDurationMs, Math.round(slideDurationMs * 0.45))
+      ? Math.min(scaledTransitionBaseMs, Math.round(slideDurationMs * 0.45))
       : 0;
     const transitionFrames = effectiveTransition !== "none" && slideFrames > 1
       ? Math.min(slideFrames - 1, Math.max(1, Math.round((transitionMs / 1000) * fps)))

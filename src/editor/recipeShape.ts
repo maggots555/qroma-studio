@@ -6,9 +6,7 @@
  * El anuncio que sale sigue usando los mismos campos de model.ts.
  */
 
-import {
-  backgroundDesigns, badgeDesigns, brandDesigns, designLimits, photoFrames, techDesigns, textPresets,
-} from "./designs";
+import { backgroundDesigns, badgeDesigns, brandDesigns, designLimits, photoFrames, techDesigns, textPresets } from "./designs";
 import { diagonalBandStyles } from "./diagonals";
 import { graphics, graphicStyles, isGraphicStyle } from "./graphics";
 import { fontNames, kindNames, kinds, type Kind } from "./model";
@@ -16,6 +14,7 @@ import { photoSamples } from "./photoCatalog";
 import { normalizeBlankBase } from "./recipeBaseNormalize";
 import { currentBrandKit } from "./brandKit";
 import { foldDesignFields, normalizeSpatialChange } from "./recipeDesignFields";
+import { foldDocumentMotion } from "./recipeMotionFields";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 
 const layerKeys = new Set([
@@ -500,7 +499,7 @@ export function normalizeRecipe(input: unknown) {
   if (!recipe) return input;
   const next = { ...recipe };
   if (typeof next.name !== "string" || !next.name.trim()) next.name = "Anuncio";
-  normalizeBase(next);
+  normalizeBase(next); foldDocumentMotion(next);
   let changes: unknown = next.changes;
   if (!Array.isArray(changes) && Array.isArray(next.layers)) {
     changes = next.layers;

@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react";
+import { motionSpeedLimits, resolveLayerSpeed, type DocumentMotion } from "./documentMotion";
 import {
   acceptsDataReveal,
   acceptsDrawStroke,
@@ -37,9 +38,11 @@ const idleLabels: Record<MotionIdle, string> = {
  */
 export function MotionFields({
   item,
+  docMotion,
   change,
 }: {
   item: LayerData;
+  docMotion?: DocumentMotion;
   change: (patch: Partial<LayerData>) => void;
 }) {
   if (!acceptsLayerMotion(item)) return null;
@@ -51,7 +54,8 @@ export function MotionFields({
   const entrance: MotionEntrance = motion?.entrance ?? "none";
   const idle: MotionIdle = motion?.idle ?? "none";
   const step = motion?.step ?? 0;
-  const delayMs = layerMotionDelayMs(motion);
+  const delayMs = Math.round(layerMotionDelayMs(motion, docMotion));
+  const layerSpeed = resolveLayerSpeed(motion?.speed);
 
   /** Aplica un ajuste parcial sobre `layer.motion` limpiando valores neutros antes de guardar. */
   function updateMotion(patch: Partial<LayerMotion> | null) {
@@ -115,6 +119,19 @@ export function MotionFields({
             step={1}
             value={step}
             onChange={(event) => updateMotion({ step: Number(event.target.value) })}
+          />
+          <div className="range-title">
+            <span>Velocidad de la capa</span>
+            <span>{Number(layerSpeed.toFixed(2))}×{Math.abs(layerSpeed - 1) < 1e-4 ? " (normal)" : ""}</span>
+          </div>
+          <input
+            aria-label="Velocidad de la capa"
+            type="range"
+            min={motionSpeedLimits.min}
+            max={motionSpeedLimits.max}
+            step={motionSpeedLimits.step}
+            value={layerSpeed}
+            onChange={(event) => updateMotion({ speed: Number(event.target.value) })}
           />
           <button
             type="button"

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clampMotionSpeed, effectiveLayerSpeed, motionSpeedLimits, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
 
 /**
  * Contrato declarativo y motor matemático puro de animaciones por capa (`layer.motion`).
@@ -93,6 +94,9 @@ export const layerMotionSchema = z.strictObject({
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
     .optional(),
+  speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
+    .describe("Velocidad propia de esta capa (0.5 = más pausada, 1 = normal, 2 = doble de ágil). Multiplica al ritmo global del documento sin desincronizar su paso.")
+    .optional(),
 });
 
 export type LayerMotion = z.infer<typeof layerMotionSchema>;
@@ -146,6 +150,8 @@ export type DocumentMotionSummary = {
   holdMs: number;
   /** Duración total recomendada del clip en milisegundos (0 si el diseño es estático). */
   totalDurationMs: number;
+  /** Factor de ritmo global efectivo aplicado al documento (`0.5..2`, defecto `1`). */
+  speed: number;
   /** true cuando todas las capas animadas solo usan `idle` y el clip puede ciclarse sin cortes. */
   loopable: boolean;
 };
@@ -199,6 +205,10 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
   if (!hasEffect) return undefined;
   if (motion.step !== undefined && motion.step > 0) {
     cleaned.step = motion.step;
+  }
+  if (motion.speed !== undefined && Number.isFinite(motion.speed)) {
+    const speed = clampMotionSpeed(motion.speed);
+    if (Math.abs(speed - motionSpeedLimits.default) >= 1e-4) cleaned.speed = speed;
   }
   return cleaned;
 }
@@ -301,10 +311,11 @@ function easeOutSoftSpring(progress: number): number {
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 }
 
-/** Calcula el retraso en milisegundos de una capa a partir de su índice `step`. */
-export function layerMotionDelayMs(motion: LayerMotion | undefined): number {
+/** Calcula el retraso en milisegundos de una capa a partir de su índice `step` y el ritmo global. */
+export function layerMotionDelayMs(motion: LayerMotion | undefined, docMotion?: DocumentMotion): number {
   const step = motion?.step ?? 0;
-  return Math.max(0, Math.min(motionStepLimits.max, step)) * motionTiming.staggerMs;
+  // El escalonamiento depende solo del ritmo global para que capas en el mismo `step` arranquen juntas.
+  return (Math.max(0, Math.min(motionStepLimits.max, step)) * motionTiming.staggerMs) / resolveDocumentSpeed(docMotion);
 }
 
 /** Devuelve la duración en milisegundos de la fase de entrada de la capa (0 si no tiene entrada). */
@@ -321,6 +332,7 @@ function entranceDurationMs(entrance: MotionEntrance | undefined): number {
 export function evaluateLayerMotion(
   layer: Pick<MotionLayerLike, "kind" | "style" | "assetId" | "motion">,
   timeMs: number | undefined,
+  docMotion?: DocumentMotion,
 ): LayerMotionFrame {
   if (timeMs === undefined || !Number.isFinite(timeMs) || !layer.motion || !acceptsLayerMotion(layer)) {
     return neutralLayerMotionFrame;
@@ -329,10 +341,14 @@ export function evaluateLayerMotion(
   if (!isActiveMotion(motion)) return neutralLayerMotionFrame;
 
   const t = Math.max(0, timeMs);
-  const delayMs = layerMotionDelayMs(motion);
+  const delayMs = layerMotionDelayMs(motion, docMotion);
   const elapsed = t - delayMs;
+  const layerRate = effectiveLayerSpeed(docMotion, motion.speed);
   const entrance = motion.entrance ?? "none";
-  const entranceDur = entranceDurationMs(entrance);
+  const entranceDur = entranceDurationMs(entrance) / layerRate;
+  const dataRevealDur = motionTiming.dataRevealMs / layerRate;
+  const idleCycleDur = motionTiming.idleCycleMs / layerRate;
+  const idleRampDur = motionTiming.idleRampMs / layerRate;
 
   let opacityFactor = 1;
   let offsetX = 0;
@@ -362,7 +378,7 @@ export function evaluateLayerMotion(
 
   // Fase 2: revelado progresivo de datos en gráficas compatibles.
   if (motion.dataReveal && acceptsDataReveal(layer)) {
-    dataRevealProgress = elapsed <= 0 ? 0 : easeOutCubic(elapsed / motionTiming.dataRevealMs);
+    dataRevealProgress = elapsed <= 0 ? 0 : easeOutCubic(elapsed / dataRevealDur);
   }
 
   // Fase 3: movimiento ambiental continuo una vez terminada la entrada (sin saltos al iniciar).
@@ -372,8 +388,8 @@ export function evaluateLayerMotion(
     if (t > idleStart) {
       const idleElapsed = t - idleStart;
       // Si la capa no tenía entrada, entra en bucle desde t = 0 sin amortiguación artificial para permitir ciclos limpios.
-      const ramp = entranceDur > 0 ? clamp01(idleElapsed / motionTiming.idleRampMs) : 1;
-      const wave = Math.sin((idleElapsed / motionTiming.idleCycleMs) * Math.PI * 2) * ramp;
+      const ramp = entranceDur > 0 ? clamp01(idleElapsed / idleRampDur) : 1;
+      const wave = Math.sin((idleElapsed / idleCycleDur) * Math.PI * 2) * ramp;
       if (idle === "float") {
         offsetY += -wave * motionAmplitudes.idleFloatPx;
       } else if (idle === "pulse") {
@@ -396,11 +412,16 @@ export function evaluateLayerMotion(
  * Resume la duración y coreografía completa de un documento para el reproductor,
  * el exportador de video/GIF y el informe de `qroma_medir`.
  */
-export function summarizeDocumentMotion(doc: { layers: readonly MotionLayerLike[] }): DocumentMotionSummary {
+export function summarizeDocumentMotion(
+  doc: { layers: readonly MotionLayerLike[]; motion?: DocumentMotion },
+): DocumentMotionSummary {
+  const speed = resolveDocumentSpeed(doc.motion);
+  const requestedHoldMs = resolveDocumentHoldMs(doc.motion);
   let animatedLayers = 0;
   let hiddenAnimatedLayers = 0;
   let maxStep = 0;
   let entranceEndMs = 0;
+  let maxIdleCycleMs = 0;
   let hasOneShot = false;
   let hasIdle = false;
 
@@ -414,9 +435,10 @@ export function summarizeDocumentMotion(doc: { layers: readonly MotionLayerLike[
     const motion = item.motion!;
     const step = motion.step ?? 0;
     if (step > maxStep) maxStep = step;
-    const delayMs = layerMotionDelayMs(motion);
-    const entranceDur = entranceDurationMs(motion.entrance);
-    const revealDur = motion.dataReveal && acceptsDataReveal(item) ? motionTiming.dataRevealMs : 0;
+    const delayMs = layerMotionDelayMs(motion, doc.motion);
+    const layerRate = effectiveLayerSpeed(doc.motion, motion.speed);
+    const entranceDur = entranceDurationMs(motion.entrance) / layerRate;
+    const revealDur = motion.dataReveal && acceptsDataReveal(item) ? motionTiming.dataRevealMs / layerRate : 0;
     const oneShotDur = Math.max(entranceDur, revealDur);
     if (oneShotDur > 0) {
       hasOneShot = true;
@@ -424,6 +446,7 @@ export function summarizeDocumentMotion(doc: { layers: readonly MotionLayerLike[
     }
     if (motion.idle && motion.idle !== "none") {
       hasIdle = true;
+      maxIdleCycleMs = Math.max(maxIdleCycleMs, motionTiming.idleCycleMs / layerRate);
     }
   }
 
@@ -435,35 +458,42 @@ export function summarizeDocumentMotion(doc: { layers: readonly MotionLayerLike[
       entranceEndMs: 0,
       holdMs: 0,
       totalDurationMs: 0,
+      speed,
       loopable: false,
     };
   }
 
   const loopable = hasIdle && !hasOneShot;
-  // Si solo hay movimiento ambiental `idle`, se usa exactamente un ciclo completo para que el GIF/WebM cierre sin brinco.
+  // Si solo hay movimiento ambiental `idle`, se usa un ciclo completo del bucle más lento para cerrar sin brinco.
   if (loopable) {
+    const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(maxIdleCycleMs || motionTiming.idleCycleMs / speed)));
     return {
       animatedLayers,
       hiddenAnimatedLayers,
       maxStep,
       entranceEndMs: 0,
-      holdMs: motionTiming.idleCycleMs,
-      totalDurationMs: motionTiming.idleCycleMs,
+      holdMs: cycleMs,
+      totalDurationMs: cycleMs,
+      speed,
       loopable: true,
     };
   }
 
-  const rawTotal = entranceEndMs + motionTiming.defaultHoldMs;
-  const totalDurationMs = Math.min(motionTiming.maxDurationMs, Math.max(motionTiming.minDurationMs, rawTotal));
-  const holdMs = Math.max(0, totalDurationMs - entranceEndMs);
+  const roundedEntranceEndMs = Math.round(entranceEndMs);
+  const rawTotal = roundedEntranceEndMs + requestedHoldMs;
+  // Si la lámina fija `holdSeconds` explícito, respeta esa pausa en lugar de inflarla a `minDurationMs`.
+  const minClipMs = doc.motion?.holdSeconds !== undefined ? 500 : motionTiming.minDurationMs;
+  const totalDurationMs = Math.min(motionTiming.maxDurationMs, Math.max(minClipMs, rawTotal));
+  const holdMs = Math.max(0, totalDurationMs - roundedEntranceEndMs);
 
   return {
     animatedLayers,
     hiddenAnimatedLayers,
     maxStep,
-    entranceEndMs,
+    entranceEndMs: roundedEntranceEndMs,
     holdMs,
     totalDurationMs,
+    speed,
     loopable: false,
   };
 }

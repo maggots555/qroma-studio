@@ -80,6 +80,16 @@ function normalizeStep(value: unknown): unknown {
   return value;
 }
 
+/** Convierte una velocidad o pausa enviada como texto numérico (p. ej. "0.8" o "1.25x") a número. */
+function normalizeMotionFloat(value: unknown): unknown {
+  if (typeof value === "number") return value;
+  if (typeof value === "string") {
+    const cleaned = value.trim().replace(/[x×s]$/i, "").trim();
+    if (/^\d+(?:\.\d+)?$/.test(cleaned)) return Number(cleaned);
+  }
+  return value;
+}
+
 /**
  * Sube alias de animación escritos en la raíz de `set` (como `entrance`, `dataReveal`, `idle`,
  * `animation` o `motionStep`) al objeto `set.motion` y normaliza sus valores.
@@ -100,7 +110,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   let touched = rawMotion !== null;
 
   // Absorbe campos sueltos frecuentes que el modelo puede mandar directamente en `set`.
-  const rootAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle"]> = [
+  const rootAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle" | "speed"]> = [
     ["entrance", "entrance"],
     ["motionEntrance", "entrance"],
     ["entrada", "entrance"],
@@ -111,6 +121,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
     ["motionIdle", "idle"],
     ["motionStep", "step"],
     ["stagger", "step"],
+    ["motionSpeed", "speed"],
   ];
   for (const [alias, canonical] of rootAliases) {
     if (set[alias] !== undefined) {
@@ -133,7 +144,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (!touched) return;
 
   // Normaliza alias internos dentro del objeto `motion`.
-  const nestedAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle"]> = [
+  const nestedAliases: Array<[string, "entrance" | "step" | "dataReveal" | "idle" | "speed"]> = [
     ["entrada", "entrance"],
     ["type", "entrance"],
     ["order", "step"],
@@ -145,6 +156,9 @@ export function foldMotionFields(set: Record<string, unknown>): void {
     ["reveal", "dataReveal"],
     ["ambient", "idle"],
     ["loop", "idle"],
+    ["velocidad", "speed"],
+    ["ritmo", "speed"],
+    ["rate", "speed"],
   ];
   for (const [alias, canonical] of nestedAliases) {
     if (motion[alias] !== undefined) {
@@ -157,8 +171,60 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (motion.idle !== undefined) motion.idle = normalizeIdleValue(motion.idle);
   if (motion.dataReveal !== undefined) motion.dataReveal = normalizeBoolean(motion.dataReveal);
   if (motion.step !== undefined) motion.step = normalizeStep(motion.step);
+  if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
 
   set.motion = motion;
+}
+
+/**
+ * Normaliza el ritmo global `motion` en la raíz de una receta (`speed`, `holdSeconds`)
+ * y absorbe alias frecuentes en español o inglés sin inventar campos fuera del contrato v1.
+ * Conserva `motion: null` para restablecer el ritmo al editar un diseño existente.
+ */
+export function foldDocumentMotion(recipe: Record<string, unknown>): void {
+  if (recipe.motion === undefined && recipe.animation !== undefined) {
+    recipe.motion = recipe.animation;
+  }
+  delete recipe.animation;
+  if (recipe.motion === null) return;
+
+  const rawMotion = asRecord(recipe.motion);
+  const motion: Record<string, unknown> = rawMotion ? { ...rawMotion } : {};
+  let touched = rawMotion !== null;
+
+  const rootAliases: Array<[string, "speed" | "holdSeconds"]> = [
+    ["motionSpeed", "speed"],
+    ["velocidad", "speed"],
+    ["ritmo", "speed"],
+    ["holdSeconds", "holdSeconds"],
+    ["pausaFinal", "holdSeconds"],
+  ];
+  for (const [alias, canonical] of rootAliases) {
+    if (recipe[alias] !== undefined) {
+      if (motion[canonical] === undefined) motion[canonical] = recipe[alias];
+      delete recipe[alias];
+      touched = true;
+    }
+  }
+  if (!touched) return;
+
+  const nestedAliases: Array<[string, "speed" | "holdSeconds"]> = [
+    ["velocidad", "speed"],
+    ["ritmo", "speed"],
+    ["rate", "speed"],
+    ["hold", "holdSeconds"],
+    ["pausa", "holdSeconds"],
+    ["pausaFinal", "holdSeconds"],
+  ];
+  for (const [alias, canonical] of nestedAliases) {
+    if (motion[alias] !== undefined) {
+      if (motion[canonical] === undefined) motion[canonical] = motion[alias];
+      delete motion[alias];
+    }
+  }
+  if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
+  if (motion.holdSeconds !== undefined) motion.holdSeconds = normalizeMotionFloat(motion.holdSeconds);
+  recipe.motion = motion;
 }
 
 /**

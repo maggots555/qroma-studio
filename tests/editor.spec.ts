@@ -6873,6 +6873,86 @@ test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas
   expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
 });
 
+test("Fase 3 · ajusta ritmo global, pausa final, velocidad por capa y multiplicador al exportar", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const doc = {
+    ...blank("Ritmo F3", 640, 640),
+    id: "ritmo-f3-doc",
+    layers: [
+      { ...blank("Ritmo F3", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Titular", {
+        x: 60, y: 120, width: 520, height: 100, ink: "#ffffff",
+        text: "Ritmo configurable", fontSize: 40, bold: true, align: "center",
+        motion: { entrance: "fadeUp", step: 1 },
+      }),
+    ],
+  };
+  await page.evaluate(async (seed) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(seed);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, doc);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Ritmo F3" }).click();
+  await page.getByRole("dialog", { name: "Ritmo F3" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Cambia ritmo global y pausa final en MotionPreviewBar y confirma que la duración cambia en vivo.
+  const bar = page.getByRole("region", { name: "Vista previa de animación" });
+  await expect(bar).toBeVisible();
+  const readout = bar.locator(".motion-time-readout");
+  const initialReadout = await readout.textContent();
+
+  await bar.getByLabel("Ritmo global de animación").selectOption("0.75");
+  const holdInput = bar.getByLabel("Pausa final en segundos");
+  await holdInput.fill("3.2");
+  await holdInput.press("Enter");
+  await expect(readout).not.toHaveText(initialReadout ?? "");
+  const slowerReadout = await readout.textContent();
+
+  // Deshacer restaura la pausa anterior y Rehacer vuelve a aplicarla.
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("1.8");
+  await page.getByRole("button", { name: "Rehacer" }).click();
+  await expect(readout).toHaveText(slowerReadout ?? "");
+
+  // 2) Ajusta la velocidad propia de la capa en MotionFields (Inspector).
+  await page.getByRole("button", { name: "Titular", exact: true }).click();
+  const layerSpeedSlider = page.getByRole("slider", { name: "Velocidad de la capa" });
+  await expect(layerSpeedSlider).toBeVisible();
+  await layerSpeedSlider.fill("0.5");
+  await expect(readout).not.toHaveText(slowerReadout ?? "");
+
+  // 3) Abre Exportar animación y comprueba que el multiplicador de ritmo actualiza la duración y exporta GIF.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("button", { name: "WebM / GIF" }).click();
+  const dialog = page.getByRole("dialog", { name: "Exportar animación" });
+  await dialog.getByRole("button", { name: "GIF", exact: true }).click();
+  const summary = dialog.locator(".export-motion-summary");
+  const beforeSummary = await summary.textContent();
+  await dialog.getByRole("group", { name: "Multiplicador de ritmo al exportar" })
+    .getByRole("button", { name: "1.5×", exact: true }).click();
+  await expect(summary).not.toHaveText(beforeSummary ?? "");
+  const [gifDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Descargar GIF" }).click(),
+  ]);
+  const gifBytes = await readFile((await gifDownload.path())!);
+  expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
+});
+
 
 
 

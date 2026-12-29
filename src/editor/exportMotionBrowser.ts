@@ -1,4 +1,5 @@
 import type { PptxTransition } from "./deckSourcePlan";
+import { applyExportSpeedMultiplier } from "./documentMotion";
 import {
   motionExportFileName,
   motionExportFormatMeta,
@@ -41,6 +42,8 @@ export type MotionExportOptions = {
   autoAdvanceSeconds?: number;
   /** Sobrescrituras por id de documento elegidas en el diálogo del navegador. */
   slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
+  /** Multiplicador temporal opcional de ritmo (`0.5..2`) aplicado a todas las láminas al exportar. */
+  speedMultiplier?: number;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
 };
@@ -206,7 +209,11 @@ export async function renderMotionExport(
   docs: readonly TemplateDocument[],
   options: MotionExportOptions,
 ): Promise<MotionExportResult> {
-  const plan = planMotionExportTimeline(docs, {
+  // Aplica el multiplicador una sola vez para que el planificador y Konva evalúen exactamente el mismo ritmo.
+  const effectiveDocs = options.speedMultiplier !== undefined
+    ? docs.map((doc) => applyExportSpeedMultiplier(doc, options.speedMultiplier))
+    : docs;
+  const plan = planMotionExportTimeline(effectiveDocs, {
     format: options.format,
     fps: options.fps,
     maxDimension: options.maxDimension,
@@ -214,14 +221,14 @@ export async function renderMotionExport(
     autoAdvanceSeconds: options.autoAdvanceSeconds,
     slideOverrides: options.slideOverrides,
   });
-  const baseName = options.title ?? docs[0].series?.name ?? docs[0].name;
+  const baseName = options.title ?? effectiveDocs[0].series?.name ?? effectiveDocs[0].name;
   const fileName = motionExportFileName(baseName, options.format);
   const meta = motionExportFormatMeta[options.format];
 
   if (options.format === "gif") {
     const gifFrames: GifFrameInput[] = [];
     await renderPlannedFrames(
-      docs,
+      effectiveDocs,
       plan.frames,
       plan.width,
       plan.height,
@@ -275,7 +282,7 @@ export async function renderMotionExport(
     // Un cuadro clave cada ~2 segundos facilita la búsqueda y mantiene el tamaño compacto.
     const keyFrameInterval = Math.max(1, plan.fps * 2);
     await renderPlannedFrames(
-      docs,
+      effectiveDocs,
       plan.frames,
       plan.width,
       plan.height,
@@ -362,7 +369,7 @@ function motionBlobToBase64(blob: Blob): Promise<string> {
  */
 export async function renderSeriesMotionBase64(
   docs: readonly TemplateDocument[],
-  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds">,
+  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds" | "speedMultiplier">,
 ): Promise<{
   motionFileName: string;
   motionBase64: string;

@@ -35,11 +35,16 @@ export function useMotionPlayer(doc: TemplateDocument, blocked = false) {
   }, [doc.id, doc.layers, summary.totalDurationMs]);
 
   // Si se eliminó la última animación o se bloqueó el lienzo (p. ej. IA trabajando), regresa a reposo.
+  // Si el ritmo global acortó la duración durante una vista previa pausada, acota `timeMs` al nuevo límite.
   useEffect(() => {
     if ((summary.totalDurationMs <= 0 || blocked) && state.status !== "idle") {
       setState({ status: "idle", timeMs: 0 });
+      return;
     }
-  }, [summary.totalDurationMs, blocked, state.status]);
+    if (state.status !== "idle" && state.timeMs > summary.totalDurationMs) {
+      setState((current) => ({ ...current, timeMs: summary.totalDurationMs }));
+    }
+  }, [summary.totalDurationMs, blocked, state.status, state.timeMs]);
 
   // Bucle `requestAnimationFrame` solo mientras el reproductor está en reproducción activa.
   useEffect(() => {

@@ -64,7 +64,7 @@ export function motionWarnings(doc: Pick<TemplateDocument, "layers">): MotionMea
  * solo cuando el documento contiene al menos una capa con animación.
  */
 export function measuredDocumentMotion(
-  doc: Pick<TemplateDocument, "layers">,
+  doc: Pick<TemplateDocument, "layers" | "motion">,
 ): DocumentMotionSummary | undefined {
   const summary = summarizeDocumentMotion(doc);
   if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0) return undefined;
@@ -84,7 +84,7 @@ export type SeriesMotionSummary = {
  * Devuelve `undefined` si ninguna lámina tiene capas animadas, evitando ruido en series estáticas.
  */
 export function summarizeSeriesMotion(
-  docs: readonly Pick<TemplateDocument, "layers" | "series">[],
+  docs: readonly Pick<TemplateDocument, "layers" | "series" | "motion">[],
 ): SeriesMotionSummary | undefined {
   let animatedSlides = 0;
   let staticSlides = 0;

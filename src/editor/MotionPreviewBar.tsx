@@ -1,4 +1,14 @@
+import { useEffect, useState } from "react";
 import { Pause, Play, Square } from "lucide-react";
+import {
+  clampMotionHoldSeconds,
+  clampMotionSpeed,
+  motionHoldLimits,
+  motionSpeedPresets,
+  resolveDocumentHoldMs,
+  resolveDocumentSpeed,
+  type DocumentMotion,
+} from "./documentMotion";
 import type { DocumentMotionSummary } from "./layerMotion";
 import type { MotionPlaybackState } from "./motionPlaybackPlan";
 import "./MotionPreviewBar.css";
@@ -8,35 +18,82 @@ function formatSeconds(ms: number): string {
   return `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
 }
 
+/** Formatea un factor de velocidad con sufijo legible (p. ej. `0.75×`, `1×`, `1.25×`). */
+function formatSpeed(speed: number): string {
+  return `${Number(speed.toFixed(2))}×`;
+}
+
 /**
  * Barra compacta de vista previa de animaciones sobre el pie del área de trabajo.
  * Solo se muestra cuando el documento tiene al menos una capa visible animada,
  * manteniendo limpio el lienzo en diseños completamente estáticos.
+ * También aloja los ajustes globales del documento (`doc.motion.speed` y `holdSeconds`).
  */
 export function MotionPreviewBar({
   summary,
   status,
   timeMs,
+  docMotion,
   disabled = false,
   onPlay,
   onPause,
   onStop,
   onSeek,
+  onMotion,
 }: {
   summary: DocumentMotionSummary;
   status: MotionPlaybackState["status"];
   timeMs: number;
+  docMotion?: DocumentMotion;
   disabled?: boolean;
   onPlay: () => void;
   onPause: () => void;
   onStop: () => void;
   onSeek: (timeMs: number) => void;
+  onMotion?: (next: DocumentMotion | null) => void;
 }) {
+  const currentSpeed = resolveDocumentSpeed(docMotion);
+  const currentHoldSeconds = Number((resolveDocumentHoldMs(docMotion) / 1000).toFixed(1));
+  // Borrador de texto declarado antes del retorno temprano para cumplir siempre las reglas de Hooks de React.
+  const [holdDraft, setHoldDraft] = useState(String(currentHoldSeconds));
+  useEffect(() => {
+    setHoldDraft(String(currentHoldSeconds));
+  }, [currentHoldSeconds]);
+
   if (summary.animatedLayers <= 0 || summary.totalDurationMs <= 0) return null;
 
   const isPlaying = status === "playing";
   const isPreviewing = status !== "idle";
   const displayTime = isPreviewing ? timeMs : summary.totalDurationMs;
+  // Incluye el valor actual en el selector si el `.qroma` fue ajustado con un valor fuera de los atajos rápidos.
+  const speedChoices = motionSpeedPresets.includes(currentSpeed as (typeof motionSpeedPresets)[number])
+    ? [...motionSpeedPresets]
+    : [...motionSpeedPresets, currentSpeed].sort((a, b) => a - b);
+
+  /** Actualiza parcialmente `doc.motion` conservando el otro campo configurado. */
+  function patchDocMotion(patch: Partial<DocumentMotion>) {
+    if (!onMotion) return;
+    onMotion({ ...docMotion, ...patch });
+  }
+
+  /** Confirma el borrador de pausa final al salir del campo o pulsar Enter, acotándolo al rango válido. */
+  function commitHoldDraft() {
+    const trimmed = holdDraft.trim();
+    if (!trimmed) {
+      setHoldDraft(String(currentHoldSeconds));
+      return;
+    }
+    const raw = Number(trimmed);
+    if (!Number.isFinite(raw)) {
+      setHoldDraft(String(currentHoldSeconds));
+      return;
+    }
+    const clamped = clampMotionHoldSeconds(raw);
+    setHoldDraft(String(clamped));
+    if (Math.abs(clamped - currentHoldSeconds) >= 1e-4) {
+      patchDocMotion({ holdSeconds: clamped });
+    }
+  }
 
   return (
     <div className="motion-preview-bar" role="region" aria-label="Vista previa de animación">
@@ -80,6 +137,58 @@ export function MotionPreviewBar({
       <span className="motion-time-readout">
         {formatSeconds(displayTime)} / {formatSeconds(summary.totalDurationMs)}
       </span>
+
+      {onMotion && (
+        <div className="motion-global-controls" role="group" aria-label="Ritmo global de la lámina">
+          <label className="motion-global-field" title="Ritmo global de toda la lámina">
+            <span>Ritmo</span>
+            <select
+              aria-label="Ritmo global de animación"
+              disabled={disabled}
+              value={String(currentSpeed)}
+              onChange={(event) => patchDocMotion({ speed: clampMotionSpeed(Number(event.target.value)) })}
+            >
+              {speedChoices.map((preset) => (
+                <option key={preset} value={String(preset)}>
+                  {formatSpeed(preset)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!summary.loopable && (
+            <label className="motion-global-field" title="Pausa final de lectura tras terminar las entradas">
+              <span>Pausa</span>
+              <input
+                aria-label="Pausa final en segundos"
+                type="number"
+                disabled={disabled}
+                min={motionHoldLimits.min}
+                max={motionHoldLimits.max}
+                step={motionHoldLimits.step}
+                value={holdDraft}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setHoldDraft(text);
+                  const trimmed = text.trim();
+                  if (!trimmed) return;
+                  const raw = Number(trimmed);
+                  if (Number.isFinite(raw) && raw >= motionHoldLimits.min && raw <= motionHoldLimits.max) {
+                    patchDocMotion({ holdSeconds: clampMotionHoldSeconds(raw) });
+                  }
+                }}
+                onBlur={commitHoldDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    commitHoldDraft();
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="motion-unit">s</span>
+            </label>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { planSelectionStack } from "../../src/editor/selectionStackPlan";
 import { planSelectionTransform } from "../../src/editor/selectionTransform";
 import { planMotionPlayback, playbackSceneTimeMs } from "../../src/editor/motionPlaybackPlan";
 import { planMotionExportSlides, planMotionExportTimeline } from "../../src/editor/exportMotion";
+import { applyExportSpeedMultiplier, documentWithMotion } from "../../src/editor/documentMotion";
 import { motionTiming } from "../../src/editor/layerMotion";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
@@ -357,4 +358,24 @@ test("planMotionExportSlides habilita WebM/GIF en láminas animadas o en cualqui
   assert.equal(seriesPlan.isSeries, true);
   assert.equal(seriesPlan.title, "Guía");
   assert.deepEqual(seriesPlan.slides.map((d) => d.id), ["a", "b"]);
+});
+
+test("documentWithMotion y speedMultiplier ajustan el plan de exportación sin mutar el documento", () => {
+  const base = {
+    ...blank("Animada", 1080, 1350),
+    layers: [
+      blank("Animada", 1080, 1350).layers[0],
+      layer("text", "Titular", { motion: { entrance: "fadeUp", step: 1 } }),
+    ],
+  };
+  const slower = documentWithMotion(base, { speed: 0.75, holdSeconds: 2.5 });
+  assert.equal(base.motion, undefined);
+  assert.deepEqual(slower.motion, { speed: 0.75, holdSeconds: 2.5 });
+
+  const basePlan = planMotionExportTimeline([base], { format: "webm", fps: 24 });
+  const slowerPlan = planMotionExportTimeline([slower], { format: "webm", fps: 24 });
+  const boostedPlan = planMotionExportTimeline([applyExportSpeedMultiplier(slower, 1.5)], { format: "webm", fps: 24 });
+  assert.ok(slowerPlan.totalDurationMs > basePlan.totalDurationMs);
+  assert.ok(boostedPlan.totalDurationMs < slowerPlan.totalDurationMs);
+  assert.equal(slower.motion?.speed, 0.75);
 });

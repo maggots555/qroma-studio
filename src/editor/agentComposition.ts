@@ -37,6 +37,7 @@ import { styleWordChangeSchema } from "./styleWordChange";
 import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { layerMotionSchema } from "./layerMotion";
+import { documentMotionSchema, rememberDocumentMotion } from "./documentMotion";
 import { resolveRecipeGradient } from "./recipeDesignFields";
 import { resolveRecipeMotion } from "./recipeMotionFields";
 import { formatChangeError } from "./recipeErrorContext";
@@ -117,6 +118,7 @@ const compositionSchema = z.strictObject({
   palette: paletteSchema.nullable().optional()
     .describe("Acuerdo de 2 a 8 colores y 1 a 4 fuentes. null lo quita. Si se omite, se conserva."),
   notes: speakerNotesSchema.nullable().optional(),
+  motion: documentMotionSchema.nullable().optional(),
 });
 
 type Change = z.infer<typeof compositionSchema>["changes"][number];
@@ -474,6 +476,7 @@ export async function compose(
   doc.name = name.trim();
   rememberPalette(doc, parsed.palette);
   rememberNotes(doc, parsed.notes);
+  rememberDocumentMotion(doc, parsed.motion);
   // El retoque y la revisión final comprueban las mismas claves para todas las imágenes disponibles.
   const imageIds = new Set<string>([
     ...archive?.embeddedIds ?? [],

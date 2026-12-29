@@ -37,6 +37,7 @@ export async function exportDeckFromQromaFiles({
   pptxImageFormat,
   transition,
   autoAdvanceSeconds,
+  speedMultiplier,
   fps,
   maxDimension,
   order = "auto",
@@ -55,11 +56,12 @@ export async function exportDeckFromQromaFiles({
       maxDimension,
       transition,
       autoAdvanceSeconds,
+      speedMultiplier,
       order,
     });
   }
-  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined) {
-    throw Error("Usa fps, ladoMaximoAnimacion y avanceAutomatico solo con formato webm o gif.");
+  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined) {
+    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato webm o gif.");
   }
   const hasDir = directory !== undefined;
   const hasFiles = files !== undefined;

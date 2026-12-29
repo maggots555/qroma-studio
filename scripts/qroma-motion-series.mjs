@@ -24,6 +24,15 @@ function validateOptionalIntRange(value, min, max, label) {
   return value;
 }
 
+/** Valida un número decimal opcional dentro de un rango cerrado (p. ej. multiplicador de velocidad). */
+function validateOptionalNumberRange(value, min, max, label) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw Error(`${label} debe ser un número entre ${min} y ${max}.`);
+  }
+  return value;
+}
+
 /**
  * Reúne archivos `.qroma` (desde una carpeta o una lista explícita) y exporta un solo video
  * WebM o GIF animado con transiciones entre láminas usando exactamente el mismo motor Konva,
@@ -39,6 +48,7 @@ export async function exportMotionFromQromaFiles({
   maxDimension,
   transition,
   autoAdvanceSeconds,
+  speedMultiplier,
   order = "auto",
   selectedSlides,
   totalSlides,
@@ -59,6 +69,7 @@ export async function exportMotionFromQromaFiles({
   const resolvedMaxDim = validateOptionalIntRange(maxDimension, 240, 1920, "ladoMaximoAnimacion");
   const resolvedTransition = resolvePptxTransition(transition);
   const resolvedAutoAdvance = resolvePptxAutoAdvanceSeconds(autoAdvanceSeconds);
+  const resolvedSpeedMultiplier = validateOptionalNumberRange(speedMultiplier, 0.5, 2, "velocidad");
 
   let sourceFolder;
   let archivePaths;
@@ -107,6 +118,7 @@ export async function exportMotionFromQromaFiles({
               maxDimension: resolvedMaxDim,
               transition: resolvedTransition,
               autoAdvanceSeconds: resolvedAutoAdvance,
+              speedMultiplier: resolvedSpeedMultiplier,
               selectedSlides,
               totalSlides,
             },

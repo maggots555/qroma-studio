@@ -5,6 +5,7 @@ import {
 import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
 import { layoutGridForDocument } from "./layoutGrid";
+import type { DocumentMotion } from "./documentMotion";
 import type { TemplateDocument } from "./model";
 import { MotionPreviewBar } from "./MotionPreviewBar";
 import { Scene } from "./Scene";
@@ -33,6 +34,7 @@ type Props = {
   draftActions: ReactNode;
   onLibrary: () => void;
   onRename: (name: string) => void;
+  onMotion?: (motion: DocumentMotion | null) => void;
   onShare: () => void;
   onDuplicateSlide?: () => void;
   canUndo: boolean;
@@ -48,7 +50,7 @@ type Props = {
 export function EditorWorkspace({
   doc, aiWorking, aiPhase, pieceLayers, showPieceLayers, zoom, grid, setGrid, hand, canSelectCanvas,
   snapGuides, setSnapGuides, safeArea, showSafeArea, setShowSafeArea, scene, draftActions, onLibrary,
-  onRename, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
+  onRename, onMotion, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
 }: Props) {
   const piece = doc.type === "piece";
   const { viewport, canvas, scale, fitted, stepZoom, fitCanvas } = zoom;
@@ -188,11 +190,13 @@ export function EditorWorkspace({
         summary={motionPlayer.summary}
         status={motionPlayer.status}
         timeMs={motionPlayer.timeMs}
+        docMotion={doc.motion}
         disabled={aiWorking}
         onPlay={motionPlayer.play}
         onPause={motionPlayer.pause}
         onStop={motionPlayer.stop}
         onSeek={motionPlayer.seek}
+        onMotion={!piece ? onMotion : undefined}
       />
       <div className="workspace-foot">
         <div className="canvas-mode">
