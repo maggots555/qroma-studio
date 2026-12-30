@@ -119,6 +119,7 @@ export function ConnectorArtwork({ item, points, strokeReveal = 1 }: { item: Lay
   // Con `drawStroke` activo recorta la polilínea a la fracción de longitud real para dibujar el tramo progresivamente.
   const path = isPartialStroke ? slicePolylineByFraction(fullPath, safeReveal) : fullPath;
   if (path.length < 2) return null;
+  const activeEnd = path[path.length - 1] ?? end;
   const showEndCap = !isPartialStroke || safeReveal >= 0.92;
   const labelOpacity = isPartialStroke ? Math.max(0, Math.min(1, (safeReveal - 0.6) / 0.4)) : 1;
   // En trazos con codo o curvos redondeamos las uniones para mantener un acabado técnico limpio.
@@ -135,7 +136,7 @@ export function ConnectorArtwork({ item, points, strokeReveal = 1 }: { item: Lay
         pointerLength={pointerLength} pointerWidth={pointerWidth}
         hitStrokeWidth={Math.max(thickness, 12)} />
       {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
-      {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+      {showEndCap && endCap === "dot" && <Circle {...activeEnd} radius={dotRadius} fill={item.color} />}
       {labelOpacity > 0.01 && <Group opacity={labelOpacity}><ConnectorLabel item={item} points={points} /></Group>}
     </>;
   }
@@ -204,7 +205,7 @@ export function ConnectorArtwork({ item, points, strokeReveal = 1 }: { item: Lay
       {endTri && <Line points={endTri} closed fill={outlineColor} stroke={outlineColor}
         strokeWidth={outerStroke} lineJoin="round" listening={false} />}
       {startCap === "dot" && <Circle {...start} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
-      {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
+      {showEndCap && endCap === "dot" && <Circle {...activeEnd} radius={dotRadius + outlineWidth} fill={outlineColor} listening={false} />}
     </>}
     {drawShaft && <Line points={flatShaft} stroke={item.color} strokeWidth={thickness}
       lineCap="round" lineJoin="round" dash={dashPattern} hitStrokeWidth={hitWidth} />}
@@ -213,13 +214,13 @@ export function ConnectorArtwork({ item, points, strokeReveal = 1 }: { item: Lay
     {endTri && <Line points={endTri} closed fill={item.color} stroke={item.color}
       strokeWidth={thickness} lineJoin="round" />}
     {startCap === "dot" && <Circle {...start} radius={dotRadius} fill={item.color} />}
-    {showEndCap && endCap === "dot" && <Circle {...end} radius={dotRadius} fill={item.color} />}
+    {showEndCap && endCap === "dot" && <Circle {...activeEnd} radius={dotRadius} fill={item.color} />}
     {startCap === "target" && (
       <TargetCap point={start} dotRadius={dotRadius} thickness={thickness} color={item.color}
         outlineWidth={outlineWidth} outlineColor={outlineColor} />
     )}
     {showEndCap && endCap === "target" && (
-      <TargetCap point={end} dotRadius={dotRadius} thickness={thickness} color={item.color}
+      <TargetCap point={activeEnd} dotRadius={dotRadius} thickness={thickness} color={item.color}
         outlineWidth={outlineWidth} outlineColor={outlineColor} />
     )}
     {labelOpacity > 0.01 && <Group opacity={labelOpacity}><ConnectorLabel item={item} points={points} /></Group>}

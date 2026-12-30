@@ -16,6 +16,8 @@ export function ExportDeckSlideTiming({
   value,
   seriesTiming,
   onChange,
+  maxSeconds = pptxAutoAdvanceLimits.max,
+  placeholder = "Manual",
 }: {
   slideNumber: number;
   slideName: string;
@@ -23,6 +25,10 @@ export function ExportDeckSlideTiming({
   value: SlidePptxTimingOverride | undefined;
   seriesTiming: { transition?: PptxTransition; autoAdvanceSeconds?: number } | undefined;
   onChange: (next: SlidePptxTimingOverride | undefined) => void;
+  /** Tope superior de pausa por lámina en segundos (`300` en PPTX, `15` en video/GIF). */
+  maxSeconds?: number;
+  /** Texto orientativo cuando la lámina no fija pausa propia (`"Manual"` en PPTX, `"Automático"` en video/GIF). */
+  placeholder?: string;
 }) {
   const effectiveTransition = value?.transition ?? "";
   const hasExplicitSeconds = value !== undefined && "autoAdvanceSeconds" in value;
@@ -67,9 +73,9 @@ export function ExportDeckSlideTiming({
         aria-label={`Avance de ${slideName || `lámina ${slideNumber}`} en segundos`}
         disabled={disabled}
         min={pptxAutoAdvanceLimits.min}
-        max={pptxAutoAdvanceLimits.max}
+        max={maxSeconds}
         step="0.5"
-        placeholder="Manual"
+        placeholder={placeholder}
         value={secondsDraft}
         onChange={(event) => {
           const raw = event.target.value;
@@ -82,7 +88,7 @@ export function ExportDeckSlideTiming({
             return;
           }
           const parsed = Number(trimmed);
-          if (!Number.isFinite(parsed) || parsed < pptxAutoAdvanceLimits.min || parsed > pptxAutoAdvanceLimits.max) {
+          if (!Number.isFinite(parsed) || parsed < pptxAutoAdvanceLimits.min || parsed > maxSeconds) {
             return;
           }
           next.autoAdvanceSeconds = parsed;

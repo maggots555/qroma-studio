@@ -8,7 +8,14 @@ import {
   planSelectionMotion,
   sharedSelectionMotion,
 } from "./motionChoreography";
-import type { MotionEntrance, MotionExit, MotionIdle } from "./motionRules";
+import {
+  acceptsDrawStroke,
+  acceptsLayerMotion,
+  acceptsMarqueeMotion,
+  type MotionEntrance,
+  type MotionExit,
+  type MotionIdle,
+} from "./motionRules";
 
 const entranceLabels: Record<MotionEntrance, string> = {
   none: "Sin entrada",
@@ -68,6 +75,12 @@ export function SelectionMotionFields({
   const plan = planSelectionMotion(selectedLayers);
   if (!plan.visible) return null;
   const shared = sharedSelectionMotion(selectedLayers);
+  // Filtra efectos exclusivos de trazos o marquesina cuando ninguna capa seleccionada los admite.
+  const eligible = selectedLayers.filter((layer) => acceptsLayerMotion(layer) && !layer.locked);
+  const allowDrawStroke = eligible.some((layer) => acceptsDrawStroke(layer)) || shared.entrance === "drawStroke";
+  const allowMarquee = eligible.some((layer) => acceptsMarqueeMotion(layer)) || shared.idle === "marquee";
+  const availableEntrances = motionEntrances.filter((opt) => opt !== "drawStroke" || allowDrawStroke);
+  const availableIdles = motionIdles.filter((opt) => opt !== "marquee" || allowMarquee);
 
   /** Aplica una actualización de animación a todas las capas elegibles de la selección. */
   function runBatch(action: Parameters<typeof buildSelectionMotionPatches>[1]) {
@@ -92,7 +105,7 @@ export function SelectionMotionFields({
             }}
           >
             {shared.entrance === "" && <option value="">Varias (elegir para igualar)…</option>}
-            {motionEntrances.map((opt) => (
+            {availableEntrances.map((opt) => (
               <option key={opt} value={opt}>{entranceLabels[opt]}</option>
             ))}
           </select>
@@ -128,7 +141,7 @@ export function SelectionMotionFields({
             }}
           >
             {shared.idle === "" && <option value="">Varios (elegir para igualar)…</option>}
-            {motionIdles.map((opt) => (
+            {availableIdles.map((opt) => (
               <option key={opt} value={opt}>{idleLabels[opt]}</option>
             ))}
           </select>

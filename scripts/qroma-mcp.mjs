@@ -9,6 +9,7 @@ import {
 import { diagnostic, errorMessage, inPhase, traceTool } from "./qroma-diagnostics.mjs";
 import { composeSeriesWithDeck, exportDeckFromQromaFiles } from "./qroma-deck.mjs";
 import { inspectLocalImages } from "./qroma-image-inspect.mjs";
+import { hasMotionAudioOptions, localAudioPresets, motionAudioFormatError } from "./qroma-local-audio.mjs";
 import { readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
 
@@ -41,6 +42,23 @@ function resultWithPreview({ preview, ...data }) {
   const output = result(data);
   if (preview) output.content.push({ type: "image", mimeType: "image/png", data: preview });
   return output;
+}
+
+/**
+ * Traduce los argumentos de audio del MCP (en español) a las claves canónicas internas
+ * compartidas por `writeComposition`, `composeSeriesWithDeck` y `exportDeckFromQromaFiles`.
+ * @param {Record<string, unknown>} args Argumentos recibidos por `qroma_componer` o `qroma_presentar`.
+ */
+function mcpAudioOptions(args) {
+  return {
+    audioPath: args.audio,
+    audioPreset: args.audioPreset,
+    audioVolume: args.volumenAudio,
+    audioStart: args.inicioAudio,
+    audioFadeIn: args.entradaAudio,
+    audioFadeOut: args.desvanecidoAudio,
+    audioLoop: args.bucleAudio,
+  };
 }
 
 /** Expone por stdio el catálogo, la apertura, la medición y la composición del comando local. */
@@ -95,8 +113,8 @@ async function main() {
   // Validadores compartidos de pista de audio opcional para exportaciones de video MP4 y WebM.
   const audioPathSchema = nonEmptyPath.optional()
     .describe("Solo con video mp4 o webm: ruta local a un archivo de audio (MP3, WAV, M4A, OGG o WebM, hasta 24 MB) que se incrusta al exportar sin modificar el .qroma.");
-  const audioPresetSchema = z.enum(["editorial", "tecnologia", "calma", "dinamico"]).optional()
-    .describe("Solo con video mp4 o webm (sin combinar con audio): música ambiental generativa 100 % offline y sin copyright (editorial, tecnologia, calma o dinamico).");
+  const audioPresetSchema = z.enum(localAudioPresets).optional()
+    .describe(`Solo con video mp4 o webm (sin combinar con audio): música ambiental generativa 100 % offline y sin copyright (${localAudioPresets.join(", ")}).`);
   const audioVolumeSchema = z.number().min(0).max(1).optional()
     .describe("Con audio: volumen de salida de 0 a 1 (defecto 0.85).");
   const audioStartSchema = z.number().min(0).max(600).optional()
@@ -277,9 +295,9 @@ async function main() {
     if ((fps !== undefined || ladoMaximoAnimacion !== undefined) && !animacion) {
       throw Error("Usa fps y ladoMaximoAnimacion junto con animacion.");
     }
-    const hasAudioArgs = audio !== undefined || audioPreset !== undefined || volumenAudio !== undefined || inicioAudio !== undefined || entradaAudio !== undefined || desvanecidoAudio !== undefined || bucleAudio !== undefined;
-    if (hasAudioArgs && animacion !== "mp4" && animacion !== "webm") {
-      throw Error("Usa audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo junto con animacion mp4 o webm.");
+    const audioOptions = mcpAudioOptions({ audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio });
+    if (hasMotionAudioOptions(audioOptions) && animacion !== "mp4" && animacion !== "webm") {
+      throw Error(motionAudioFormatError);
     }
     if (imagenPptx !== undefined && !formato) {
       throw Error("Usa imagenPptx junto con formato en una serie.");
@@ -297,14 +315,14 @@ async function main() {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
         motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
-        audioPath: audio, audioPreset, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeIn: entradaAudio, audioFadeOut: desvanecidoAudio, audioLoop: bucleAudio,
+        ...audioOptions,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
       imageFormat: formatoImagen, quality: calidad,
       motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
-      audioPath: audio, audioPreset, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeIn: entradaAudio, audioFadeOut: desvanecidoAudio, audioLoop: bucleAudio,
+      ...audioOptions,
     }));
   });
 
@@ -334,6 +352,7 @@ async function main() {
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
   }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, orden }) => {
+    const audioOptions = mcpAudioOptions({ audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio });
     return result(await exportDeckFromQromaFiles({
       directory: directorio,
       files: archivos,
@@ -347,13 +366,7 @@ async function main() {
       maxDimension: ladoMaximoAnimacion,
       autoAdvanceSeconds: avanceAutomatico,
       speedMultiplier: velocidad,
-      audioPath: audio,
-      audioPreset,
-      audioVolume: volumenAudio,
-      audioStart: inicioAudio,
-      audioFadeIn: entradaAudio,
-      audioFadeOut: desvanecidoAudio,
-      audioLoop: bucleAudio,
+      ...audioOptions,
       order: orden ?? "auto",
     }));
   });

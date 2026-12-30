@@ -8,7 +8,11 @@ import {
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
-import { resolveMotionAudioInput } from "./qroma-local-audio.mjs";
+import {
+  buildMotionAudioSource,
+  resolveMotionAudioInput,
+  splitMotionAudioOptions,
+} from "./qroma-local-audio.mjs";
 import {
   freshOutputDirectory,
   resolveExistingDirectory,
@@ -38,29 +42,25 @@ function validateOptionalNumberRange(value, min, max, label) {
  * Reúne archivos `.qroma` (desde una carpeta o una lista explícita) y exporta un solo video
  * MP4, WebM o GIF animado con transiciones entre láminas (y pista de audio opcional en MP4/WebM)
  * usando exactamente el mismo motor Konva, WebCodecs y GIF89a del navegador, escribiendo de forma atómica.
+ * @param {Record<string, unknown>} [options] Selector de archivos/carpeta, formato, ritmo y opciones de audio.
  */
-export async function exportMotionFromQromaFiles({
-  directory,
-  files,
-  format,
-  title,
-  output,
-  fps,
-  maxDimension,
-  transition,
-  autoAdvanceSeconds,
-  speedMultiplier,
-  audioPath,
-  audioPreset,
-  audioVolume,
-  audioStart,
-  audioFadeIn,
-  audioFadeOut,
-  audioLoop,
-  order = "auto",
-  selectedSlides,
-  totalSlides,
-} = {}) {
+export async function exportMotionFromQromaFiles(options = {}) {
+  const { audioOptions, rest } = splitMotionAudioOptions(options);
+  const {
+    directory,
+    files,
+    format,
+    title,
+    output,
+    fps,
+    maxDimension,
+    transition,
+    autoAdvanceSeconds,
+    speedMultiplier,
+    order = "auto",
+    selectedSlides,
+    totalSlides,
+  } = rest;
   const hasDir = directory !== undefined;
   const hasFiles = files !== undefined;
   if (hasDir === hasFiles) {
@@ -78,15 +78,9 @@ export async function exportMotionFromQromaFiles({
   const resolvedTransition = resolvePptxTransition(transition);
   const resolvedAutoAdvance = resolvePptxAutoAdvanceSeconds(autoAdvanceSeconds);
   const resolvedSpeedMultiplier = validateOptionalNumberRange(speedMultiplier, 0.5, 2, "velocidad");
-  // Valida y lee el archivo de audio local antes de abrir Chromium para fallar rápido si no existe o excede 24 MB.
+  // Valida y lee la pista de audio (local o preset offline) antes de abrir Chromium para fallar rápido.
   const resolvedAudio = await resolveMotionAudioInput({
-    audioPath,
-    audioPreset,
-    audioVolume,
-    audioStart,
-    audioFadeIn,
-  audioFadeOut,
-  audioLoop,
+    ...audioOptions,
     format,
   });
 
@@ -120,7 +114,7 @@ export async function exportMotionFromQromaFiles({
         file: filePath,
       }));
       const fallbackFolder = sourceFolder ? basename(sourceFolder) : undefined;
-      const audioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : resolvedAudio?.options?.preset ? { ...resolvedAudio.options } : undefined;
+      const audioSource = buildMotionAudioSource(audioUrl, resolvedAudio);
       const rendered = await inPhase(`renderizar animación ${format.toUpperCase()}`, () =>
         page.evaluate(
           async ({ entry, sources, options }) =>

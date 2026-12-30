@@ -26,6 +26,7 @@ export const photoCameraAmplitudes = {
 /** Campos mínimos de encuadre fotográfico requeridos por el motor de cámara. */
 export type CameraPhotoLike = {
   kind: string;
+  fit?: string;
   photoZoom?: number;
   focusX: number;
   focusY: number;
@@ -46,7 +47,8 @@ export function easeCameraProgress(progress: number): number {
 
 /**
  * Aplica el encuadre temporal de cámara Ken Burns sobre una capa `photo` en el progreso `0..1`.
- * Si el modo es `"none"` o la capa no es `"photo"`, devuelve la referencia original sin copiar.
+ * En capas con `fit: "contain"` (p. ej. recortes transparentes con aire alrededor), los paneos caen
+ * a un acercamiento limpio (`zoomIn`) para no invertir dirección ni deslizar dentro de márgenes vacíos.
  */
 export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   layer: T,
@@ -58,19 +60,22 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   const eased = easeCameraProgress(progress);
   const baseZoom = Math.max(1, Math.min(photoCameraAmplitudes.maxPhotoZoom, layer.photoZoom ?? 1));
   const zoomed = Math.min(photoCameraAmplitudes.maxPhotoZoom, baseZoom * photoCameraAmplitudes.zoomRatio);
+  const effectiveMode: MotionCamera = layer.fit === "contain" && mode !== "zoomIn" && mode !== "zoomOut"
+    ? "zoomIn"
+    : mode;
 
-  if (mode === "zoomIn") {
+  if (effectiveMode === "zoomIn") {
     const nextZoom = baseZoom + (zoomed - baseZoom) * eased;
     return { ...layer, photoZoom: Math.round(nextZoom * 10000) / 10000 };
   }
 
-  if (mode === "zoomOut") {
+  if (effectiveMode === "zoomOut") {
     // Termina exactamente en `baseZoom` para coincidir con el diseño estático al cierre.
     const nextZoom = zoomed + (baseZoom - zoomed) * eased;
     return { ...layer, photoZoom: Math.round(nextZoom * 10000) / 10000 };
   }
 
-  if (mode === "zoomPan") {
+  if (effectiveMode === "zoomPan") {
     // Ken Burns documental clásico: acercamiento suave (+10 %) combinado con paneo diagonal contenido.
     const startZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, photoCameraAmplitudes.panMinZoom));
     const endZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, startZoom * photoCameraAmplitudes.zoomRatio);
@@ -93,10 +98,10 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   const panZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, photoCameraAmplitudes.panMinZoom));
   const delta = photoCameraAmplitudes.panFocusDelta;
 
-  if (mode === "panUp" || mode === "panDown") {
+  if (effectiveMode === "panUp" || effectiveMode === "panDown") {
     const baseFocusY = clamp01(layer.focusY);
-    const startFocusY = mode === "panUp" ? clamp01(baseFocusY + delta) : clamp01(baseFocusY - delta);
-    const endFocusY = mode === "panUp" ? clamp01(baseFocusY - delta) : clamp01(baseFocusY + delta);
+    const startFocusY = effectiveMode === "panUp" ? clamp01(baseFocusY + delta) : clamp01(baseFocusY - delta);
+    const endFocusY = effectiveMode === "panUp" ? clamp01(baseFocusY - delta) : clamp01(baseFocusY + delta);
     const nextFocusY = startFocusY + (endFocusY - startFocusY) * eased;
     return {
       ...layer,
@@ -106,8 +111,8 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   }
 
   const baseFocusX = clamp01(layer.focusX);
-  const startFocusX = mode === "panLeft" ? clamp01(baseFocusX + delta) : clamp01(baseFocusX - delta);
-  const endFocusX = mode === "panLeft" ? clamp01(baseFocusX - delta) : clamp01(baseFocusX + delta);
+  const startFocusX = effectiveMode === "panLeft" ? clamp01(baseFocusX + delta) : clamp01(baseFocusX - delta);
+  const endFocusX = effectiveMode === "panLeft" ? clamp01(baseFocusX - delta) : clamp01(baseFocusX + delta);
   const nextFocusX = startFocusX + (endFocusX - startFocusX) * eased;
 
   return {

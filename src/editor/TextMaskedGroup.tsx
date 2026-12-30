@@ -26,11 +26,14 @@ export function TextMaskedGroup({
   item,
   frame,
   fontsReady,
+  motionKey,
   renderChildren,
 }: {
   item: LayerData;
   frame: LayerData;
   fontsReady: boolean;
+  /** Clave de animación en curso para refrescar el caché cuando cambian efectos internos o transformaciones animadas. */
+  motionKey?: string;
   /** Recibe un callback `onAssetReady` para re-cachear la máscara cuando una foto async termina de cargar. */
   renderChildren: (onAssetReady: () => void) => React.ReactNode;
 }) {
@@ -72,6 +75,7 @@ export function TextMaskedGroup({
     JSON.stringify(frame.design ?? null),
     fontsReady,
     readyTick,
+    motionKey ?? "",
   ].join("|");
 
   useLayoutEffect(() => {
@@ -81,8 +85,12 @@ export function TextMaskedGroup({
     const height = Math.max(1, Math.ceil(item.height));
     const pixelRatio = Math.min(1, maxMaskCacheSide / Math.max(width, height));
 
-    // Calcula la matriz relativa desde el espacio local de la capa hija hacia el texto máscara.
-    const toFrame = layerTransform(item).invert().multiply(layerTransform(frame));
+    // Usa las transformaciones vivas de los nodos Konva (incluyendo desplazamientos/escala/giro animados) cuando existen.
+    const hostNode = node.getParent();
+    const itemTr = hostNode ? hostNode.getTransform().copy() : layerTransform(item);
+    const frameNode = hostNode?.getParent()?.getChildren().find((child) => child.id() === frame.id);
+    const frameTr = frameNode ? frameNode.getTransform().copy() : layerTransform(frame);
+    const toFrame = itemTr.invert().multiply(frameTr);
     const matrix = toFrame.getMatrix() as [number, number, number, number, number, number];
 
     const maskFilter = (imageData: ImageData) => {

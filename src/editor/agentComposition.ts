@@ -351,7 +351,8 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   const index = layers.indexOf(item);
   switch (change.op) {
     case "edit": {
-      // Resuelve el relleno, el marco de recorte y el pivote de giro opcional antes de actualizar referencias dependientes.
+      // Conserva solo el `motion` pedido explícitamente en este `edit` para sanear campos heredados al cambiar estilo/curva/imagen.
+      const explicitMotion = change.set.motion;
       const resolved = resolveRecipeGradient(item, resolveRecipeMotion(item.motion, resolveRecipeClip(layers, change.set)));
       const set = applyEditRotationPivot(item, resolved, change.pivot);
       const { font } = set;
@@ -362,7 +363,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
         ...set,
         ...("assetId" in set && set.assetId !== item.assetId && { maskId: null }),
         ...(design && { design }),
-      });
+      }, explicitMotion);
       doc.layers = updateClipReferences(updateConnectorReferences(layers, item, next), item, next);
       break;
     }
@@ -453,9 +454,9 @@ export async function compose(
   const currentAssets = currentDoc ? assetIds(currentDoc) : [];
   if (base.type === "qroma") {
     if (!archive) throw Error("Falta abrir el archivo .qroma de origen.");
-    // La plantilla recibe su propia identidad. Las claves internas siguen apuntando a las capas y grupos que se inspeccionaron.
+    // Clona en profundidad para no contaminar `archive.doc` cuando varias láminas de una serie comparten la misma base `.qroma`.
     doc = {
-      ...archive.doc, id: uid(), revision: 0, type: "template", source: null,
+      ...structuredClone(archive.doc), id: uid(), revision: 0, type: "template", source: null,
       createdAt: new Date().toISOString(),
     };
   } else if (base.type === "current") {

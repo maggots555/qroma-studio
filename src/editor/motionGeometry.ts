@@ -1,3 +1,4 @@
+import type { LayerMotionFrame } from "./layerMotion";
 import type { LayerClipReveal } from "./layerMotionMath";
 
 /**
@@ -211,4 +212,48 @@ export function composeLayerClipFunc<TCtx extends ClipCanvasContext, TNode>(
     ctx.beginPath();
     ctx.rect(rectX, rectY, rectW, rectH);
   };
+}
+
+/**
+ * Construye una clave estable de caché para `BlurredGroup` en capas de texto o distintivos
+ * mientras `blurIn` o `blurOut` está activo, evitando servir texto congelado cuando además
+ * corren `countUp`, `textReveal` o `marquee`.
+ */
+export function buildTextBlurCacheKey(
+  extraBlurPx: number,
+  countUp: number,
+  textReveal: { mode: string; progress: number } | undefined,
+  marqueeProgress: number,
+): string | undefined {
+  if (!(extraBlurPx > 0.05)) return undefined;
+  return `${countUp.toFixed(3)}:${textReveal ? `${textReveal.mode}:${textReveal.progress.toFixed(3)}` : ""}:${marqueeProgress.toFixed(3)}`;
+}
+
+/**
+ * Construye la clave de animación para `TextMaskedGroup` (`clipTo` a texto) de modo que
+ * efectos internos (`blurIn`/`blurOut`, `dataReveal`, `drawStroke`, `countUp`, `textReveal`,
+ * `marquee`) y transformaciones animadas refresquen el caché en cada cuadro en lugar de congelarse.
+ */
+export function buildTextMaskMotionKey(
+  motionFrame: Pick<
+    LayerMotionFrame,
+    "blurPx" | "dataRevealProgress" | "strokeRevealProgress" | "countUpProgress" | "textRevealProgress" | "marqueeProgress"
+  >,
+  groupTransform: { x: number; y: number; scaleX: number; rotation: number },
+  motionTimeMs: number | undefined,
+): string | undefined {
+  if (motionTimeMs === undefined) return undefined;
+  return [
+    motionFrame.blurPx.toFixed(2),
+    motionFrame.dataRevealProgress.toFixed(3),
+    motionFrame.strokeRevealProgress.toFixed(3),
+    motionFrame.countUpProgress.toFixed(3),
+    motionFrame.textRevealProgress.toFixed(3),
+    motionFrame.marqueeProgress.toFixed(3),
+    groupTransform.x.toFixed(2),
+    groupTransform.y.toFixed(2),
+    groupTransform.scaleX.toFixed(4),
+    groupTransform.rotation.toFixed(2),
+    motionTimeMs.toFixed(1),
+  ].join("|");
 }

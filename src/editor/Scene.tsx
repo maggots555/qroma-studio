@@ -14,7 +14,7 @@ import { layerBlendProps } from "./layerBlend";
 import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { evaluateLayerMotion } from "./layerMotion";
-import { composeLayerClipFunc, motionGroupTransform } from "./motionGeometry";
+import { buildTextBlurCacheKey, buildTextMaskMotionKey, composeLayerClipFunc, motionGroupTransform } from "./motionGeometry";
 import { applyPhotoCameraMotion } from "./photoCameraMotion";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
@@ -95,6 +95,7 @@ function Artwork({
   textReveal,
   marqueeProgress = 0,
   ambientRadialScale = 1,
+  extraBlurPx = 0,
 }: {
   item: LayerData;
   image?: Bitmap;
@@ -108,6 +109,7 @@ function Artwork({
   textReveal?: WordTextRevealProp;
   marqueeProgress?: number;
   ambientRadialScale?: number;
+  extraBlurPx?: number;
 }) {
   const w = l.width,
     h = l.height;
@@ -116,6 +118,8 @@ function Artwork({
     return (
       <BlurredGroup
         item={l}
+        extraBlurPx={extraBlurPx}
+        fontsReady={fontsReady}
         renderChildren={(onBlurReady) =>
           image
             ? <PhotoArtwork item={l} image={image} />
@@ -125,23 +129,27 @@ function Artwork({
     );
   }
   if (diagonalDesignOf(l)) {
-    return <BlurredGroup item={l}><DiagonalBands item={l} /></BlurredGroup>;
+    return <BlurredGroup item={l} extraBlurPx={extraBlurPx}><DiagonalBands item={l} /></BlurredGroup>;
   }
   if (l.kind === "graphic" && isGraphicStyle(l.style)) {
     const blurCacheKey = dataReveal < 1 || strokeReveal < 1 ? `${dataReveal.toFixed(3)}:${strokeReveal.toFixed(3)}` : undefined;
     return (
-      <BlurredGroup item={l} cacheKey={blurCacheKey}>
+      <BlurredGroup item={l} extraBlurPx={extraBlurPx} fontsReady={fontsReady} cacheKey={blurCacheKey}>
         <GraphicArtwork item={{ ...l, style: l.style }} image={image} dataReveal={dataReveal} strokeReveal={strokeReveal} />
       </BlurredGroup>
     );
   }
   if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} radialScale={ambientRadialScale} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
-  if (pattern) return <BlurredGroup item={l}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
-  if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
-  if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />;
-  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} marqueeProgress={marqueeProgress} />;
-  return <Rect width={w} height={h} fill={l.color} />;
+  if (pattern) return <BlurredGroup item={l} extraBlurPx={extraBlurPx}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
+  const textBlurKey = buildTextBlurCacheKey(extraBlurPx, countUp, textReveal, marqueeProgress);
+  const plainNode = hasBrandArtwork(l) ? <BrandArtwork item={l} fontsReady={fontsReady} />
+    : l.kind === "badge" ? <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />
+    : l.kind === "text" ? <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} marqueeProgress={marqueeProgress} />
+    : <Rect width={w} height={h} fill={l.color} />;
+  return extraBlurPx > 0.05
+    ? <BlurredGroup item={l} extraBlurPx={extraBlurPx} fontsReady={fontsReady} cacheKey={textBlurKey}>{plainNode}</BlurredGroup>
+    : plainNode;
 }
 type SceneProps = {
   doc: TemplateDocument;
@@ -339,22 +347,22 @@ export function Scene({
                     textReveal={textRevealProp}
                     marqueeProgress={motionFrame.marqueeProgress}
                     ambientRadialScale={ambientBg.radialScale}
+                    extraBlurPx={motionFrame.blurPx}
                   />
                 );
-                const maybeBlurred = motionFrame.blurPx > 0.05
-                  ? <BlurredGroup item={activeItem} extraBlurPx={motionFrame.blurPx} cacheKey={motionFrame.blurPx.toFixed(2)}>{artNode}</BlurredGroup>
-                  : artNode;
-                if (!hasGlass) return maybeBlurred;
+                if (!hasGlass) return artNode;
                 // Con vidrio esmerilado, el fondo difuminado se pinta al 100 % y la opacidad regula solo el tinte encima.
                 return (
                   <>
                     <BackdropBlurArtwork item={activeItem} />
-                    {l.kind === "badge" ? maybeBlurred : (
-                      <Group opacity={l.opacity} {...layerBlendProps(l.blend)}>{maybeBlurred}</Group>
+                    {l.kind === "badge" ? artNode : (
+                      <Group opacity={l.opacity} {...layerBlendProps(l.blend)}>{artNode}</Group>
                     )}
                   </>
                 );
               };
+              const connectorBlurKey = motionFrame.strokeRevealProgress < 1 ? motionFrame.strokeRevealProgress.toFixed(3) : undefined;
+              const textMaskMotionKey = isTextClip ? buildTextMaskMotionKey(motionFrame, groupTransform, motionTimeMs) : undefined;
               return <Group
                 key={l.id}
                 id={l.id}
@@ -401,13 +409,18 @@ export function Scene({
                   connectors.reset();
                 }}
               >
-                {connector ? <ConnectorArtwork item={l} points={connectors.localPoints(l)} strokeReveal={motionFrame.strokeRevealProgress} /> : <>
+                {connector ? (
+                  <BlurredGroup item={l} extraBlurPx={motionFrame.blurPx} cacheKey={connectorBlurKey}>
+                    <ConnectorArtwork item={l} points={connectors.localPoints(l)} strokeReveal={motionFrame.strokeRevealProgress} />
+                  </BlurredGroup>
+                ) : <>
                   <Rect width={l.width} height={l.height} fill="transparent" />
                   {isTextClip && clipFrame ? (
                     <TextMaskedGroup
                       item={activeItem}
                       frame={clipFrame}
                       fontsReady={fontsReady}
+                      motionKey={textMaskMotionKey}
                       renderChildren={renderArtwork}
                     />
                   ) : renderArtwork()}

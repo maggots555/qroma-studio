@@ -250,6 +250,7 @@ export function SeriesPreviewPlayer({
   }, [audioPreset, timeline.totalDurationMs]);
 
   // Sincroniza reproducción, pausa y saltos de cabezal del audio con el reloj de la serie.
+  // Pausa el audio mientras se carga de forma asíncrona la siguiente lámina para evitar brincos al re-sincronizar.
   useEffect(() => {
     const el = audioElRef.current;
     if (!el) return;
@@ -257,12 +258,12 @@ export function SeriesPreviewPlayer({
     if (Math.abs(el.currentTime - targetSec) > 0.25) {
       el.currentTime = targetSec;
     }
-    if (isPlaying) {
+    if (isPlaying && !loadingSlide) {
       if (el.paused) void el.play().catch(() => {});
     } else if (!el.paused) {
       el.pause();
     }
-  }, [isPlaying, playback.timeMs, audioPreset, timeline.totalDurationMs]);
+  }, [isPlaying, loadingSlide, playback.timeMs, audioPreset, timeline.totalDurationMs]);
 
   return (
     <div className="series-preview-player" role="region" aria-label="Reproductor continuo de la serie">

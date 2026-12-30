@@ -42,7 +42,14 @@ export function planDuplicateSlideSeries(
       ? Math.max(nextSeriesOrder(doc.series.id, existing), Math.min(seriesOrderLimits.max, doc.series.order + 1))
       : Math.min(seriesOrderLimits.max, doc.series.order + 1);
     return {
-      copySeries: { id: doc.series.id, name: doc.series.name, order },
+      copySeries: {
+        id: doc.series.id,
+        name: doc.series.name,
+        order,
+        // Conserva la transición y el avance automático configurados en la lámina origen.
+        ...(doc.series.transition ? { transition: doc.series.transition } : {}),
+        ...(doc.series.autoAdvanceSeconds !== undefined ? { autoAdvanceSeconds: doc.series.autoAdvanceSeconds } : {}),
+      },
     };
   }
   if (doc.revision > 0) {

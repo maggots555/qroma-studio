@@ -62,19 +62,19 @@ export function TextMarqueeArtwork({
     }
   }, [unit, width, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing, scrolling]);
 
+  const scrollX = scrolling && layout.unitWidth > 0 ? -(marqueeProgress * layout.unitWidth) : 0;
   const hollow = isTextHollow(item);
   const gradientActive = !hollow && hasTextGradient(item);
+  // Compensa `scrollX` para mantener el degradado anclado a la ventana visible `[0, width]` mientras la cinta corre.
   const fillProps = hollow
     ? { fillEnabled: false }
     : gradientActive
-      ? textFillProps(item, { x: 0, y: 0, width, height })
+      ? textFillProps(item, { x: -scrollX, y: 0, width, height })
       : { fill: ink };
 
   const effects = textEffects(item.design, fontSize, ink);
   const extrusion = textExtrusionPlan(item.design, fontSize);
   const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
-
-  const scrollX = scrolling && layout.unitWidth > 0 ? -(marqueeProgress * layout.unitWidth) : 0;
 
   return (
     <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height}>

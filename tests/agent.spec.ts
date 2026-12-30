@@ -10179,11 +10179,35 @@ test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin
       },
     });
     expect(res.isError, JSON.stringify(res.content)).not.toBe(true);
-    const composed = toolData(res) as { mp4?: string };
+    const composed = toolData(res) as { mp4?: string; qroma?: string };
     expect(typeof composed.mp4).toBe("string");
+    expect(typeof composed.qroma).toBe("string");
     const mp4Bytes = await readFile(composed.mp4!);
     expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
     expect(mp4Bytes.includes(Buffer.from("mp4a"))).toBe(true);
+
+    // `qroma_presentar` también debe propagar `audioPreset` y sus ajustes sin perderlos en `exportDeckFromQromaFiles`.
+    const presented = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        archivos: [composed.qroma!],
+        formato: "mp4",
+        titulo: "Audio offline presentar",
+        salida: outDir,
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        audioPreset: "calma",
+        volumenAudio: 0.8,
+        entradaAudio: 0.2,
+        desvanecidoAudio: 0.5,
+      },
+    });
+    expect(presented.isError, JSON.stringify(presented.content)).not.toBe(true);
+    const presentedData = toolData(presented) as { mp4?: string };
+    expect(typeof presentedData.mp4).toBe("string");
+    const presentedBytes = await readFile(presentedData.mp4!);
+    expect(presentedBytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(presentedBytes.includes(Buffer.from("mp4a"))).toBe(true);
 
     const conflict = await client.callTool({
       name: "qroma_componer",
@@ -10197,6 +10221,66 @@ test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin
       },
     });
     expect(conflict.isError).toBe(true);
+
+    const invalidPresetFormat = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        archivos: [composed.qroma!],
+        formato: "pdf",
+        salida: outDir,
+        audioPreset: "editorial",
+      },
+    });
+    expect(invalidPresetFormat.isError).toBe(true);
+
+    // Regresiones de auditoría Fases 1–8 por MCP:
+    // 1. Esquema compacto incluye los 16 `motion.entrance`, `doc.motion` en raíz y `choreograph.ranges.speed`.
+    const catRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(catRes.isError, JSON.stringify(catRes.content)).not.toBe(true);
+    const catData = toolData(catRes) as {
+      schema?: {
+        motion?: { fields?: string[] };
+        operations?: Record<string, { ranges?: Record<string, string> }>;
+        layerSet?: { values?: Record<string, unknown[]> };
+      };
+    };
+    expect(catData.schema?.layerSet?.values?.["motion.entrance"]?.length).toBe(16);
+    expect(catData.schema?.motion?.fields).toContain("ambientBackground");
+    expect(catData.schema?.operations?.choreograph?.ranges?.speed).toBeTruthy();
+
+    // 2. Serie compartiendo una misma base `.qroma` en `qroma_medir` NO debe fugar capas ni `motion` entre láminas.
+    const seriesRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        serie: {
+          name: "Base compartida sin fugas",
+          base: { type: "qroma", path: composed.qroma! },
+          slides: [
+            {
+              name: "Lámina 1",
+              changes: [
+                { op: "add", kind: "text", name: "SoloUno", set: { x: 20, y: 20, width: 200, height: 40, text: "Uno", ink: "#ffffff", fontSize: 20 } },
+                { op: "coreografía", preset: "dinamico" },
+              ],
+            },
+            {
+              name: "Lámina 2",
+              changes: [
+                { op: "edit", layer: "T", set: { design: { textCurve: 20 }, motion: { step: 2 } } },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(seriesRes.isError, JSON.stringify(seriesRes.content)).not.toBe(true);
+    const seriesData = toolData(seriesRes) as { slides?: Array<{ layers?: Array<{ name?: string }> }> };
+    expect(seriesData.slides?.[0]?.layers?.length).toBe(3);
+    expect(seriesData.slides?.[1]?.layers?.length).toBe(2);
+    expect(seriesData.slides?.[1]?.layers?.some((layer) => layer.name === "SoloUno")).toBe(false);
   } finally {
     await client.close();
     await rm(outDir, { recursive: true, force: true });

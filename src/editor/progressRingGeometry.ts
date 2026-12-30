@@ -157,9 +157,10 @@ export function progressRingGeometry(
   const formatPct = (val: number) => (decimals !== undefined
     ? `${val.toFixed(decimals)}${percentUnit}`
     : `${Number.isInteger(val) ? val : Number(val.toFixed(1))}${percentUnit}`);
-  // Mide el tamaño de fuente contra el porcentaje final para evitar saltos tipográficos durante el conteo `dataReveal`.
+  // Mide el tamaño de fuente contra el porcentaje final y en reposo (`reveal >= 1`) conserva todos los decimales exactos.
   const finalCenterText = item.design?.chartCenterText?.trim() || formatPct(targetProgress);
-  const centerText = item.design?.chartCenterText?.trim() || formatPct(Math.round(progress * 10) / 10);
+  const displayProgress = safeReveal >= 1 ? targetProgress : Math.round(progress * 10) / 10;
+  const centerText = item.design?.chartCenterText?.trim() || formatPct(displayProgress);
   const centerSubtext = item.design?.chartCenterSubtext?.trim() ?? "";
   const customFontSize = item.design?.chartFontSize;
   const rawCenterSize = customFontSize !== undefined

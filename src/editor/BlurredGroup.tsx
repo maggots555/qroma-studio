@@ -19,15 +19,18 @@ export function BlurredGroup({
   renderChildren,
   cacheKey,
   extraBlurPx = 0,
+  fontsReady = true,
 }: {
   item: LayerData;
   children?: React.ReactNode;
   /** Variante con callback `onReady` para re-cachear cuando una foto asíncrona termina de decodificarse. */
   renderChildren?: (onReady: () => void) => React.ReactNode;
-  /** Clave extra (p. ej. progreso de `dataReveal`/`strokeReveal`) para refrescar el caché durante animación. */
+  /** Clave extra (p. ej. progreso de `dataReveal`/`strokeReveal`/`textReveal`) para refrescar el caché durante animación. */
   cacheKey?: string;
   /** Desenfoque temporal adicional en píxeles aportado por `blurIn` / `blurOut` durante animación. */
   extraBlurPx?: number;
+  /** Indica si las fuentes del documento terminaron de cargar (evita congelar texto en el caché). */
+  fontsReady?: boolean;
 }) {
   const staticBlur = photoUsesFramedBlur(item) ? 0 : shapeBlurRadius(item);
   const blur = Math.min(24, staticBlur + (extraBlurPx > 0.05 ? extraBlurPx : 0));
@@ -37,7 +40,7 @@ export function BlurredGroup({
   const handleReady = useCallback(() => {
     if (blur > 0) setReadyTick((tick) => tick + 1);
   }, [blur]);
-  // Clave estable de todas las propiedades visuales que alteran el contenido cacheado de la capa.
+  // Clave estable de todas las propiedades visuales (incluyendo texto, estilo por palabra y fuentes) que alteran el caché.
   const visualKey = blur > 0
     ? [
       item.style,
@@ -45,6 +48,12 @@ export function BlurredGroup({
       item.height,
       item.color,
       item.ink,
+      item.text,
+      item.font,
+      item.fontSize,
+      item.bold,
+      item.italic ?? false,
+      item.align,
       item.assetId ?? "",
       item.maskId ?? "",
       item.fit,
@@ -54,7 +63,9 @@ export function BlurredGroup({
       item.enhanced,
       item.reflection,
       item.shapeShadow ?? 0,
+      JSON.stringify(item.wordStyles ?? null),
       JSON.stringify(item.design ?? null),
+      fontsReady,
       readyTick,
       cacheKey ?? "",
     ].join("|")
@@ -70,9 +81,18 @@ export function BlurredGroup({
       return;
     }
     const { offset, pixelRatio } = shapeBlurCacheConfig(item.width, item.height, blur);
-    // Reserva margen extra si además hay sombra corta para que tampoco se corte al cachear el grupo.
-    const shadowPad = (item.shapeShadow ?? 0) > 0 ? Math.ceil(Math.min(item.width, item.height) * 0.12) + 24 : 0;
-    const totalOffset = Math.max(offset, shadowPad);
+    // Reserva margen extra para sombras, contornos, extrusión, resaltados y puntas de conector al acercarse a blur ~0.
+    const shortSide = Math.min(item.width, item.height);
+    const shadowPad = (item.shapeShadow ?? 0) > 0 ? Math.ceil(shortSide * 0.12) + 24 : 0;
+    const extrudePad = typeof item.design?.textExtrude === "number"
+      ? item.design.textExtrude
+      : item.design?.textExtrude
+        ? 12
+        : 0;
+    const textOrEffectPad = item.kind === "text" || item.kind === "badge" || item.style === "connector"
+      ? Math.max(24, Math.ceil(extrudePad + (item.design?.textOutlineWidth ?? 0) + 18))
+      : 0;
+    const totalOffset = Math.max(offset, shadowPad, textOrEffectPad);
     node.filters([`blur(${blur}px)`]);
     node.cache({
       x: 0,
@@ -87,7 +107,7 @@ export function BlurredGroup({
       node.clearCache();
       node.filters([]);
     };
-  }, [blur, visualKey, item.width, item.height, item.shapeShadow]);
+  }, [blur, visualKey, item.width, item.height, item.shapeShadow, item.kind, item.style, item.design?.textExtrude, item.design?.textOutlineWidth]);
 
   const content = renderChildren ? renderChildren(handleReady) : children;
   if (!(blur > 0)) return <>{content}</>;

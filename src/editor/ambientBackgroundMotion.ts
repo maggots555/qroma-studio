@@ -36,12 +36,26 @@ export const ambientBackgroundTiming = {
 export type AmbientBackgroundLayerLike = {
   kind: string;
   style: string;
+  width?: number;
+  height?: number;
   visible?: boolean;
   design?: {
     angle?: number;
     balance?: number;
   };
 };
+
+/**
+ * Devuelve el ángulo base real del degradado cuando `design.angle` está omitido,
+ * coincidiendo exactamente con `gradientAngleOf` en `designs.ts` para evitar saltos en `t = 0`.
+ */
+function defaultAmbientAngle(layer: Pick<AmbientBackgroundLayerLike, "style" | "width" | "height">): number {
+  if (layer.style === "backgroundAurora") return 45;
+  if (layer.style === "spectrum" && layer.width && layer.height) {
+    return 360 - (Math.atan2(layer.height, layer.width) * 180) / Math.PI;
+  }
+  return 315;
+}
 
 /** Indica si un estilo de capa `background` admite movimiento ambiental. */
 export function supportsAmbientBackgroundStyle(style: string): boolean {
@@ -115,10 +129,9 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
   }
 
   if (mode === "flow") {
-    // Rotación angular continua 0°→360° ideal para videos largos y degradados/auroras fluidas.
+    // Rotación angular continua 0°→360° partiendo del ángulo real del degradado (evita brincos en t = 0).
     const cycleMs = ambientBackgroundTiming.flowCycleMs / speed;
-    const defaultAngle = layer.style === "backgroundAurora" ? 45 : 135;
-    const baseAngle = layer.design?.angle ?? defaultAngle;
+    const baseAngle = layer.design?.angle ?? defaultAmbientAngle(layer);
     const nextAngle = Math.round(((baseAngle + (t / cycleMs) * 360) % 360) * 100) / 100;
     const radialScale = 1 + Math.sin((t / cycleMs) * Math.PI * 2) * (ambientBackgroundTiming.radialPulseFactor * 0.65);
     return {
@@ -133,8 +146,7 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
   // Modo `drift`: órbita angular suave y continua + levísima variación de radio en halos radiales.
   const cycleMs = ambientBackgroundTiming.driftCycleMs / speed;
   const wave = Math.sin((t / cycleMs) * Math.PI * 2);
-  const defaultAngle = layer.style === "backgroundAurora" ? 45 : 135;
-  const baseAngle = layer.design?.angle ?? defaultAngle;
+  const baseAngle = layer.design?.angle ?? defaultAmbientAngle(layer);
   const nextAngle = Math.round((baseAngle + wave * ambientBackgroundTiming.driftAngleDeg) * 100) / 100;
   const radialScale = 1 + Math.sin((t / cycleMs) * Math.PI * 2 + Math.PI / 4) * (ambientBackgroundTiming.radialPulseFactor * 0.7);
   return {

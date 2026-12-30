@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import {
   ambientAudioPresets,
@@ -13,7 +14,14 @@ import { blank, documentSchema, layer } from "../../src/editor/model";
 import { adaptMotionForLayer, copyLayerMotion, readCopiedLayerMotion } from "../../src/editor/motionClipboard";
 import { motionKpiPreset, motionLaunchPreset } from "../../src/editor/motionPresets";
 import { buildMotionTimelineTracks, stepFromTimelineDrag } from "../../src/editor/motionTimelinePlan";
-import { resolveMotionAudioInput } from "../../scripts/qroma-local-audio.mjs";
+import {
+  buildMotionAudioSource,
+  hasMotionAudioOptions,
+  motionAudioOptionKeys,
+  pickMotionAudioOptions,
+  resolveMotionAudioInput,
+  splitMotionAudioOptions,
+} from "../../scripts/qroma-local-audio.mjs";
 
 test("Fase 8 Lote 1: buildMotionTimelineTracks ordena por step, omite fondo/ocultas y calcula entrada y salida", () => {
   const base = blank("Timeline F8", 1080, 1350);
@@ -88,6 +96,67 @@ test("Fase 8 Lote 2: ambientAudioSynth genera PCM estéreo 48 kHz determinista y
     () => resolveMotionAudioInput({ audioPath: "/tmp/a.wav", audioPreset: "calma", format: "mp4" }),
     /no ambos a la vez/i,
   );
+
+  // Contrato centralizado de opciones de audio: todas las claves viajan juntas sin perder `audioPreset`.
+  const sampleOptions = {
+    format: "mp4",
+    title: "Demo",
+    audioPreset: "calma",
+    audioVolume: 0.8,
+    audioFadeIn: 0.4,
+    audioFadeOut: 1.2,
+    audioLoop: false,
+  };
+  assert.ok(motionAudioOptionKeys.includes("audioPreset"));
+  assert.equal(hasMotionAudioOptions({}), false);
+  assert.equal(hasMotionAudioOptions({ audioPreset: "calma" }), true);
+  assert.deepEqual(pickMotionAudioOptions(sampleOptions), {
+    audioPreset: "calma",
+    audioVolume: 0.8,
+    audioFadeIn: 0.4,
+    audioFadeOut: 1.2,
+    audioLoop: false,
+  });
+  const split = splitMotionAudioOptions(sampleOptions);
+  assert.deepEqual(split.rest, { format: "mp4", title: "Demo" });
+  assert.deepEqual(split.audioOptions, {
+    audioPreset: "calma",
+    audioVolume: 0.8,
+    audioFadeIn: 0.4,
+    audioFadeOut: 1.2,
+    audioLoop: false,
+  });
+  assert.deepEqual(buildMotionAudioSource(undefined, resolved), { preset: "tecnologia", volume: 0.7 });
+  assert.deepEqual(
+    buildMotionAudioSource("https://qroma.local/audio", { options: { volume: 0.5, loop: true } }),
+    { url: "https://qroma.local/audio", volume: 0.5, loop: true },
+  );
+  assert.equal(buildMotionAudioSource(undefined, undefined), undefined);
+
+  // `exportDeckFromQromaFiles` en Node puro (sin loader de pruebas) propaga `audioPreset` en bloque y valida temprano.
+  const deckProbe = execFileSync(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "-e",
+      `
+        const { exportDeckFromQromaFiles } = await import("./scripts/qroma-deck.mjs");
+        let pdfErr = "";
+        try {
+          await exportDeckFromQromaFiles({ files: ["/tmp/no.qroma"], format: "pdf", audioPreset: "editorial" });
+        } catch (e) { pdfErr = e.message; }
+        let conflictErr = "";
+        try {
+          await exportDeckFromQromaFiles({ files: ["/tmp/no.qroma"], format: "mp4", audioPath: "/tmp/a.wav", audioPreset: "calma" });
+        } catch (e) { conflictErr = e.message; }
+        console.log(JSON.stringify({ pdfErr, conflictErr }));
+      `,
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const { pdfErr, conflictErr } = JSON.parse(deckProbe.trim()) as { pdfErr: string; conflictErr: string };
+  assert.match(pdfErr, /audioPreset.*mp4 o webm/i);
+  assert.match(conflictErr, /no ambos a la vez/i);
 });
 
 test("Fase 8 Lote 3: motionExportQuickPresets y respaldo automático MP4 -> WebM -> GIF", () => {
@@ -97,7 +166,7 @@ test("Fase 8 Lote 3: motionExportQuickPresets y respaldo automático MP4 -> WebM
 
   assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: true, webmSupported: true }), { format: "mp4", fps: 30, maxDimension: 1080 });
   assert.deepEqual(resolveQuickExportPreset(whatsapp, { mp4Supported: false, webmSupported: true }), { format: "webm", fps: 24, maxDimension: 720 });
-  assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: false, webmSupported: false }), { format: "gif", fps: 20, maxDimension: 640 });
+  assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: false, webmSupported: false }), { format: "gif", fps: 15, maxDimension: 640 });
   assert.deepEqual(resolveQuickExportPreset(gif, { mp4Supported: true, webmSupported: true }), { format: "gif", fps: 15, maxDimension: 480 });
 });
 

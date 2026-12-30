@@ -115,16 +115,22 @@ export function synthesizeAmbientAudioPcm(
   const rawRight = new Float32Array(totalFrames);
 
   const twoPi = Math.PI * 2;
+  const chordFadeSec = 0.035;
   for (let i = 0; i < totalFrames; i += 1) {
     const t = i / motionAudioSampleRate;
+    const chordLocalSec = t % profile.chordSeconds;
     const chord = profile.chords[Math.floor(t / profile.chordSeconds) % profile.chords.length]!;
-    const pulse = 0.65 + 0.35 * Math.sin(twoPi * profile.padPulseHz * t);
+    // Envolvente suave de 35 ms en los bordes de cada acorde para evitar clics audibles al cambiar de armonía.
+    const chordIn = Math.min(1, chordLocalSec / chordFadeSec);
+    const chordOut = Math.min(1, Math.max(0, profile.chordSeconds - chordLocalSec) / chordFadeSec);
+    const chordEnv = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(chordIn, chordOut));
+    const pulse = (0.65 + 0.35 * Math.sin(twoPi * profile.padPulseHz * t)) * chordEnv;
     let padL = 0;
     let padR = 0;
     for (let k = 0; k < chord.length; k += 1) {
       const freq = chord[k]!;
       const amp = k === 0 ? 0.22 : 0.11;
-      const sample = Math.sin(twoPi * freq * t) * amp;
+      const sample = Math.sin(twoPi * freq * chordLocalSec) * amp;
       const panL = k % 2 === 0 ? 0.62 : 0.38;
       padL += sample * panL;
       padR += sample * (1 - panL);
@@ -133,8 +139,11 @@ export function synthesizeAmbientAudioPcm(
     let arp = 0;
     if (profile.arpRateHz > 0 && profile.arpGain > 0) {
       const stepPhase = (t * profile.arpRateHz) % 1;
+      const noteLocalSec = stepPhase / profile.arpRateHz;
       const noteFreq = chord[Math.floor(t * profile.arpRateHz) % chord.length]! * 2;
-      arp = Math.sin(twoPi * noteFreq * t) * Math.exp(-stepPhase * profile.arpDecay) * profile.arpGain;
+      // Ataque suave de 4 ms y fase reiniciada en 0 por nota para eliminar chasquidos en el arpegio.
+      const attack = Math.min(1, noteLocalSec / 0.004);
+      arp = Math.sin(twoPi * noteFreq * noteLocalSec) * attack * Math.exp(-stepPhase * profile.arpDecay) * profile.arpGain;
     }
 
     let kick = 0;

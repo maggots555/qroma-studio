@@ -49,28 +49,101 @@ function validateAudioRange(value, min, max, label) {
   return value;
 }
 
-/**
- * Valida las opciones de audio para CLI/MCP y lee desde disco los bytes acotados del archivo local
- * cuando se indicó `audioPath`. Rechaza combinaciones inválidas (como audio junto a GIF/PDF/PPTX).
- */
 /** Ambientes musicales integrados 100 % offline admitidos en CLI y MCP (espejo de `ambientAudioPresets`). */
 export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"];
 
-export async function resolveMotionAudioInput({
-  audioPath,
-  audioPreset,
-  audioVolume,
-  audioStart,
-  audioFadeIn,
-  audioFadeOut,
-  audioLoop,
-  format,
-} = {}) {
-  const hasAudioAdjustments = audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined;
-  if (!audioPath && !audioPreset && !hasAudioAdjustments) return undefined;
+/**
+ * Claves canónicas de las opciones de audio que viajan entre MCP, CLI, `qroma-deck`,
+ * `qroma-motion-series` y `qroma-render`. Mantener una lista única evita olvidar campos al reenviar.
+ */
+export const motionAudioOptionKeys = [
+  "audioPath",
+  "audioPreset",
+  "audioVolume",
+  "audioStart",
+  "audioFadeIn",
+  "audioFadeOut",
+  "audioLoop",
+];
+
+const motionAudioOptionKeySet = new Set(motionAudioOptionKeys);
+
+/** Mensaje compartido cuando se pasan opciones de audio con un formato que no admite pista sonora. */
+export const motionAudioFormatError =
+  "Usa audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.";
+
+/**
+ * Extrae las opciones canónicas de audio presentes en `source` en un nuevo objeto.
+ * Permite reenviar todas las opciones en bloque sin listarlas una por una en cada llamada.
+ * @param {Record<string, unknown>} [source] Objeto de opciones recibido por una función interna.
+ */
+export function pickMotionAudioOptions(source = {}) {
+  const picked = {};
+  for (const key of motionAudioOptionKeys) {
+    if (source[key] !== undefined) picked[key] = source[key];
+  }
+  return picked;
+}
+
+/**
+ * Separa las opciones canónicas de audio del resto de campos de configuración.
+ * Devuelve `{ audioOptions, rest }` para que las funciones de serie no filtren campos de audio
+ * hacia el renderizador estático ni pierdan opciones al delegar en el exportador de video.
+ * @param {Record<string, unknown>} [source] Objeto de opciones completo.
+ */
+export function splitMotionAudioOptions(source = {}) {
+  const audioOptions = {};
+  const rest = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (motionAudioOptionKeySet.has(key)) {
+      if (value !== undefined) audioOptions[key] = value;
+    } else {
+      rest[key] = value;
+    }
+  }
+  return { audioOptions, rest };
+}
+
+/**
+ * Indica si `source` incluye al menos una opción de audio definida (archivo, preset o ajuste).
+ * @param {Record<string, unknown>} [source] Objeto con claves canónicas de audio.
+ */
+export function hasMotionAudioOptions(source = {}) {
+  return motionAudioOptionKeys.some((key) => source[key] !== undefined);
+}
+
+/**
+ * Arma el objeto `audioSource` que recibe Chromium para mezclar audio en MP4/WebM.
+ * Soporta tanto archivos locales servidos por URL interna (`audioUrl`) como presets offline.
+ * @param {string | undefined} audioUrl URL interna servida por Playwright para un archivo de audio local.
+ * @param {{ options?: Record<string, unknown> } | undefined} resolvedAudio Resultado de `resolveMotionAudioInput`.
+ */
+export function buildMotionAudioSource(audioUrl, resolvedAudio) {
+  if (audioUrl) return { url: audioUrl, ...resolvedAudio?.options };
+  if (resolvedAudio?.options?.preset) return { ...resolvedAudio.options };
+  return undefined;
+}
+
+/**
+ * Valida las opciones de audio para CLI/MCP y lee desde disco los bytes acotados del archivo local
+ * cuando se indicó `audioPath`. Rechaza combinaciones inválidas (como audio junto a GIF/PDF/PPTX).
+ * @param {Record<string, unknown> & { format?: string }} [input] Opciones canónicas de audio y formato de salida.
+ */
+export async function resolveMotionAudioInput(input = {}) {
+  const {
+    audioPath,
+    audioPreset,
+    audioVolume,
+    audioStart,
+    audioFadeIn,
+    audioFadeOut,
+    audioLoop,
+    format,
+  } = input;
+  if (!hasMotionAudioOptions(input)) return undefined;
 
   if (format !== "mp4" && format !== "webm") {
-    throw Error("Usa audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.");
+    throw Error(motionAudioFormatError);
   }
   if (audioPath && audioPreset) {
     throw Error("Elige o un archivo local en audio o un ambiente integrado en audioPreset, no ambos a la vez.");

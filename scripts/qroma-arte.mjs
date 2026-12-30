@@ -4,13 +4,30 @@ import { join } from "node:path";
 import { stat } from "node:fs/promises";
 import { composeSeriesWithDeck, exportDeckFromQromaFiles } from "./qroma-deck.mjs";
 import { inspectLocalImages } from "./qroma-image-inspect.mjs";
+import { hasMotionAudioOptions } from "./qroma-local-audio.mjs";
 import { parseCliImageEntries, readLocalImages } from "./qroma-local-images.mjs";
 import { readRecipeFile } from "./qroma-recipe-file.mjs";
 import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--audio <archivo>] [--volumen-audio 0-1] [--inicio-audio <seg>] [--desvanecido-audio 0-10] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--audio <archivo>] [--volumen-audio 0-1] [--inicio-audio <seg>] [--desvanecido-audio 0-10] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-15] [--velocidad 0.5-2] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--orden auto|serie|archivo|explicito]";
+
+/**
+ * Traduce las banderas de audio del CLI a las claves canónicas compartidas con el MCP y el motor.
+ * @param {Record<string, unknown>} options Banderas parseadas por `readArgs`.
+ */
+function cliAudioOptions(options) {
+  return {
+    audioPath: options.audio,
+    audioPreset: options.audioPreset,
+    audioVolume: options.volumenAudio,
+    audioStart: options.inicioAudio,
+    audioFadeIn: options.entradaAudio,
+    audioFadeOut: options.desvanecidoAudio,
+    audioLoop: options.bucleAudio,
+  };
+}
 
 /** Convierte una lista separada por comas de números de lámina desde 1 (`"2,4"`) en un arreglo de enteros. */
 function parseSlideNumbers(raw) {
@@ -130,7 +147,8 @@ function readArgs(args) {
         if (!/^\d+$/.test(value.trim())) throw Error(`Valor inválido en --calidad: ${value}`);
         options.calidad = Number(value.trim());
       } else if (arg === "--imagen-pptx") options.imagenPptx = value.trim().toLowerCase();
-      else if (arg === "--transicion") options.transicion = value.trim().toLowerCase();
+      // Conserva el casing original de transiciones camelCase (`slideUp`, `zoomOut`, `fadeBlack`); `resolvePptxTransition` normaliza.
+      else if (arg === "--transicion") options.transicion = value.trim();
       else if (arg === "--orden") options.orden = value.trim().toLowerCase();
       else if (arg === "--imagen") options.imagenes.push(value);
       else options.recurso = value;
@@ -170,9 +188,11 @@ async function main(argv) {
   if (options.formatoImagen && command !== "componer") throw Error(help);
   if (options.animacion && command !== "componer") throw Error(help);
   if ((options.fps !== undefined || options.ladoMaximo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
-  if ((options.audio || options.audioPreset !== undefined || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
+  const audioOptions = cliAudioOptions(options);
+  if (hasMotionAudioOptions(audioOptions) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.titulo || options.salida || options.orden || options.avanceAutomatico !== undefined) && command !== "presentar") throw Error(help);
+  if (options.velocidad !== undefined && command !== "presentar" && command !== "componer") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
   if (options.compacto && command !== "medir" && command !== "catalogo") throw Error(help);
   // Medir y componer leen la misma receta. El directorio de salida solo aplica a la exportación.
@@ -230,9 +250,8 @@ async function main(argv) {
     if (options.velocidad !== undefined) {
       throw Error("Usa --velocidad solo con presentar --formato mp4|webm|gif (en recetas fija motion.speed).");
     }
-    const hasAudioArgs = options.audio || options.audioPreset !== undefined || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined;
-    if (hasAudioArgs && options.animacion !== "mp4" && options.animacion !== "webm") {
-      throw Error("Usa --audio, --volumen-audio, --inicio-audio y --desvanecido-audio solo junto con --animacion mp4 o webm.");
+    if (hasMotionAudioOptions(audioOptions) && options.animacion !== "mp4" && options.animacion !== "webm") {
+      throw Error("Usa --audio, --audio-preset, --volumen-audio, --inicio-audio, --entrada-audio, --desvanecido-audio y --sin-bucle-audio solo junto con --animacion mp4 o webm.");
     }
     const imageUsesQuality = options.formatoImagen === "jpeg" || options.formatoImagen === "webp";
     if (options.calidad !== undefined && !options.formato && !imageUsesQuality) {
@@ -253,13 +272,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
-          audioPath: options.audio,
-          audioPreset: options.audioPreset,
-          audioVolume: options.volumenAudio,
-          audioStart: options.inicioAudio,
-          audioFadeIn: options.entradaAudio,
-      audioFadeOut: options.desvanecidoAudio,
-      audioLoop: options.bucleAudio,
+          ...audioOptions,
         })
       : await writeComposition(recipe, {
           output: positional[1],
@@ -270,13 +283,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
-          audioPath: options.audio,
-          audioPreset: options.audioPreset,
-          audioVolume: options.volumenAudio,
-          audioStart: options.inicioAudio,
-          audioFadeIn: options.entradaAudio,
-      audioFadeOut: options.desvanecidoAudio,
-      audioLoop: options.bucleAudio,
+          ...audioOptions,
         });
     console.log(JSON.stringify(composed, null, 2));
   } else if (command === "presentar" && positional.length >= 1 && !options.vista && !options.recurso) {
@@ -292,13 +299,7 @@ async function main(argv) {
       maxDimension: options.ladoMaximo,
       autoAdvanceSeconds: options.avanceAutomatico,
       speedMultiplier: options.velocidad,
-      audioPath: options.audio,
-      audioPreset: options.audioPreset,
-      audioVolume: options.volumenAudio,
-      audioStart: options.inicioAudio,
-      audioFadeIn: options.entradaAudio,
-      audioFadeOut: options.desvanecidoAudio,
-      audioLoop: options.bucleAudio,
+      ...audioOptions,
       order: options.orden ?? "auto",
     };
     let result;

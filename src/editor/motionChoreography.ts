@@ -6,6 +6,7 @@ import {
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsMarqueeMotion,
   acceptsTextReveal,
   motionEntrances,
   motionExits,
@@ -333,8 +334,9 @@ export type SelectionMotionAction =
   | { kind: "clear" };
 
 /**
- * Calcula los parches de `layer.motion` para una selección múltiple respetando cada restricción
- * del contrato v1 (p. ej. solo aplica `drawStroke` en conectores/líneas compatibles).
+ * Calcula los parches de `layer.motion` para una selección múltiple respetando todas las restricciones
+ * del contrato v1 (`drawStroke`, `marquee`, `textReveal`, `camera`, `dataReveal` y `countUp`) para
+ * no guardar nunca metadatos inválidos al editar capas heterogéneas en lote.
  */
 export function buildSelectionMotionPatches(
   selectedLayers: readonly LayerData[],
@@ -359,17 +361,26 @@ export function buildSelectionMotionPatches(
     });
   }
 
-  return eligible.map((layer) => {
+  const updates: LayerMotionUpdate[] = [];
+  for (const layer of eligible) {
     const safePatch: Partial<LayerMotion> = { ...action.patch };
     // Si alguna capa de la selección no admite drawStroke, cae limpiamente a fade.
     if (safePatch.entrance === "drawStroke" && !acceptsDrawStroke(layer)) {
       safePatch.entrance = "fade";
     }
-    return {
+    // Filtra efectos restringidos por tipo/estilo para no corromper el documento v1 en selecciones mixtas.
+    if (safePatch.idle === "marquee" && !acceptsMarqueeMotion(layer)) delete safePatch.idle;
+    if (safePatch.textReveal && safePatch.textReveal !== "none" && !acceptsTextReveal(layer)) delete safePatch.textReveal;
+    if (safePatch.camera && safePatch.camera !== "none" && !acceptsCamera(layer)) delete safePatch.camera;
+    if (safePatch.dataReveal && !acceptsDataReveal(layer)) delete safePatch.dataReveal;
+    if (safePatch.countUp && !acceptsCountUp(layer)) delete safePatch.countUp;
+    if (Object.keys(safePatch).length === 0) continue;
+    updates.push({
       id: layer.id,
       patch: { motion: patchLayerMotion(layer.motion, safePatch) },
-    };
-  });
+    });
+  }
+  return updates;
 }
 
 /** Esquema Zod de la operación de receta `{ op: "choreograph", preset, withExit?, layers?, speed? }`. */

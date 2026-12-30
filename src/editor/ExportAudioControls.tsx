@@ -20,11 +20,14 @@ export function ExportAudioControls({
   value,
   disabled,
   onChange,
+  onSupportChange,
 }: {
   format: "mp4" | "webm";
   value: MotionAudioInput | null;
   disabled: boolean;
   onChange: (next: MotionAudioInput | null) => void;
+  /** Informa al diálogo padre si el navegador puede codificar audio en `format` para evitar fallos al exportar. */
+  onSupportChange?: (supported: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -52,12 +55,14 @@ export function ExportAudioControls({
     let active = true;
     setSupport("checking");
     void probeAudioEncodingInfo(format).then((detected) => {
-      if (active) setSupport(detected);
+      if (!active) return;
+      setSupport(detected);
+      onSupportChange?.(detected !== null);
     });
     return () => {
       active = false;
     };
-  }, [format]);
+  }, [format, onSupportChange]);
 
   /** Valida el archivo elegido por la persona y lo carga como pista opcional de exportación. */
   function handlePickFile(file: File | undefined) {

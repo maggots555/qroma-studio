@@ -12,8 +12,8 @@ import { paletteColorLimits, paletteFontLimits } from "./model";
 type JsonRecord = Record<string, unknown>;
 type PrimitiveValue = string | number | boolean;
 
-// Tope de opciones que se incrustan en el esquema compacto; evita volcar listas grandes como `style` o `font`.
-const maxCompactEnumLength = 12;
+// Tope de opciones que se incrustan en el esquema compacto (incluye los 16 `motion.entrance`, excluye `style`/`font`).
+const maxCompactEnumLength = 18;
 const omittedEnumFields = new Set(["style", "font"]);
 // Umbral en caracteres para conservar notas breves completas (como "Es solo el dibujo. El texto va en otra capa.")
 // y reducir párrafos largos a su primera oración en modo compacto.
@@ -483,7 +483,7 @@ export function compactCatalogSchema(fullSchema: unknown) {
     // Evita repetir el arreglo de 9 pivotes en add, edit y operaciones de grupo cuando rotate ya publica `pivot`.
     if (opName !== "rotate") delete values.pivot;
     // Publica rangos numéricos únicamente en operaciones con límites cortos útiles (evita centinelas y repeticiones).
-    const usefulOpRanges = opName === "fit-container" || opName === "connect" || opName === "distribute";
+    const usefulOpRanges = opName === "fit-container" || opName === "connect" || opName === "distribute" || opName === "choreograph";
     const ranges = usefulOpRanges ? extractFieldRanges(props, defs, { skip: skipOpKey, skipTrivial: true }) : {};
     // Para operaciones con `set` distinto de `layerSet` (como `style-word`), publica sus propios campos permitidos.
     const customSet = opName !== "edit" && opName !== "add" && props.set
@@ -512,11 +512,14 @@ export function compactCatalogSchema(fullSchema: unknown) {
   }
 
   // 3. Campos disponibles en `set`, separando los objetos anidados `design`, `connector` y `motion` con sus enums/rangos.
-  const setProps = isRecord(setNode.properties) ? setNode.properties : {};
-  const designProps = isRecord(resolveRef(setProps.design, defs).properties) ? (resolveRef(setProps.design, defs).properties as JsonRecord) : {};
-  const connectorProps = isRecord(resolveRef(setProps.connector, defs).properties) ? (resolveRef(setProps.connector, defs).properties as JsonRecord) : {};
-  const motionObj = variantsOf(setProps.motion, defs).find((v) => isRecord(v.properties)) ?? resolveRef(setProps.motion, defs);
-  const motionProps = isRecord(motionObj.properties) ? motionObj.properties : {};
+  const propsOf = (node: unknown): JsonRecord => {
+    const obj = variantsOf(node, defs).find((v) => isRecord(v.properties)) ?? resolveRef(node, defs);
+    return isRecord(obj.properties) ? obj.properties : {};
+  };
+  const setProps = propsOf(setNode);
+  const [designProps, connectorProps, motionProps, rootMotionProps] = [
+    propsOf(setProps.design), propsOf(setProps.connector), propsOf(setProps.motion), propsOf(rootProps.motion),
+  ];
   const nestedSkip = new Set(["design", "connector", "motion"]);
   const layerSetValues = {
     ...extractFieldValues(setProps, defs, { skip: nestedSkip }),
@@ -530,23 +533,18 @@ export function compactCatalogSchema(fullSchema: unknown) {
     ...Object.fromEntries(Object.entries(extractFieldRanges(connectorProps, defs, { skipTrivial: true })).map(([k, v]) => [`connector.${k}`, v])),
     ...Object.fromEntries(Object.entries(extractFieldRanges(motionProps, defs, { skipTrivial: true })).map(([k, v]) => [`motion.${k}`, v])),
   });
-  const layerSetRanges: Record<string, string> = {};
-  const omittedRanges = new Set([
-    "fontSize", "arcStart", "chartHighlightIndex", "reflectionOpacity",
-    "reflectionHeight", "photoBrightness", "photoContrast", "photoSaturation",
-  ]);
-  for (const [k, v] of Object.entries(rawLayerRanges)) {
-    if (!omittedRanges.has(k)) layerSetRanges[k] = v;
-  }
-  if (rawLayerRanges.photoBrightness && rawLayerRanges.photoBrightness === rawLayerRanges.photoContrast
-    && rawLayerRanges.photoContrast === rawLayerRanges.photoSaturation) {
-    layerSetRanges.photoTone = rawLayerRanges.photoBrightness;
-  }
+  const omittedRanges = new Set(["fontSize", "arcStart", "chartHighlightIndex", "reflectionOpacity", "reflectionHeight", "photoBrightness", "photoContrast", "photoSaturation"]);
+  const layerSetRanges: Record<string, string> = Object.fromEntries(Object.entries(rawLayerRanges).filter(([k]) => !omittedRanges.has(k)));
+  if (rawLayerRanges.photoBrightness && rawLayerRanges.photoBrightness === rawLayerRanges.photoContrast && rawLayerRanges.photoContrast === rawLayerRanges.photoSaturation) layerSetRanges.photoTone = rawLayerRanges.photoBrightness;
+  const rootMotion = Object.keys(rootMotionProps).length
+    ? { fields: Object.keys(rootMotionProps), values: extractFieldValues(rootMotionProps, defs), ranges: extractFieldRanges(rootMotionProps, defs, { skipTrivial: true }), nullable: true }
+    : undefined;
   return {
     note: "i:=entero; 0..1.",
     root: objectFields(root),
     base,
     palette: extractPaletteSummary(rootProps.palette, defs),
+    ...(rootMotion ? { motion: rootMotion } : {}),
     operations,
     subSchemas: compactDesignSubSchemas(),
     layerSet: {

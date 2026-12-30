@@ -41,9 +41,17 @@ export function GradientArtwork({ item, radialScale = 1 }: { item: LayerData; ra
   }
   // Espectro conserva sus colores intermedios al cambiar la dirección o el último color.
   const balance = (design?.balance ?? 50) / 100;
+  // Desplazamiento suave `±0.10` respecto al equilibrio neutro `0.5` para que `ambientBackground: "breathe"` respire en todos los degradados.
+  const breatheShift = balance - 0.5;
   let stops: (string | number)[] = [0, color, 1, endColor];
-  if (style === "spectrum") {
-    stops = [0, "#e7d9f7", 0.42, color, 0.78, "#9b8ddb", 1, design?.endColor ?? spectrumGradientEnd];
+  if (style === "gradientLinear" && Math.abs(breatheShift) >= 0.001) {
+    stops = breatheShift > 0
+      ? [Math.min(0.25, breatheShift), color, 1, endColor]
+      : [0, color, Math.max(0.75, 1 + breatheShift), endColor];
+  } else if (style === "spectrum") {
+    const midA = Math.max(0.08, Math.min(0.7, 0.42 + breatheShift * 0.6));
+    const midB = Math.max(midA + 0.12, Math.min(0.92, 0.78 + breatheShift * 0.6));
+    stops = [0, "#e7d9f7", midA, color, midB, "#9b8ddb", 1, design?.endColor ?? spectrumGradientEnd];
   } else if (style === "gradientTrio") {
     stops = [0, color, balance, design?.middleColor ?? defaultGradientMiddle, 1, endColor];
   } else if (style === "backgroundSplit") {

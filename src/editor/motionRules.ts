@@ -146,17 +146,18 @@ export function acceptsDataReveal(layer: Pick<MotionLayerLike, "kind" | "style" 
 
 /** Indica si la capa admite conteo animado de cifras KPI (`text` o `badge` sin imagen). */
 export function acceptsCountUp(layer: Pick<MotionLayerLike, "kind" | "assetId">): boolean {
-  return layer.kind === "text" || (layer.kind === "badge" && !layer.assetId);
+  return (layer.kind === "text" || layer.kind === "badge") && !layer.assetId;
 }
 
 /**
  * Indica si la capa admite revelado tipográfico cinético (`textReveal`).
- * Aplica a capas `text` o `badge` sin imagen, excluyendo texto curvo (`textCurve`) y `textMarquee`.
+ * Aplica a capas `text` o `badge` sin imagen, excluyendo texto curvo (`|textCurve| >= 0.5`,
+ * mismo umbral que `hasCurvedText`) y `textMarquee`/`textRing`.
  */
 export function acceptsTextReveal(layer: Pick<MotionLayerLike, "kind" | "style" | "assetId" | "design">): boolean {
   if (!acceptsCountUp(layer)) return false;
   if (layer.style === "textMarquee" || layer.style === "textRing") return false;
-  if (typeof layer.design?.textCurve === "number" && Math.abs(layer.design.textCurve) >= 1) return false;
+  if (typeof layer.design?.textCurve === "number" && Math.abs(layer.design.textCurve) >= 0.5) return false;
   return true;
 }
 

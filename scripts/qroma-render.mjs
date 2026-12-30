@@ -11,7 +11,7 @@ import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } fro
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
-import { resolveMotionAudioInput } from "./qroma-local-audio.mjs";
+import { buildMotionAudioSource, pickMotionAudioOptions, resolveMotionAudioInput } from "./qroma-local-audio.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
 import { buildSeriesArchiveUrlMap, collectSeriesArchivePaths, resolveSlideArchiveUrl } from "./qroma-series-archives.mjs";
@@ -333,17 +333,15 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  * @param {{ output?: string, update?: boolean, includePreview?: boolean, archive?: { path: string, bytes: Uint8Array }, generatedWithAi?: boolean, images?: { id: string, bytes: Buffer, contentType: string }[] }} [options]
  * Carpeta de salida, actualización directa en carpeta existente, vista previa, paquete de origen, marca de generación e imágenes locales en bytes.
  */
-export async function writeComposition(
-  input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioPreset, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop } = {},
-) {
+export async function writeComposition(input, options = {}) {
+  const { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension } = options;
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
   }
-  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") {
-    throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
-  }
-  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioPreset, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop, format: motionFormat });
+  if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
+  if (motionFps !== undefined && (!Number.isInteger(motionFps) || motionFps < 6 || motionFps > 60)) throw Error("fps debe ser un entero entre 6 y 60.");
+  if (motionMaxDimension !== undefined && (!Number.isInteger(motionMaxDimension) || motionMaxDimension < 240 || motionMaxDimension > 1920)) throw Error("ladoMaximoAnimacion debe ser un entero entre 240 y 1920.");
+  const resolvedAudio = await resolveMotionAudioInput({ ...pickMotionAudioOptions(options), format: motionFormat });
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
@@ -355,7 +353,7 @@ export async function writeComposition(
   const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, audioUrl, imageSources }) => {
-      const motionAudioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : resolvedAudio?.options?.preset ? { ...resolvedAudio.options } : undefined;
+      const motionAudioSource = buildMotionAudioSource(audioUrl, resolvedAudio);
       const {
         qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview,
         motionBase64, motionExtension, motionDurationMs, motionFrameCount, motionWidth, motionHeight,

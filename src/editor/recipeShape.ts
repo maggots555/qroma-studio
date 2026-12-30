@@ -56,7 +56,7 @@ const opAliases: Record<string, string> = {
   remove: "remove", delete: "remove", eliminar: "remove",
   move: "move", mover: "move",
   anchor: "anchor", anclar: "anchor", place: "anchor", fitcontainer: "fit-container", "ajustar-contenedor": "fit-container",
-  rotate: "rotate", rotar: "rotate", girar: "rotate",
+  rotate: "rotate", rotar: "rotate", girar: "rotate", choreograph: "choreograph", coreografiar: "choreograph", coreografia: "choreograph",
 };
 
 // La foto no se guarda como photoId. El documento usa assetId con el id del catálogo.

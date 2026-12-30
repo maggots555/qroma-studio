@@ -151,6 +151,8 @@ export function ExportMotionSlides({
                     disabled={busy}
                     value={slideOverrides[slide.id]}
                     seriesTiming={slide.series}
+                    maxSeconds={15}
+                    placeholder="Automático"
                     onChange={(next) => onSlideOverrideChange(slide.id, next)}
                   />
                   <div className="export-motion-slide-actions">

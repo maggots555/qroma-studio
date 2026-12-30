@@ -1,6 +1,6 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
-import { motionTiming } from "./layerMotion";
+import { motionStepLimits, motionTiming } from "./layerMotion";
 import { stepFromTimelineDrag, type MotionTimelineTrack } from "./motionTimelinePlan";
 import "./MotionTimelineDrawer.css";
 
@@ -113,6 +113,32 @@ export function MotionTimelineDrawer({
     }
   }
 
+  /** Descarta el arrastre si el sistema cancela el puntero (`onPointerCancel`) o se pulsa Escape. */
+  function cancelDrag() {
+    dragState.current = null;
+    setDragPreview(null);
+  }
+
+  /** Permite ajustar el paso `step` de la capa desde el teclado con flechas, Inicio, Fin y Escape. */
+  function handleBarKeyDown(track: MotionTimelineTrack, event: KeyboardEvent<HTMLDivElement>) {
+    if (disabled || track.locked || !onStepChange) return;
+    if (event.key === "Escape") {
+      cancelDrag();
+      return;
+    }
+    let nextStep: number | null = null;
+    if (event.key === "ArrowLeft") nextStep = Math.max(motionStepLimits.min, track.step - 1);
+    else if (event.key === "ArrowRight") nextStep = Math.min(motionStepLimits.max, track.step + 1);
+    else if (event.key === "Home") nextStep = motionStepLimits.min;
+    else if (event.key === "End") nextStep = motionStepLimits.max;
+    if (nextStep !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      onSelectLayer?.(track.id);
+      if (nextStep !== track.step) onStepChange(track.id, nextStep);
+    }
+  }
+
   return (
     <div className="motion-timeline-drawer" role="region" aria-label="Línea de tiempo por capa">
       <div className="motion-timeline-header">
@@ -144,14 +170,19 @@ export function MotionTimelineDrawer({
           const exitStartMs = track.exitStartMs;
           const exitEndMs = track.exitEndMs;
 
-          const startPct = (delayMs / safeTotal) * 100;
-          const entranceWidthPct = Math.max(1.5, ((entranceEndMs - delayMs) / safeTotal) * 100);
+          const hasEntrance = entranceDurMs > 0;
+          const canDragStep = !disabled && !track.locked && Boolean(onStepChange) && (hasEntrance || track.hasContinuous);
+          // Acota el inicio visual a `96 %` para que barras al borde derecho no queden recortadas por `overflow: hidden`.
+          const startPct = Math.min(96, (delayMs / safeTotal) * 100);
+          const entranceWidthPct = hasEntrance
+            ? Math.max(4, Math.min(100 - startPct, ((entranceEndMs - delayMs) / safeTotal) * 100))
+            : 0;
           const holdEndMs = exitStartMs !== null ? exitStartMs : safeTotal;
           const holdLeftPct = (entranceEndMs / safeTotal) * 100;
           const holdWidthPct = Math.max(0, ((holdEndMs - entranceEndMs) / safeTotal) * 100);
           const exitLeftPct = exitStartMs !== null ? (exitStartMs / safeTotal) * 100 : 0;
           const exitWidthPct = exitStartMs !== null && exitEndMs !== null
-            ? Math.max(1.5, ((exitEndMs - exitStartMs) / safeTotal) * 100)
+            ? Math.max(4, ((exitEndMs - exitStartMs) / safeTotal) * 100)
             : 0;
 
           return (
@@ -173,27 +204,67 @@ export function MotionTimelineDrawer({
               <div className="motion-timeline-lane" onClick={handleRulerClick}>
                 {holdWidthPct > 0.5 && (
                   <div
-                    className={track.hasContinuous ? "motion-bar-hold is-continuous" : "motion-bar-hold"}
+                    className={[
+                      "motion-bar-hold",
+                      track.hasContinuous ? "is-continuous" : "",
+                      !hasEntrance && isDragging ? "is-dragging" : "",
+                      !hasEntrance && !canDragStep ? "is-locked" : "",
+                    ].filter(Boolean).join(" ")}
                     style={{ left: `${holdLeftPct}%`, width: `${holdWidthPct}%` }}
-                  />
+                    {...(!hasEntrance && canDragStep ? {
+                      role: "slider",
+                      tabIndex: 0,
+                      "aria-label": `Paso de ${track.name}`,
+                      "aria-valuemin": motionStepLimits.min,
+                      "aria-valuemax": motionStepLimits.max,
+                      "aria-valuenow": displayStep,
+                      onClick: (e) => e.stopPropagation(),
+                      onPointerDown: (e) => beginDrag(track, e),
+                      onPointerMove: moveDrag,
+                      onPointerUp: endDrag,
+                      onPointerCancel: cancelDrag,
+                      onKeyDown: (e) => handleBarKeyDown(track, e),
+                    } : {})}
+                  >
+                    {!hasEntrance && track.hasContinuous && (
+                      <span className="motion-bar-tag">{track.tags[0] ?? "idle"}</span>
+                    )}
+                  </div>
                 )}
-                <div
-                  className={isDragging ? "motion-bar-entrance is-dragging" : "motion-bar-entrance"}
-                  style={{ left: `${startPct}%`, width: `${entranceWidthPct}%` }}
-                  title={track.locked ? "Capa bloqueada" : `Arrastra para cambiar el paso (actual: P${displayStep})`}
-                  onClick={(e) => e.stopPropagation()}
-                  onPointerDown={(e) => beginDrag(track, e)}
-                  onPointerMove={moveDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                >
-                  <span className="motion-bar-tag">{track.tags[0] ?? "motion"}</span>
-                </div>
+                {hasEntrance && (
+                  <div
+                    className={[
+                      "motion-bar-entrance",
+                      isDragging ? "is-dragging" : "",
+                      !canDragStep ? "is-locked" : "",
+                    ].filter(Boolean).join(" ")}
+                    style={{ left: `${startPct}%`, width: `${entranceWidthPct}%` }}
+                    role={canDragStep ? "slider" : undefined}
+                    tabIndex={canDragStep ? 0 : undefined}
+                    aria-label={canDragStep ? `Paso de ${track.name}` : undefined}
+                    aria-valuemin={canDragStep ? motionStepLimits.min : undefined}
+                    aria-valuemax={canDragStep ? motionStepLimits.max : undefined}
+                    aria-valuenow={canDragStep ? displayStep : undefined}
+                    title={track.locked ? "Capa bloqueada" : `Arrastra o usa flechas ←/→ para cambiar el paso (actual: P${displayStep})`}
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => beginDrag(track, e)}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={cancelDrag}
+                    onKeyDown={(e) => handleBarKeyDown(track, e)}
+                  >
+                    <span className="motion-bar-tag">{track.tags[0] ?? "motion"}</span>
+                  </div>
+                )}
                 {exitWidthPct > 0 && (
                   <div
                     className="motion-bar-exit"
                     style={{ left: `${exitLeftPct}%`, width: `${exitWidthPct}%` }}
-                  />
+                  >
+                    {!hasEntrance && !track.hasContinuous && (
+                      <span className="motion-bar-tag">{track.tags[0] ?? "exit"}</span>
+                    )}
+                  </div>
                 )}
                 <div className="motion-timeline-head" style={{ left: `${headPct}%` }} />
               </div>

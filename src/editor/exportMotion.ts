@@ -45,7 +45,8 @@ export function resolveQuickExportPreset(
 ): { format: MotionExportFormat; fps: number; maxDimension: number } {
   if (preset.format === "mp4" && !caps.mp4Supported) {
     if (caps.webmSupported) return { format: "webm", fps: preset.fps, maxDimension: preset.maxDimension };
-    return { format: "gif", fps: Math.min(20, preset.fps), maxDimension: Math.min(640, preset.maxDimension) };
+    // En respaldo a GIF acota FPS al máximo seleccionable del diálogo (`15 fps`) para conservar coherencia visual y tope de cuadros.
+    return { format: "gif", fps: Math.min(motionExportFormatMeta.gif.defaultFps, preset.fps), maxDimension: Math.min(640, preset.maxDimension) };
   }
   return { format: preset.format, fps: preset.fps, maxDimension: preset.maxDimension };
 }

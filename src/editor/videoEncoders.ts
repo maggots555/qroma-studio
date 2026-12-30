@@ -44,6 +44,8 @@ async function resolveMp4CodecConfig(
         bitrate,
         framerate: fps,
         hardwareAcceleration,
+        // `realtime` evita B-frames desordenados en encoders hardware cuando el muxer no emite tabla `ctts`.
+        latencyMode: "realtime",
         avc: { format: "avc" },
       };
       try {

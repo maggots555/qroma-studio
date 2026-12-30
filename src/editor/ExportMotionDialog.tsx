@@ -72,6 +72,7 @@ export function ExportMotionDialog({
   }, [webmSupported]);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [audio, setAudio] = useState<MotionAudioInput | null>(null);
+  const [audioEncodingSupported, setAudioEncodingSupported] = useState(true);
   const [transition, setTransition] = useState<PptxTransition>("fade");
   const [autoAdvanceInput, setAutoAdvanceInput] = useState("");
   const [orderedIds, setOrderedIds] = useState<string[]>(() => allSlides.map((item) => item.id));
@@ -203,7 +204,8 @@ export function ExportMotionDialog({
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
         speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
-        audio: format !== "gif" && audio ? audio : undefined,
+        // Si el formato elegido carece de codificador de audio en este navegador, respeta el aviso y exporta sin sonido.
+        audio: format !== "gif" && audio && audioEncodingSupported ? audio : undefined,
         signal: controller.signal,
         onProgress: (done, total, stage) => setProgress({ done, total, stage }),
       });
@@ -266,13 +268,14 @@ export function ExportMotionDialog({
             {motionExportQuickPresets.map((preset) => {
               const resolved = resolveQuickExportPreset(preset, { mp4Supported, webmSupported });
               const active = format === resolved.format && fps === resolved.fps && maxDimension === resolved.maxDimension;
+              const resolvedHint = `${motionExportFormatMeta[resolved.format].label} ${resolved.fps} fps · ${resolved.maxDimension} px`;
               return (
                 <button
                   key={preset.id}
                   type="button"
                   aria-pressed={active}
                   disabled={busy}
-                  title={preset.hint}
+                  title={resolvedHint}
                   onClick={() => applyQuickPreset(preset)}
                 >
                   {preset.label}
@@ -356,6 +359,7 @@ export function ExportMotionDialog({
             value={audio}
             disabled={busy}
             onChange={setAudio}
+            onSupportChange={setAudioEncodingSupported}
           />
         )}
 

@@ -13,7 +13,12 @@ import {
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
-import { resolveMotionAudioInput } from "./qroma-local-audio.mjs";
+import {
+  hasMotionAudioOptions,
+  motionAudioFormatError,
+  resolveMotionAudioInput,
+  splitMotionAudioOptions,
+} from "./qroma-local-audio.mjs";
 import { exportMotionFromQromaFiles } from "./qroma-motion-series.mjs";
 import {
   freshOutputDirectory,
@@ -25,35 +30,32 @@ import { listDirectoryQromaPaths, resolveExplicitQromaPaths } from "./qroma-sour
 
 /**
  * Reúne cualquier cantidad de archivos `.qroma` (de una carpeta o una lista explícita)
- * y genera una sola presentación en PDF y/o PowerPoint (`.pptx`) usando el mismo motor
- * del navegador, renderizando una lámina a la vez y escribiendo de forma atómica.
+ * y genera una sola presentación en PDF y/o PowerPoint (`.pptx`), o bien un video MP4/WebM/GIF
+ * delegando al exportador animado con todas las opciones de audio intactas.
+ * @param {Record<string, unknown>} [options] Selector de archivos/carpeta, formato y ajustes de exportación.
  */
-export async function exportDeckFromQromaFiles({
-  directory,
-  files,
-  format,
-  title,
-  output,
-  quality,
-  pptxImageFormat,
-  transition,
-  autoAdvanceSeconds,
-  speedMultiplier,
-  fps,
-  maxDimension,
-  audioPath,
-  audioPreset,
-  audioVolume,
-  audioStart,
-  audioFadeIn,
-  audioFadeOut,
-  audioLoop,
-  order = "auto",
-} = {}) {
+export async function exportDeckFromQromaFiles(options = {}) {
+  const { audioOptions, rest } = splitMotionAudioOptions(options);
+  const {
+    directory,
+    files,
+    format,
+    title,
+    output,
+    quality,
+    pptxImageFormat,
+    transition,
+    autoAdvanceSeconds,
+    speedMultiplier,
+    fps,
+    maxDimension,
+    order = "auto",
+  } = rest;
   if (format === "webm" || format === "gif" || format === "mp4") {
     if (quality !== undefined || pptxImageFormat !== undefined) {
       throw Error("Usa calidad e imagenPptx solo con formatos pdf, pptx o ambos.");
     }
+    // Reenvía todas las opciones canónicas de audio en bloque (incluyendo `audioPreset`) sin copiarlas a mano.
     return exportMotionFromQromaFiles({
       directory,
       files,
@@ -65,20 +67,15 @@ export async function exportDeckFromQromaFiles({
       transition,
       autoAdvanceSeconds,
       speedMultiplier,
-      audioPath,
-      audioVolume,
-      audioStart,
-      audioFadeIn,
-  audioFadeOut,
-  audioLoop,
+      ...audioOptions,
       order,
     });
   }
   if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined) {
     throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato mp4, webm o gif.");
   }
-  if (audioPath !== undefined || audioPreset !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined) {
-    throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo con formato mp4 o webm.");
+  if (hasMotionAudioOptions(audioOptions)) {
+    throw Error(motionAudioFormatError);
   }
   const hasDir = directory !== undefined;
   const hasFiles = files !== undefined;
@@ -230,35 +227,24 @@ export async function exportDeckFromQromaFiles({
  * parcial de `slides` y `deckFormat`, re-empaqueta automáticamente el PDF y/o PowerPoint (`.pptx`)
  * completo leyendo todos los `.qroma` actualizados de la carpeta destino mediante el mismo motor
  * de `exportDeckFromQromaFiles`.
+ * @param {unknown} input Serie de 2 a 12 láminas validada por el motor.
+ * @param {Record<string, unknown>} [options] Opciones de salida, deck, animación y audio.
  */
 export async function composeSeriesWithDeck(input, options = {}) {
+  const { audioOptions, rest } = splitMotionAudioOptions(options);
   const {
     motionFormat,
     motionFps,
     motionMaxDimension,
-    audioPath,
-    audioPreset,
-    audioVolume,
-    audioStart,
-    audioFadeIn,
-    audioFadeOut,
-    audioLoop,
     ...seriesOptions
-  } = options;
+  } = rest;
   if (motionFormat !== undefined && motionFormat !== "mp4" && motionFormat !== "webm" && motionFormat !== "gif") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
-  const hasAudioOptions = audioPath !== undefined || audioPreset !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined;
-  if (hasAudioOptions) {
-    // Valida formato, rangos y legibilidad del archivo local antes de renderizar todas las láminas de la serie.
+  if (hasMotionAudioOptions(audioOptions)) {
+    // Valida formato, rangos y legibilidad del audio (archivo o preset) antes de renderizar la serie.
     await resolveMotionAudioInput({
-      audioPath,
-      audioPreset,
-      audioVolume,
-      audioStart,
-      audioFadeIn,
-      audioFadeOut,
-      audioLoop,
+      ...audioOptions,
       format: motionFormat,
     });
   }
@@ -336,45 +322,42 @@ export async function composeSeriesWithDeck(input, options = {}) {
   if (!motionFormat) return composed;
 
   // Empaqueta el video MP4/WebM/GIF de la serie reutilizando exactamente los archivos `.qroma` ya generados.
-  const motionOut = await exportMotionFromQromaFiles(
-    repackFullMotion
-      ? {
-          directory: composed.directory,
-          format: motionFormat,
-          title: seriesTitle,
-          output: composed.directory,
-          fps: motionFps,
-          maxDimension: motionMaxDimension,
-          transition: seriesOptions.transition,
-          audioPath,
-          audioPreset,
-          audioVolume,
-          audioStart,
-          audioFadeIn,
-  audioFadeOut,
-  audioLoop,
-          order: "auto",
-        }
-      : {
-          files: composed.slides.map((slide) => slide.qroma),
-          format: motionFormat,
-          title: seriesTitle,
-          output: composed.directory,
-          fps: motionFps,
-          maxDimension: motionMaxDimension,
-          transition: seriesOptions.transition,
-          audioPath,
-          audioPreset,
-          audioVolume,
-          audioStart,
-          audioFadeIn,
-  audioFadeOut,
-  audioLoop,
-          order: "explicito",
-          selectedSlides: seriesOptions.slides,
-          totalSlides: totalSlideCount,
-        },
-  );
+  // Si se creó una carpeta nueva (`!update`) y el video falla (p. ej. tope de cuadros GIF), limpia la carpeta para no dejar restos.
+  let motionOut;
+  try {
+    motionOut = await exportMotionFromQromaFiles(
+      repackFullMotion
+        ? {
+            directory: composed.directory,
+            format: motionFormat,
+            title: seriesTitle,
+            output: composed.directory,
+            fps: motionFps,
+            maxDimension: motionMaxDimension,
+            transition: seriesOptions.transition,
+            ...audioOptions,
+            order: "auto",
+          }
+        : {
+            files: composed.slides.map((slide) => slide.qroma),
+            format: motionFormat,
+            title: seriesTitle,
+            output: composed.directory,
+            fps: motionFps,
+            maxDimension: motionMaxDimension,
+            transition: seriesOptions.transition,
+            ...audioOptions,
+            order: "explicito",
+            selectedSlides: seriesOptions.slides,
+            totalSlides: totalSlideCount,
+          },
+    );
+  } catch (error) {
+    if (!seriesOptions.update) {
+      await rm(composed.directory, { recursive: true, force: true }).catch(() => {});
+    }
+    throw error;
+  }
 
   return {
     ...composed,

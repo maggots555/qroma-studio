@@ -72,26 +72,32 @@ export function resolveAudioEnvelopePlan(
 
 /**
  * Aplica volumen y envolventes lineales de entrada y salida directamente sobre un canal PCM.
- * Es una función pura (sin DOM) usada tanto en pruebas unitarias como como respaldo determinista.
+ * Cuando `audibleFrames` es menor que `samples.length` (p. ej. `loop: false` con audio más corto que el video),
+ * el desvanecido final `fadeOut` se aplica al cierre real del tramo audible para evitar un corte seco.
  */
 export function applyAudioEnvelope(
   samples: Float32Array,
   sampleRate: number,
   options: Pick<MotionAudioInput, "volume" | "fadeInSeconds" | "fadeOutSeconds"> = {},
+  audibleFrames?: number,
 ): Float32Array {
   const out = new Float32Array(samples.length);
-  const durationSeconds = samples.length / Math.max(1, sampleRate);
+  const effectiveLen = audibleFrames !== undefined && Number.isFinite(audibleFrames)
+    ? Math.max(0, Math.min(samples.length, Math.floor(audibleFrames)))
+    : samples.length;
+  if (effectiveLen === 0) return out;
+  const durationSeconds = effectiveLen / Math.max(1, sampleRate);
   const { volume, fadeInSeconds, fadeOutSeconds } = resolveAudioEnvelopePlan(durationSeconds, options);
   const fadeInSamples = Math.round(fadeInSeconds * sampleRate);
   const fadeOutSamples = Math.round(fadeOutSeconds * sampleRate);
-  const fadeOutStart = Math.max(fadeInSamples, samples.length - fadeOutSamples);
+  const fadeOutStart = Math.max(fadeInSamples, effectiveLen - fadeOutSamples);
 
-  for (let i = 0; i < samples.length; i += 1) {
+  for (let i = 0; i < effectiveLen; i += 1) {
     let gain = volume;
     if (fadeInSamples > 0 && i < fadeInSamples) {
       gain *= i / fadeInSamples;
     } else if (fadeOutSamples > 0 && i >= fadeOutStart) {
-      const remaining = Math.max(0, samples.length - 1 - i);
+      const remaining = Math.max(0, effectiveLen - 1 - i);
       gain *= remaining / fadeOutSamples;
     }
     out[i] = samples[i]! * gain;
@@ -208,40 +214,49 @@ export async function prepareAudioTrackPcm(
 
   const targetSeconds = Math.max(0.1, targetDurationMs / 1000);
   const totalFrames = Math.max(1, Math.round(targetSeconds * motionAudioSampleRate));
-  const trimStart = clampNumber(audio.trimStartSeconds, 0, Math.max(0, decoded.duration - 0.05), 0);
+  const requestedTrim = audio.trimStartSeconds !== undefined && Number.isFinite(audio.trimStartSeconds)
+    ? Math.max(0, audio.trimStartSeconds)
+    : 0;
+  // Rechaza un punto de inicio que cae al final o fuera del archivo en lugar de ciclar los últimos 50 ms.
+  if (requestedTrim > 0 && requestedTrim >= decoded.duration - 0.05) {
+    throw Error(`El inicio del audio (${requestedTrim.toFixed(1)} s) supera la duración del archivo (${decoded.duration.toFixed(1)} s).`);
+  }
+  const trimStart = requestedTrim;
   const shouldLoop = audio.loop !== false;
-
-  // Re-muestrea primero el archivo completo a 48 kHz estéreo para poder aplicar crossfade determinista en el bucle.
-  const resampledFrames = Math.max(1, Math.round(decoded.duration * motionAudioSampleRate));
+  const availableSeconds = Math.max(0.05, decoded.duration - trimStart);
+  // Re-muestrea únicamente la ventana necesaria en lugar de decodificar minutos completos en RAM.
+  const windowSeconds = Math.min(availableSeconds, targetSeconds + (shouldLoop ? motionAudioLoopCrossfadeSeconds : 0));
+  const resampledFrames = Math.max(1, Math.round(windowSeconds * motionAudioSampleRate));
   const resampleCtx = new OfflineAudioContext(motionAudioChannels, resampledFrames, motionAudioSampleRate);
   const source = resampleCtx.createBufferSource();
   source.buffer = decoded;
   source.connect(resampleCtx.destination);
-  source.start(0);
+  source.start(0, trimStart, windowSeconds);
   const resampled = await resampleCtx.startRendering();
 
-  const trimStartFrame = Math.round(trimStart * motionAudioSampleRate);
   const rawLeft = renderLoopedChannelWithCrossfade(
     resampled.getChannelData(0),
     motionAudioSampleRate,
     totalFrames,
-    trimStartFrame,
+    0,
     shouldLoop,
   );
   const rawRight = renderLoopedChannelWithCrossfade(
     resampled.numberOfChannels > 1 ? resampled.getChannelData(1) : resampled.getChannelData(0),
     motionAudioSampleRate,
     totalFrames,
-    trimStartFrame,
+    0,
     shouldLoop,
   );
+  // Si `loop: false` y la pista termina antes que el video, desvanece justo al final del tramo audible.
+  const audibleFrames = shouldLoop ? totalFrames : Math.min(totalFrames, resampledFrames);
   const envelopeOpts = {
     volume: audio.volume,
     fadeInSeconds: audio.fadeInSeconds,
     fadeOutSeconds: audio.fadeOutSeconds,
   };
-  const left = applyAudioEnvelope(rawLeft, motionAudioSampleRate, envelopeOpts);
-  const right = applyAudioEnvelope(rawRight, motionAudioSampleRate, envelopeOpts);
+  const left = applyAudioEnvelope(rawLeft, motionAudioSampleRate, envelopeOpts, audibleFrames);
+  const right = applyAudioEnvelope(rawRight, motionAudioSampleRate, envelopeOpts, audibleFrames);
 
   return {
     sampleRate: motionAudioSampleRate,

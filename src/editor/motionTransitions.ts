@@ -262,11 +262,22 @@ export function compositeSlideTransition(
       return;
     }
 
-    if (transition.kind === "zoom" || transition.kind === "zoomOut") {
+    if (transition.kind === "zoom") {
       drawCenteredScaled(targetCtx, prevCanvas, width, height, geo.prevScale);
       if (geo.nextAlpha > 0.001) {
         targetCtx.globalAlpha = geo.nextAlpha;
         drawCenteredScaled(targetCtx, nextCanvas, width, height, geo.nextScale);
+      }
+      return;
+    }
+
+    if (transition.kind === "zoomOut") {
+      // `nextScale` siempre cubre >= 100 % del lienzo (`1.06 -> 1.0`): pintarla detrás evita bordes blancos en láminas oscuras.
+      drawCenteredScaled(targetCtx, nextCanvas, width, height, geo.nextScale);
+      const prevAlpha = 1 - geo.nextAlpha;
+      if (prevAlpha > 0.001) {
+        targetCtx.globalAlpha = prevAlpha;
+        drawCenteredScaled(targetCtx, prevCanvas, width, height, geo.prevScale);
       }
       return;
     }

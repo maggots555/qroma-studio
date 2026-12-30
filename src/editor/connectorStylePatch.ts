@@ -1,6 +1,6 @@
 import { acceptsLayerBlend } from "./layerBlend";
 import { isConnector } from "./connectors";
-import { sanitizeInheritedMotion } from "./layerMotion";
+import { sanitizeInheritedMotion, type LayerMotion } from "./layerMotion";
 import type { LayerData } from "./model";
 import { acceptsShapeShadow } from "./shapeShadow";
 
@@ -8,11 +8,15 @@ import { acceptsShapeShadow } from "./shapeShadow";
  * Actualización segura del estilo de una capa que valida y limpia `connector`, `shapeShadow`,
  * `blend` y campos de `motion` incompatibles cuando cambia de tipo o estilo.
  *
- * Vive fuera de `connectors.ts` para romper el ciclo de importación ESM heredado
- * (`graphics` → `bubbleGeometry` → `layerLayout` → `connectors` → `shapeShadow` → `graphics`)
- * y mantener `connectors.ts` por debajo del tope de 500 líneas.
+ * Recibe opcionalmente `explicitMotion` (los campos de `motion` solicitados en esta edición antes
+ * de fusionar los heredados) para distinguir entre una propiedad heredada que debe limpiarse al
+ * cambiar de estilo/curva/imagen y una propiedad incompatible pedida explícitamente por el usuario.
  */
-export function patchConnectorStyle(item: LayerData, patch: Partial<LayerData>): LayerData {
+export function patchConnectorStyle(
+  item: LayerData,
+  patch: Partial<LayerData>,
+  explicitMotion?: LayerMotion | null,
+): LayerData {
   const next = { ...item, ...patch };
   if (isConnector(item) && !isConnector(next) && patch.connector === undefined) delete next.connector;
   if (patch.connector) next.connector = { ...item.connector, ...patch.connector };
@@ -32,10 +36,13 @@ export function patchConnectorStyle(item: LayerData, patch: Partial<LayerData>):
     }
     delete next.blend;
   }
-  // Al cambiar de estilo o asignar imagen, retira efectos de `motion` heredados que ya no apliquen (como dataReveal o drawStroke).
+  // Al cambiar de estilo, curva o imagen, retira efectos de `motion` heredados que ya no apliquen.
   if (Object.hasOwn(patch, "motion") && patch.motion === undefined) delete next.motion;
   if (next.motion !== undefined) {
-    const cleaned = sanitizeInheritedMotion(next, Object.hasOwn(patch, "motion") ? patch.motion : undefined);
+    const requestedMotion = explicitMotion !== undefined
+      ? (explicitMotion ?? undefined)
+      : (Object.hasOwn(patch, "motion") ? patch.motion : undefined);
+    const cleaned = sanitizeInheritedMotion(next, requestedMotion);
     if (cleaned) next.motion = cleaned;
     else delete next.motion;
   }

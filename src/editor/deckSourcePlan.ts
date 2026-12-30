@@ -118,21 +118,21 @@ export function resolvePptxAutoAdvanceSeconds(raw: unknown): number | undefined 
   return Math.round(raw * 10) / 10;
 }
 
-/** Valida la transición de diapositiva opcional (`none`, `fade`, `push`, `wipe`, `slideUp`, `slideDown`, `zoom`, `zoomOut` o `fadeBlack`). */
+/** Índice insensible a mayúsculas para resolver nombres canónicos de transición sin perder camelCase. */
+const pptxTransitionByLowerKey = new Map<string, PptxTransition>(
+  pptxTransitions.map((transition) => [transition.toLowerCase(), transition]),
+);
+
+/**
+ * Valida y normaliza la transición de diapositiva opcional (`none`, `fade`, `push`, `wipe`,
+ * `slideUp`, `slideDown`, `zoom`, `zoomOut` o `fadeBlack`), aceptando también entradas en
+ * minúsculas desde consola y devolviendo siempre el nombre canónico camelCase.
+ */
 export function resolvePptxTransition(raw: unknown): PptxTransition {
   if (raw === undefined) return "none";
-  if (
-    raw === "none" ||
-    raw === "fade" ||
-    raw === "push" ||
-    raw === "wipe" ||
-    raw === "slideUp" ||
-    raw === "slideDown" ||
-    raw === "zoom" ||
-    raw === "zoomOut" ||
-    raw === "fadeBlack"
-  ) {
-    return raw;
+  if (typeof raw === "string") {
+    const matched = pptxTransitionByLowerKey.get(raw.trim().toLowerCase());
+    if (matched) return matched;
   }
   throw Error("Transición inválida. Usa none, fade, push, wipe, slideUp, slideDown, zoom, zoomOut o fadeBlack.");
 }

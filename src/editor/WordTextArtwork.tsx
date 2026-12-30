@@ -57,13 +57,18 @@ export function WordTextArtwork({
   const highlight = textHighlightProps(item);
   const gradientActive = !hollow && hasTextGradient(item);
   const gradientBox = gradientActive ? textGradientBox(layout.lines, item.width, item.height) : null;
-  // Recolecta las pastillas por palabra/frase (fusionando palabras contiguas del mismo color) para que el medidor de contraste las lea.
-  const wordPills = layout.lines.flatMap((line) => wordHighlightPills(line, item.width));
-  // Separa los subrayados tipo marcador (detrás del texto) de las líneas sólidas, onduladas y tachados (encima).
-  const allUnderlines = layout.lines.flatMap((line) => wordUnderlineSegments(line));
+  // Recolecta las pastillas, subrayados y tachados junto a su `lineIndex` para sincronizarlos con `textReveal`.
+  const wordPills = layout.lines.flatMap((line, lineIndex) =>
+    wordHighlightPills(line, item.width).map((pill) => ({ ...pill, lineIndex })),
+  );
+  const allUnderlines = layout.lines.flatMap((line, lineIndex) =>
+    wordUnderlineSegments(line).map((seg) => ({ ...seg, lineIndex })),
+  );
   const markerUnderlines = allUnderlines.filter((seg) => seg.style === "marker");
   const frontUnderlines = allUnderlines.filter((seg) => seg.style !== "marker");
-  const strikeSegments = layout.lines.flatMap((line) => wordStrikeSegments(line));
+  const strikeSegments = layout.lines.flatMap((line, lineIndex) =>
+    wordStrikeSegments(line).map((seg) => ({ ...seg, lineIndex })),
+  );
 
   // Si `textReveal: "highlight"` se activa en una capa sin resaltados ni subrayados, cae limpio a `"words"`.
   const hasDecorations = Boolean(highlight || wordPills.length > 0 || allUnderlines.length > 0 || strikeSegments.length > 0);
@@ -76,12 +81,53 @@ export function WordTextArtwork({
       : textReveal!.mode;
   const totalWords = layout.lines.reduce((sum, line) => sum + line.words.length, 0);
   const totalLines = layout.lines.length;
-  // Cuenta code points Unicode (`Array.from`) para no partir emojis ni pares sustitutos en `typewriter`.
-  const totalChars = effectiveReveal === "typewriter"
-    ? layout.lines.reduce((sum, line) => sum + line.words.reduce((wSum, w) => wSum + Array.from(w.text).length, 0), 0)
+  // Cuenta code points Unicode (`Array.from`) y acumula offsets por renglón para sincronizar decoraciones en `typewriter`.
+  const lineCharMeta = layout.lines.reduce<Array<{ start: number; count: number }>>((acc, line) => {
+    const start = acc.length ? acc[acc.length - 1]!.start + acc[acc.length - 1]!.count : 0;
+    const count = line.words.reduce((wSum, w) => wSum + Array.from(w.text).length, 0);
+    acc.push({ start, count });
+    return acc;
+  }, []);
+  const totalChars = lineCharMeta.length
+    ? lineCharMeta[lineCharMeta.length - 1]!.start + lineCharMeta[lineCharMeta.length - 1]!.count
     : 0;
   const visibleChars = effectiveReveal === "typewriter" ? typewriterCharCount(totalChars, revealProgress) : totalChars;
-  const pillReveal = effectiveReveal === "highlight" ? revealProgress : effectiveReveal === "none" ? 1 : revealProgress;
+  // Solo el modo `highlight` barre pastillas/subrayados de forma independiente; los demás modos siguen a su renglón/palabra.
+  const highlightSweepProgress = effectiveReveal === "highlight" ? revealProgress : 1;
+
+  const safeLines = layout.lines;
+  const baseFontSize = layout.fontSize;
+  /** Calcula fracción visible, opacidad y desfase vertical de una decoración para que nunca se adelante a su texto. */
+  function decorationStateFor(
+    lineIndex: number,
+    indexInList: number,
+    listLength: number,
+  ): { frac: number; alpha: number; offsetY: number } {
+    if (effectiveReveal === "none") return { frac: 1, alpha: 1, offsetY: 0 };
+    if (effectiveReveal === "highlight") {
+      return { frac: decorationRevealFraction(indexInList, listLength, highlightSweepProgress), alpha: 1, offsetY: 0 };
+    }
+    if (effectiveReveal === "lines") {
+      const state = lineRevealState(lineIndex, totalLines, revealProgress);
+      return { frac: state.alpha > 0.01 ? 1 : 0, alpha: state.alpha, offsetY: state.offsetY };
+    }
+    if (effectiveReveal === "maskUp") {
+      const line = safeLines[lineIndex];
+      const lineH = Math.max(1, line?.height ?? baseFontSize);
+      const state = maskUpLineState(lineIndex, totalLines, revealProgress, lineH);
+      const alpha = state.visible ? Math.max(0, Math.min(1, 1 - state.offsetY / lineH)) : 0;
+      return { frac: state.visible ? 1 : 0, alpha, offsetY: state.offsetY };
+    }
+    if (effectiveReveal === "typewriter") {
+      const meta = lineCharMeta[lineIndex];
+      if (!meta || meta.count <= 0) return { frac: 0, alpha: 0, offsetY: 0 };
+      const typedInLine = Math.max(0, Math.min(meta.count, visibleChars - meta.start));
+      return { frac: typedInLine / meta.count, alpha: typedInLine > 0 ? 1 : 0, offsetY: 0 };
+    }
+    // Modo `words`: sincroniza con la aparición del renglón correspondiente en la secuencia de palabras.
+    const state = lineRevealState(lineIndex, totalLines, revealProgress);
+    return { frac: state.alpha > 0.01 ? 1 : 0, alpha: state.alpha, offsetY: state.offsetY };
+  }
 
   /** Calcula opacidad y micro-desplazamiento de la palabra `(lineIndex, globalWordIndex)` según `effectiveReveal`. */
   function revealForWord(lineIndex: number, globalWordIndex: number): { alpha: number; offsetY: number } {
@@ -112,7 +158,7 @@ export function WordTextArtwork({
           height={item.height}
           highlight={highlight}
           clip={!layout.fits}
-          revealProgress={pillReveal}
+          revealProgress={highlightSweepProgress}
         />
       )}
       {wordPills.length > 0 && (
@@ -130,13 +176,16 @@ export function WordTextArtwork({
             }
             for (let idx = 0; idx < wordPills.length; idx += 1) {
               const pill = wordPills[idx]!;
-              const frac = pillReveal < 1 ? decorationRevealFraction(idx, wordPills.length, pillReveal) : 1;
-              if (frac <= 0.005) continue;
-              const drawnW = pill.width * frac;
+              const state = decorationStateFor(pill.lineIndex, idx, wordPills.length);
+              if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
+              const drawnW = pill.width * state.frac;
+              context.save();
+              context.setAttr("globalAlpha", state.alpha);
               context.beginPath();
               context.setAttr("fillStyle", pill.color);
-              context.roundRect(pill.x, pill.y, drawnW, pill.height, Math.min(pill.radius, drawnW / 2));
+              context.roundRect(pill.x, pill.y + state.offsetY, drawnW, pill.height, Math.min(pill.radius, drawnW / 2));
               context.fill();
+              context.restore();
             }
             context.restore();
           }}
@@ -160,14 +209,17 @@ export function WordTextArtwork({
             context.setAttr("lineCap", "round");
             for (let idx = 0; idx < markerUnderlines.length; idx += 1) {
               const seg = markerUnderlines[idx]!;
-              const frac = pillReveal < 1 ? decorationRevealFraction(idx, markerUnderlines.length, pillReveal) : 1;
-              if (frac <= 0.005) continue;
+              const state = decorationStateFor(seg.lineIndex, idx, markerUnderlines.length);
+              if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
+              context.save();
+              context.setAttr("globalAlpha", state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
-              context.moveTo(seg.x, seg.y);
-              context.lineTo(seg.x + seg.width * frac, seg.y);
+              context.moveTo(seg.x, seg.y + state.offsetY);
+              context.lineTo(seg.x + seg.width * state.frac, seg.y + state.offsetY);
               context.stroke();
+              context.restore();
             }
             context.restore();
           }}
@@ -349,31 +401,41 @@ export function WordTextArtwork({
             context.setAttr("lineJoin", "round");
             for (let idx = 0; idx < frontUnderlines.length; idx += 1) {
               const seg = frontUnderlines[idx]!;
-              const frac = pillReveal < 1 ? decorationRevealFraction(idx, frontUnderlines.length, pillReveal) : 1;
-              if (frac <= 0.005) continue;
+              const state = decorationStateFor(seg.lineIndex, idx, frontUnderlines.length);
+              if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
+              context.save();
+              context.setAttr("globalAlpha", state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
               if (seg.style === "wavy") {
                 const pts = wavyUnderlinePoints(seg);
-                const maxPts = Math.max(2, Math.round(pts.length * frac));
-                pts.slice(0, maxPts).forEach((pt, pIdx) => (pIdx === 0 ? context.moveTo(pt.x, pt.y) : context.lineTo(pt.x, pt.y)));
+                const maxPts = Math.max(2, Math.round(pts.length * state.frac));
+                pts.slice(0, maxPts).forEach((pt, pIdx) => (
+                  pIdx === 0
+                    ? context.moveTo(pt.x, pt.y + state.offsetY)
+                    : context.lineTo(pt.x, pt.y + state.offsetY)
+                ));
               } else {
-                context.moveTo(seg.x, seg.y);
-                context.lineTo(seg.x + seg.width * frac, seg.y);
+                context.moveTo(seg.x, seg.y + state.offsetY);
+                context.lineTo(seg.x + seg.width * state.frac, seg.y + state.offsetY);
               }
               context.stroke();
+              context.restore();
             }
             for (let idx = 0; idx < strikeSegments.length; idx += 1) {
               const seg = strikeSegments[idx]!;
-              const frac = pillReveal < 1 ? decorationRevealFraction(idx, strikeSegments.length, pillReveal) : 1;
-              if (frac <= 0.005) continue;
+              const state = decorationStateFor(seg.lineIndex, idx, strikeSegments.length);
+              if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
+              context.save();
+              context.setAttr("globalAlpha", state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
-              context.moveTo(seg.x, seg.y);
-              context.lineTo(seg.x + seg.width * frac, seg.y);
+              context.moveTo(seg.x, seg.y + state.offsetY);
+              context.lineTo(seg.x + seg.width * state.frac, seg.y + state.offsetY);
               context.stroke();
+              context.restore();
             }
             context.restore();
           }}
