@@ -22,10 +22,17 @@ const ordinalPrefixPattern = /^\d{1,2}\.?\s*(?:ª|º|er|do|to|st|nd|rd|th)(?=$|[
 // Numeradores puros de tarjeta o paso de 1 a 2 dígitos sin unidad ni prefijo ("01", "05", "1.").
 const bareCardNumberPattern = /^0?\d{1,2}[.)]?$/;
 
+// Códigos o identificadores de token/versión que no son métricas contables ("[641]", "#12", "v2.0").
+const bracketedOrCodePattern = /\[[^\]]*\]|(?:^|\s)(?:#\d+|v\d+(?:\.\d+)*)(?=$|[\s·.,;:\-)])/gi;
+
+// Años calendario embebidos en etiquetas ("REALIDAD 2026", "GUÍA · 2026") sin prefijo monetario ni unidad KPI.
+const embeddedCalendarYearPattern = /(?<![$€£+\-−])\b(?:19\d{2}|20\d{2})\b(?!\s*(?:%|×|x\b|k\b|m\b|b\b|h\b|usuarios|clientes|personas|empleos|años|meses|días|horas|mil|millones))/gi;
+
 /**
  * Determina si una capa `text` o `badge` contiene una cifra KPI corta apta para `countUp`.
- * Excluye contadores de página, años/rangos históricos, ordinales y numeradores puros de tarjeta
- * para que solo las métricas reales (`60 %`, `450×`, `260 años`, `$400 M`, `×2`) cuenten desde cero.
+ * Excluye contadores de página, años/rangos históricos (puros o embebidos en etiquetas como
+ * `"REALIDAD 2026"`), ordinales, numeradores puros de tarjeta y códigos entre corchetes (`"[641]"`),
+ * conservando métricas reales (`60 %`, `450×`, `1,200 M`, `$581.7 B`, `260 años`, `×2`).
  */
 export function looksLikeKpiNumber(layer: LayerData): boolean {
   if (!acceptsCountUp(layer)) return false;
@@ -36,6 +43,11 @@ export function looksLikeKpiNumber(layer: LayerData): boolean {
   if (yearRangePattern.test(trimmed)) return false;
   if (ordinalPrefixPattern.test(trimmed)) return false;
   if (bareCardNumberPattern.test(trimmed)) return false;
+  // Retira códigos entre corchetes/etiquetas de versión y años calendario embebidos; exige que siga habiendo una cifra real.
+  const withoutNonMetrics = trimmed
+    .replace(bracketedOrCodePattern, " ")
+    .replace(embeddedCalendarYearPattern, " ");
+  if (!hasCountableNumber(withoutNonMetrics)) return false;
   return layer.fontSize >= 26 || layer.kind === "badge";
 }
 
@@ -72,6 +84,34 @@ export function isChromeText(layer: LayerData, canvasHeight: number): boolean {
  */
 export function isDecorativeCutout(layer: LayerData): boolean {
   return layer.kind === "photo" && layer.fit === "contain" && !layer.clipTo;
+}
+
+// Estilos gráficos puramente ambientales/textura que al cubrir el lienzo actúan como fondo fijo.
+const fullCanvasTextureStyles = new Set([
+  "techGrid",
+  "backgroundAurora",
+  "backgroundHalo",
+  "gradientLinear",
+  "gradientRadial",
+  "gradientTrio",
+  "spectrum",
+]);
+
+/**
+ * Detecta capas de textura o trama a pantalla completa (`patNotebook`, `patGrain`, `patHalftone`,
+ * `techGrid`, etc.) colocadas encima de `Fondo` que cubren al menos el 85 % de ancho y alto del
+ * lienzo. `choreograph` las omite automáticamente para que el papel/rejilla quede quieto salvo que
+ * la persona las seleccione de forma explícita.
+ */
+export function isBackgroundTextureOverlay(
+  layer: LayerData,
+  canvasWidth = 1080,
+  canvasHeight = 1080,
+): boolean {
+  if (layer.kind !== "graphic" || Boolean(layer.assetId)) return false;
+  const isTextureStyle = layer.style.startsWith("pat") || fullCanvasTextureStyles.has(layer.style);
+  if (!isTextureStyle) return false;
+  return layer.width >= canvasWidth * 0.85 && layer.height >= canvasHeight * 0.85;
 }
 
 /** Detecta si la caja de `inner` cae mayoritariamente dentro de la tarjeta contenedor `outer`. */

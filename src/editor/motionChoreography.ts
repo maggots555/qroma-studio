@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   assignReadingSteps,
+  isBackgroundTextureOverlay,
   isChromeText,
   isDecorativeCutout,
   isFrameProgressBar,
@@ -182,9 +183,15 @@ export function buildChoreographyPatches(
   layers: readonly LayerData[],
   options: ChoreographyOptions,
 ): LayerMotionUpdate[] {
+  const canvasW = options.canvasWidth ?? 1080;
+  const canvasH = options.canvasHeight ?? 1080;
   const eligible = layers.filter((layer) => {
     if (options.onlyIds && !options.onlyIds.has(layer.id)) return false;
     if (!acceptsLayerMotion(layer) || layer.visible === false || layer.locked) return false;
+    // Al coreografiar toda la lámina (sin selección explícita), deja quietas las texturas de papel/rejilla de fondo.
+    if (options.preset !== "limpiar" && !options.onlyIds && isBackgroundTextureOverlay(layer, canvasW, canvasH)) {
+      return false;
+    }
     return true;
   });
 

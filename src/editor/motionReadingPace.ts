@@ -35,8 +35,8 @@ const denseDataStyles = new Set([
   "pictogramChart",
 ]);
 
-/** Ritmo de lectura silenciosa en pantalla (palabras/min) usado como base editorial. */
-export const screenReadingWordsPerMinute = 190;
+/** Ritmo de lectura visual escaneada en pantalla (palabras/min) usado como base editorial. */
+export const screenReadingWordsPerMinute = 240;
 
 /** Resumen calculado de densidad textual/visual y pausa recomendada para una lámina. */
 export type SlideReadingPace = {
@@ -136,11 +136,12 @@ export function estimateSlideReadingPace(
     };
   }
 
-  // Pondera al 65 % el tiempo de lectura pura porque la persona ya empieza a leer durante las entradas.
-  const readingSeconds = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.65;
-  const visualSeconds = denseDataLayers * 0.9 + (dataLayers - denseDataLayers) * 0.55;
+  // Pondera al 20 % el tiempo de lectura pura como pausa restante tras las entradas (~1.7 s ya visibles en pantalla),
+  // logrando contraste natural entre portadas ligeras (~2.5–3.8 s) y láminas densas con tablas/gráficas (~5.0–6.0 s).
+  const readingSeconds = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.2;
+  const visualSeconds = denseDataLayers * 0.85 + (dataLayers - denseDataLayers) * 0.5;
   const minFloor = visibleWords >= 15 || dataLayers >= 1 ? 1.8 : 1.5;
-  const rawSeconds = Math.max(minFloor, 0.9 + readingSeconds + visualSeconds);
+  const rawSeconds = Math.max(minFloor, 1.2 + readingSeconds + visualSeconds);
   const recommendedHoldSeconds = clampMotionHoldSeconds(
     Math.max(1.2, roundToTenth(rawSeconds)),
   );

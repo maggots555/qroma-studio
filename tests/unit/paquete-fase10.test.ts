@@ -5,7 +5,7 @@ import { synthesizeAmbientAudioPcm } from "../../src/editor/ambientAudioSynth";
 import { blank, documentSchema, layer } from "../../src/editor/model";
 import { motionExportFileName } from "../../src/editor/exportMotion";
 import { applyChoreographChange, buildChoreographyPatches, normalizeChoreographChange } from "../../src/editor/motionChoreography";
-import { looksLikeKpiNumber } from "../../src/editor/motionChoreographyRoles";
+import { looksLikeKpiNumber, isBackgroundTextureOverlay } from "../../src/editor/motionChoreographyRoles";
 import { countVisibleSlideWords, estimateSlideReadingPace, finalizeRecipeDocumentMotion } from "../../src/editor/motionReadingPace";
 import { measuredDocumentMotion, motionWarnings } from "../../src/editor/motionWarnings";
 import { foldDocumentMotion } from "../../src/editor/recipeMotionFields";
@@ -257,4 +257,87 @@ test("Fase 10 Lote 4: ambientAudioSynth aplica forma musical A→A→B→A deter
     assert.ok(maxStep < 0.08, `${preset}: salto brusco en transición A→B (${maxStep})`);
     assert.ok(peak <= 1.0, `${preset}: pico fuera de rango (${peak})`);
   }
+});
+
+test("Fase 10.1 Lote 1: choreograph omite texturas de papel/rejilla a pantalla completa pero respeta adornos chicos y onlyIds", () => {
+  const doc = blank("Cuaderno F10.1", 1080, 1350);
+  const paper = layer("graphic", "Trama papel", { style: "patNotebook", x: 0, y: 0, width: 1080, height: 1350, opacity: 0.14 });
+  const grid = layer("graphic", "Malla técnica", { style: "techGrid", x: 0, y: 0, width: 1080, height: 1350, opacity: 0.12 });
+  const smallSwatch = layer("graphic", "Muestra textura", { style: "patHalftone", x: 80, y: 600, width: 260, height: 200 });
+  const title = layer("text", "Titular", { text: "Diseño limpio", fontSize: 56, x: 80, y: 120, width: 900, height: 100 });
+
+  assert.equal(isBackgroundTextureOverlay(paper, 1080, 1350), true);
+  assert.equal(isBackgroundTextureOverlay(grid, 1080, 1350), true);
+  assert.equal(isBackgroundTextureOverlay(smallSwatch, 1080, 1350), false);
+
+  const patches = buildChoreographyPatches([...doc.layers, paper, grid, smallSwatch, title], {
+    preset: "editorial",
+    canvasWidth: 1080,
+    canvasHeight: 1350,
+  });
+  const ids = new Set(patches.map((p) => p.id));
+  assert.equal(ids.has(paper.id), false, "Trama papel a pantalla completa debe quedar fija");
+  assert.equal(ids.has(grid.id), false, "Malla técnica a pantalla completa debe quedar fija");
+  assert.equal(ids.has(smallSwatch.id), true, "Patrón decorativo parcial sí debe coreografiarse");
+  assert.equal(ids.has(title.id), true);
+
+  // Si se pide explícitamente con `onlyIds`, sí permite animarla; y `limpiar` también limpia una textura animada.
+  const explicit = buildChoreographyPatches([paper], {
+    preset: "editorial",
+    canvasWidth: 1080,
+    canvasHeight: 1350,
+    onlyIds: new Set([paper.id]),
+  });
+  assert.equal(explicit.length, 1);
+
+  const animatedPaper = { ...paper, motion: { entrance: "fade" as const } };
+  const cleaned = buildChoreographyPatches([animatedPaper], {
+    preset: "limpiar",
+    canvasWidth: 1080,
+    canvasHeight: 1350,
+  });
+  assert.equal(cleaned.length, 1);
+  assert.equal(cleaned[0]!.patch.motion, undefined);
+});
+
+test("Fase 10.1 Lote 2: looksLikeKpiNumber ignora años embebidos y códigos entre corchetes sin perder KPIs reales", () => {
+  // Falsos positivos corregidos:
+  assert.equal(looksLikeKpiNumber(layer("badge", "Tag realidad", { text: "REALIDAD 2026" })), false);
+  assert.equal(looksLikeKpiNumber(layer("badge", "Etiqueta portada", { text: "GUÍA HONESTA · 2026" })), false);
+  assert.equal(looksLikeKpiNumber(layer("badge", "Tok 1", { text: "In\n[641]" })), false);
+  assert.equal(looksLikeKpiNumber(layer("badge", "Tok 2", { text: "teli\n[1842]" })), false);
+  assert.equal(looksLikeKpiNumber(layer("badge", "Versión", { text: "Qroma v2.0" })), false);
+  assert.equal(looksLikeKpiNumber(layer("badge", "Issue", { text: "Caso #12" })), false);
+
+  // Métricas reales conservadas (incluso cuando coexisten con un año calendario):
+  assert.equal(looksLikeKpiNumber(layer("text", "KPI 1", { text: "1,200 M\nusuarios (fin 2025)", fontSize: 38 })), true);
+  assert.equal(looksLikeKpiNumber(layer("text", "KPI 2", { text: "$581.7 B\ninversión 2026", fontSize: 38 })), true);
+  assert.equal(looksLikeKpiNumber(layer("text", "KPI 3", { text: "~280×\nnivel GPT", fontSize: 38 })), true);
+  assert.equal(looksLikeKpiNumber(layer("text", "KPI 4", { text: "39 % cambiará para 2030", fontSize: 32 })), true);
+  assert.equal(looksLikeKpiNumber(layer("text", "KPI 5", { text: "2000 usuarios", fontSize: 34 })), true);
+});
+
+test("Fase 10.1 Lote 3: estimateSlideReadingPace produce contraste rítmico progresivo sin saturar portadas en 6 s", () => {
+  const wordsOf = (n: number) => Array.from({ length: n }, (_, i) => `palabra${i}`).join(" ");
+  const makeDoc = (wordCount: number, chartStyle?: "barChart" | "table") => {
+    const base = blank("Pace", 1080, 1350);
+    const layers = [
+      ...base.layers,
+      layer("text", "Texto", { text: wordsOf(wordCount), fontSize: 28, x: 80, y: 120, width: 900, height: 400 }),
+    ];
+    if (chartStyle) {
+      layers.push(layer("graphic", "Datos", { style: chartStyle, x: 80, y: 560, width: 900, height: 360 }));
+    }
+    return { ...base, layers };
+  };
+
+  const coverLight = estimateSlideReadingPace(makeDoc(24)).recommendedHoldSeconds;
+  const coverEditorial = estimateSlideReadingPace(makeDoc(48)).recommendedHoldSeconds;
+  const midChart = estimateSlideReadingPace(makeDoc(64, "barChart")).recommendedHoldSeconds;
+  const denseTable = estimateSlideReadingPace(makeDoc(90, "table")).recommendedHoldSeconds;
+
+  assert.ok(coverLight >= 2.0 && coverLight <= 2.8, `Portada ligera fuera de rango: ${coverLight}`);
+  assert.ok(coverEditorial >= 3.2 && coverEditorial <= 4.2, `Portada editorial no debe saturar 6 s: ${coverEditorial}`);
+  assert.ok(midChart > coverEditorial && midChart < denseTable, `Debe crecer progresivamente: ${coverEditorial} < ${midChart} < ${denseTable}`);
+  assert.ok(denseTable >= 5.5 && denseTable <= 6.0, `Lámina densa con tabla debe acercarse al techo: ${denseTable}`);
 });
