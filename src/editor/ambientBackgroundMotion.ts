@@ -19,10 +19,11 @@ export const ambientBackgroundStyles = new Set([
   "spectrum",
 ]);
 
-/** Duración base de un ciclo completo de respiración o deriva del fondo (en milisegundos). */
+/** Duración base de un ciclo completo de respiración, deriva o flujo del fondo (en milisegundos). */
 export const ambientBackgroundTiming = {
   breatheCycleMs: 6400,
   driftCycleMs: 8000,
+  flowCycleMs: 12000,
   /** Amplitud máxima de deriva angular (±grados) en modo `drift`. */
   driftAngleDeg: 18,
   /** Amplitud máxima de variación de difusión/balance (±puntos porcentuales) en modo `breathe`. */
@@ -108,6 +109,22 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
       layer: {
         ...layer,
         design: { ...layer.design, balance: Math.round(nextBalance * 100) / 100 },
+      },
+      radialScale,
+    };
+  }
+
+  if (mode === "flow") {
+    // Rotación angular continua 0°→360° ideal para videos largos y degradados/auroras fluidas.
+    const cycleMs = ambientBackgroundTiming.flowCycleMs / speed;
+    const defaultAngle = layer.style === "backgroundAurora" ? 45 : 135;
+    const baseAngle = layer.design?.angle ?? defaultAngle;
+    const nextAngle = Math.round(((baseAngle + (t / cycleMs) * 360) % 360) * 100) / 100;
+    const radialScale = 1 + Math.sin((t / cycleMs) * Math.PI * 2) * (ambientBackgroundTiming.radialPulseFactor * 0.65);
+    return {
+      layer: {
+        ...layer,
+        design: { ...layer.design, angle: nextAngle },
       },
       radialScale,
     };

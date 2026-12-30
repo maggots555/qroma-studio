@@ -23,6 +23,7 @@ const ambientBackgroundLabels: Record<MotionAmbientBackground, string> = {
   none: "Quieto",
   breathe: "Respirar suave",
   drift: "Órbita lenta",
+  flow: "Flujo continuo",
 };
 
 /**

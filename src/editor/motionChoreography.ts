@@ -144,6 +144,11 @@ function motionForLayer(
   const isStroke = acceptsDrawStroke(layer);
   const isKpi = looksLikeKpiNumber(layer);
   const isMainHeadline = layer.kind === "text" && layer.fontSize >= 44 && !isKpi && acceptsTextReveal(layer);
+  const isMultilineHeadline = isMainHeadline && (layer.text.includes("\n") || layer.text.length >= 24);
+  const isTallPhoto = isCoverPhoto && layer.height > layer.width * 1.1;
+  const isStampOrRing = layer.style === "waxSeal" || layer.style === "textRing";
+  const isStickerDecor = layer.style === "washiTape" || layer.style === "photoPolaroid";
+  const isHorizontalBar = layer.style.startsWith("accentBar") || (layer.kind === "graphic" && layer.width >= layer.height * 4 && !isData && !isStroke);
 
   let entrance: MotionEntrance = "fadeUp";
   let idle: MotionIdle | undefined;
@@ -157,20 +162,25 @@ function motionForLayer(
     else if (layer.kind === "badge") entrance = "popScale";
     else if (isCutout) entrance = "popScale";
     else entrance = "fadeUp";
-    if (isMainHeadline) textReveal = "lines";
-    if (isCoverPhoto) camera = "zoomIn";
+    if (isMainHeadline) textReveal = isMultilineHeadline ? "maskUp" : "lines";
+    if (isCoverPhoto) camera = isTallPhoto ? "panUp" : "zoomPan";
   } else if (options.preset === "dinamico") {
     if (isStroke) entrance = "drawStroke";
-    else if (layer.kind === "badge" || isCutout) entrance = "popScale";
+    else if (isStampOrRing || isStickerDecor) entrance = "tiltIn";
+    else if (layer.kind === "badge") entrance = "bounceIn";
+    else if (isCutout) entrance = "popScale";
     else if (!wideSpan) entrance = isLeftHalf ? "fadeLeft" : "fadeRight";
     else entrance = "fadeUp";
-    if (isCutout) idle = "float";
+    if (isStampOrRing) idle = "spinSlow";
+    else if (isStickerDecor) idle = "sway";
+    else if (isCutout) idle = "float";
     if (isMainHeadline) textReveal = "words";
     if (isCoverPhoto) camera = "zoomIn";
   } else {
     // Preset `datos`: foco protagonista en gráficas, tablas y cifras KPI.
     if (isStroke) entrance = "drawStroke";
     else if (isData) entrance = "fadeUp";
+    else if (isHorizontalBar) entrance = "wipeRight";
     else if (isKpi) entrance = "popScale";
     else entrance = step === 0 ? "fadeDown" : "fade";
     if (isCoverPhoto) camera = "zoomIn";

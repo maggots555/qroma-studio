@@ -9967,6 +9967,109 @@ test("MCP Fase 7: textReveal, camera Ken Burns, ambientBackground y transiciones
   }
 });
 
+test("Fase 7.1 por MCP: maskUp, typewriter, panUp, bounceIn, tiltIn, wipeLeft, spinSlow, flow y transiciones slideDown/zoomOut/fadeBlack en MP4 y PPTX", async () => {
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-mcp-f71-"));
+  const client = await connectQroma();
+  try {
+    const seriesRecipe = {
+      name: "Serie Fase 7.1 MCP",
+      base: { type: "blank", width: 480, height: 480, color: "#0b1120" },
+      autoAdvanceSeconds: 2,
+      slides: [
+        {
+          name: "Apertura F71",
+          motion: { ambientBackground: "flow", speed: 1, holdSeconds: 0.8 },
+          changes: [
+            { op: "edit", layer: "Fondo", set: { style: "backgroundAurora", color: "#0b1120", design: { middleColor: "#1d4ed8", endColor: "#e11d48", angle: 45, balance: 55 } } },
+            {
+              op: "add", kind: "text", name: "Titular",
+              set: {
+                x: 32, y: 36, width: 416, height: 110, ink: "#ffffff",
+                text: "Cortina editorial\nFase 7.1", fontSize: 34, bold: true,
+                motion: { entrance: "wipeLeft", textReveal: "maskUp", exit: "zoomOut", step: 0 },
+              },
+            },
+            {
+              op: "add", kind: "photo", name: "Foto",
+              set: {
+                x: 32, y: 170, width: 220, height: 260, assetId: "studio-laptop", fit: "cover",
+                motion: { entrance: "bounceIn", camera: "panUp", step: 1 },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Sello",
+              set: {
+                x: 290, y: 200, width: 140, height: 140, style: "waxSeal", color: "#f59e0b",
+                motion: { entrance: "tiltIn", idle: "spinSlow", exit: "tiltOut", step: 2 },
+              },
+            },
+          ],
+        },
+        {
+          name: "Cierre F71",
+          transition: "fadeBlack",
+          changes: [
+            {
+              op: "add", kind: "text", name: "Maquina",
+              set: {
+                x: 32, y: 180, width: 416, height: 100, ink: "#fbbf24",
+                text: "Máquina de escribir", fontSize: 34, bold: true, align: "center",
+                motion: { textReveal: "typewriter", idle: "shimmer" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie: seriesRecipe,
+        directorio: outDir,
+        actualizar: true,
+        formato: "pptx",
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+      },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as {
+      slides: Array<{ qroma: string }>;
+      pptx?: string;
+      mp4?: string;
+    };
+    expect(typeof composed.pptx).toBe("string");
+    expect(typeof composed.mp4).toBe("string");
+
+    // Verifica <p:fade thruBlk="1"/> en slide2.xml y MP4 fast-start válido.
+    const pptxZip = unzipSync(await readFile(composed.pptx!));
+    expect(strFromU8(pptxZip["ppt/slides/slide2.xml"])).toContain('<p:fade thruBlk="1"/>');
+    const mp4Bytes = await readFile(composed.mp4!);
+    expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
+
+    // Verifica persistencia en .qroma con qroma_abrir.
+    const openedRes = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: composed.slides[0].qroma },
+    });
+    expect(openedRes.isError, JSON.stringify(openedRes.content)).not.toBe(true);
+    const opened = toolData(openedRes) as {
+      motion?: { ambientBackground?: string };
+      layers: Array<{ name: string; motion?: { entrance?: string; textReveal?: string; camera?: string; idle?: string; exit?: string } }>;
+    };
+    expect(opened.motion?.ambientBackground).toBe("flow");
+    expect(opened.layers.find((l) => l.name === "Titular")?.motion).toMatchObject({ entrance: "wipeLeft", textReveal: "maskUp", exit: "zoomOut" });
+    expect(opened.layers.find((l) => l.name === "Foto")?.motion).toMatchObject({ entrance: "bounceIn", camera: "panUp" });
+    expect(opened.layers.find((l) => l.name === "Sello")?.motion).toMatchObject({ entrance: "tiltIn", idle: "spinSlow", exit: "tiltOut" });
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

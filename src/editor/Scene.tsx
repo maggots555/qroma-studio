@@ -14,7 +14,7 @@ import { layerBlendProps } from "./layerBlend";
 import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { evaluateLayerMotion } from "./layerMotion";
-import { motionGroupTransform } from "./motionGeometry";
+import { composeLayerClipFunc, motionGroupTransform } from "./motionGeometry";
 import { applyPhotoCameraMotion } from "./photoCameraMotion";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
@@ -323,6 +323,7 @@ export function Scene({
               const textRevealProp = motionFrame.textRevealMode !== "none"
                 ? { mode: motionFrame.textRevealMode, progress: motionFrame.textRevealProgress }
                 : undefined;
+              const groupClipFunc = composeLayerClipFunc(clipFunc, l.width, l.height, motionFrame.clipReveal);
               const renderArtwork = (onPhotoReady?: () => void) => {
                 const artNode = (
                   <Artwork
@@ -360,9 +361,9 @@ export function Scene({
                 scaleY={groupTransform.scaleY}
                 width={l.width}
                 height={l.height}
-                rotation={l.rotation}
+                rotation={groupTransform.rotation}
                 opacity={groupTransform.opacity}
-                clipFunc={clipFunc}
+                clipFunc={groupClipFunc}
                 {...(!hasGlass && layerBlendProps(l.blend))}
                 draggable={interactive && draggable}
                 onClick={interactive && transformable ? ({ evt }) => onSelect?.(l.id, evt.shiftKey) : undefined}

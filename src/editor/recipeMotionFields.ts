@@ -52,6 +52,19 @@ const entranceAliases: Record<string, MotionEntrance> = {
   zoom: "popScale",
   zoomin: "popScale",
   spring: "popScale",
+  bounce: "bounceIn",
+  bouncein: "bounceIn",
+  rebote: "bounceIn",
+  tilt: "tiltIn",
+  tiltin: "tiltIn",
+  inclinacion: "tiltIn",
+  inclinar: "tiltIn",
+  wipe: "wipeLeft",
+  wipeleft: "wipeLeft",
+  cortina: "wipeLeft",
+  cortinaizquierda: "wipeLeft",
+  wiperight: "wipeRight",
+  cortinaderecha: "wipeRight",
   draw: "drawStroke",
   drawstroke: "drawStroke",
   stroke: "drawStroke",
@@ -72,6 +85,17 @@ const idleAliases: Record<string, MotionIdle> = {
   pulse: "pulse",
   pulsar: "pulse",
   pulso: "pulse",
+  sway: "sway",
+  vaiven: "sway",
+  balanceo: "sway",
+  spin: "spinSlow",
+  spinslow: "spinSlow",
+  girar: "spinSlow",
+  girolento: "spinSlow",
+  rotate: "spinSlow",
+  shimmer: "shimmer",
+  destello: "shimmer",
+  brillo: "shimmer",
 };
 
 const exitAliases: Record<string, MotionExit> = {
@@ -99,7 +123,11 @@ const exitAliases: Record<string, MotionExit> = {
   popscale: "popScale",
   scale: "popScale",
   scaleout: "popScale",
-  zoomout: "popScale",
+  tilt: "tiltOut",
+  tiltout: "tiltOut",
+  inclinar: "tiltOut",
+  zoomout: "zoomOut",
+  alejar: "zoomOut",
 };
 
 const textRevealAliases: Record<string, MotionTextReveal> = {
@@ -119,6 +147,14 @@ const textRevealAliases: Record<string, MotionTextReveal> = {
   resaltado: "highlight",
   marcador: "highlight",
   marker: "highlight",
+  mask: "maskUp",
+  maskup: "maskUp",
+  mascara: "maskUp",
+  cortina: "maskUp",
+  typewriter: "typewriter",
+  maquina: "typewriter",
+  escribir: "typewriter",
+  caracteres: "typewriter",
 };
 
 const cameraAliases: Record<string, MotionCamera> = {
@@ -139,6 +175,15 @@ const cameraAliases: Record<string, MotionCamera> = {
   panright: "panRight",
   paneoderecha: "panRight",
   derecha: "panRight",
+  panup: "panUp",
+  paneoarriba: "panUp",
+  arriba: "panUp",
+  pandown: "panDown",
+  paneoabajo: "panDown",
+  abajo: "panDown",
+  zoompan: "zoomPan",
+  diagonal: "zoomPan",
+  documental: "zoomPan",
 };
 
 const ambientBackgroundAliases: Record<string, MotionAmbientBackground> = {
@@ -154,6 +199,10 @@ const ambientBackgroundAliases: Record<string, MotionAmbientBackground> = {
   orbita: "drift",
   deriva: "drift",
   orbit: "drift",
+  flow: "flow",
+  flujo: "flow",
+  fluir: "flow",
+  continuo: "flow",
 };
 
 /** Traduce un texto o alias conocido a un nombre canónico de entrada, conservando desconocidos para validación. */

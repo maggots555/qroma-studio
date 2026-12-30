@@ -18,6 +18,10 @@ export const motionEntrances = [
   "fadeLeft",
   "fadeRight",
   "popScale",
+  "bounceIn",
+  "tiltIn",
+  "wipeLeft",
+  "wipeRight",
   "drawStroke",
 ] as const;
 export type MotionEntrance = (typeof motionEntrances)[number];
@@ -31,19 +35,21 @@ export const motionExits = [
   "fadeLeft",
   "fadeRight",
   "popScale",
+  "tiltOut",
+  "zoomOut",
 ] as const;
 export type MotionExit = (typeof motionExits)[number];
 
 /** Catálogo acotado de movimientos ambientales sutiles tras la aparición. */
-export const motionIdles = ["none", "float", "pulse"] as const;
+export const motionIdles = ["none", "float", "pulse", "sway", "spinSlow", "shimmer"] as const;
 export type MotionIdle = (typeof motionIdles)[number];
 
 /** Catálogo acotado de revelado tipográfico cinético para textos y distintivos sin imagen. */
-export const motionTextReveals = ["none", "words", "lines", "highlight"] as const;
+export const motionTextReveals = ["none", "words", "lines", "highlight", "maskUp", "typewriter"] as const;
 export type MotionTextReveal = (typeof motionTextReveals)[number];
 
 /** Catálogo acotado de movimiento de cámara fotográfica (Ken Burns) para capas `photo`. */
-export const motionCameras = ["none", "zoomIn", "zoomOut", "panLeft", "panRight"] as const;
+export const motionCameras = ["none", "zoomIn", "zoomOut", "panLeft", "panRight", "panUp", "panDown", "zoomPan"] as const;
 export type MotionCamera = (typeof motionCameras)[number];
 
 /** Rango permitido para el orden de secuencia `step` en la coreografía automática. */
@@ -78,7 +84,7 @@ export const dataRevealStyles = new Set([
  */
 export const layerMotionSchema = z.strictObject({
   entrance: z.enum(motionEntrances)
-    .describe("Aparición inicial de la capa: none (sin entrada), fade (desvanecer), fadeUp/fadeDown/fadeLeft/fadeRight (desplazamiento direccional suave de 16 px con opacidad), popScale (escala elástica de 0.94 a 1.0) o drawStroke (trazado progresivo para conectores y líneas).")
+    .describe("Aparición inicial de la capa: none (sin entrada), fade, fadeUp/fadeDown/fadeLeft/fadeRight (desplazamiento direccional de 16 px), popScale (escala elástica suave), bounceIn (rebote elástico expresivo), tiltIn (giro sutil de −6° a 0° con escala), wipeLeft/wipeRight (cortina direccional sin mover la caja) o drawStroke (trazado progresivo para conectores y líneas).")
     .optional(),
   step: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
     .describe("Orden de secuencia en la coreografía (entero de 0 a 20). El motor calcula automáticamente el retraso como step × 154 ms / ritmo global.")
@@ -90,16 +96,16 @@ export const layerMotionSchema = z.strictObject({
     .describe("true cuenta desde cero las cifras numéricas de una capa de texto o distintivo sin imagen (p. ej. \"$400 M\", \"458,709\", \"82.5 %\"), conservando formato, unidades y tamaño de fuente.")
     .optional(),
   textReveal: z.enum(motionTextReveals)
-    .describe("Revelado tipográfico cinético en capas de texto o distintivos sin imagen (sin texto curvo ni marquee): none (bloque completo), words (palabra por palabra), lines (renglón por renglón) o highlight (barrido de resaltados/subrayados de izquierda a derecha).")
+    .describe("Revelado tipográfico cinético en capas de texto o distintivos sin imagen (sin texto curvo ni marquee): none (bloque completo), words (palabra por palabra), lines (renglón por renglón), highlight (barrido de resaltados/subrayados), maskUp (subida nítida desde máscara por renglón) o typewriter (máquina de escribir carácter por carácter).")
     .optional(),
   camera: z.enum(motionCameras)
-    .describe("Movimiento continuo de cámara fotográfica (Ken Burns) dentro del marco de una capa photo: none, zoomIn (acercamiento suave +10 %), zoomOut (alejamiento suave), panLeft o panRight (paneo horizontal).")
+    .describe("Movimiento continuo de cámara fotográfica (Ken Burns) dentro del marco de una capa photo: none, zoomIn (+10 %), zoomOut, panLeft, panRight, panUp, panDown o zoomPan (acercamiento + paneo diagonal suave).")
     .optional(),
   idle: z.enum(motionIdles)
-    .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
+    .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical ±3 px), pulse (respiración de escala), sway (vaivén suave ±2.5°), spinSlow (giro continuo 360° ideal para sellos y anillos) o shimmer (destello sutil de opacidad).")
     .optional(),
   exit: z.enum(motionExits)
-    .describe("Salida editorial al cierre de la lámina: none (permanece), fade, fadeUp, fadeDown, fadeLeft, fadeRight o popScale.")
+    .describe("Salida editorial al cierre de la lámina: none (permanece), fade, fadeUp, fadeDown, fadeLeft, fadeRight, popScale, tiltOut (giro sutil + desvanecer) o zoomOut (alejamiento suave + desvanecer).")
     .optional(),
   speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
     .describe("Velocidad propia de esta capa (0.5 = más pausada, 1 = normal, 2 = doble de ágil). Multiplica al ritmo global del documento sin desincronizar su paso.")

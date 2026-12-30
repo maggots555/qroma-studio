@@ -28,7 +28,7 @@ export const motionHoldLimits = {
 } as const;
 
 /** Modos de movimiento ambiental sutil aplicables a fondos degradados o auroras (`doc.motion.ambientBackground`). */
-export const motionAmbientBackgrounds = ["none", "breathe", "drift"] as const;
+export const motionAmbientBackgrounds = ["none", "breathe", "drift", "flow"] as const;
 export type MotionAmbientBackground = (typeof motionAmbientBackgrounds)[number];
 
 /**
@@ -43,7 +43,7 @@ export const documentMotionSchema = z.strictObject({
     .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 6 s, defecto 1.8 s).")
     .optional(),
   ambientBackground: z.enum(motionAmbientBackgrounds)
-    .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio) o drift (órbita angular orgánica).")
+    .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio), drift (órbita angular orgánica) o flow (rotación angular continua 0°→360°).")
     .optional(),
 });
 

@@ -93,3 +93,43 @@ export function decorationRevealFraction(
 ): number {
   return easeOutCubic(staggeredUnitProgress(index, totalItems, progress, 0.34));
 }
+
+/** Estado de cortina editorial (`textReveal: "maskUp"`) para un renglón. */
+export type MaskUpLineState = {
+  /** Desplazamiento vertical en píxeles hacia abajo (empieza en `lineHeightPx` y asienta en `0`). */
+  offsetY: number;
+  /** true cuando el renglón ya inició su aparición y conviene pintarlo dentro de su caja de recorte. */
+  visible: boolean;
+};
+
+/**
+ * Calcula el desplazamiento vertical del renglón `lineIndex` (de `totalLines`) en modo `textReveal: "maskUp"`:
+ * el renglón emerge de abajo hacia arriba dentro de la máscara de su propia altura `lineHeightPx`,
+ * sin desvanecimiento borroso.
+ */
+export function maskUpLineState(
+  lineIndex: number,
+  totalLines: number,
+  progress: number,
+  lineHeightPx: number,
+): MaskUpLineState {
+  const eased = easeOutCubic(staggeredUnitProgress(lineIndex, totalLines, progress, 0.44));
+  const safeHeight = Math.max(1, lineHeightPx);
+  return {
+    offsetY: (1 - eased) * safeHeight,
+    visible: eased > 0.005,
+  };
+}
+
+/**
+ * Calcula el número de caracteres visibles (`0..totalChars`) en el modo `textReveal: "typewriter"`
+ * (máquina de escribir) para cualquier progreso `0..1`, sin alterar el acomodo de palabras.
+ */
+export function typewriterCharCount(totalChars: number, progress: number): number {
+  const safeTotal = Math.max(0, Math.floor(totalChars));
+  if (safeTotal === 0) return 0;
+  const p = clamp01(progress);
+  if (p <= 0) return 0;
+  if (p >= 1) return safeTotal;
+  return Math.max(1, Math.min(safeTotal, Math.round(p * safeTotal)));
+}

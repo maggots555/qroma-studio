@@ -1,6 +1,16 @@
 import { ambientBackgroundTiming, documentHasAmbientBackground } from "./ambientBackgroundMotion";
 import { effectiveLayerSpeed, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
 import {
+  applyExitPose,
+  applyIdlePose,
+  clamp01,
+  easeInCubic,
+  easeOutCubic,
+  evaluateEntrancePose,
+  motionAmplitudes,
+  type LayerClipReveal,
+} from "./layerMotionMath";
+import {
   acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
@@ -16,6 +26,8 @@ import {
   type MotionLayerLike,
   type MotionTextReveal,
 } from "./motionRules";
+
+export { motionAmplitudes, type LayerClipReveal } from "./layerMotionMath";
 
 export {
   acceptsCamera,
@@ -84,18 +96,6 @@ export const motionTiming = {
   maxDurationMs: 15000,
 } as const;
 
-/** Magnitudes editoriales sutiles de desplazamiento y escala en unidades del lienzo. */
-export const motionAmplitudes = {
-  /** Desplazamiento direccional inicial en píxeles del anuncio para `fadeUp`/`fadeDown`/`fadeLeft`/`fadeRight`. */
-  fadeUpPx: 16,
-  /** Escala inicial (factor 0..1) desde la que crece `popScale`. */
-  popScaleFrom: 0.94,
-  /** Desplazamiento vertical máximo (±px) del bucle suave `float`. */
-  idleFloatPx: 3,
-  /** Variación relativa máxima de escala (±factor) del bucle suave `pulse`. */
-  idlePulseFactor: 0.015,
-} as const;
-
 /** Estado visual calculado para una capa en un instante `timeMs` dado. */
 export type LayerMotionFrame = {
   /** Factor multiplicativo de opacidad de 0 a 1 aplicado sobre `layer.opacity`. */
@@ -106,6 +106,10 @@ export type LayerMotionFrame = {
   offsetY: number;
   /** Factor de escala uniforme respecto al centro de la caja de la capa (1 = sin cambio). */
   scale: number;
+  /** Giro temporal en grados alrededor del centro de la capa (`0` = sin cambio). */
+  rotationOffset: number;
+  /** Recorte direccional tipo cortina (`wipeLeft`/`wipeRight`), o `null` cuando la capa está completa. */
+  clipReveal: LayerClipReveal;
   /** Fracción de revelado de datos de 0 a 1 para gráficas y tablas con `dataReveal` (1 = completo). */
   dataRevealProgress: number;
   /** Fracción de trazado de 0 a 1 para conectores y líneas con `drawStroke` (1 = completo). */
@@ -128,6 +132,8 @@ export const neutralLayerMotionFrame: Readonly<LayerMotionFrame> = Object.freeze
   offsetX: 0,
   offsetY: 0,
   scale: 1,
+  rotationOffset: 0,
+  clipReveal: null,
   dataRevealProgress: 1,
   strokeRevealProgress: 1,
   countUpProgress: 1,
@@ -156,36 +162,6 @@ export type DocumentMotionSummary = {
   /** true cuando todas las capas animadas solo usan `idle` y el clip puede ciclarse sin cortes. */
   loopable: boolean;
 };
-
-/** Acota cualquier número al rango cerrado `[0, 1]`. */
-function clamp01(value: number): number {
-  if (value <= 0) return 0;
-  if (value >= 1) return 1;
-  return value;
-}
-
-/** Curva suave de desaceleración cúbica (`easeOutCubic`) para entradas editoriales limpias. */
-function easeOutCubic(progress: number): number {
-  const t = clamp01(progress);
-  return 1 - (1 - t) ** 3;
-}
-
-/** Curva suave de aceleración cúbica (`easeInCubic`), espejo natural de `easeOutCubic` para salidas `exit`. */
-function easeInCubic(progress: number): number {
-  const t = clamp01(progress);
-  return t ** 3;
-}
-
-/**
- * Curva de resorte corto muy contenido (`easeOutBack` suave):
- * parte de 0, rebasa apenas ~3 % al final y asienta exactamente en 1 sin rebotes exagerados.
- */
-function easeOutSoftSpring(progress: number): number {
-  const t = clamp01(progress);
-  const c1 = 1.15;
-  const c3 = c1 + 1;
-  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
-}
 
 /** Calcula el retraso en milisegundos de una capa a partir de su índice `step` y el ritmo global. */
 export function layerMotionDelayMs(motion: LayerMotion | undefined, docMotion?: DocumentMotion): number {
@@ -234,46 +210,20 @@ export function evaluateLayerMotion(
   const textRevealDur = motionTiming.textRevealMs / layerRate;
   const exitDur = exitDurationMs(exit) / layerRate;
   const idleCycleDur = motionTiming.idleCycleMs / layerRate;
+  const spinCycleDur = motionAmplitudes.spinSlowCycleMs / layerRate;
   const idleRampDur = motionTiming.idleRampMs / layerRate;
 
-  let opacityFactor = 1;
-  let offsetX = 0;
-  let offsetY = 0;
-  let scale = 1;
+  // Fase 1: aparición inicial de la capa (desplazamientos, pop, rebote, inclinación, cortina o trazo).
+  const pose = evaluateEntrancePose(entrance, elapsed, entranceDur, acceptsDrawStroke(layer));
+
+  // Fase 2: revelado progresivo de datos (gráficas/tablas), conteo KPI (`countUp`) y tipografía cinética (`textReveal`).
   let dataRevealProgress = 1;
-  let strokeRevealProgress = 1;
   let countUpProgress = 1;
   let textRevealMode: MotionTextReveal = "none";
   let textRevealProgress = 1;
   let cameraMode: MotionCamera = "none";
   let cameraProgress = 0;
 
-  // Fase 1: aparición inicial de la capa (incluye desplazamientos direccionales sutiles de 16 px).
-  if (entrance === "fade") {
-    opacityFactor = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-  } else if (entrance === "fadeUp" || entrance === "fadeDown" || entrance === "fadeLeft" || entrance === "fadeRight") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-    opacityFactor = eased;
-    const travel = (1 - eased) * motionAmplitudes.fadeUpPx;
-    if (travel > 0) {
-      if (entrance === "fadeUp") offsetY = travel;
-      else if (entrance === "fadeDown") offsetY = -travel;
-      else if (entrance === "fadeLeft") offsetX = travel;
-      else offsetX = -travel;
-    }
-  } else if (entrance === "popScale") {
-    const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
-    // La opacidad completa ligeramente antes que el asentamiento de escala para que el pop se sienta nítido.
-    opacityFactor = easeOutCubic(clamp01(progress * 1.4));
-    const sprung = elapsed <= 0 ? 0 : easeOutSoftSpring(progress);
-    scale = motionAmplitudes.popScaleFrom + (1 - motionAmplitudes.popScaleFrom) * sprung;
-  } else if (entrance === "drawStroke" && acceptsDrawStroke(layer)) {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-    strokeRevealProgress = eased;
-    opacityFactor = elapsed <= 0 ? 0 : 1;
-  }
-
-  // Fase 2: revelado progresivo de datos (gráficas/tablas), conteo KPI (`countUp`) y tipografía cinética (`textReveal`).
   const hasReveal = Boolean(motion.dataReveal && acceptsDataReveal(layer));
   const hasCountUp = Boolean(motion.countUp && acceptsCountUp(layer));
   const hasTextReveal = Boolean(motion.textReveal && motion.textReveal !== "none" && acceptsTextReveal(layer));
@@ -320,34 +270,22 @@ export function evaluateLayerMotion(
       const idleElapsed = t - idleStart;
       // Si la capa no tenía entrada, entra en bucle desde t = 0 sin amortiguación artificial para permitir ciclos limpios.
       const ramp = entranceDur > 0 ? clamp01(idleElapsed / idleRampDur) : 1;
-      const exitDamping = 1 - easedExit;
-      const wave = Math.sin((idleElapsed / idleCycleDur) * Math.PI * 2) * ramp * exitDamping;
-      if (idle === "float") {
-        offsetY += -wave * motionAmplitudes.idleFloatPx;
-      } else if (idle === "pulse") {
-        scale *= 1 + wave * motionAmplitudes.idlePulseFactor;
-      }
+      applyIdlePose(pose, idle, idleElapsed, idleCycleDur, spinCycleDur, ramp, 1 - easedExit);
     }
   }
 
   // Fase 4: animación de salida al cierre de la lámina (`exit`).
-  if (easedExit > 0) {
-    opacityFactor *= 1 - easedExit;
-    const travel = easedExit * motionAmplitudes.fadeUpPx;
-    if (exit === "fadeUp") offsetY -= travel;
-    else if (exit === "fadeDown") offsetY += travel;
-    else if (exit === "fadeLeft") offsetX -= travel;
-    else if (exit === "fadeRight") offsetX += travel;
-    else if (exit === "popScale") scale *= 1 - easedExit * (1 - motionAmplitudes.popScaleFrom);
-  }
+  applyExitPose(pose, exit, easedExit);
 
   return {
-    opacityFactor,
-    offsetX: offsetX === 0 ? 0 : offsetX,
-    offsetY: offsetY === 0 ? 0 : offsetY,
-    scale,
+    opacityFactor: pose.opacityFactor,
+    offsetX: pose.offsetX === 0 ? 0 : pose.offsetX,
+    offsetY: pose.offsetY === 0 ? 0 : pose.offsetY,
+    scale: pose.scale,
+    rotationOffset: pose.rotationOffset === 0 ? 0 : pose.rotationOffset,
+    clipReveal: pose.clipReveal,
     dataRevealProgress,
-    strokeRevealProgress,
+    strokeRevealProgress: pose.strokeRevealProgress,
     countUpProgress,
     textRevealMode,
     textRevealProgress,
@@ -408,7 +346,8 @@ export function summarizeDocumentMotion(
     }
     if (motion.idle && motion.idle !== "none") {
       hasIdle = true;
-      maxIdleCycleMs = Math.max(maxIdleCycleMs, motionTiming.idleCycleMs / layerRate);
+      const cycleBase = motion.idle === "spinSlow" ? motionAmplitudes.spinSlowCycleMs : motionTiming.idleCycleMs;
+      maxIdleCycleMs = Math.max(maxIdleCycleMs, cycleBase / layerRate);
     }
   }
 
@@ -429,11 +368,13 @@ export function summarizeDocumentMotion(
   const loopable = (hasIdle || hasAmbientBg) && !hasOneShot && !hasCamera;
   // Si solo hay movimiento ambiental `idle` o fondo vivo, se usa un ciclo completo para cerrar sin brinco.
   if (loopable) {
-    const ambientCycleMs = hasAmbientBg
-      ? (doc.motion?.ambientBackground === "drift"
+    const ambientMode = doc.motion?.ambientBackground;
+    const ambientBase = ambientMode === "flow"
+      ? ambientBackgroundTiming.flowCycleMs
+      : ambientMode === "drift"
         ? ambientBackgroundTiming.driftCycleMs
-        : ambientBackgroundTiming.breatheCycleMs) / speed
-      : 0;
+        : ambientBackgroundTiming.breatheCycleMs;
+    const ambientCycleMs = hasAmbientBg ? ambientBase / speed : 0;
     const baseCycle = Math.max(maxIdleCycleMs, ambientCycleMs) || motionTiming.idleCycleMs / speed;
     const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(baseCycle)));
     return {

@@ -181,7 +181,10 @@ export function ExportDeckDialog({
                   <option value="push">Empuje (push)</option>
                   <option value="wipe">Barrido (wipe)</option>
                   <option value="slideUp">Subir (slideUp)</option>
+                  <option value="slideDown">Bajar (slideDown)</option>
                   <option value="zoom">Zoom suave (zoom)</option>
+                  <option value="zoomOut">Alejar (zoomOut)</option>
+                  <option value="fadeBlack">Fundido a negro (fadeBlack)</option>
                 </select>
               </label>
               <label>

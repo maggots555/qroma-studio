@@ -10,7 +10,9 @@ import {
   isActiveMotion,
   layerMotionDelayMs,
   motionCameras,
+  motionEntrances,
   motionExits,
+  motionIdles,
   motionStepLimits,
   motionTextReveals,
   patchLayerMotion,
@@ -34,6 +36,10 @@ const entranceLabels: Record<MotionEntrance, string> = {
   fadeLeft: "Entrada izquierda",
   fadeRight: "Entrada derecha",
   popScale: "Escala pop",
+  bounceIn: "Rebote elástico",
+  tiltIn: "Inclinación suave",
+  wipeLeft: "Cortina izquierda",
+  wipeRight: "Cortina derecha",
   drawStroke: "Trazar línea",
 };
 
@@ -42,6 +48,9 @@ const idleLabels: Record<MotionIdle, string> = {
   none: "Quieto",
   float: "Flotar suave",
   pulse: "Pulso suave",
+  sway: "Vaivén suave",
+  spinSlow: "Giro lento 360°",
+  shimmer: "Destello sutil",
 };
 
 /** Etiquetas en español para las animaciones de salida al cierre de la lámina. */
@@ -53,6 +62,8 @@ const exitLabels: Record<MotionExit, string> = {
   fadeLeft: "Salida izquierda",
   fadeRight: "Salida derecha",
   popScale: "Escala pop",
+  tiltOut: "Inclinación salida",
+  zoomOut: "Alejamiento suave",
 };
 
 /** Etiquetas en español para el revelado tipográfico cinético (`textReveal`). */
@@ -61,6 +72,8 @@ const textRevealLabels: Record<MotionTextReveal, string> = {
   words: "Palabra por palabra",
   lines: "Renglón por renglón",
   highlight: "Barrido de resaltado",
+  maskUp: "Subida desde máscara",
+  typewriter: "Máquina de escribir",
 };
 
 /** Etiquetas en español para la cámara fotográfica Ken Burns (`camera`). */
@@ -70,6 +83,9 @@ const cameraLabels: Record<MotionCamera, string> = {
   zoomOut: "Alejamiento suave",
   panLeft: "Paneo izquierda",
   panRight: "Paneo derecha",
+  panUp: "Paneo arriba",
+  panDown: "Paneo abajo",
+  zoomPan: "Acercamiento + paneo",
 };
 
 /**
@@ -109,9 +125,9 @@ export function MotionFields({
     change({ motion: patchLayerMotion(motion, patch) });
   }
 
-  const entranceOptions: MotionEntrance[] = canStroke
-    ? ["none", "fade", "fadeUp", "fadeDown", "fadeLeft", "fadeRight", "popScale", "drawStroke"]
-    : ["none", "fade", "fadeUp", "fadeDown", "fadeLeft", "fadeRight", "popScale"];
+  const entranceOptions: readonly MotionEntrance[] = canStroke
+    ? motionEntrances
+    : motionEntrances.filter((option) => option !== "drawStroke");
 
   return (
     <div className="motion-fields">
@@ -187,7 +203,7 @@ export function MotionFields({
           value={idle}
           onChange={(event) => updateMotion({ idle: event.target.value as MotionIdle })}
         >
-          {(["none", "float", "pulse"] as const).map((option) => (
+          {motionIdles.map((option) => (
             <option key={option} value={option}>{idleLabels[option]}</option>
           ))}
         </select>

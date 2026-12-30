@@ -344,7 +344,7 @@ test("motionGeometry recorta polilíneas por longitud de arco, escalona gráfica
   // Escala centrada con rotación 90°: el pivote coincide exactamente con el centro proyectado de la caja.
   const rotated = { x: 200, y: 100, width: 100, height: 40, rotation: 90, opacity: 0.8 };
   const staticT = motionGroupTransform(rotated, { opacityFactor: 0.5, offsetX: 10, offsetY: 20, scale: 0.9 }, false, false);
-  assert.deepEqual(staticT, { x: 200, y: 100, offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, opacity: 0.8 });
+  assert.deepEqual(staticT, { x: 200, y: 100, offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, rotation: 90, opacity: 0.8 });
 
   const scaledT = motionGroupTransform(rotated, { opacityFactor: 0.5, offsetX: 0, offsetY: 12, scale: 0.94 }, true, false);
   // Con 90°, el centro local (50, 20) rota a (-20, 50) -> centro mundial (180, 150) + offsetY 12 = (180, 162).
@@ -899,14 +899,15 @@ test("Fase 7 Lote 1: textReveal, camera Ken Burns y ambientBackground (contrato,
   assert.equal(seriesOnlyAmbient?.animatedSlides, 1);
   assert.equal(seriesOnlyAmbient?.staticSlides, 1);
 
-  // 8. Lote 2: choreograph asigna textReveal en titulares principales y camera zoomIn solo a fotos cover.
+  // 8. Lote 2: choreograph asigna textReveal en titulares principales y camera (zoomPan/zoomIn) solo a fotos cover.
   const headline = layer("text", "Titular", { text: "Diseño que respira", fontSize: 58, x: 80, y: 100, width: 800, height: 120 });
   const coverPhoto = layer("photo", "Hero", { assetId: "studio-laptop", fit: "cover", x: 80, y: 260, width: 800, height: 400 });
   const cutoutPhoto = layer("photo", "Garabato", { assetId: "studio-laptop", fit: "contain", x: 80, y: 700, width: 200, height: 200 });
   const editorialPatches = buildChoreographyPatches([headline, coverPhoto, cutoutPhoto], { preset: "editorial" });
   assert.equal(editorialPatches.find((p) => p.id === headline.id)?.patch.motion?.textReveal, "lines");
-  assert.equal(editorialPatches.find((p) => p.id === coverPhoto.id)?.patch.motion?.camera, "zoomIn");
+  assert.equal(editorialPatches.find((p) => p.id === coverPhoto.id)?.patch.motion?.camera, "zoomPan");
   assert.equal(editorialPatches.find((p) => p.id === cutoutPhoto.id)?.patch.motion?.camera, undefined);
   const dynamicPatches = buildChoreographyPatches([headline, coverPhoto], { preset: "dinamico" });
   assert.equal(dynamicPatches.find((p) => p.id === headline.id)?.patch.motion?.textReveal, "words");
+  assert.equal(dynamicPatches.find((p) => p.id === coverPhoto.id)?.patch.motion?.camera, "zoomIn");
 });

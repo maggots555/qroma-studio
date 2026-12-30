@@ -37,6 +37,8 @@ export type SlideTransitionGeometry = {
   nextScale: number;
   /** Opacidad `0..1` aplicada al dibujar la lámina entrante sobre la saliente. */
   nextAlpha: number;
+  /** Opacidad `0..1` del velo negro intermedio en `fadeBlack` (`0` en el resto de transiciones). */
+  blackOverlayAlpha: number;
   /** Ancho del recorte izquierdo → derecho para `wipe`, o `null` cuando no requiere recorte. */
   nextClipWidth: number | null;
 };
@@ -80,6 +82,25 @@ export function computeTransitionGeometry(
       prevScale: 1,
       nextScale: 1,
       nextAlpha: eased,
+      blackOverlayAlpha: 0,
+      nextClipWidth: null,
+    };
+  }
+  if (kind === "fadeBlack") {
+    // Primera mitad: la lámina saliente funde a negro; segunda mitad: la entrante emerge desde negro.
+    const raw = clamp01(progress);
+    const inSecondHalf = raw >= 0.5;
+    const blackAlpha = inSecondHalf ? 1 - easeTransitionProgress((raw - 0.5) * 2) : easeTransitionProgress(raw * 2);
+    return {
+      eased,
+      prevX: 0,
+      nextX: 0,
+      prevY: 0,
+      nextY: 0,
+      prevScale: 1,
+      nextScale: 1,
+      nextAlpha: inSecondHalf ? 1 : 0,
+      blackOverlayAlpha: clamp01(blackAlpha),
       nextClipWidth: null,
     };
   }
@@ -95,6 +116,7 @@ export function computeTransitionGeometry(
       prevScale: 1,
       nextScale: 1,
       nextAlpha: 1,
+      blackOverlayAlpha: 0,
       nextClipWidth: null,
     };
   }
@@ -110,6 +132,23 @@ export function computeTransitionGeometry(
       prevScale: 1,
       nextScale: 1,
       nextAlpha: 1,
+      blackOverlayAlpha: 0,
+      nextClipWidth: null,
+    };
+  }
+  if (kind === "slideDown") {
+    // Espejo vertical de `slideUp`: la lámina actual baja y la siguiente entra desde arriba.
+    const shiftY = Math.round(height * eased);
+    return {
+      eased,
+      prevX: 0,
+      nextX: 0,
+      prevY: shiftY,
+      nextY: shiftY - height,
+      prevScale: 1,
+      nextScale: 1,
+      nextAlpha: 1,
+      blackOverlayAlpha: 0,
       nextClipWidth: null,
     };
   }
@@ -124,6 +163,22 @@ export function computeTransitionGeometry(
       prevScale: 1 + eased * 0.06,
       nextScale: 0.94 + eased * 0.06,
       nextAlpha: eased,
+      blackOverlayAlpha: 0,
+      nextClipWidth: null,
+    };
+  }
+  if (kind === "zoomOut") {
+    // Espejo de `zoom`: la saliente se encoge ligeramente (-6 %) mientras la entrante asienta desde 1.06 -> 1.0.
+    return {
+      eased,
+      prevX: 0,
+      nextX: 0,
+      prevY: 0,
+      nextY: 0,
+      prevScale: 1 - eased * 0.06,
+      nextScale: 1.06 - eased * 0.06,
+      nextAlpha: eased,
+      blackOverlayAlpha: 0,
       nextClipWidth: null,
     };
   }
@@ -137,6 +192,7 @@ export function computeTransitionGeometry(
     prevScale: 1,
     nextScale: 1,
     nextAlpha: 1,
+    blackOverlayAlpha: 0,
     nextClipWidth: Math.max(0, Math.min(width, width * eased)),
   };
 }
@@ -184,19 +240,29 @@ export function compositeSlideTransition(
       return;
     }
 
+    if (transition.kind === "fadeBlack") {
+      targetCtx.drawImage(geo.nextAlpha >= 0.5 ? nextCanvas : prevCanvas, 0, 0, width, height);
+      if (geo.blackOverlayAlpha > 0.001) {
+        targetCtx.globalAlpha = geo.blackOverlayAlpha;
+        targetCtx.fillStyle = "#000000";
+        targetCtx.fillRect(0, 0, width, height);
+      }
+      return;
+    }
+
     if (transition.kind === "push") {
       targetCtx.drawImage(prevCanvas, geo.prevX, 0, width, height);
       targetCtx.drawImage(nextCanvas, geo.nextX, 0, width, height);
       return;
     }
 
-    if (transition.kind === "slideUp") {
+    if (transition.kind === "slideUp" || transition.kind === "slideDown") {
       targetCtx.drawImage(prevCanvas, 0, geo.prevY, width, height);
       targetCtx.drawImage(nextCanvas, 0, geo.nextY, width, height);
       return;
     }
 
-    if (transition.kind === "zoom") {
+    if (transition.kind === "zoom" || transition.kind === "zoomOut") {
       drawCenteredScaled(targetCtx, prevCanvas, width, height, geo.prevScale);
       if (geo.nextAlpha > 0.001) {
         targetCtx.globalAlpha = geo.nextAlpha;

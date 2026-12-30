@@ -196,7 +196,10 @@ function slideTransitionXml(transition: PptxTransition = "none", autoAdvanceSeco
   if (transition === "push") return `<p:transition spd="med"${advAttr}><p:push dir="l"/></p:transition>`;
   if (transition === "wipe") return `<p:transition spd="med"${advAttr}><p:wipe dir="r"/></p:transition>`;
   if (transition === "slideUp") return `<p:transition spd="med"${advAttr}><p:push dir="u"/></p:transition>`;
+  if (transition === "slideDown") return `<p:transition spd="med"${advAttr}><p:push dir="d"/></p:transition>`;
   if (transition === "zoom") return `<p:transition spd="med"${advAttr}><p:zoom dir="in"/></p:transition>`;
+  if (transition === "zoomOut") return `<p:transition spd="med"${advAttr}><p:zoom dir="out"/></p:transition>`;
+  if (transition === "fadeBlack") return `<p:transition spd="med"${advAttr}><p:fade thruBlk="1"/></p:transition>`;
   return hasAuto ? `<p:transition${advAttr}/>` : "";
 }
 

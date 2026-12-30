@@ -1,5 +1,8 @@
+import type { LayerClipReveal } from "./layerMotionMath";
+
 /**
- * Utilidades geométricas puras para animaciones en Konva (`drawStroke` y `dataReveal`).
+ * Utilidades geométricas puras para animaciones en Konva (`drawStroke`, `dataReveal`,
+ * pivote centrado para escala/giro y composición de recortes `wipeLeft`/`wipeRight`).
  *
  * No dependen del navegador ni de React para poder validarse directamente en `pnpm test:rapido`.
  */
@@ -84,15 +87,15 @@ export function staggeredItemReveal(reveal: number, index: number, total: number
 }
 
 /**
- * Calcula las propiedades espaciales de un `<Group>` de Konva para aplicar desplazamiento y escala
- * uniforme alrededor del centro visual real de la capa, incluso si la capa está rotada.
+ * Calcula las propiedades espaciales de un `<Group>` de Konva para aplicar desplazamiento, escala
+ * uniforme y giro temporal alrededor del centro visual real de la capa, incluso si la capa está rotada.
  *
- * Cuando `isAnimated` es `false` (modo edición/estático), conserva `x`, `y` y `offset = 0` exactos
+ * Cuando `isAnimated` es `false` (modo edición/estático), conserva `x`, `y`, `rotation` y `offset = 0` exactos
  * para no interferir con `Transformer`, arrastre ni mediciones de Konva.
  */
 export function motionGroupTransform(
   layer: { x: number; y: number; width: number; height: number; rotation: number; opacity: number },
-  frame: { opacityFactor: number; offsetX: number; offsetY: number; scale: number },
+  frame: { opacityFactor: number; offsetX: number; offsetY: number; scale: number; rotationOffset?: number },
   isAnimated: boolean,
   hasGlass: boolean,
 ): {
@@ -102,6 +105,7 @@ export function motionGroupTransform(
   offsetY: number;
   scaleX: number;
   scaleY: number;
+  rotation: number;
   opacity: number;
 } {
   const baseOpacity = hasGlass ? 1 : layer.opacity;
@@ -113,13 +117,16 @@ export function motionGroupTransform(
       offsetY: 0,
       scaleX: 1,
       scaleY: 1,
+      rotation: layer.rotation,
       opacity: baseOpacity,
     };
   }
 
   const opacity = baseOpacity * clamp01(frame.opacityFactor);
-  // Si no hay escala distinta de 1, basta desplazar directamente x e y sin cambiar el pivote.
-  if (Math.abs(frame.scale - 1) < 1e-6) {
+  const rotationDelta = frame.rotationOffset ?? 0;
+  const needsCenterPivot = Math.abs(frame.scale - 1) >= 1e-6 || Math.abs(rotationDelta) >= 1e-6;
+  // Si no hay escala ni giro temporal, basta desplazar directamente x e y sin cambiar el pivote.
+  if (!needsCenterPivot) {
     return {
       x: layer.x + frame.offsetX,
       y: layer.y + frame.offsetY,
@@ -127,11 +134,12 @@ export function motionGroupTransform(
       offsetY: 0,
       scaleX: 1,
       scaleY: 1,
+      rotation: layer.rotation,
       opacity,
     };
   }
 
-  // Proyecta el centro local `(width/2, height/2)` a coordenadas del lienzo respetando `rotation`.
+  // Proyecta el centro local `(width/2, height/2)` a coordenadas del lienzo respetando `layer.rotation`.
   const halfW = layer.width / 2;
   const halfH = layer.height / 2;
   const rad = (layer.rotation * Math.PI) / 180;
@@ -147,6 +155,46 @@ export function motionGroupTransform(
     offsetY: halfH,
     scaleX: frame.scale,
     scaleY: frame.scale,
+    rotation: layer.rotation + rotationDelta,
     opacity,
+  };
+}
+
+/** Contexto mínimo de recorte Canvas 2D/Konva compatible tanto con el navegador como con pruebas puras en Node. */
+export type ClipCanvasContext = {
+  beginPath(): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  clip(path?: Path2D): void;
+};
+
+/**
+ * Compone un recorte direccional de cortina (`wipeLeft`/`wipeRight`) con cualquier `clipFunc`
+ * previo de la capa (como `clipTo`), intersectando ambos recortes sin pisar el marco existente.
+ * Devuelve un `clipFunc` compatible con `ClipFuncOutput` de Konva 10 (`[Path2D] | void`).
+ */
+export function composeLayerClipFunc<TCtx extends ClipCanvasContext, TNode>(
+  baseClip: ((ctx: TCtx, node: TNode) => [Path2D] | void) | undefined,
+  width: number,
+  height: number,
+  clipReveal: LayerClipReveal,
+): ((ctx: TCtx, node: TNode) => [Path2D] | void) | undefined {
+  if (!clipReveal || clipReveal.progress >= 0.999) return baseClip;
+  const frac = clamp01(clipReveal.progress);
+  // Margen pequeño para no cortar bordes o trazos ligeros en los bordes superior/inferior de la caja.
+  const pad = 24;
+  const revealW = Math.max(0, width * frac);
+  const rectX = clipReveal.direction === "left" ? -pad : width - revealW;
+  const rectW = Math.max(0, revealW + pad);
+  return (ctx: TCtx, node: TNode): void => {
+    if (baseClip) {
+      const baseResult = baseClip(ctx, node);
+      if (Array.isArray(baseResult) && baseResult[0]) {
+        ctx.clip(baseResult[0]);
+      } else {
+        ctx.clip();
+      }
+    }
+    ctx.beginPath();
+    ctx.rect(rectX, -pad, rectW, height + pad * 2);
   };
 }

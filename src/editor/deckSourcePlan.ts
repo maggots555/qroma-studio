@@ -12,7 +12,17 @@ export type DeckSourceExportFormat = (typeof deckSourceExportFormats)[number];
 export type DeckPptxImageFormat = "jpeg" | "png";
 
 /** Transiciones nativas soportadas entre láminas en video/GIF, vista previa y PowerPoint (`.pptx`). */
-export const pptxTransitions = ["none", "fade", "push", "wipe", "slideUp", "zoom"] as const;
+export const pptxTransitions = [
+  "none",
+  "fade",
+  "push",
+  "wipe",
+  "slideUp",
+  "slideDown",
+  "zoom",
+  "zoomOut",
+  "fadeBlack",
+] as const;
 export type PptxTransition = (typeof pptxTransitions)[number];
 
 /** Límites de calidad JPEG en porcentaje (espejo de `exportQualityLimits` en `exportFormat.ts`). */
@@ -108,7 +118,7 @@ export function resolvePptxAutoAdvanceSeconds(raw: unknown): number | undefined 
   return Math.round(raw * 10) / 10;
 }
 
-/** Valida la transición de diapositiva opcional (`none`, `fade`, `push`, `wipe`, `slideUp` o `zoom`). */
+/** Valida la transición de diapositiva opcional (`none`, `fade`, `push`, `wipe`, `slideUp`, `slideDown`, `zoom`, `zoomOut` o `fadeBlack`). */
 export function resolvePptxTransition(raw: unknown): PptxTransition {
   if (raw === undefined) return "none";
   if (
@@ -117,11 +127,14 @@ export function resolvePptxTransition(raw: unknown): PptxTransition {
     raw === "push" ||
     raw === "wipe" ||
     raw === "slideUp" ||
-    raw === "zoom"
+    raw === "slideDown" ||
+    raw === "zoom" ||
+    raw === "zoomOut" ||
+    raw === "fadeBlack"
   ) {
     return raw;
   }
-  throw Error("Transición inválida. Usa none, fade, push, wipe, slideUp o zoom.");
+  throw Error("Transición inválida. Usa none, fade, push, wipe, slideUp, slideDown, zoom, zoomOut o fadeBlack.");
 }
 
 /** Comprueba que la cantidad de archivos `.qroma` esté dentro del rango admitido. */

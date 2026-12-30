@@ -7391,6 +7391,100 @@ test("Fase 7 · tipografía cinética textReveal, cámara Ken Burns, fondo vivo 
   expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
 });
 
+test("Fase 7.1: selecciona maskUp, typewriter, panUp, bounceIn, spinSlow, flow y fadeBlack en el Editor", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  const s1 = {
+    ...blank("Editorial F7.1", 640, 640),
+    id: "f71-slide-1",
+    revision: 1,
+    series: { id: "serie-f71", name: "Serie F7.1", order: 1, transition: "fade" as const, autoAdvanceSeconds: 2 },
+    layers: [
+      { ...blank("Editorial F7.1", 640, 640).layers[0], style: "backgroundAurora" as const, color: "#0b1120", design: { middleColor: "#1d4ed8", endColor: "#e11d48", angle: 45, balance: 55 } },
+      layer("text", "Titular F71", {
+        x: 40, y: 60, width: 560, height: 140, ink: "#ffffff",
+        text: "Cortina editorial\nen dos líneas", fontSize: 44, bold: true,
+      }),
+      layer("photo", "Foto F71", {
+        x: 40, y: 240, width: 260, height: 320, assetId: "studio-laptop", fit: "cover",
+      }),
+      layer("graphic", "Sello F71", {
+        x: 380, y: 260, width: 160, height: 160, style: "waxSeal", color: "#f59e0b",
+      }),
+    ],
+  };
+  const s2 = {
+    ...blank("Cierre F7.1", 640, 640),
+    id: "f71-slide-2",
+    revision: 1,
+    series: { id: "serie-f71", name: "Serie F7.1", order: 2, transition: "fadeBlack" as const, autoAdvanceSeconds: 2 },
+    layers: [
+      { ...blank("Cierre F7.1", 640, 640).layers[0], color: "#0f172a" },
+      layer("text", "Final F71", {
+        x: 40, y: 240, width: 560, height: 100, ink: "#fbbf24",
+        text: "Fundido a negro", fontSize: 40, bold: true, align: "center",
+        motion: { textReveal: "typewriter" as const },
+      }),
+    ],
+  };
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const d of docs) tx.objectStore("documents").put(d);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [s1, s2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Editorial F7.1" }).click();
+  await page.getByRole("dialog", { name: "Editorial F7.1" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Fondo vivo `flow` desde Coreografía de animación.
+  await page.locator("summary", { hasText: "Coreografía de animación" }).click();
+  await page.getByLabel("Fondo vivo").selectOption("flow");
+  await expect(page.getByLabel("Fondo vivo")).toHaveValue("flow");
+
+  // 2) Titular con `maskUp` y `wipeLeft`, foto con `panUp`, sello con `tiltIn` + `spinSlow` + `tiltOut`.
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Titular F71", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Entrada").selectOption("wipeLeft");
+  await page.getByLabel("Revelado de texto").selectOption("maskUp");
+  await expect(page.getByLabel("Revelado de texto")).toHaveValue("maskUp");
+
+  await layers.getByRole("button", { name: "Foto F71", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Cámara en foto").selectOption("panUp");
+  await expect(page.getByLabel("Cámara en foto")).toHaveValue("panUp");
+
+  await layers.getByRole("button", { name: "Sello F71", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Entrada").selectOption("tiltIn");
+  await page.getByLabel("Movimiento continuo").selectOption("spinSlow");
+  await page.getByLabel("Salida de animación").selectOption("tiltOut");
+  await expect(page.getByLabel("Movimiento continuo")).toHaveValue("spinSlow");
+
+  // 3) En Vista previa continua prueba las 3 transiciones nuevas: slideDown, zoomOut y fadeBlack.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: "Vista previa" });
+  await previewDialog.getByRole("button", { name: "Reproducir serie (2)" }).click();
+  const player = previewDialog.getByRole("region", { name: "Reproductor continuo de la serie" });
+  const trSelect = player.getByLabel("Transición en vista previa de serie");
+  await trSelect.selectOption("slideDown");
+  await trSelect.selectOption("zoomOut");
+  await trSelect.selectOption("fadeBlack");
+  await expect(trSelect).toHaveValue("fadeBlack");
+});
+
 
 
 

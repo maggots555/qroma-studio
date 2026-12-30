@@ -3,7 +3,13 @@ import { Shape } from "react-konva";
 import type { MotionTextReveal } from "./motionRules";
 import type { LayerData } from "./model";
 import { projectWordTextCountUp } from "./wordTextCountUp";
-import { decorationRevealFraction, lineRevealState, wordRevealState } from "./wordTextReveal";
+import {
+  decorationRevealFraction,
+  lineRevealState,
+  maskUpLineState,
+  typewriterCharCount,
+  wordRevealState,
+} from "./wordTextReveal";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
@@ -70,6 +76,11 @@ export function WordTextArtwork({
       : textReveal!.mode;
   const totalWords = layout.lines.reduce((sum, line) => sum + line.words.length, 0);
   const totalLines = layout.lines.length;
+  // Cuenta code points Unicode (`Array.from`) para no partir emojis ni pares sustitutos en `typewriter`.
+  const totalChars = effectiveReveal === "typewriter"
+    ? layout.lines.reduce((sum, line) => sum + line.words.reduce((wSum, w) => wSum + Array.from(w.text).length, 0), 0)
+    : 0;
+  const visibleChars = effectiveReveal === "typewriter" ? typewriterCharCount(totalChars, revealProgress) : totalChars;
   const pillReveal = effectiveReveal === "highlight" ? revealProgress : effectiveReveal === "none" ? 1 : revealProgress;
 
   /** Calcula opacidad y micro-desplazamiento de la palabra `(lineIndex, globalWordIndex)` según `effectiveReveal`. */
@@ -77,6 +88,18 @@ export function WordTextArtwork({
     if (effectiveReveal === "words") return wordRevealState(globalWordIndex, totalWords, revealProgress);
     if (effectiveReveal === "lines") return lineRevealState(lineIndex, totalLines, revealProgress);
     return { alpha: 1, offsetY: 0 };
+  }
+
+  /** Recorta el texto de una palabra por code points Unicode según `visibleChars` en `textReveal: "typewriter"`. */
+  function sliceTypewriterWord(wordText: string, charOffset: number): { text: string; length: number } {
+    if (effectiveReveal !== "typewriter") return { text: wordText, length: 0 };
+    const chars = Array.from(wordText);
+    const remaining = visibleChars - charOffset;
+    if (remaining <= 0) return { text: "", length: chars.length };
+    return {
+      text: remaining >= chars.length ? wordText : chars.slice(0, remaining).join(""),
+      length: chars.length,
+    };
   }
 
   return (
@@ -173,12 +196,32 @@ export function WordTextArtwork({
               ctx.textBaseline = "alphabetic";
               ctx.lineJoin = "round";
               let wordCursor = 0;
+              let charCursor = 0;
               for (let lineIdx = 0; lineIdx < layout.lines.length; lineIdx += 1) {
                 const line = layout.lines[lineIdx]!;
+                const lineHeightPx = Math.max(layout.fontSize * 1.18, line.height);
+                const maskState = effectiveReveal === "maskUp"
+                  ? maskUpLineState(lineIdx, totalLines, revealProgress, lineHeightPx)
+                  : null;
+                if (maskState && !maskState.visible) {
+                  wordCursor += line.words.length;
+                  charCursor += line.words.reduce((s, w) => s + w.text.length, 0);
+                  continue;
+                }
+                ctx.save();
+                if (maskState) {
+                  const clipTop = line.baseline - lineHeightPx * 0.85;
+                  ctx.beginPath();
+                  ctx.rect(-pad, clipTop, item.width + pad * 2, lineHeightPx * 1.15);
+                  ctx.clip();
+                }
                 for (const word of line.words) {
                   const unit = revealForWord(lineIdx, wordCursor);
                   wordCursor += 1;
-                  if (word.shadowColor === "none" || unit.alpha <= 0.005) continue;
+                  const sliced = sliceTypewriterWord(word.text, charCursor);
+                  charCursor += sliced.length;
+                  const drawnWord = sliced.text;
+                  if (word.shadowColor === "none" || unit.alpha <= 0.005 || !drawnWord) continue;
                   ctx.save();
                   // Multiplica sobre el globalAlpha heredado para respetar opacidad de capa y fade/exit.
                   ctx.globalAlpha *= unit.alpha;
@@ -186,8 +229,7 @@ export function WordTextArtwork({
                   ctx.font = canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic);
                   (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${word.fontSize * layout.tracking}px`;
                   const x = line.x + word.x + dx;
-                  const y = line.baseline + unit.offsetY + dy;
-                  const drawnWord = word.text;
+                  const y = line.baseline + unit.offsetY + (maskState?.offsetY ?? 0) + dy;
                   if (effects.strokeWidth && effects.strokeWidth > 0) {
                     ctx.strokeStyle = color;
                     ctx.lineWidth = effects.strokeWidth;
@@ -199,6 +241,7 @@ export function WordTextArtwork({
                   }
                   ctx.restore();
                 }
+                ctx.restore();
               }
             });
           }
@@ -209,12 +252,33 @@ export function WordTextArtwork({
           // Conserva el globalAlpha heredado del grupo (layer.opacity, fade, exit) para componer textReveal sin sobrescribirlo.
           const baseAlpha = context._context.globalAlpha;
           let wordCursor = 0;
+          let charCursor = 0;
           for (let lineIdx = 0; lineIdx < layout.lines.length; lineIdx += 1) {
             const line = layout.lines[lineIdx]!;
+            const lineHeightPx = Math.max(layout.fontSize * 1.18, line.height);
+            const maskState = effectiveReveal === "maskUp"
+              ? maskUpLineState(lineIdx, totalLines, revealProgress, lineHeightPx)
+              : null;
+            if (maskState && !maskState.visible) {
+              wordCursor += line.words.length;
+              charCursor += line.words.reduce((s, w) => s + w.text.length, 0);
+              continue;
+            }
+            context.save();
+            if (maskState) {
+              // Cortina editorial por renglón: recorta a la caja vertical del renglón para emerger limpio desde abajo.
+              const clipTop = line.baseline - lineHeightPx * 0.85;
+              context.beginPath();
+              context.rect(0, clipTop, item.width, lineHeightPx * 1.15);
+              context.clip();
+            }
             for (const word of line.words) {
               const unit = revealForWord(lineIdx, wordCursor);
               wordCursor += 1;
-              if (unit.alpha <= 0.005) continue;
+              const sliced = sliceTypewriterWord(word.text, charCursor);
+              charCursor += sliced.length;
+              const drawnWord = sliced.text;
+              if (unit.alpha <= 0.005 || !drawnWord) continue;
               context.save();
               if (unit.alpha < 1) context.setAttr("globalAlpha", baseAlpha * unit.alpha);
               // La medición usa exactamente esta familia, peso y estilo para calcular cada renglón.
@@ -227,8 +291,7 @@ export function WordTextArtwork({
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
               }
               const x = line.x + word.x;
-              const y = line.baseline + unit.offsetY;
-              const drawnWord = word.text;
+              const y = line.baseline + unit.offsetY + (maskState?.offsetY ?? 0);
               if (hollow) {
                 // En modo texto hueco dibuja únicamente el contorno (heredando el color de palabra si no hubo textOutlineColor).
                 const strokeColor = item.design?.textOutlineColor ?? word.ink;
@@ -251,6 +314,7 @@ export function WordTextArtwork({
               }
               context.restore();
             }
+            context.restore();
           }
           context.restore();
         }}
