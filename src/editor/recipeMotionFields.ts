@@ -1,4 +1,4 @@
-import { normalizeMotionFeel, type MotionAmbientBackground } from "./documentMotion";
+import { normalizeMotionFeel, normalizeMotionReadingPace, type MotionAmbientBackground } from "./documentMotion";
 import {
   patchLayerMotion,
   type LayerMotion,
@@ -427,10 +427,11 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   const motion: Record<string, unknown> = rawMotion ? { ...rawMotion } : {};
   let touched = rawMotion !== null;
 
-  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold"]> = [
+  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold" | "holdPace"]> = [
     ["motionSpeed", "speed"], ["velocidad", "speed"], ["ritmo", "speed"],
     ["holdSeconds", "holdSeconds"], ["pausaFinal", "holdSeconds"],
     ["autoHold", "autoHold"], ["pausaAuto", "autoHold"],
+    ["holdPace", "holdPace"], ["ritmoLectura", "holdPace"], ["modoLectura", "holdPace"],
     ["ambientBackground", "ambientBackground"], ["fondoVivo", "ambientBackground"],
     ["motionFeel", "feel"], ["caracter", "feel"],
   ];
@@ -443,10 +444,11 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   }
   if (!touched) return;
 
-  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold"]> = [
+  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold" | "holdPace"]> = [
     ["velocidad", "speed"], ["ritmo", "speed"], ["rate", "speed"],
     ["hold", "holdSeconds"], ["pausa", "holdSeconds"], ["pausaFinal", "holdSeconds"],
     ["pausaAuto", "autoHold"], ["ajustarPausa", "autoHold"],
+    ["ritmoLectura", "holdPace"], ["modoLectura", "holdPace"], ["lectura", "holdPace"],
     ["fondoVivo", "ambientBackground"], ["ambient-background", "ambientBackground"], ["ambient_background", "ambientBackground"], ["backgroundMotion", "ambientBackground"],
     ["caracter", "feel"], ["estiloMovimiento", "feel"], ["easing", "feel"], ["curva", "feel"],
   ];
@@ -456,14 +458,22 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
       delete motion[alias];
     }
   }
-  // Acepta `holdSeconds: "auto" | "lectura" | "sugerido"` traduciéndolo al booleano `autoHold: true`.
-  if (typeof motion.holdSeconds === "string" && /^(auto|automatico|lectura|sugerido)$/i.test(aliasKey(motion.holdSeconds))) {
-    if (motion.autoHold === undefined) motion.autoHold = true;
-    delete motion.holdSeconds;
+  // Acepta `holdSeconds: "auto"` o `"pausado"/"educativo"` traduciéndolo a `autoHold: true` (+ `holdPace`).
+  if (typeof motion.holdSeconds === "string") {
+    const foldedHold = aliasKey(motion.holdSeconds);
+    if (/^(auto|automatico|lectura|sugerido)$/i.test(foldedHold)) {
+      if (motion.autoHold === undefined) motion.autoHold = true;
+      delete motion.holdSeconds;
+    } else if (/^(pausado|pausada|lento|lenta|tranquilo|educativo|holgado)$/i.test(foldedHold)) {
+      if (motion.autoHold === undefined) motion.autoHold = true;
+      if (motion.holdPace === undefined) motion.holdPace = "pausado";
+      delete motion.holdSeconds;
+    }
   }
   if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
   if (motion.holdSeconds !== undefined) motion.holdSeconds = normalizeMotionFloat(motion.holdSeconds);
   if (motion.autoHold !== undefined) motion.autoHold = normalizeBoolean(motion.autoHold);
+  if (motion.holdPace !== undefined) motion.holdPace = normalizeMotionReadingPace(motion.holdPace);
   if (motion.ambientBackground !== undefined) {
     motion.ambientBackground = normalizeAmbientBackgroundValue(motion.ambientBackground);
   }

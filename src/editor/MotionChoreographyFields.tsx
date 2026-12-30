@@ -54,10 +54,15 @@ export function MotionChoreographyFields({
   const ambientBg = resolveDocumentAmbientBackground(doc.motion);
   const feel = resolveDocumentFeel(doc.motion);
   const currentHoldSeconds = Math.round((resolveDocumentHoldMs(doc.motion) / 1000) * 10) / 10;
-  const readingPace = estimateSlideReadingPace(doc);
+  const readingPace = estimateSlideReadingPace(doc, "normal");
+  const relaxedPace = estimateSlideReadingPace(doc, "pausado");
   const showHoldSuggestion =
     Boolean(onDocMotion) &&
     Math.abs(currentHoldSeconds - readingPace.recommendedHoldSeconds) >= 0.2;
+  const showRelaxedSuggestion =
+    Boolean(onDocMotion) &&
+    Math.abs(currentHoldSeconds - relaxedPace.recommendedHoldSeconds) >= 0.2 &&
+    Math.abs(relaxedPace.recommendedHoldSeconds - readingPace.recommendedHoldSeconds) >= 0.3;
 
   /** Aplica el preset elegido sobre todas las capas visibles y desbloqueadas encima del fondo. */
   function applyPreset(preset: ChoreographyPreset) {
@@ -150,16 +155,31 @@ export function MotionChoreographyFields({
                 }}
               />
             </label>
-            {showHoldSuggestion && (
-              <button
-                type="button"
-                className="choreography-pace-btn"
-                title={`Estimado para ~${readingPace.visibleWords} palabras visibles${readingPace.dataLayers > 0 ? ` y ${readingPace.dataLayers} gráficas/tablas` : ""}.`}
-                onClick={() => onDocMotion({ ...doc.motion, holdSeconds: readingPace.recommendedHoldSeconds })}
-              >
-                <Clock size={13} aria-hidden="true" />
-                <span>Ajustar a lectura ({readingPace.recommendedHoldSeconds.toFixed(1)} s)</span>
-              </button>
+            {(showHoldSuggestion || showRelaxedSuggestion) && (
+              <div className="choreography-pace-actions">
+                {showHoldSuggestion && (
+                  <button
+                    type="button"
+                    className="choreography-pace-btn"
+                    title={`Estimado editorial para ~${readingPace.visibleWords} palabras visibles${readingPace.dataLayers > 0 ? ` y ${readingPace.dataLayers} gráficas/tablas` : ""}.`}
+                    onClick={() => onDocMotion({ ...doc.motion, holdSeconds: readingPace.recommendedHoldSeconds })}
+                  >
+                    <Clock size={13} aria-hidden="true" />
+                    <span>Ajustar a lectura ({readingPace.recommendedHoldSeconds.toFixed(1)} s)</span>
+                  </button>
+                )}
+                {showRelaxedSuggestion && (
+                  <button
+                    type="button"
+                    className="choreography-pace-btn is-relaxed"
+                    title="Lectura tranquila y pausada (hasta 12 s), ideal para carruseles educativos o láminas con tablas y gráficas."
+                    onClick={() => onDocMotion({ ...doc.motion, holdSeconds: relaxedPace.recommendedHoldSeconds })}
+                  >
+                    <Clock size={13} aria-hidden="true" />
+                    <span>Lectura pausada ({relaxedPace.recommendedHoldSeconds.toFixed(1)} s)</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

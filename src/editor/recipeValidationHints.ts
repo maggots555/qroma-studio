@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import { layerDesignSchema } from "./layerDesignSchema";
 import { layerSchema } from "./model";
 
@@ -102,4 +103,31 @@ export function recipeValidationHint(issues: readonly ValidationIssueLike[]): st
     return " En set.connector, start y end usan proporciones de 0 a 1 dentro de su caja; para colocar extremos en píxeles del anuncio o fijarlos a otra capa usa la operación connect.";
   }
   return "";
+}
+
+/** Baja mayúsculas de un color hex (y expande `#abc` a `#aabbcc`) y redondea enteros casi exactos como `1080.0`. */
+export function softenRecipeValue(value: unknown): unknown {
+  if (typeof value === "string" && /^#[0-9a-fA-F]{3}$/.test(value)) {
+    const hex = value.slice(1).toLowerCase();
+    return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
+  }
+  if (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
+  if (typeof value === "number" && Number.isFinite(value) && Math.abs(value - Math.round(value)) < 1e-6) return Math.round(value);
+  if (Array.isArray(value)) return value.map(softenRecipeValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, softenRecipeValue(item)]));
+  }
+  return value;
+}
+
+/** Traduce un rechazo de Zod a una frase con el campo afectado y añade una pista breve cuando reconoce un tropiezo común. */
+export function throwInvalidRecipeError(error: unknown): never {
+  if (error instanceof ZodError) {
+    const detail = error.issues.slice(0, 8).map((issue) => {
+      const path = issue.path.length ? issue.path.join(".") : "receta";
+      return `${path}: ${issue.message}`;
+    }).join("; ");
+    throw Error((detail || "La receta no cumple el formato de Qroma.") + recipeValidationHint(error.issues));
+  }
+  throw error;
 }

@@ -420,6 +420,7 @@ export async function measureSeries(
       const report = await measureDocument(doc, originalLayerIds, {
         layerPaletteOverrides: panoramicPalettes.get(item.index),
         extendedColors: slideExtendedColors.get(item.index),
+        sharedLayerNames,
       });
       const rawWarnings = [...report.warnings, ...await recipeAuditWarnings(item.recipe, doc)];
       const warnings = noPalette ? filterPaletteWarnings(rawWarnings) : rawWarnings;

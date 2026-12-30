@@ -1,6 +1,7 @@
 import { z, ZodError } from "zod";
 import { pptxAutoAdvanceLimits, pptxTransitions } from "./deckSourcePlan";
-import { recipeDocumentMotionSchema } from "./documentMotion";
+import { mergeSeriesSlideMotion, recipeDocumentMotionSchema } from "./documentMotion";
+import { foldDocumentMotion } from "./recipeMotionFields";
 import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "./recipeErrorContext";
@@ -30,7 +31,7 @@ const slideSchema = z.strictObject({
   transition: z.enum(pptxTransitions).optional(),
   /** Segundos opcionales para avanzar automáticamente a la siguiente diapositiva en `.pptx`. */
   autoAdvanceSeconds: z.number().min(pptxAutoAdvanceLimits.min).max(pptxAutoAdvanceLimits.max).optional(),
-  /** Ritmo global de animación opcional para esta lámina (sobrescribe el de la serie; admite alias/tokens y `null` para restablecer). */
+  /** Ritmo global de animación opcional para esta lámina (se mezcla parcialmente sobre el de la serie; admite alias/tokens y `null` para restablecer). */
   motion: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
@@ -264,12 +265,28 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
     const palette = slide.palette !== undefined ? slide.palette : (themePalette !== undefined ? themePalette : parsed.palette);
     if (palette !== undefined) rawCombined.palette = structuredClone(palette);
     if (slide.notes !== undefined) rawCombined.notes = slide.notes;
-    // Prioridad del ritmo global: el propio de la lámina (incluye `null` para restablecer) > el general de la serie.
-    const slideMotion = slide.motion !== undefined ? slide.motion : parsed.motion;
-    if (slideMotion !== undefined) rawCombined.motion = structuredClone(slideMotion);
+    // Mezcla parcialmente el ritmo de la serie con el de la lámina tras resolver tokens y normalizar alias por separado.
     let combined: Record<string, unknown>;
     try {
       combined = resolveSeriesTokens(rawCombined, tokens, name, hasUserTokens);
+      const resolvedSeriesMotion = parsed.motion !== undefined
+        ? resolveSeriesTokens(structuredClone(parsed.motion), tokens, name, hasUserTokens)
+        : undefined;
+      const resolvedSlideMotion = slide.motion !== undefined
+        ? resolveSeriesTokens(structuredClone(slide.motion), tokens, name, hasUserTokens)
+        : undefined;
+      const normalizeMotionPart = (part: unknown): Record<string, unknown> | null | undefined => {
+        if (part === undefined || part === null) return part;
+        if (typeof part !== "object" || Array.isArray(part)) return part as Record<string, unknown>;
+        const holder: Record<string, unknown> = { motion: part };
+        foldDocumentMotion(holder);
+        return holder.motion as Record<string, unknown>;
+      };
+      const mergedMotion = mergeSeriesSlideMotion(
+        normalizeMotionPart(resolvedSeriesMotion),
+        normalizeMotionPart(resolvedSlideMotion),
+      );
+      if (mergedMotion !== undefined) combined.motion = mergedMotion;
       // Valida temprano los colores de paletteExtend (ya resueltos los "$tokens") para fallar con mensaje claro.
       if (slide.paletteExtend?.length) {
         const resolvedExtend = resolveSeriesTokens(slide.paletteExtend, tokens, name, hasUserTokens);

@@ -1,4 +1,5 @@
 import { BrandColorChoices } from "./BrandColorChoices";
+import { darkBgStickerPreset } from "./cutoutDarkOutline";
 import { DesignRange } from "./DesignFields";
 import { FlipFields } from "./FlipFields";
 import type { LayerData, PaletteAgreement } from "./model";
@@ -115,6 +116,16 @@ export function PhotoStyleFields({
           },
         })}
       />
+      {stickerWidth === 0 && item.fit === "contain" && (
+        <button
+          type="button"
+          className="ghost-btn"
+          title="Añade un contorno calcomanía claro (10 px) para que garabatos o recortes con trazo oscuro resalten sobre fondos oscuros."
+          onClick={() => patch({ design: { ...design, ...darkBgStickerPreset } })}
+        >
+          Destacar sobre fondo oscuro (10 px)
+        </button>
+      )}
       {stickerWidth > 0 && (
         <>
           <label className="color-line">

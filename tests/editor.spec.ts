@@ -7794,6 +7794,7 @@ test("Fase 10: control de pausa de lectura y botón «Ajustar a lectura» con De
       { id: "t1-f10", kind: "text", name: "Titular", x: 80, y: 90, width: 1500, height: 120, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#0f172a", ink: "#f8fafc", text: "Cada revolución tecnológica transforma los oficios existentes y exige formación continua para toda la fuerza laboral moderna.", font: "Inter Variable", fontSize: 38, bold: true, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], motion: { entrance: "fadeUp", step: 1 } },
       { id: "t2-f10", kind: "text", name: "Cuerpo", x: 80, y: 260, width: 1500, height: 180, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#0f172a", ink: "#cbd5e1", text: "Los datos históricos de dos siglos muestran que el empleo migra del campo a la fábrica y después a los servicios, elevando la productividad mientras reduce las horas trabajadas por año en economías avanzadas.", font: "Inter Variable", fontSize: 26, bold: false, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], motion: { entrance: "fade", step: 2 } },
       { id: "tbl-f10", kind: "graphic", name: "Tabla", x: 80, y: 480, width: 1600, height: 340, rotation: 0, visible: true, locked: false, opacity: 1, style: "table", color: "#1e293b", ink: "#f8fafc", text: "", font: "Inter Variable", fontSize: 18, bold: false, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], design: { tableData: { headers: ["Ola", "Oficio", "Impacto"], rows: [["Vapor", "Mecánicos", "Producción masiva"], ["Digital", "Analistas", "Software global"]] } }, motion: { entrance: "fade", dataReveal: true, step: 3 } },
+      { id: "doodle-f11", kind: "photo", name: "Garabato F11", x: 1480, y: 740, width: 280, height: 280, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#ffffff", ink: "#ffffff", text: "", font: "Arial", fontSize: 16, bold: false, align: "left", assetId: "studio-garabato-confundido", maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [] },
     ],
   };
 
@@ -7833,6 +7834,27 @@ test("Fase 10: control de pausa de lectura y botón «Ajustar a lectura» con De
 
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(holdInput).toHaveValue("1.2");
+
+  // Fase 11: pausa de lectura hasta 12 s y botón «Lectura pausada» con Deshacer.
+  await expect(holdInput).toHaveAttribute("max", "12");
+  const relaxedBtn = inspector.getByRole("button", { name: /Lectura pausada/i });
+  await expect(relaxedBtn).toBeVisible();
+  await relaxedBtn.click();
+  const relaxedVal = Number(await holdInput.inputValue());
+  expect(relaxedVal).toBeGreaterThan(adjustedVal);
+  expect(relaxedVal).toBeLessThanOrEqual(12);
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("1.2");
+
+  // Atajo «Destacar sobre fondo oscuro (10 px)» en recortes transparentes (fit: contain) con Deshacer.
+  await page.getByRole("button", { name: "Garabato F11", exact: true }).click();
+  const darkStickerBtn = inspector.getByRole("button", { name: /Destacar sobre fondo oscuro/i });
+  await expect(darkStickerBtn).toBeVisible();
+  await darkStickerBtn.click();
+  await expect(darkStickerBtn).toBeHidden();
+  await expect(inspector.getByLabel("Color del sticker")).toHaveValue("#f8f4ec");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(darkStickerBtn).toBeVisible();
 });
 
 

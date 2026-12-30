@@ -1,4 +1,4 @@
-import { z, ZodError } from "zod";
+import { z } from "zod";
 import type { AgentArchive } from "./agentArchive";
 import { arcSettings } from "./arcGeometry";
 import { connectorIsAttached, isConnector, updateConnectorReferences } from "./connectors";
@@ -41,8 +41,8 @@ import { applyChoreographChange, choreographChangeSchema } from "./motionChoreog
 import { finalizeRecipeDocumentMotion, recipeDocumentMotionSchema } from "./motionReadingPace";
 import { resolveRecipeGradient } from "./recipeDesignFields";
 import { resolveRecipeMotion } from "./recipeMotionFields";
-import { formatChangeError } from "./recipeErrorContext";
-import { recipeValidationHint } from "./recipeValidationHints";
+import { formatAggregatedChangeErrors, formatChangeError } from "./recipeErrorContext";
+import { softenRecipeValue, throwInvalidRecipeError } from "./recipeValidationHints";
 
 // Carga las plantillas una vez y registra las diagonales SVG que sus capas usan como imágenes.
 const templates = presets();
@@ -408,33 +408,6 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
   }
 }
 
-/** Baja mayúsculas de un color y redondea un entero que el modelo envió como 1080.0. */
-function softenValue(value: unknown): unknown {
-  if (typeof value === "string" && /^#[0-9a-fA-F]{3}$/.test(value)) {
-    const hex = value.slice(1).toLowerCase();
-    return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
-  }
-  if (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
-  if (typeof value === "number" && Number.isFinite(value) && Math.abs(value - Math.round(value)) < 1e-6) return Math.round(value);
-  if (Array.isArray(value)) return value.map(softenValue);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, softenValue(item)]));
-  }
-  return value;
-}
-
-/** Traduce el rechazo de Zod a una frase con el campo y añade una pista breve cuando reconoce un tropiezo común. */
-function invalidRecipe(error: unknown): never {
-  if (error instanceof ZodError) {
-    const detail = error.issues.slice(0, 8).map((issue) => {
-      const path = issue.path.length ? issue.path.join(".") : "receta";
-      return `${path}: ${issue.message}`;
-    }).join("; ");
-    throw Error((detail || "La receta no cumple el formato de Qroma.") + recipeValidationHint(error.issues));
-  }
-  throw error;
-}
-
 /** Aplica la receta a una copia con las imágenes validadas del archivo de origen, el lienzo actual y el Brand Kit. */
 export async function compose(
   input: unknown,
@@ -445,9 +418,9 @@ export async function compose(
   let parsed: z.infer<typeof compositionSchema>;
   try {
     // Primero se acomodan kind y name. Después se bajan colores y se valida el formato real.
-    parsed = compositionSchema.parse(softenValue(normalizeRecipe(input)));
+    parsed = compositionSchema.parse(softenRecipeValue(normalizeRecipe(input)));
   } catch (error) {
-    invalidRecipe(error);
+    throwInvalidRecipeError(error);
   }
   const { name, base, size, changes } = parsed;
   let doc: TemplateDocument;
@@ -484,17 +457,22 @@ export async function compose(
     ...currentAssets,
     ...brandAssetIdSet(),
   ]);
+  const deferredErrors: string[] = [];
   for (const [index, change] of changes.entries()) {
     try { await applyChange(doc, change, imageIds); } catch (error) {
-      throw Error(formatChangeError(index, change, error));
+      const formatted = formatChangeError(index, change, error);
+      // Acumula fallos de `style-word` (no alteran la estructura de capas) para reportar todos juntos en una sola pasada.
+      if (change.op === "style-word") { deferredErrors.push(formatted); continue; }
+      throw Error(formatAggregatedChangeErrors([...deferredErrors, formatted]));
     }
   }
+  if (deferredErrors.length) throw Error(formatAggregatedChangeErrors(deferredErrors));
   finalizeRecipeDocumentMotion(doc, parsed.motion);
   // Las máscaras se conservan al abrir el paquete o son generadas por el propio retoque.
   for (const item of doc.layers) { checkAsset(item.assetId, imageIds); checkAsset(item.design?.qrLogoAssetId ?? null, imageIds); }
   try {
     return documentSchema.parse(doc);
   } catch (error) {
-    invalidRecipe(error);
+    throwInvalidRecipeError(error);
   }
 }

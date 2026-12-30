@@ -339,5 +339,6 @@ test("Fase 10.1 Lote 3: estimateSlideReadingPace produce contraste rítmico prog
   assert.ok(coverLight >= 2.0 && coverLight <= 2.8, `Portada ligera fuera de rango: ${coverLight}`);
   assert.ok(coverEditorial >= 3.2 && coverEditorial <= 4.2, `Portada editorial no debe saturar 6 s: ${coverEditorial}`);
   assert.ok(midChart > coverEditorial && midChart < denseTable, `Debe crecer progresivamente: ${coverEditorial} < ${midChart} < ${denseTable}`);
-  assert.ok(denseTable >= 5.5 && denseTable <= 6.0, `Lámina densa con tabla debe acercarse al techo: ${denseTable}`);
+  // Desde Fase 11 el techo de holdSeconds subió a 12 s, por lo que una lámina densa con 90 palabras + tabla supera los 6 s sin saturarse.
+  assert.ok(denseTable >= 5.5 && denseTable <= 7.5, `Lámina densa con tabla fuera de rango: ${denseTable}`);
 });

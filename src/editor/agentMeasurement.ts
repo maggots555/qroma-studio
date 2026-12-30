@@ -254,7 +254,7 @@ function clearanceOf(bounds: Bounds, safe: Bounds): Clearance {
 export async function measureDocument(
   doc: TemplateDocument,
   originalLayerIds?: ReadonlySet<string>,
-  paletteOptions?: PaletteWarningOptions,
+  paletteOptions?: PaletteWarningOptions & { sharedLayerNames?: ReadonlySet<string> },
 ) {
   const { name, width, height } = doc;
   const safeArea = safeAreaForDocument(doc) ?? null;
@@ -442,7 +442,7 @@ export async function measureDocument(
     warnings.push(...paletteWarnings(doc, paletteOptions));
     warnings.push(...missingGlyphWarnings(doc));
     warnings.push(...containerEmptySpaceWarnings(doc, layers));
-    warnings.push(...motionWarnings(doc));
+    warnings.push(...motionWarnings(doc, paletteOptions));
     for (const [cardIndex, margins] of measuredCardInnerMargins(doc, layers)) {
       const target = layers.find((entry) => entry.index === cardIndex);
       if (target) target.innerMargins = margins;

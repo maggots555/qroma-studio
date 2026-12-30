@@ -52,6 +52,21 @@ export function formatChangeError(index: number, change: ChangeSummaryInput, err
   return `Cambio ${index + 1} (${detail}): ${message}`;
 }
 
+/** Traduce una línea `"Cambio N (...)"` a su índice local en `shared` o en la lámina actual. */
+function contextualizeChangeLine(line: string, sharedCount: number): string {
+  if (sharedCount <= 0) return line;
+  const match = /^Cambio (\d+) \(([^)]+)\): (.*)$/s.exec(line);
+  if (!match) return line;
+  const globalIndex = Number(match[1]);
+  const detail = match[2];
+  const reason = match[3];
+  if (globalIndex <= sharedCount) {
+    return `Cambio ${globalIndex} de shared (${detail}): ${reason}`;
+  }
+  const localIndex = globalIndex - sharedCount;
+  return `Cambio ${localIndex} de la lámina (paso ${globalIndex} en total, ${detail}): ${reason}`;
+}
+
 /**
  * Envuelve un error ocurrido al medir o componer una lámina de una serie, agregando el número y nombre
  * de la lámina y traduciendo el índice global del cambio a su posición real en `shared` o en la lámina.
@@ -71,18 +86,18 @@ export function formatSeriesSlideError(
   // Evita envolver dos veces si la capa superior volvió a capturar el mismo error ya contextualizado.
   if (raw.startsWith(`${prefix} ·`)) return raw;
 
-  // Cuando la receta individual falló en "Cambio N (...)", indica si N pertenece a shared o a la lámina.
-  const match = /^Cambio (\d+) \(([^)]+)\): (.*)$/s.exec(raw);
-  if (match && sharedCount > 0) {
-    const globalIndex = Number(match[1]);
-    const detail = match[2];
-    const reason = match[3];
-    if (globalIndex <= sharedCount) {
-      return `${prefix} · Cambio ${globalIndex} de shared (${detail}): ${reason}`;
-    }
-    const localIndex = globalIndex - sharedCount;
-    return `${prefix} · Cambio ${localIndex} de la lámina (paso ${globalIndex} en total, ${detail}): ${reason}`;
+  // Cuando la receta acumuló varios errores de cambios en la misma lámina, traduce cada viñeta conservando todo el detalle.
+  if (raw.includes("\n- Cambio ")) {
+    const lines = raw.split("\n").map((line) => (
+      line.startsWith("- Cambio ") ? `- ${contextualizeChangeLine(line.slice(2), sharedCount)}` : line
+    ));
+    return `${prefix} · ${lines.join("\n")}`;
   }
+
+  // Cuando la receta individual falló en "Cambio N (...)", indica si N pertenece a shared o a la lámina.
+  const singleTranslated = contextualizeChangeLine(raw, sharedCount);
+  if (singleTranslated !== raw) return `${prefix} · ${singleTranslated}`;
+
   // Cuando la receta falló en la validación de esquema (`changes.N.campo`), traduce N a `shared` o `slides[i].changes`.
   if (sharedCount > 0 && /\bchanges\.(\d+)\b/.test(raw)) {
     const translated = raw.replace(/\bchanges\.(\d+)\b/g, (_full, indexText: string) => {
@@ -94,6 +109,15 @@ export function formatSeriesSlideError(
     return `${prefix} · ${translated}`;
   }
   return `${prefix} · ${raw}`;
+}
+
+/**
+ * Formatea una lista acumulada de errores ocurridos en varios pasos no destructivos (p. ej. `style-word`)
+ * dentro de una misma receta o lámina para corregirlos todos en una sola pasada.
+ */
+export function formatAggregatedChangeErrors(errors: readonly string[]): string {
+  if (errors.length === 1) return errors[0];
+  return `Se encontraron ${errors.length} errores en los cambios:\n${errors.map((err) => `- ${err}`).join("\n")}`;
 }
 
 /**

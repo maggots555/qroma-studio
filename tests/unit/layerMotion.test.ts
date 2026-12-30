@@ -559,7 +559,8 @@ test("Fase 3: ritmo global doc.motion, velocidad por capa y herencia en series",
     ],
   });
   assert.deepEqual(expanded[0].recipe.motion, { speed: 0.8, holdSeconds: 2.4 });
-  assert.deepEqual(expanded[1].recipe.motion, { speed: 1.4 });
+  // Desde Fase 11, `slides[i].motion` hace mezcla parcial: conserva `holdSeconds: 2.4` heredado y solo sobrescribe `speed`.
+  assert.deepEqual(expanded[1].recipe.motion, { speed: 1.4, holdSeconds: 2.4 });
   assert.equal(expanded[2].recipe.motion, null);
 
   assert.throws(

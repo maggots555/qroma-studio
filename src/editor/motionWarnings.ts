@@ -6,7 +6,14 @@ import {
   type DocumentMotionSummary,
 } from "./layerMotion";
 import type { TemplateDocument } from "./model";
+import { isFrameChromeLayer } from "./motionChoreographyRoles";
 import { estimateSlideReadingPace, readingHoldWarning } from "./motionReadingPace";
+
+/** Opciones contextuales para afinar avisos de coreografía (p. ej. capas comunes `shared` de una serie). */
+export type MotionWarningOptions = {
+  /** Nombres de capas nacidas en `shared` de una serie; entran como marco común sin contar en `MOTION_NO_STAGGER`. */
+  sharedLayerNames?: ReadonlySet<string>;
+};
 
 /** Aviso informativo de coreografía emitido por `qroma_medir` sin bloquear la exportación. */
 export type MotionMeasurementWarning = {
@@ -22,14 +29,20 @@ export type MotionMeasurementWarning = {
 
 /**
  * Revisa la coreografía declarada en el documento y emite avisos informativos útiles
- * para pulir la animación (capas ocultas con `motion`, 3+ capas entrando al mismo tiempo
- * o pausa final `holdSeconds` demasiado corta para leer el texto y gráficas visibles).
+ * para pulir la animación (capas ocultas con `motion`, 3+ capas de contenido entrando al mismo
+ * tiempo o pausa final `holdSeconds` demasiado corta para leer el texto y gráficas visibles).
+ * Excluye del conteo `MOTION_NO_STAGGER` las capas de marco editorial (`isFrameChromeLayer`) y
+ * las capas comunes declaradas en `shared` de una serie.
  * Nunca modifica la geometría medida: `qroma_medir` sigue evaluando el diseño en reposo.
  */
 export function motionWarnings(
-  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "motion" | "series" | "width">>,
+  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "motion" | "series" | "width" | "height">>,
+  options?: MotionWarningOptions,
 ): MotionMeasurementWarning[] {
   const warnings: MotionMeasurementWarning[] = [];
+  const canvasWidth = doc.width ?? 1080;
+  const canvasHeight = doc.height ?? 1080;
+  const sharedNames = options?.sharedLayerNames;
   let visibleStepZeroCount = 0;
 
   for (let index = 0; index < doc.layers.length; index += 1) {
@@ -51,6 +64,8 @@ export function motionWarnings(
       item.motion?.countUp === true ||
       (item.motion?.textReveal !== undefined && item.motion.textReveal !== "none");
     if (hasEntranceOrReveal && (item.motion?.step ?? 0) === 0) {
+      // Las capas de marco (`shared`, barras de progreso, encabezados/pies discretos) no compiten con el contenido.
+      if (sharedNames?.has(item.name) || isFrameChromeLayer(item, canvasWidth, canvasHeight)) continue;
       visibleStepZeroCount += 1;
     }
   }
@@ -60,7 +75,7 @@ export function motionWarnings(
       code: "MOTION_NO_STAGGER",
       severity: "info",
       count: visibleStepZeroCount,
-      message: `${visibleStepZeroCount} capas entran a la vez en el paso 0. Usa motion.step (1, 2, 3…) para escalonar la aparición.`,
+      message: `${visibleStepZeroCount} capas de contenido entran a la vez en el paso 0. Usa motion.step (1, 2, 3…) para escalonar la aparición.`,
     });
   }
 

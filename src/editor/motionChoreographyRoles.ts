@@ -114,6 +114,46 @@ export function isBackgroundTextureOverlay(
   return layer.width >= canvasWidth * 0.85 && layer.height >= canvasHeight * 0.85;
 }
 
+/**
+ * Identifica elementos discretos de marco editorial (barra de progreso de serie, encabezados/pies
+ * finos en las bandas superior o inferior, contadores `01 / 12`, líneas divisorias horizontales
+ * en los bordes y texturas de fondo a pantalla completa).
+ *
+ * Lo usa `motionWarnings` para no emitir falsos positivos de `MOTION_NO_STAGGER` cuando el marco
+ * de una presentación o carrusel aparece junto en el paso 0.
+ */
+export function isFrameChromeLayer(
+  layer: LayerData,
+  canvasWidth = 1080,
+  canvasHeight = 1080,
+): boolean {
+  if (isFrameProgressBar(layer, canvasWidth)) return true;
+  if (isChromeText(layer, canvasHeight)) return true;
+  if (isBackgroundTextureOverlay(layer, canvasWidth, canvasHeight)) return true;
+  const topBand = Math.max(100, canvasHeight * 0.095);
+  const bottomBand = canvasHeight * 0.87;
+  // Encabezados o pies finos (<= 18 px) ubicados en las franjas extremas del lienzo.
+  if (
+    layer.kind === "text" &&
+    layer.fontSize <= 18 &&
+    layer.height <= 44 &&
+    (layer.y <= topBand || layer.y >= bottomBand)
+  ) {
+    return true;
+  }
+  // Líneas divisorias horizontales de marco en la franja superior o inferior (ej. separador de pie).
+  if (
+    layer.kind === "graphic" &&
+    layer.style === "ruleLine" &&
+    layer.width >= canvasWidth * 0.45 &&
+    layer.height <= 24 &&
+    (layer.y <= Math.max(130, canvasHeight * 0.14) || layer.y >= canvasHeight * 0.84)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Detecta si la caja de `inner` cae mayoritariamente dentro de la tarjeta contenedor `outer`. */
 export function isInsideCard(inner: LayerData, outer: LayerData): boolean {
   if (inner.id === outer.id) return false;

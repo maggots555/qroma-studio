@@ -4,6 +4,7 @@ import {
   motionHoldLimits,
   recipeDocumentMotionSchema,
   resolveDocumentHoldMs,
+  type MotionReadingPace,
   type RecipeDocumentMotion,
 } from "./documentMotion";
 import { summarizeDocumentMotion } from "./layerMotion";
@@ -17,8 +18,9 @@ export { recipeDocumentMotionSchema };
  * Estimador puro de ritmo de lectura en pantalla para láminas animadas.
  *
  * Calcula cuántas palabras visibles y cuántas gráficas/tablas debe asimilar la persona
- * para sugerir una pausa final (`doc.motion.holdSeconds`) cómoda dentro del rango v1 (`0.5..6 s`)
- * y emitir el aviso informativo `MOTION_HOLD_TIGHT` cuando la pausa elegida queda demasiado justa.
+ * para sugerir una pausa final (`doc.motion.holdSeconds`) cómoda dentro del rango v1 (`0.5..12 s`)
+ * —en modo `"normal"` (editorial) o `"pausado"` (educativo)— y emitir el aviso informativo
+ * `MOTION_HOLD_TIGHT` cuando la pausa elegida queda demasiado justa.
  */
 
 // Contadores breves de página tipo "01 / 12" que no requieren tiempo de lectura.
@@ -46,7 +48,7 @@ export type SlideReadingPace = {
   dataLayers: number;
   /** Subconjunto de `dataLayers` con alta densidad visual (tablas, timelines, series múltiples). */
   denseDataLayers: number;
-  /** Pausa final recomendada en segundos (`1.2..6.0`, redondeada a décimas). */
+  /** Pausa final recomendada en segundos (`1.2..12.0`, redondeada a décimas). */
   recommendedHoldSeconds: number;
 };
 
@@ -118,11 +120,15 @@ export function countVisualDataLayers(
 }
 
 /**
- * Estima la pausa final ideal (`holdSeconds`, de `1.2` a `6.0 s`) a partir de las palabras
+ * Estima la pausa final ideal (`holdSeconds`, de `1.2` a `12.0 s`) a partir de las palabras
  * visibles y gráficas de la lámina, siempre dentro del contrato v1 (`motionHoldLimits`).
+ *
+ * Con `paceMode: "normal"` (defecto) produce ritmo editorial ágil; con `"pausado"` otorga ~50 % más
+ * de tiempo de lectura y exploración visual, ideal para carruseles educativos densos.
  */
 export function estimateSlideReadingPace(
   doc: Pick<TemplateDocument, "layers"> & { width?: number },
+  paceMode: MotionReadingPace = "normal",
 ): SlideReadingPace {
   const visibleWords = countVisibleSlideWords(doc.layers);
   const { dataLayers, denseDataLayers } = countVisualDataLayers(doc.layers, doc.width ?? 1080);
@@ -132,16 +138,21 @@ export function estimateSlideReadingPace(
       visibleWords: 0,
       dataLayers: 0,
       denseDataLayers: 0,
-      recommendedHoldSeconds: motionHoldLimits.defaultSeconds,
+      recommendedHoldSeconds: paceMode === "pausado" ? 2.6 : motionHoldLimits.defaultSeconds,
     };
   }
 
-  // Pondera al 20 % el tiempo de lectura pura como pausa restante tras las entradas (~1.7 s ya visibles en pantalla),
-  // logrando contraste natural entre portadas ligeras (~2.5–3.8 s) y láminas densas con tablas/gráficas (~5.0–6.0 s).
-  const readingSeconds = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.2;
-  const visualSeconds = denseDataLayers * 0.85 + (dataLayers - denseDataLayers) * 0.5;
-  const minFloor = visibleWords >= 15 || dataLayers >= 1 ? 1.8 : 1.5;
-  const rawSeconds = Math.max(minFloor, 1.2 + readingSeconds + visualSeconds);
+  // Pondera al 20 % el tiempo de lectura pura en modo editorial normal y amplía el margen en modo pausado.
+  const baseReading = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.2;
+  const baseVisual = denseDataLayers * 0.85 + (dataLayers - denseDataLayers) * 0.5;
+  const isRelaxed = paceMode === "pausado";
+  const readingSeconds = isRelaxed ? baseReading * 1.5 : baseReading;
+  const visualSeconds = isRelaxed ? baseVisual * 1.4 : baseVisual;
+  const baseOffset = isRelaxed ? 1.8 : 1.2;
+  const minFloor = isRelaxed
+    ? (visibleWords >= 15 || dataLayers >= 1 ? 3.2 : 2.6)
+    : (visibleWords >= 15 || dataLayers >= 1 ? 1.8 : 1.5);
+  const rawSeconds = Math.max(minFloor, baseOffset + readingSeconds + visualSeconds);
   const recommendedHoldSeconds = clampMotionHoldSeconds(
     Math.max(1.2, roundToTenth(rawSeconds)),
   );
@@ -195,12 +206,12 @@ export function readingHoldWarning(
 
 /**
  * Aplica el bloque `motion` de una receta o serie al documento final ya compuesto,
- * resolviendo `autoHold: true` con `estimateSlideReadingPace(doc)` para guardar siempre
- * un número `holdSeconds` limpio en el contrato v1.
+ * resolviendo `autoHold: true` o `holdPace` con `estimateSlideReadingPace(doc, pace)`
+ * para guardar siempre un número `holdSeconds` limpio en el contrato v1.
  */
 export function finalizeRecipeDocumentMotion(
   doc: Pick<TemplateDocument, "layers" | "motion" | "width">,
   motion: RecipeDocumentMotion | null | undefined,
 ): void {
-  applyRecipeDocumentMotion(doc, motion, () => estimateSlideReadingPace(doc).recommendedHoldSeconds);
+  applyRecipeDocumentMotion(doc, motion, (pace) => estimateSlideReadingPace(doc, pace).recommendedHoldSeconds);
 }

@@ -1,5 +1,6 @@
 import { diffArrays } from "diff";
 import type { LayerData } from "./model";
+import { formatMissingStyleWordError } from "./wordMatchSuggestions";
 
 /** Estilos de subrayado por palabra admitidos en `wordStyles` y en la operación `style-word`. */
 export const wordUnderlineStyles = ["solid", "wavy", "marker"] as const;
@@ -203,7 +204,7 @@ export function resolveStyleWordIndices(text: string, selector: StyleWordSelecto
     const first = starts[occurrence - 1];
     return queryTokens.map((_, offset) => first + offset);
   }
-  if (starts.length === 0) throw Error(`No se encontró «${query}» en el texto de la capa.`);
+  if (starts.length === 0) throw Error(formatMissingStyleWordError(text, query));
   throw Error(`Solo hay ${starts.length} coincidencia${starts.length === 1 ? "" : "s"} de «${query}» en el texto de la capa.`);
 }
 

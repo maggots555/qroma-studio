@@ -28,7 +28,14 @@ import {
   type MotionIdle,
   type MotionTextReveal,
 } from "./motionRules";
-import { cleanDocumentMotion, motionSpeedLimits, type DocumentMotion } from "./documentMotion";
+import {
+  cleanDocumentMotion,
+  motionReadingPaces,
+  motionSpeedLimits,
+  normalizeMotionReadingPace,
+  type DocumentMotion,
+  type MotionReadingPace,
+} from "./documentMotion";
 import { estimateSlideReadingPace } from "./motionReadingPace";
 import type { LayerData } from "./model";
 
@@ -352,13 +359,14 @@ export function buildSelectionMotionPatches(
   return updates;
 }
 
-/** Esquema Zod de la operación de receta `{ op: "choreograph", preset, withExit?, autoHold?, layers?, speed? }`. */
+/** Esquema Zod de la operación de receta `{ op: "choreograph", preset, withExit?, autoHold?, holdPace?, layers?, speed? }`. */
 export function choreographChangeSchema<T extends z.ZodType>(layerRef: T) {
   return z.strictObject({
     op: z.literal("choreograph"),
     preset: z.enum(choreographyPresets).describe("Preset editorial de coreografía automática: editorial, dinamico, datos o limpiar."),
     withExit: z.boolean().optional().describe("true para añadir salidas coordinadas (exit) al cierre de la lámina."),
     autoHold: z.boolean().optional().describe("true para ajustar automáticamente motion.holdSeconds según el texto visible y gráficas de la lámina."),
+    holdPace: z.enum(motionReadingPaces).optional().describe("Ritmo de lectura al calcular la pausa automática: normal (defecto) o pausado (educativo, hasta 12 s)."),
     layers: z.array(layerRef).min(1).max(200).optional().describe("Subconjunto opcional de capas; si se omite aplica a todas las capas visibles encima del fondo."),
     speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max).optional().describe("Velocidad opcional (0.5..2) aplicada a las capas coreografiadas."),
   }).describe("Asigna automáticamente entrada, orden step, dataReveal, countUp, salida opcional y pausa de lectura sugerida.");
@@ -370,7 +378,7 @@ export function normalizeChoreographChange(
   set?: Record<string, unknown>,
 ): void {
   if (set) {
-    for (const key of ["preset", "withExit", "conSalida", "salidas", "autoHold", "pausaAuto", "ajustarPausa", "layers", "speed"] as const) {
+    for (const key of ["preset", "withExit", "conSalida", "salidas", "autoHold", "pausaAuto", "ajustarPausa", "holdPace", "ritmoLectura", "layers", "speed"] as const) {
       if (change[key] === undefined && set[key] !== undefined) {
         change[key] = set[key];
         delete set[key];
@@ -401,6 +409,11 @@ export function normalizeChoreographChange(
     change.autoHold = change.ajustarPausa;
     delete change.ajustarPausa;
   }
+  if (change.ritmoLectura !== undefined && change.holdPace === undefined) {
+    change.holdPace = change.ritmoLectura;
+    delete change.ritmoLectura;
+  }
+  if (change.holdPace !== undefined) change.holdPace = normalizeMotionReadingPace(change.holdPace);
   if (change.withExit === "true") change.withExit = true;
   if (change.withExit === "false") change.withExit = false;
   if (change.autoHold === "true") change.autoHold = true;
@@ -414,7 +427,7 @@ export function normalizeChoreographChange(
 /** Aplica la operación `choreograph` mutando en sitio las capas elegibles del documento en composición. */
 export function applyChoreographChange<T extends LayerData, R = unknown>(
   doc: { width: number; height?: number; layers: T[]; motion?: DocumentMotion },
-  change: { preset: ChoreographyPreset; withExit?: boolean; autoHold?: boolean; layers?: readonly R[]; speed?: number },
+  change: { preset: ChoreographyPreset; withExit?: boolean; autoHold?: boolean; holdPace?: MotionReadingPace; layers?: readonly R[]; speed?: number },
   resolveLayer: (ref: R) => T,
 ): void {
   let onlyIds: Set<string> | undefined;
@@ -442,9 +455,10 @@ export function applyChoreographChange<T extends LayerData, R = unknown>(
     const target = byId.get(id);
     if (target) Object.assign(target, patch);
   }
-  // Si se pidió ajuste automático de lectura, calcula y fija `doc.motion.holdSeconds` sobre las capas actuales.
-  if (change.autoHold === true && change.preset !== "limpiar") {
-    const holdSeconds = estimateSlideReadingPace(doc).recommendedHoldSeconds;
+  // Si se pidió ajuste automático de lectura (o `holdPace`), calcula y fija `doc.motion.holdSeconds` sobre las capas actuales.
+  const wantsAutoHold = change.autoHold === true || (change.holdPace !== undefined && change.autoHold !== false);
+  if (wantsAutoHold && change.preset !== "limpiar") {
+    const holdSeconds = estimateSlideReadingPace(doc, change.holdPace ?? "normal").recommendedHoldSeconds;
     const cleaned = cleanDocumentMotion({ ...doc.motion, holdSeconds });
     if (cleaned) doc.motion = cleaned;
     else delete doc.motion;

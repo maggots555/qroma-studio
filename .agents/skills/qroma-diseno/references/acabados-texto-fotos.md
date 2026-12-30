@@ -47,7 +47,7 @@ Referencia de propiedades en `design`, estilos especiales y catálogos de formas
 ## 3. Fotos y recortes transparentes
 
 - **Encuadre y recortes transparentes**:
-  - Para recortes transparentes (memes, garabatos, collage) usa `fit: "contain"`: con `photoZoom: 1` conservas el margen original y la proporción 1:1 de `opaqueBounds`; con el `crop.photoZoom` sugerido de la ficha llenas la caja sin aire vacío.
+  - Para recortes transparentes (memes, garabatos, collage) usa `fit: "contain"`: con `photoZoom: 1` conservas el margen original y la proporción 1:1 de `opaqueBounds`; con el `crop.photoZoom` sugerido de la ficha llenas la caja sin aire vacío. Si la ficha informa `darkOutline: true` (trazo exterior oscuro) y lo colocas sobre un fondo oscuro, aplica `photoStickerWidth` (`8–12 px`) con `photoStickerColor` claro (p. ej. `#f8f4ec`) o una tarjeta clara detrás.
   - Nunca apliques `clear-light` si `background` es `dark` o `transparent`.
 - **Filtros y tono**:
   - `photoFilter`: `none`, `bw`, `warm`, `cool`, `contrast`, `warmFilm`, `pastelInstant`, `editorialMatte`, `duotone` (sombras en `photoOverlayColor`, luces en `endColor`, respeta transparencia) o `risograph` (semitono rotado con tinta en `photoOverlayColor`, papel en `endColor`, `density` `3..60`, `angle` `0..360°`).

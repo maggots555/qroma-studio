@@ -1,3 +1,4 @@
+import { applyDarkOutlineCardNote } from "./cutoutDarkOutline";
 import { normalizedRatio, type NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoSamples } from "./photoCatalog";
 import { extractDominantColors } from "./photoPalette";
@@ -18,6 +19,8 @@ export type PhotoCard = {
   crop: PhotoCrop;
   /** Límites visibles sin píxeles transparentes (0 a 1 de la imagen original), solo en recortes transparentes. */
   opaqueBounds?: NormalizedOpaqueBounds;
+  /** true cuando un recorte transparente tiene trazo exterior oscuro (conviene añadir borde sticker claro en fondos oscuros). */
+  darkOutline?: true;
   /** Hasta 4 colores hex dominantes representativos de la imagen, separados perceptualmente en OKLab. */
   dominantColors?: string[];
 };
@@ -136,6 +139,8 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   const background = backgroundOf(border);
   const reference = referenceColor(border);
   const dominantColors = extractDominantColors(sample, 4);
+  // Detecta trazo exterior oscuro en recortes transparentes (como garabatos) para sugerir borde sticker en fondos oscuros.
+  const { darkOutline, note } = applyDarkOutlineCardNote(background, notes[background], sample);
   let minX = sample.width;
   let minY = sample.height;
   let maxX = -1;
@@ -153,8 +158,9 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   if (maxX < minX || maxY < minY) {
     return {
       background,
-      note: notes[background],
+      note,
       crop: { focusX: 0.5, focusY: 0.5, photoZoom: 1 },
+      ...(darkOutline && { darkOutline: true as const }),
       ...(dominantColors.length && { dominantColors }),
     };
   }
@@ -173,13 +179,14 @@ export function describePhoto(pixels: ImageData): PhotoCard {
     : undefined;
   return {
     background,
-    note: notes[background],
+    note,
     crop: {
       focusX: unit((minX + boxWidth / 2) / sample.width),
       focusY: unit((minY + boxHeight / 2) / sample.height),
       photoZoom,
     },
     ...(opaqueBounds && { opaqueBounds }),
+    ...(darkOutline && { darkOutline: true as const }),
     ...(dominantColors.length && { dominantColors }),
   };
 }

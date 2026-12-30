@@ -10396,6 +10396,88 @@ test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin
   }
 });
 
+test("MCP Fase 11: merge parcial de slides[i].motion, holdSeconds hasta 12 s, MOTION_NO_STAGGER sin marco, sugerencias style-word y darkOutline", async () => {
+  const client = await connectQroma();
+  try {
+    // Lote 5: detección de contorno oscuro en recortes transparentes del catálogo.
+    const f11Catalog = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-garabato-confundido" },
+    });
+    expect(f11Catalog.isError, JSON.stringify(f11Catalog.content)).not.toBe(true);
+    const f11Card = toolData(f11Catalog) as { darkOutline?: boolean; note?: string };
+    expect(f11Card.darkOutline).toBe(true);
+    expect(f11Card.note).toContain("photoStickerWidth");
+
+    // Lote 4: sugerencias de texto cercano y acumulación de múltiples errores `style-word` en una misma lámina.
+    const f11StyleErr = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Fase 11 StyleWord",
+          base: { type: "blank", width: 800, height: 600, color: "#f7f2e8" },
+          changes: [
+            { op: "add", kind: "text", name: "T", set: { x: 40, y: 40, width: 700, height: 140, fontSize: 32, ink: "#111827", text: "Arabia Saudita no escapa del reto del petróleo" } },
+            { op: "style-word", layer: "T", match: "el reto", set: { bold: true } },
+            { op: "style-word", layer: "T", match: "petroleo", set: { ink: "#d9383a" } },
+          ],
+        },
+      },
+    });
+    expect(f11StyleErr.isError).toBe(true);
+    const errText = JSON.stringify(f11StyleErr.content);
+    expect(errText).toContain("¿Quisiste decir «del reto»?");
+    expect(errText).toContain("¿Quisiste decir «petróleo»?");
+
+    // Lotes 1, 2 y 3: merge parcial de `slides[i].motion`, pausa hasta 12 s / `holdPace: "pausado"` y cero `MOTION_NO_STAGGER` en `shared`.
+    const f11Series = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        serie: {
+          name: "Fase 11 Serie",
+          base: { type: "blank", width: 1080, height: 1350, color: "#111827" },
+          motion: { speed: 0.72, feel: "suave", holdPace: "pausado" },
+          shared: [
+            { op: "add", kind: "graphic", name: "Barra", set: { style: "progressBar", x: 72, y: 54, width: 936, height: 10, color: "#f59e0b", design: { progress: "$progreso" }, motion: { entrance: "fade", step: 0 } } },
+            { op: "add", kind: "text", name: "Encabezado", set: { x: 72, y: 84, width: 520, height: 30, fontSize: 18, ink: "#94a3b8", text: "DATOS 2026", motion: { entrance: "fade", step: 0 } } },
+            { op: "add", kind: "text", name: "Contador", set: { x: 820, y: 82, width: 188, height: 32, fontSize: 20, ink: "#f59e0b", align: "right", text: "$numPad / $total", motion: { entrance: "fade", step: 0 } } },
+            { op: "add", kind: "graphic", name: "LineaPie", set: { style: "ruleLine", x: 72, y: 1246, width: 936, height: 8, color: "#1e293b", motion: { entrance: "fade", step: 0 } } },
+          ],
+          slides: [
+            {
+              name: "01 Portada",
+              motion: { ambientBackground: "flow" },
+              changes: [
+                { op: "edit", layer: "Fondo", set: { style: "backgroundAurora", color: "#111827", design: { middleColor: "#1e293b", endColor: "#0f3d3e" } } },
+                { op: "add", kind: "text", name: "Titular", set: { x: 72, y: 240, width: 936, height: 220, fontSize: 56, bold: true, ink: "#f8f4ec", text: "Una explicación completa con contexto suficiente para probar la pausa pausada", motion: { entrance: "fadeUp", step: 1 } } },
+              ],
+            },
+            {
+              name: "02 Pausa 10s",
+              motion: { holdSeconds: 10 },
+              changes: [
+                { op: "add", kind: "text", name: "Cierre", set: { x: 72, y: 240, width: 936, height: 140, fontSize: 56, bold: true, ink: "#f8f4ec", text: "Pausa larga válida de 10 segundos", motion: { entrance: "fadeUp", step: 1 } } },
+              ],
+            },
+          ],
+        },
+        soloAvisos: true,
+      },
+    });
+    expect(f11Series.isError, JSON.stringify(f11Series.content)).not.toBe(true);
+    const f11SData = toolData(f11Series) as {
+      slides: Array<{ warnings: Array<{ code?: string }>; motion?: { speed?: number; holdMs?: number } }>;
+    };
+    expect(f11SData.slides.every((s) => !s.warnings.some((w) => w.code === "MOTION_NO_STAGGER"))).toBe(true);
+    expect(f11SData.slides[0].motion?.speed).toBe(0.72);
+    expect(f11SData.slides[0].motion?.holdMs ?? 0).toBeGreaterThanOrEqual(2600);
+    expect(f11SData.slides[1].motion?.speed).toBe(0.72);
+    expect(f11SData.slides[1].motion?.holdMs).toBe(10000);
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

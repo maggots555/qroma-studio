@@ -63,6 +63,12 @@
   gap: 6px;
 }
 
+.choreography-pace-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .choreography-pace-btn {
   display: inline-flex;
   align-items: center;
@@ -80,7 +86,14 @@
   cursor: pointer;
 }
 
+.choreography-pace-btn.is-relaxed {
+  border-color: var(--control-border);
+  background: var(--field);
+  color: var(--muted);
+}
+
 .choreography-pace-btn:hover {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 22%, var(--field));
+  color: #ffffff;
 }

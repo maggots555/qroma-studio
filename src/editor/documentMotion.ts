@@ -4,7 +4,7 @@ import { z } from "zod";
  * Contrato declarativo y utilidades puras para el ritmo global de animación del documento (`doc.motion`).
  *
  * Permite ajustar tanto la velocidad general de la coreografía (`speed`, de `0.5×` a `2×`)
- * como la pausa final de lectura (`holdSeconds`, de `0.5` a `6 s`), manteniendo 100 % de
+ * como la pausa final de lectura (`holdSeconds`, de `0.5` a `12 s`), manteniendo 100 % de
  * compatibilidad con `.qroma` v1 y esquemas válidos para Gemini (sin números dentro de `enum`).
  */
 
@@ -22,10 +22,39 @@ export const motionSpeedPresets = [0.75, 0.9, 1, 1.25, 1.5] as const;
 /** Rango y valor por defecto (en segundos) de la pausa final de lectura tras las entradas. */
 export const motionHoldLimits = {
   min: 0.5,
-  max: 6,
+  max: 12,
   step: 0.1,
   defaultSeconds: 1.8,
 } as const;
+
+/** Ritmos de cálculo automático para `autoHold` / pausa de lectura en recetas e Inspector. */
+export const motionReadingPaces = ["normal", "pausado"] as const;
+export type MotionReadingPace = (typeof motionReadingPaces)[number];
+
+const motionReadingPaceAliases: Record<string, MotionReadingPace> = {
+  normal: "normal",
+  estandar: "normal",
+  editorial: "normal",
+  default: "normal",
+  pausado: "pausado",
+  pausada: "pausado",
+  lento: "pausado",
+  lenta: "pausado",
+  tranquilo: "pausado",
+  tranquila: "pausado",
+  educativo: "pausado",
+  educativa: "pausado",
+  holgado: "pausado",
+  slow: "pausado",
+  relaxed: "pausado",
+};
+
+/** Traduce un texto o alias conocido al valor canónico de `holdPace` (`"normal"` o `"pausado"`). */
+export function normalizeMotionReadingPace(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_-]+/g, "");
+  return motionReadingPaceAliases[key] ?? value;
+}
 
 /** Modos de movimiento ambiental sutil aplicables a fondos degradados o auroras (`doc.motion.ambientBackground`). */
 export const motionAmbientBackgrounds = ["none", "breathe", "drift", "flow"] as const;
@@ -81,7 +110,7 @@ export const documentMotionSchema = z.strictObject({
     .describe("Ritmo global de la lámina (0.5 = más pausado, 1 = normal, 2 = doble de ágil). Escala el escalonamiento, las entradas, los datos y las transiciones.")
     .optional(),
   holdSeconds: z.number().min(motionHoldLimits.min).max(motionHoldLimits.max)
-    .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 6 s, defecto 1.8 s).")
+    .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 12 s, defecto 1.8 s).")
     .optional(),
   ambientBackground: z.enum(motionAmbientBackgrounds)
     .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio), drift (órbita angular orgánica) o flow (rotación angular continua 0°→360°).")
@@ -95,11 +124,15 @@ export type DocumentMotion = z.infer<typeof documentMotionSchema>;
 
 /**
  * Esquema de `motion` en la raíz de recetas y series: extiende el contrato v1 con `autoHold`
- * (booleano puro sin `anyOf` para Gemini), que se resuelve a `holdSeconds` numérico al componer.
+ * y `holdPace` (sin `anyOf` ni números en `enum` para Gemini), que se resuelven a `holdSeconds`
+ * numérico al componer.
  */
 export const recipeDocumentMotionSchema = documentMotionSchema.extend({
   autoHold: z.boolean()
-    .describe("Si es true, calcula automáticamente motion.holdSeconds (1.2..6 s) según el texto visible y las gráficas de la lámina.")
+    .describe("Si es true, calcula automáticamente motion.holdSeconds (1.2..12 s) según el texto visible y las gráficas de la lámina.")
+    .optional(),
+  holdPace: z.enum(motionReadingPaces)
+    .describe("Ritmo de cálculo de la pausa de lectura automática: normal (editorial, defecto) o pausado (educativo/tranquilo, hasta 12 s). Si se indica sin holdSeconds fijo, activa el ajuste automático.")
     .optional(),
 });
 
@@ -116,7 +149,7 @@ export function clampMotionSpeed(value: number | undefined): number {
   return roundMotionNumber(Math.max(motionSpeedLimits.min, Math.min(motionSpeedLimits.max, value)));
 }
 
-/** Acota la pausa final opcional al rango válido `[0.5, 6]` segundos con respaldo en `1.8 s`. */
+/** Acota la pausa final opcional al rango válido `[0.5, 12]` segundos con respaldo en `1.8 s`. */
 export function clampMotionHoldSeconds(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return motionHoldLimits.defaultSeconds;
   return roundMotionNumber(Math.max(motionHoldLimits.min, Math.min(motionHoldLimits.max, value)));
@@ -166,7 +199,7 @@ export function resolveDocumentSpeed(motion: DocumentMotion | undefined): number
   return clampMotionSpeed(motion?.speed);
 }
 
-/** Devuelve la pausa final efectiva del documento en milisegundos (`500..6000`, defecto `1800`). */
+/** Devuelve la pausa final efectiva del documento en milisegundos (`500..12000`, defecto `1800`). */
 export function resolveDocumentHoldMs(motion: DocumentMotion | undefined): number {
   return Math.round(clampMotionHoldSeconds(motion?.holdSeconds) * 1000);
 }
@@ -217,29 +250,64 @@ export function rememberDocumentMotion(
 }
 
 /**
+ * Combina el bloque `motion` heredado de la raíz de una serie con el bloque `motion` propio
+ * de una lámina (`slides[i].motion`), aplicando mezcla parcial para que la lámina conserve
+ * `speed`, `feel`, `holdSeconds`, `autoHold` o `ambientBackground` de la serie salvo en los
+ * campos que sobrescribe explícitamente.
+ *
+ * Reglas de prioridad:
+ * - Si `slideMotion` es `undefined`, hereda íntegro `seriesMotion`.
+ * - Si `slideMotion` es `null`, restablece el ritmo de esa lámina sin heredar la serie.
+ * - Si la lámina fija un `holdSeconds` explícito (sin `autoHold`), descarta `autoHold` heredado.
+ * - Si la lámina activa `autoHold: true` (sin `holdSeconds`), descarta un `holdSeconds` fijo heredado
+ *   para que la pausa automática de lectura pueda calcularse en esa lámina.
+ */
+export function mergeSeriesSlideMotion(
+  seriesMotion: Record<string, unknown> | null | undefined,
+  slideMotion: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null | undefined {
+  if (slideMotion === undefined) return seriesMotion;
+  if (slideMotion === null) return null;
+  if (!seriesMotion) return { ...slideMotion };
+
+  const merged: Record<string, unknown> = { ...seriesMotion, ...slideMotion };
+  // Una pausa numérica explícita en la lámina prevalece sobre `autoHold`/`holdPace` heredados de la serie.
+  if (slideMotion.holdSeconds !== undefined && slideMotion.autoHold === undefined && slideMotion.holdPace === undefined) {
+    delete merged.autoHold;
+    delete merged.holdPace;
+  }
+  // Activar `autoHold: true` o fijar `holdPace` en la lámina retira una pausa fija heredada para recalcularla al componer.
+  if ((slideMotion.autoHold === true || slideMotion.holdPace !== undefined) && slideMotion.holdSeconds === undefined) {
+    delete merged.holdSeconds;
+  }
+  return merged;
+}
+
+/**
  * Resuelve y guarda `motion` de una receta o serie tras aplicar todas sus operaciones `changes`:
  * - Si `motion` es `undefined`, conserva cualquier ajuste previo (p. ej. `choreograph` con `autoHold`).
  * - Si `motion` es `null`, limpia todo `doc.motion`.
- * - Si `motion.autoHold` es `true` (sin `holdSeconds` explícito), calcula `holdSeconds` con `resolveAutoHold`.
+ * - Si `motion.autoHold` es `true` o viene `motion.holdPace` (sin `holdSeconds` explícito), calcula `holdSeconds` con `resolveAutoHold`.
  * - Si `motion` trae solo otros campos (como `feel` o `ambientBackground`), preserva un `holdSeconds` ya calculado por `choreograph`.
  */
 export function applyRecipeDocumentMotion(
   doc: { motion?: DocumentMotion },
   motion: RecipeDocumentMotion | null | undefined,
-  resolveAutoHold?: () => number,
+  resolveAutoHold?: (pace: MotionReadingPace) => number,
 ): void {
   if (motion === undefined) return;
   if (motion === null) {
     delete doc.motion;
     return;
   }
-  const { autoHold, ...explicit } = motion;
+  const { autoHold, holdPace, ...explicit } = motion;
   const next: DocumentMotion = {
     ...(doc.motion ?? {}),
     ...explicit,
   };
-  if (autoHold === true && explicit.holdSeconds === undefined && resolveAutoHold) {
-    next.holdSeconds = resolveAutoHold();
+  const wantsAutoHold = autoHold === true || (holdPace !== undefined && autoHold !== false);
+  if (wantsAutoHold && explicit.holdSeconds === undefined && resolveAutoHold) {
+    next.holdSeconds = resolveAutoHold(holdPace ?? "normal");
   }
   const cleaned = cleanDocumentMotion(next);
   if (cleaned !== undefined) doc.motion = cleaned;
