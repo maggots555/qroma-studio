@@ -180,6 +180,8 @@ export function ExportDeckDialog({
                   <option value="fade">Fundido (fade)</option>
                   <option value="push">Empuje (push)</option>
                   <option value="wipe">Barrido (wipe)</option>
+                  <option value="slideUp">Subir (slideUp)</option>
+                  <option value="zoom">Zoom suave (zoom)</option>
                 </select>
               </label>
               <label>

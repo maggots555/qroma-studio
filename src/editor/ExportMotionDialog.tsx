@@ -129,7 +129,7 @@ export function ExportMotionDialog({
 
   const meta = motionExportFormatMeta[format];
   const animatedSlideCount = useMemo(
-    () => activeDocs.filter((item) => summarizeDocumentMotion(item).animatedLayers > 0).length,
+    () => activeDocs.filter((item) => summarizeDocumentMotion(item).totalDurationMs > 0).length,
     [activeDocs],
   );
 
@@ -329,7 +329,9 @@ export function ExportMotionDialog({
             <strong>{(planPreview.plan.totalDurationMs / 1000).toFixed(1)} s</strong> ({planPreview.plan.frames.length} cuadros) ·{" "}
             {planPreview.plan.slideCount > 1
               ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
-              : `${planPreview.plan.slides[0]?.animatedLayers ?? 0} ${(planPreview.plan.slides[0]?.animatedLayers ?? 0) === 1 ? "capa animada" : "capas animadas"}.`}
+              : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
+                ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
+                : "fondo vivo."}
           </p>
         )}
 

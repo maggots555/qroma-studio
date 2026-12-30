@@ -1,19 +1,23 @@
 import { z } from "zod";
 import { hasCountableNumber } from "./motionCountUp";
 import {
+  acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsTextReveal,
   motionEntrances,
   motionExits,
   motionIdles,
   motionStepLimits,
   patchLayerMotion,
   type LayerMotion,
+  type MotionCamera,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
+  type MotionTextReveal,
 } from "./motionRules";
 import { motionSpeedLimits } from "./documentMotion";
 import type { LayerData } from "./model";
@@ -135,13 +139,17 @@ function motionForLayer(
   const wideSpan = layer.width >= canvasW * 0.62;
   const isLeftHalf = centerX < canvasW * 0.48;
   const isCutout = (layer.kind === "photo" && layer.fit === "contain") || layer.kind === "logo";
+  const isCoverPhoto = layer.kind === "photo" && layer.fit === "cover" && acceptsCamera(layer);
   const isData = acceptsDataReveal(layer);
   const isStroke = acceptsDrawStroke(layer);
   const isKpi = looksLikeKpiNumber(layer);
+  const isMainHeadline = layer.kind === "text" && layer.fontSize >= 44 && !isKpi && acceptsTextReveal(layer);
 
   let entrance: MotionEntrance = "fadeUp";
   let idle: MotionIdle | undefined;
   let exit: MotionExit | undefined;
+  let textReveal: MotionTextReveal | undefined;
+  let camera: MotionCamera | undefined;
 
   if (options.preset === "editorial") {
     if (isStroke) entrance = "drawStroke";
@@ -149,18 +157,23 @@ function motionForLayer(
     else if (layer.kind === "badge") entrance = "popScale";
     else if (isCutout) entrance = "popScale";
     else entrance = "fadeUp";
+    if (isMainHeadline) textReveal = "lines";
+    if (isCoverPhoto) camera = "zoomIn";
   } else if (options.preset === "dinamico") {
     if (isStroke) entrance = "drawStroke";
     else if (layer.kind === "badge" || isCutout) entrance = "popScale";
     else if (!wideSpan) entrance = isLeftHalf ? "fadeLeft" : "fadeRight";
     else entrance = "fadeUp";
     if (isCutout) idle = "float";
+    if (isMainHeadline) textReveal = "words";
+    if (isCoverPhoto) camera = "zoomIn";
   } else {
     // Preset `datos`: foco protagonista en gráficas, tablas y cifras KPI.
     if (isStroke) entrance = "drawStroke";
     else if (isData) entrance = "fadeUp";
     else if (isKpi) entrance = "popScale";
     else entrance = step === 0 ? "fadeDown" : "fade";
+    if (isCoverPhoto) camera = "zoomIn";
   }
 
   if (options.withExit) {
@@ -175,6 +188,8 @@ function motionForLayer(
     ...(step > 0 ? { step } : {}),
     ...(isData ? { dataReveal: true } : {}),
     ...(isKpi ? { countUp: true } : {}),
+    ...(textReveal ? { textReveal } : {}),
+    ...(camera ? { camera } : {}),
     ...(idle ? { idle } : {}),
     ...(exit ? { exit } : {}),
     ...(options.speed !== undefined ? { speed: options.speed } : {}),

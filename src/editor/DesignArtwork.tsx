@@ -8,6 +8,7 @@ import {
 import { wordmarkFont } from "./fonts";
 import type { LayerData } from "./model";
 import { canvasTextNodeName, TextArtwork } from "./TextArtwork";
+import type { WordTextRevealProp } from "./WordTextArtwork";
 import { HalftoneRectShadow } from "./HalftoneShadowArtwork";
 import { handDrawnRectPath } from "./handDrawnBorder";
 import { textEffects } from "./textEffects";
@@ -24,7 +25,7 @@ import { borderStrokePaintProps } from "./borderGradient";
 import { badgeCornerRadius, badgeTextBox } from "./badgeLayout";
 
 /** Dibuja el degradado en la caja de la capa. Los fondos Espectro anteriores conservan su paleta original. */
-export function GradientArtwork({ item }: { item: LayerData }) {
+export function GradientArtwork({ item, radialScale = 1 }: { item: LayerData; radialScale?: number }) {
   const { width, height, color, style, design } = item;
   if (isAuroraStyle(style)) return <AuroraBackground item={item} />;
   const endColor = design?.endColor ?? defaultGradientEnd;
@@ -32,7 +33,7 @@ export function GradientArtwork({ item }: { item: LayerData }) {
     const halo = style === "backgroundHalo";
     const center = { x: width * (halo ? 0.76 : 0.5), y: height * (halo ? 0.34 : 0.5) };
     // El radial alcanza la esquina. El halo concentra la luz en un extremo y deja más espacio en sombra.
-    const radius = halo ? Math.hypot(width * 0.64, height * 0.55) : Math.hypot(center.x, center.y);
+    const radius = (halo ? Math.hypot(width * 0.64, height * 0.55) : Math.hypot(center.x, center.y)) * radialScale;
     return <Rect width={width} height={height} fillRadialGradientStartPoint={center}
       fillRadialGradientEndPoint={center} fillRadialGradientStartRadius={0}
       fillRadialGradientEndRadius={radius}
@@ -334,7 +335,17 @@ function BadgePlate({ item }: { item: LayerData }) {
 }
 
 /** Ajusta el texto dentro de la placa respetando recortes estructurales, borde y relleno interior `design.padding`. */
-export function BadgeArtwork({ item, fontsReady, countUp = 1 }: { item: LayerData; fontsReady: boolean; countUp?: number }) {
+export function BadgeArtwork({
+  item,
+  fontsReady,
+  countUp = 1,
+  textReveal,
+}: {
+  item: LayerData;
+  fontsReady: boolean;
+  countUp?: number;
+  textReveal?: WordTextRevealProp;
+}) {
   const inner = badgeTextBox(item);
   // Con vidrio esmerilado activo, la opacidad regula solo el tinte de la placa para mantener el texto legible al 100 %.
   const glass = backdropBlurRadius(item) > 0;
@@ -343,7 +354,12 @@ export function BadgeArtwork({ item, fontsReady, countUp = 1 }: { item: LayerDat
       <BadgePlate item={item} />
     </Group>
     <Group x={inner.x} y={inner.y}>
-      <TextArtwork item={{ ...item, width: inner.width, height: inner.height }} fontsReady={fontsReady} countUp={countUp} />
+      <TextArtwork
+        item={{ ...item, width: inner.width, height: inner.height }}
+        fontsReady={fontsReady}
+        countUp={countUp}
+        textReveal={textReveal}
+      />
     </Group>
   </>;
 }

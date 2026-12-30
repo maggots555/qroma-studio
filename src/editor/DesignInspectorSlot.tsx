@@ -1,3 +1,4 @@
+import { documentWithMotion, type DocumentMotion } from "./documentMotion";
 import { GroupInspector } from "./GroupPanels";
 import { Inspector } from "./Inspector";
 import type { LayerData, LayerGroup, TemplateDocument } from "./model";
@@ -42,6 +43,7 @@ export function DesignInspectorSlot({
       document={doc}
       onPalette={(palette: PaletteAgreement | null) => edit(documentWithPalette(doc, palette))}
       onNotes={(notes: string | null) => edit(documentWithNotes(doc, notes))}
+      onMotion={(motion: DocumentMotion | null) => edit(documentWithMotion(doc, motion))}
       group={selectedLayers.length > 1 ? { count: selectedLayers.length, arrange: arrangeSelection, selectedLayers } : undefined}
       savedGroup={savedGroup && groupBounds ? {
         id: savedGroup.id,

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { clampMotionSpeed, motionSpeedLimits } from "./documentMotion";
+import { documentHasAmbientBackground } from "./ambientBackgroundMotion";
+import { clampMotionSpeed, motionSpeedLimits, type DocumentMotion } from "./documentMotion";
 
 /**
  * Reglas de compatibilidad, esquema Zod y limpieza de `layer.motion` en el documento v1.
@@ -36,6 +37,14 @@ export type MotionExit = (typeof motionExits)[number];
 /** Catálogo acotado de movimientos ambientales sutiles tras la aparición. */
 export const motionIdles = ["none", "float", "pulse"] as const;
 export type MotionIdle = (typeof motionIdles)[number];
+
+/** Catálogo acotado de revelado tipográfico cinético para textos y distintivos sin imagen. */
+export const motionTextReveals = ["none", "words", "lines", "highlight"] as const;
+export type MotionTextReveal = (typeof motionTextReveals)[number];
+
+/** Catálogo acotado de movimiento de cámara fotográfica (Ken Burns) para capas `photo`. */
+export const motionCameras = ["none", "zoomIn", "zoomOut", "panLeft", "panRight"] as const;
+export type MotionCamera = (typeof motionCameras)[number];
 
 /** Rango permitido para el orden de secuencia `step` en la coreografía automática. */
 export const motionStepLimits = { min: 0, max: 20 } as const;
@@ -80,6 +89,12 @@ export const layerMotionSchema = z.strictObject({
   countUp: z.boolean()
     .describe("true cuenta desde cero las cifras numéricas de una capa de texto o distintivo sin imagen (p. ej. \"$400 M\", \"458,709\", \"82.5 %\"), conservando formato, unidades y tamaño de fuente.")
     .optional(),
+  textReveal: z.enum(motionTextReveals)
+    .describe("Revelado tipográfico cinético en capas de texto o distintivos sin imagen (sin texto curvo ni marquee): none (bloque completo), words (palabra por palabra), lines (renglón por renglón) o highlight (barrido de resaltados/subrayados de izquierda a derecha).")
+    .optional(),
+  camera: z.enum(motionCameras)
+    .describe("Movimiento continuo de cámara fotográfica (Ken Burns) dentro del marco de una capa photo: none, zoomIn (acercamiento suave +10 %), zoomOut (alejamiento suave), panLeft o panRight (paneo horizontal).")
+    .optional(),
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical de ±3 px) o pulse (respiración leve de escala).")
     .optional(),
@@ -99,6 +114,7 @@ export type MotionLayerLike = {
   style: string;
   assetId: string | null;
   visible?: boolean;
+  design?: { textCurve?: number };
   motion?: LayerMotion;
 };
 
@@ -122,6 +138,22 @@ export function acceptsCountUp(layer: Pick<MotionLayerLike, "kind" | "assetId">)
   return layer.kind === "text" || (layer.kind === "badge" && !layer.assetId);
 }
 
+/**
+ * Indica si la capa admite revelado tipográfico cinético (`textReveal`).
+ * Aplica a capas `text` o `badge` sin imagen, excluyendo texto curvo (`textCurve`) y `textMarquee`.
+ */
+export function acceptsTextReveal(layer: Pick<MotionLayerLike, "kind" | "style" | "assetId" | "design">): boolean {
+  if (!acceptsCountUp(layer)) return false;
+  if (layer.style === "textMarquee" || layer.style === "textRing") return false;
+  if (typeof layer.design?.textCurve === "number" && Math.abs(layer.design.textCurve) >= 1) return false;
+  return true;
+}
+
+/** Indica si la capa admite movimiento de cámara fotográfica Ken Burns (`camera`). */
+export function acceptsCamera(layer: Pick<MotionLayerLike, "kind">): boolean {
+  return layer.kind === "photo";
+}
+
 /** Comprueba si una configuración de `motion` produce algún efecto visual real. */
 export function isActiveMotion(motion: LayerMotion | undefined): boolean {
   if (!motion) return false;
@@ -129,6 +161,8 @@ export function isActiveMotion(motion: LayerMotion | undefined): boolean {
     (motion.entrance !== undefined && motion.entrance !== "none") ||
     motion.dataReveal === true ||
     motion.countUp === true ||
+    (motion.textReveal !== undefined && motion.textReveal !== "none") ||
+    (motion.camera !== undefined && motion.camera !== "none") ||
     (motion.idle !== undefined && motion.idle !== "none") ||
     (motion.exit !== undefined && motion.exit !== "none")
   );
@@ -139,9 +173,9 @@ export function hasActiveLayerMotion(layer: Pick<MotionLayerLike, "kind" | "visi
   return layer.visible !== false && acceptsLayerMotion(layer) && isActiveMotion(layer.motion);
 }
 
-/** Indica si un documento tiene al menos una capa visible con animación activa. */
-export function documentHasMotion(doc: { layers: readonly MotionLayerLike[] }): boolean {
-  return doc.layers.some((item) => hasActiveLayerMotion(item));
+/** Indica si un documento tiene al menos una capa visible animada o un fondo vivo activo. */
+export function documentHasMotion(doc: { layers: readonly MotionLayerLike[]; motion?: DocumentMotion }): boolean {
+  return doc.layers.some((item) => hasActiveLayerMotion(item)) || documentHasAmbientBackground(doc);
 }
 
 /**
@@ -154,12 +188,16 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
   if (motion.entrance && motion.entrance !== "none") cleaned.entrance = motion.entrance;
   if (motion.dataReveal === true) cleaned.dataReveal = true;
   if (motion.countUp === true) cleaned.countUp = true;
+  if (motion.textReveal && motion.textReveal !== "none") cleaned.textReveal = motion.textReveal;
+  if (motion.camera && motion.camera !== "none") cleaned.camera = motion.camera;
   if (motion.idle && motion.idle !== "none") cleaned.idle = motion.idle;
   if (motion.exit && motion.exit !== "none") cleaned.exit = motion.exit;
   const hasEffect =
     cleaned.entrance !== undefined ||
     cleaned.dataReveal === true ||
     cleaned.countUp === true ||
+    cleaned.textReveal !== undefined ||
+    cleaned.camera !== undefined ||
     cleaned.idle !== undefined ||
     cleaned.exit !== undefined;
   if (!hasEffect) return undefined;
@@ -209,6 +247,14 @@ export function sanitizeInheritedMotion(
     delete next.countUp;
     changed = true;
   }
+  if (next.textReveal && next.textReveal !== "none" && !acceptsTextReveal(target) && explicitMotion?.textReveal !== next.textReveal) {
+    delete next.textReveal;
+    changed = true;
+  }
+  if (next.camera && next.camera !== "none" && !acceptsCamera(target) && explicitMotion?.camera !== next.camera) {
+    delete next.camera;
+    changed = true;
+  }
   if (next.entrance === "drawStroke" && !acceptsDrawStroke(target) && explicitMotion?.entrance !== "drawStroke") {
     delete next.entrance;
     changed = true;
@@ -254,6 +300,20 @@ export function validateLayerMotion(
       code: "custom",
       path: ["layers", index, "motion", "countUp"],
       message: "Usa countUp solo en capas de texto o distintivos sin imagen",
+    });
+  }
+  if (motion.textReveal && motion.textReveal !== "none" && !acceptsTextReveal(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "textReveal"],
+      message: "Usa textReveal solo en capas de texto o distintivos sin imagen (sin texto curvo ni marquee)",
+    });
+  }
+  if (motion.camera && motion.camera !== "none" && !acceptsCamera(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "camera"],
+      message: "Usa camera (Ken Burns) solo en capas de foto",
     });
   }
 }

@@ -11,8 +11,8 @@ export type DeckSourceExportFormat = (typeof deckSourceExportFormats)[number];
 /** Formatos de imagen incrustada en PowerPoint. */
 export type DeckPptxImageFormat = "jpeg" | "png";
 
-/** Transiciones nativas OOXML soportadas entre diapositivas PowerPoint (`.pptx`). */
-export const pptxTransitions = ["none", "fade", "push", "wipe"] as const;
+/** Transiciones nativas soportadas entre láminas en video/GIF, vista previa y PowerPoint (`.pptx`). */
+export const pptxTransitions = ["none", "fade", "push", "wipe", "slideUp", "zoom"] as const;
 export type PptxTransition = (typeof pptxTransitions)[number];
 
 /** Límites de calidad JPEG en porcentaje (espejo de `exportQualityLimits` en `exportFormat.ts`). */
@@ -108,11 +108,20 @@ export function resolvePptxAutoAdvanceSeconds(raw: unknown): number | undefined 
   return Math.round(raw * 10) / 10;
 }
 
-/** Valida la transición de diapositiva opcional para PowerPoint (`none`, `fade`, `push` o `wipe`). */
+/** Valida la transición de diapositiva opcional (`none`, `fade`, `push`, `wipe`, `slideUp` o `zoom`). */
 export function resolvePptxTransition(raw: unknown): PptxTransition {
   if (raw === undefined) return "none";
-  if (raw === "none" || raw === "fade" || raw === "push" || raw === "wipe") return raw;
-  throw Error("Transición de PowerPoint inválida. Usa none, fade, push o wipe.");
+  if (
+    raw === "none" ||
+    raw === "fade" ||
+    raw === "push" ||
+    raw === "wipe" ||
+    raw === "slideUp" ||
+    raw === "zoom"
+  ) {
+    return raw;
+  }
+  throw Error("Transición inválida. Usa none, fade, push, wipe, slideUp o zoom.");
 }
 
 /** Comprueba que la cantidad de archivos `.qroma` esté dentro del rango admitido. */

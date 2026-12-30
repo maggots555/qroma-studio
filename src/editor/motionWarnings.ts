@@ -41,7 +41,9 @@ export function motionWarnings(doc: Pick<TemplateDocument, "layers">): MotionMea
     }
     const hasEntranceOrReveal =
       (item.motion?.entrance !== undefined && item.motion.entrance !== "none") ||
-      item.motion?.dataReveal === true;
+      item.motion?.dataReveal === true ||
+      item.motion?.countUp === true ||
+      (item.motion?.textReveal !== undefined && item.motion.textReveal !== "none");
     if (hasEntranceOrReveal && (item.motion?.step ?? 0) === 0) {
       visibleStepZeroCount += 1;
     }
@@ -67,7 +69,9 @@ export function measuredDocumentMotion(
   doc: Pick<TemplateDocument, "layers" | "motion">,
 ): DocumentMotionSummary | undefined {
   const summary = summarizeDocumentMotion(doc);
-  if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0) return undefined;
+  if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0 && summary.totalDurationMs === 0) {
+    return undefined;
+  }
   return summary;
 }
 
@@ -96,7 +100,7 @@ export function summarizeSeriesMotion(
 
   for (const doc of docs) {
     const summary = summarizeDocumentMotion(doc);
-    if (summary.animatedLayers > 0) {
+    if (summary.animatedLayers > 0 || summary.totalDurationMs > 0) {
       animatedSlides += 1;
       totalAnimatedLayers += summary.animatedLayers;
     } else {

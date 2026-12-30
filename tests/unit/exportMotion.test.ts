@@ -656,3 +656,33 @@ test("parseAdtsFrames extrae tramas crudas AAC-LC (7 B y 9 B con CRC) y encodePc
   assert.ok(encoded.chunks.length >= 22 && encoded.chunks.length <= 26);
   assert.ok(encoded.chunks.every((c) => c.data.length > 0 && c.durationUs === 21_333));
 });
+
+test("Fase 7 Lote 1: computeTransitionGeometry calcula slideUp vertical y zoom suave sin saltos", () => {
+  const slideUpMid = computeTransitionGeometry("slideUp", 0.5, 1080, 1350);
+  assert.equal(slideUpMid.prevX, 0);
+  assert.equal(slideUpMid.nextX, 0);
+  assert.equal(slideUpMid.prevY, -675);
+  assert.equal(slideUpMid.nextY, 675);
+  assert.equal(slideUpMid.nextAlpha, 1);
+
+  const slideUpEnd = computeTransitionGeometry("slideUp", 1, 1080, 1350);
+  assert.equal(slideUpEnd.prevY, -1350);
+  assert.equal(slideUpEnd.nextY, 0);
+
+  const zoomMid = computeTransitionGeometry("zoom", 0.5, 1080, 1350);
+  assert.ok(Math.abs(zoomMid.prevScale - 1.03) < 1e-6);
+  assert.ok(Math.abs(zoomMid.nextScale - 0.97) < 1e-6);
+  assert.equal(zoomMid.nextAlpha, 0.5);
+
+  const zoomEnd = computeTransitionGeometry("zoom", 1, 1080, 1350);
+  assert.equal(zoomEnd.nextScale, 1);
+  assert.equal(zoomEnd.nextAlpha, 1);
+
+  // Auditoría Lote 3: una lámina con solo fondo vivo (`ambientBackground`) sí planifica línea de tiempo exportable.
+  const onlyAmbient = blank("Solo aurora viva", 720, 720);
+  onlyAmbient.layers[0] = { ...onlyAmbient.layers[0]!, style: "backgroundAurora" };
+  onlyAmbient.motion = { ambientBackground: "drift" };
+  const ambientPlan = planMotionExportTimeline([onlyAmbient], { format: "mp4", fps: 24 });
+  assert.equal(ambientPlan.totalDurationMs, 8000);
+  assert.ok(ambientPlan.frames.length >= 190);
+});

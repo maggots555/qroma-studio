@@ -2,8 +2,8 @@ import type { PptxTransition } from "./deckSourcePlan";
 
 /**
  * Matemática pura y compositor 2D determinista para transiciones entre láminas de una serie
- * exportada a WebM o GIF. Reutiliza exactamente las transiciones de `doc.series.transition`
- * (`none`, `fade`, `push`, `wipe`) sin depender de Konva ni de bibliotecas externas.
+ * exportada a MP4, WebM o GIF. Reutiliza exactamente las transiciones de `doc.series.transition`
+ * (`none`, `fade`, `push`, `wipe`, `slideUp`, `zoom`) sin depender de Konva ni de bibliotecas externas.
  */
 
 /** Transiciones activas entre dos láminas consecutivas (excluye el corte directo `none`). */
@@ -27,6 +27,14 @@ export type SlideTransitionGeometry = {
   prevX: number;
   /** Desplazamiento horizontal en píxeles de la lámina entrante. */
   nextX: number;
+  /** Desplazamiento vertical en píxeles de la lámina saliente (`slideUp`). */
+  prevY: number;
+  /** Desplazamiento vertical en píxeles de la lámina entrante (`slideUp`). */
+  nextY: number;
+  /** Factor de escala uniforme de la lámina saliente (`zoom`). */
+  prevScale: number;
+  /** Factor de escala uniforme de la lámina entrante (`zoom`). */
+  nextScale: number;
   /** Opacidad `0..1` aplicada al dibujar la lámina entrante sobre la saliente. */
   nextAlpha: number;
   /** Ancho del recorte izquierdo → derecho para `wipe`, o `null` cuando no requiere recorte. */
@@ -59,6 +67,7 @@ export function computeTransitionGeometry(
   kind: SlideTransitionKind,
   progress: number,
   width: number,
+  height = width,
 ): SlideTransitionGeometry {
   const eased = easeTransitionProgress(progress);
   if (kind === "fade") {
@@ -66,6 +75,10 @@ export function computeTransitionGeometry(
       eased,
       prevX: 0,
       nextX: 0,
+      prevY: 0,
+      nextY: 0,
+      prevScale: 1,
+      nextScale: 1,
       nextAlpha: eased,
       nextClipWidth: null,
     };
@@ -77,7 +90,40 @@ export function computeTransitionGeometry(
       eased,
       prevX: -shift,
       nextX: width - shift,
+      prevY: 0,
+      nextY: 0,
+      prevScale: 1,
+      nextScale: 1,
       nextAlpha: 1,
+      nextClipWidth: null,
+    };
+  }
+  if (kind === "slideUp") {
+    // Desplazamiento vertical estilo Reels/Stories: la lámina actual sube y la siguiente entra desde abajo.
+    const shiftY = Math.round(height * eased);
+    return {
+      eased,
+      prevX: 0,
+      nextX: 0,
+      prevY: -shiftY,
+      nextY: height - shiftY,
+      prevScale: 1,
+      nextScale: 1,
+      nextAlpha: 1,
+      nextClipWidth: null,
+    };
+  }
+  if (kind === "zoom") {
+    // Empuje cinematográfico suave: la saliente crece ligeramente (+6 %) mientras la entrante asienta desde 0.94 -> 1.0.
+    return {
+      eased,
+      prevX: 0,
+      nextX: 0,
+      prevY: 0,
+      nextY: 0,
+      prevScale: 1 + eased * 0.06,
+      nextScale: 0.94 + eased * 0.06,
+      nextAlpha: eased,
       nextClipWidth: null,
     };
   }
@@ -86,9 +132,26 @@ export function computeTransitionGeometry(
     eased,
     prevX: 0,
     nextX: 0,
+    prevY: 0,
+    nextY: 0,
+    prevScale: 1,
+    nextScale: 1,
     nextAlpha: 1,
     nextClipWidth: Math.max(0, Math.min(width, width * eased)),
   };
+}
+
+/** Dibuja una imagen escalada respecto al centro del lienzo `width × height`. */
+function drawCenteredScaled(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  width: number,
+  height: number,
+  scale: number,
+): void {
+  const drawW = width * scale;
+  const drawH = height * scale;
+  ctx.drawImage(image, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
 }
 
 /**
@@ -104,7 +167,7 @@ export function compositeSlideTransition(
   width: number,
   height: number,
 ): void {
-  const geo = computeTransitionGeometry(transition.kind, transition.progress, width);
+  const geo = computeTransitionGeometry(transition.kind, transition.progress, width, height);
   targetCtx.save();
   try {
     // Relleno base opaco con alfa en 1 para evitar halos si el contexto traía transparencia previa.
@@ -124,6 +187,21 @@ export function compositeSlideTransition(
     if (transition.kind === "push") {
       targetCtx.drawImage(prevCanvas, geo.prevX, 0, width, height);
       targetCtx.drawImage(nextCanvas, geo.nextX, 0, width, height);
+      return;
+    }
+
+    if (transition.kind === "slideUp") {
+      targetCtx.drawImage(prevCanvas, 0, geo.prevY, width, height);
+      targetCtx.drawImage(nextCanvas, 0, geo.nextY, width, height);
+      return;
+    }
+
+    if (transition.kind === "zoom") {
+      drawCenteredScaled(targetCtx, prevCanvas, width, height, geo.prevScale);
+      if (geo.nextAlpha > 0.001) {
+        targetCtx.globalAlpha = geo.nextAlpha;
+        drawCenteredScaled(targetCtx, nextCanvas, width, height, geo.nextScale);
+      }
       return;
     }
 

@@ -1,4 +1,13 @@
-import { patchLayerMotion, type LayerMotion, type MotionEntrance, type MotionExit, type MotionIdle } from "./layerMotion";
+import type { MotionAmbientBackground } from "./documentMotion";
+import {
+  patchLayerMotion,
+  type LayerMotion,
+  type MotionCamera,
+  type MotionEntrance,
+  type MotionExit,
+  type MotionIdle,
+  type MotionTextReveal,
+} from "./layerMotion";
 import { aliasKey, asRecord } from "./recipeValues";
 
 /**
@@ -93,6 +102,60 @@ const exitAliases: Record<string, MotionExit> = {
   zoomout: "popScale",
 };
 
+const textRevealAliases: Record<string, MotionTextReveal> = {
+  none: "none",
+  ninguno: "none",
+  off: "none",
+  words: "words",
+  word: "words",
+  palabras: "words",
+  palabraporpalabra: "words",
+  lines: "lines",
+  line: "lines",
+  renglones: "lines",
+  lineas: "lines",
+  renglonporrenglon: "lines",
+  highlight: "highlight",
+  resaltado: "highlight",
+  marcador: "highlight",
+  marker: "highlight",
+};
+
+const cameraAliases: Record<string, MotionCamera> = {
+  none: "none",
+  ninguna: "none",
+  ninguno: "none",
+  off: "none",
+  zoomin: "zoomIn",
+  acercar: "zoomIn",
+  acercamiento: "zoomIn",
+  kenburns: "zoomIn",
+  zoomout: "zoomOut",
+  alejar: "zoomOut",
+  alejamiento: "zoomOut",
+  panleft: "panLeft",
+  paneoizquierda: "panLeft",
+  izquierda: "panLeft",
+  panright: "panRight",
+  paneoderecha: "panRight",
+  derecha: "panRight",
+};
+
+const ambientBackgroundAliases: Record<string, MotionAmbientBackground> = {
+  none: "none",
+  quieto: "none",
+  ninguno: "none",
+  off: "none",
+  breathe: "breathe",
+  respirar: "breathe",
+  pulse: "breathe",
+  pulso: "breathe",
+  drift: "drift",
+  orbita: "drift",
+  deriva: "drift",
+  orbit: "drift",
+};
+
 /** Traduce un texto o alias conocido a un nombre canónico de entrada, conservando desconocidos para validación. */
 function normalizeEntranceValue(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -112,6 +175,27 @@ function normalizeIdleValue(value: unknown): unknown {
   if (typeof value !== "string") return value;
   const key = aliasKey(value);
   return idleAliases[key] ?? value;
+}
+
+/** Traduce un texto o alias conocido a un nombre canónico de revelado tipográfico `textReveal`. */
+function normalizeTextRevealValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = aliasKey(value);
+  return textRevealAliases[key] ?? value;
+}
+
+/** Traduce un texto o alias conocido a un nombre canónico de cámara fotográfica `camera`. */
+function normalizeCameraValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = aliasKey(value);
+  return cameraAliases[key] ?? value;
+}
+
+/** Traduce un texto o alias conocido a un nombre canónico de fondo vivo `ambientBackground`. */
+function normalizeAmbientBackgroundValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = aliasKey(value);
+  return ambientBackgroundAliases[key] ?? value;
 }
 
 /** Convierte booleanos en texto ("true"/"false") a booleanos reales. */
@@ -158,7 +242,9 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   let touched = rawMotion !== null;
 
   // Absorbe campos sueltos frecuentes que el modelo puede mandar directamente en `set`.
-  const rootAliases: Array<[string, "entrance" | "step" | "dataReveal" | "countUp" | "idle" | "exit" | "speed"]> = [
+  const rootAliases: Array<
+    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "idle" | "exit" | "speed"]
+  > = [
     ["entrance", "entrance"],
     ["motionEntrance", "entrance"],
     ["entrada", "entrance"],
@@ -169,6 +255,14 @@ export function foldMotionFields(set: Record<string, unknown>): void {
     ["count-up", "countUp"],
     ["count_up", "countUp"],
     ["conteo", "countUp"],
+    ["textReveal", "textReveal"],
+    ["text-reveal", "textReveal"],
+    ["text_reveal", "textReveal"],
+    ["reveladoTexto", "textReveal"],
+    ["camera", "camera"],
+    ["camara", "camera"],
+    ["kenBurns", "camera"],
+    ["ken-burns", "camera"],
     ["idle", "idle"],
     ["motionIdle", "idle"],
     ["exit", "exit"],
@@ -199,7 +293,9 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (!touched) return;
 
   // Normaliza alias internos dentro del objeto `motion`.
-  const nestedAliases: Array<[string, "entrance" | "step" | "dataReveal" | "countUp" | "idle" | "exit" | "speed"]> = [
+  const nestedAliases: Array<
+    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "idle" | "exit" | "speed"]
+  > = [
     ["entrada", "entrance"],
     ["type", "entrance"],
     ["order", "step"],
@@ -213,6 +309,12 @@ export function foldMotionFields(set: Record<string, unknown>): void {
     ["count_up", "countUp"],
     ["conteo", "countUp"],
     ["contar", "countUp"],
+    ["text-reveal", "textReveal"],
+    ["text_reveal", "textReveal"],
+    ["reveladoTexto", "textReveal"],
+    ["camara", "camera"],
+    ["kenBurns", "camera"],
+    ["ken-burns", "camera"],
     ["ambient", "idle"],
     ["loop", "idle"],
     ["salida", "exit"],
@@ -231,6 +333,8 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (motion.entrance !== undefined) motion.entrance = normalizeEntranceValue(motion.entrance);
   if (motion.exit !== undefined) motion.exit = normalizeExitValue(motion.exit);
   if (motion.idle !== undefined) motion.idle = normalizeIdleValue(motion.idle);
+  if (motion.textReveal !== undefined) motion.textReveal = normalizeTextRevealValue(motion.textReveal);
+  if (motion.camera !== undefined) motion.camera = normalizeCameraValue(motion.camera);
   if (motion.dataReveal !== undefined) motion.dataReveal = normalizeBoolean(motion.dataReveal);
   if (motion.countUp !== undefined) motion.countUp = normalizeBoolean(motion.countUp);
   if (motion.step !== undefined) motion.step = normalizeStep(motion.step);
@@ -240,7 +344,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
 }
 
 /**
- * Normaliza el ritmo global `motion` en la raíz de una receta (`speed`, `holdSeconds`)
+ * Normaliza el ritmo global `motion` en la raíz de una receta (`speed`, `holdSeconds`, `ambientBackground`)
  * y absorbe alias frecuentes en español o inglés sin inventar campos fuera del contrato v1.
  * Conserva `motion: null` para restablecer el ritmo al editar un diseño existente.
  */
@@ -255,12 +359,14 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   const motion: Record<string, unknown> = rawMotion ? { ...rawMotion } : {};
   let touched = rawMotion !== null;
 
-  const rootAliases: Array<[string, "speed" | "holdSeconds"]> = [
+  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground"]> = [
     ["motionSpeed", "speed"],
     ["velocidad", "speed"],
     ["ritmo", "speed"],
     ["holdSeconds", "holdSeconds"],
     ["pausaFinal", "holdSeconds"],
+    ["ambientBackground", "ambientBackground"],
+    ["fondoVivo", "ambientBackground"],
   ];
   for (const [alias, canonical] of rootAliases) {
     if (recipe[alias] !== undefined) {
@@ -271,13 +377,17 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   }
   if (!touched) return;
 
-  const nestedAliases: Array<[string, "speed" | "holdSeconds"]> = [
+  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground"]> = [
     ["velocidad", "speed"],
     ["ritmo", "speed"],
     ["rate", "speed"],
     ["hold", "holdSeconds"],
     ["pausa", "holdSeconds"],
     ["pausaFinal", "holdSeconds"],
+    ["fondoVivo", "ambientBackground"],
+    ["ambient-background", "ambientBackground"],
+    ["ambient_background", "ambientBackground"],
+    ["backgroundMotion", "ambientBackground"],
   ];
   for (const [alias, canonical] of nestedAliases) {
     if (motion[alias] !== undefined) {
@@ -287,6 +397,9 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   }
   if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
   if (motion.holdSeconds !== undefined) motion.holdSeconds = normalizeMotionFloat(motion.holdSeconds);
+  if (motion.ambientBackground !== undefined) {
+    motion.ambientBackground = normalizeAmbientBackgroundValue(motion.ambientBackground);
+  }
   recipe.motion = motion;
 }
 

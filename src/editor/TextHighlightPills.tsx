@@ -4,6 +4,7 @@ import {
   type TextHighlight,
   type TextLineBox,
 } from "./textHighlight";
+import { decorationRevealFraction } from "./wordTextReveal";
 
 /**
  * Dibuja las pastillas de resaltado detrás de cada renglón no vacío de una capa de texto.
@@ -19,6 +20,7 @@ export function TextHighlightPills({
   height,
   highlight,
   clip = false,
+  revealProgress = 1,
 }: {
   lines: readonly TextLineBox[];
   fontSize: number;
@@ -26,6 +28,8 @@ export function TextHighlightPills({
   height: number;
   highlight: TextHighlight;
   clip?: boolean;
+  /** Fracción `0..1` del barrido izquierda → derecha cuando `textReveal: "highlight"` está activo. */
+  revealProgress?: number;
 }) {
   const pills = lines
     .map((line) => highlightPillRect(line, fontSize, maxWidth))
@@ -47,8 +51,12 @@ export function TextHighlightPills({
           context.clip();
         }
         context.beginPath();
-        for (const pill of pills) {
-          context.roundRect(pill.x, pill.y, pill.width, pill.height, pill.radius);
+        for (let idx = 0; idx < pills.length; idx += 1) {
+          const pill = pills[idx]!;
+          const frac = revealProgress < 1 ? decorationRevealFraction(idx, pills.length, revealProgress) : 1;
+          if (frac <= 0.005) continue;
+          const drawnW = pill.width * frac;
+          context.roundRect(pill.x, pill.y, drawnW, pill.height, Math.min(pill.radius, drawnW / 2));
         }
         context.fillShape(shape);
         context.restore();

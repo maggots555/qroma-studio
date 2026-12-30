@@ -64,7 +64,7 @@ export function MotionPreviewBar({
     setHoldDraft(String(currentHoldSeconds));
   }, [currentHoldSeconds]);
 
-  if (summary.animatedLayers <= 0 || summary.totalDurationMs <= 0) return null;
+  if (summary.totalDurationMs <= 0) return null;
 
   const isPlaying = status === "playing";
   const isPreviewing = status !== "idle";

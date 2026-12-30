@@ -9,6 +9,7 @@ import {
   LockKeyholeOpen,
 } from "lucide-react";
 import { DesignFields, TextEffectFields } from "./DesignFields";
+import type { DocumentMotion } from "./documentMotion";
 import { PaletteFields } from "./PaletteFields";
 import { SpeakerNotesFields } from "./SpeakerNotesFields";
 import type { PaletteAgreement, TemplateDocument } from "./model";
@@ -194,11 +195,13 @@ export function Inspector({
   document,
   onPalette,
   onNotes,
+  onMotion,
 }: {
   item?: LayerData;
   document?: TemplateDocument;
   onPalette?: (palette: PaletteAgreement | null) => void;
   onNotes?: (notes: string | null) => void;
+  onMotion?: (motion: DocumentMotion | null) => void;
   fontsReady: boolean;
   layers?: readonly LayerData[];
   group?: { count: number; arrange: (action: LayerLayoutAction) => void; selectedLayers?: readonly LayerData[] };
@@ -233,7 +236,7 @@ export function Inspector({
       </div>
       {document && onPalette && <PaletteFields doc={document} onChange={onPalette} />}
       {document && onNotes && <SpeakerNotesFields doc={document} onChange={onNotes} />}
-      {document && patchLayers && <MotionChoreographyFields doc={document} patchLayers={patchLayers} />}
+      {document && patchLayers && <MotionChoreographyFields doc={document} patchLayers={patchLayers} onDocMotion={onMotion} />}
       {savedGroup ? savedGroup.content : group ? (
         <SelectionLayout
           count={group.count}

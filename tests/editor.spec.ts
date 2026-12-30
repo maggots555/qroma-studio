@@ -7291,6 +7291,106 @@ test("Fase 6 · coreografía de 1 clic, animación en lote y exportación MP4 co
   expect(mp4Bytes.includes(Buffer.from("esds"))).toBe(true);
 });
 
+test("Fase 7 · tipografía cinética textReveal, cámara Ken Burns, fondo vivo y transiciones slideUp/zoom", async ({ page }) => {
+  await page.goto("/editor/");
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
+  const s1 = {
+    ...blank("Editorial F7", 640, 640),
+    id: "f7-slide-1",
+    revision: 1,
+    series: { id: "serie-f7", name: "Serie F7", order: 1, autoAdvanceSeconds: 2.5 },
+    layers: [
+      {
+        ...blank("Editorial F7", 640, 640).layers[0],
+        color: "#0b1120",
+        style: "backgroundAurora" as const,
+        design: { middleColor: "#1d4ed8", endColor: "#f43f5e", angle: 45, balance: 55 },
+      },
+      layer("text", "Titular F7", {
+        x: 40, y: 40, width: 560, height: 110, ink: "#f8fafc",
+        text: "Diseño vivo en movimiento", fontSize: 46, bold: true, align: "left",
+      }),
+      layer("photo", "Hero F7", {
+        x: 40, y: 200, width: 560, height: 360, assetId: "studio-laptop",
+        fit: "cover", style: "photoRounded", design: { cornerRadius: 20 },
+      }),
+    ],
+  };
+  const s2 = {
+    ...blank("Cierre F7", 640, 640),
+    id: "f7-slide-2",
+    revision: 1,
+    series: { id: "serie-f7", name: "Serie F7", order: 2, transition: "slideUp" as const, autoAdvanceSeconds: 2 },
+    layers: [
+      { ...blank("Cierre F7", 640, 640).layers[0], color: "#111827" },
+      layer("text", "Final F7", {
+        x: 40, y: 240, width: 560, height: 100, ink: "#34d399",
+        text: "Transición Reels y Zoom", fontSize: 40, bold: true, align: "center",
+        motion: { textReveal: "lines" as const },
+      }),
+    ],
+  };
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const d of docs) tx.objectStore("documents").put(d);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [s1, s2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Editorial F7" }).click();
+  await page.getByRole("dialog", { name: "Editorial F7" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Activa Fondo vivo en Coreografía de animación: incluso sin capas animadas, aparece MotionPreviewBar.
+  await page.locator("summary", { hasText: "Coreografía de animación" }).click();
+  const ambientSelect = page.getByLabel("Fondo vivo");
+  await expect(ambientSelect).toBeVisible();
+  await ambientSelect.selectOption("drift");
+  await expect(page.getByRole("region", { name: "Vista previa de animación" })).toBeVisible();
+
+  // 2) Configura textReveal en el titular y camera Ken Burns en la foto desde el Inspector.
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Titular F7", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Revelado de texto").selectOption("words");
+  await expect(page.getByLabel("Revelado de texto")).toHaveValue("words");
+
+  await layers.getByRole("button", { name: "Hero F7", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Cámara en foto").selectOption("zoomIn");
+  await expect(page.getByLabel("Cámara en foto")).toHaveValue("zoomIn");
+
+  // 3) En Vista previa continua prueba transiciones slideUp y zoom y exporta la serie a MP4 fast-start.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: "Vista previa" });
+  await previewDialog.getByRole("button", { name: "Reproducir serie (2)" }).click();
+  const player = previewDialog.getByRole("region", { name: "Reproductor continuo de la serie" });
+  await player.getByLabel("Transición en vista previa de serie").selectOption("slideUp");
+  await player.getByLabel("Transición en vista previa de serie").selectOption("zoom");
+
+  await previewDialog.getByRole("button", { name: "Video / GIF" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await exportDialog.getByLabel("Transición entre láminas del video").selectOption("slideUp");
+  await exportDialog.getByRole("button", { name: "24 fps", exact: true }).click();
+  await exportDialog.getByRole("button", { name: "720 px", exact: true }).click();
+  const [mp4Download] = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Descargar MP4" }).click(),
+  ]);
+  const mp4Bytes = await readFile((await mp4Download.path())!);
+  expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+  expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
+});
+
 
 
 

@@ -99,6 +99,8 @@ export function ExportMotionSlides({
                 <option value="fade">Fundido (fade)</option>
                 <option value="push">Empuje carrusel (push)</option>
                 <option value="wipe">Barrido (wipe)</option>
+                <option value="slideUp">Subir estilo Reels (slideUp)</option>
+                <option value="zoom">Zoom suave (zoom)</option>
               </select>
             </label>
             <label className="export-motion-field">
@@ -122,7 +124,9 @@ export function ExportMotionSlides({
               const summary = summarizeDocumentMotion(slide);
               const badge = summary.animatedLayers > 0
                 ? `${summary.animatedLayers} anim.`
-                : "Estática";
+                : summary.totalDurationMs > 0
+                  ? "Fondo vivo"
+                  : "Estática";
               return (
                 <div key={slide.id} className="export-motion-slide-item" role="listitem">
                   <label className="export-motion-slide-check">

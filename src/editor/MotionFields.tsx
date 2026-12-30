@@ -1,19 +1,25 @@
 import { RotateCcw } from "lucide-react";
 import { motionSpeedLimits, resolveLayerSpeed, type DocumentMotion } from "./documentMotion";
 import {
+  acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsTextReveal,
   isActiveMotion,
   layerMotionDelayMs,
+  motionCameras,
   motionExits,
   motionStepLimits,
+  motionTextReveals,
   patchLayerMotion,
   type LayerMotion,
+  type MotionCamera,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
+  type MotionTextReveal,
 } from "./layerMotion";
 import { hasCountableNumber } from "./motionCountUp";
 import type { LayerData } from "./model";
@@ -49,6 +55,23 @@ const exitLabels: Record<MotionExit, string> = {
   popScale: "Escala pop",
 };
 
+/** Etiquetas en español para el revelado tipográfico cinético (`textReveal`). */
+const textRevealLabels: Record<MotionTextReveal, string> = {
+  none: "Sin revelado",
+  words: "Palabra por palabra",
+  lines: "Renglón por renglón",
+  highlight: "Barrido de resaltado",
+};
+
+/** Etiquetas en español para la cámara fotográfica Ken Burns (`camera`). */
+const cameraLabels: Record<MotionCamera, string> = {
+  none: "Sin cámara",
+  zoomIn: "Acercamiento suave",
+  zoomOut: "Alejamiento suave",
+  panLeft: "Paneo izquierda",
+  panRight: "Paneo derecha",
+};
+
 /**
  * Controles del Inspector para configurar `layer.motion` en cualquier capa encima del fondo.
  * Expone exactamente los mismos campos del documento v1 que usan las recetas, el chat BYOK y el MCP:
@@ -70,7 +93,11 @@ export function MotionFields({
   const canStroke = acceptsDrawStroke(item);
   const canReveal = acceptsDataReveal(item);
   const canCountUp = acceptsCountUp(item) && (hasCountableNumber(item.text) || Boolean(motion?.countUp));
+  const canTextReveal = acceptsTextReveal(item);
+  const canCamera = acceptsCamera(item);
   const entrance: MotionEntrance = motion?.entrance ?? "none";
+  const textReveal: MotionTextReveal = motion?.textReveal ?? "none";
+  const camera: MotionCamera = motion?.camera ?? "none";
   const idle: MotionIdle = motion?.idle ?? "none";
   const exit: MotionExit = motion?.exit ?? "none";
   const step = motion?.step ?? 0;
@@ -120,6 +147,36 @@ export function MotionFields({
             onChange={(event) => updateMotion({ countUp: event.target.checked })}
           />
           Contar cifras desde cero
+        </label>
+      )}
+
+      {canTextReveal && (
+        <label>
+          Revelado de texto
+          <select
+            aria-label="Revelado de texto"
+            value={textReveal}
+            onChange={(event) => updateMotion({ textReveal: event.target.value as MotionTextReveal })}
+          >
+            {motionTextReveals.map((option) => (
+              <option key={option} value={option}>{textRevealLabels[option]}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {canCamera && (
+        <label>
+          Cámara en foto
+          <select
+            aria-label="Cámara en foto"
+            value={camera}
+            onChange={(event) => updateMotion({ camera: event.target.value as MotionCamera })}
+          >
+            {motionCameras.map((option) => (
+              <option key={option} value={option}>{cameraLabels[option]}</option>
+            ))}
+          </select>
         </label>
       )}
 

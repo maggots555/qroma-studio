@@ -255,7 +255,7 @@ export function planMotionExportTimeline(
     ? docs.map((doc) => applyExportSpeedMultiplier(doc, options.speedMultiplier))
     : docs;
   const summaries = effectiveDocs.map((doc) => summarizeDocumentMotion(doc));
-  const hasAnyMotion = summaries.some((summary) => summary.animatedLayers > 0 && summary.totalDurationMs > 0);
+  const hasAnyMotion = summaries.some((summary) => summary.totalDurationMs > 0);
   if (effectiveDocs.length === 1 && !hasAnyMotion) {
     throw Error("Agrega al menos una animación en alguna capa antes de exportar video o GIF.");
   }

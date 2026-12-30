@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { Shape } from "react-konva";
+import type { MotionTextReveal } from "./motionRules";
 import type { LayerData } from "./model";
 import { projectWordTextCountUp } from "./wordTextCountUp";
+import { decorationRevealFraction, lineRevealState, wordRevealState } from "./wordTextReveal";
 import { defaultTextShadowColor, textEffects, wordShadowCanvasColor } from "./textEffects";
 import { paintExtrusionLayer, textEffectsWithoutShadow, textExtrusionPlan } from "./textExtrusion";
 import { createCanvasTextGradient, hasTextGradient, textGradientBox } from "./textGradient";
@@ -15,8 +17,24 @@ import { canvasFontSpec } from "./typography";
 // El campo de doble clic y el MCP localizan el texto compuesto con el mismo nodo.
 export const wordTextNodeName = "layer-word-text";
 
+/** Configuración activa de tipografía cinética (`textReveal`) entregada por `Scene`. */
+export type WordTextRevealProp = {
+  mode: MotionTextReveal;
+  progress: number;
+};
+
 /** Dibuja todas las palabras dentro de una sola capa, con las posiciones que calcula Qroma. */
-export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: LayerData; fontsReady: boolean; countUp?: number }) {
+export function WordTextArtwork({
+  item,
+  fontsReady,
+  countUp = 1,
+  textReveal,
+}: {
+  item: LayerData;
+  fontsReady: boolean;
+  countUp?: number;
+  textReveal?: WordTextRevealProp;
+}) {
   // Espera las fuentes de Qroma para evitar que el navegador mida con otra familia.
   const baseLayout = useMemo(() => fontsReady ? layoutWordText(item) : null, [item, fontsReady]);
   const layout = useMemo(
@@ -40,6 +58,27 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
   const markerUnderlines = allUnderlines.filter((seg) => seg.style === "marker");
   const frontUnderlines = allUnderlines.filter((seg) => seg.style !== "marker");
   const strikeSegments = layout.lines.flatMap((line) => wordStrikeSegments(line));
+
+  // Si `textReveal: "highlight"` se activa en una capa sin resaltados ni subrayados, cae limpio a `"words"`.
+  const hasDecorations = Boolean(highlight || wordPills.length > 0 || allUnderlines.length > 0 || strikeSegments.length > 0);
+  const revealActive = Boolean(textReveal && textReveal.mode !== "none" && textReveal.progress < 1);
+  const revealProgress = textReveal?.progress ?? 1;
+  const effectiveReveal: MotionTextReveal = !revealActive
+    ? "none"
+    : textReveal!.mode === "highlight" && !hasDecorations
+      ? "words"
+      : textReveal!.mode;
+  const totalWords = layout.lines.reduce((sum, line) => sum + line.words.length, 0);
+  const totalLines = layout.lines.length;
+  const pillReveal = effectiveReveal === "highlight" ? revealProgress : effectiveReveal === "none" ? 1 : revealProgress;
+
+  /** Calcula opacidad y micro-desplazamiento de la palabra `(lineIndex, globalWordIndex)` según `effectiveReveal`. */
+  function revealForWord(lineIndex: number, globalWordIndex: number): { alpha: number; offsetY: number } {
+    if (effectiveReveal === "words") return wordRevealState(globalWordIndex, totalWords, revealProgress);
+    if (effectiveReveal === "lines") return lineRevealState(lineIndex, totalLines, revealProgress);
+    return { alpha: 1, offsetY: 0 };
+  }
+
   return (
     <>
       {highlight && (
@@ -50,6 +89,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
           height={item.height}
           highlight={highlight}
           clip={!layout.fits}
+          revealProgress={pillReveal}
         />
       )}
       {wordPills.length > 0 && (
@@ -65,10 +105,14 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
               context.rect(0, 0, item.width, item.height);
               context.clip();
             }
-            for (const pill of wordPills) {
+            for (let idx = 0; idx < wordPills.length; idx += 1) {
+              const pill = wordPills[idx]!;
+              const frac = pillReveal < 1 ? decorationRevealFraction(idx, wordPills.length, pillReveal) : 1;
+              if (frac <= 0.005) continue;
+              const drawnW = pill.width * frac;
               context.beginPath();
               context.setAttr("fillStyle", pill.color);
-              context.roundRect(pill.x, pill.y, pill.width, pill.height, pill.radius);
+              context.roundRect(pill.x, pill.y, drawnW, pill.height, Math.min(pill.radius, drawnW / 2));
               context.fill();
             }
             context.restore();
@@ -79,6 +123,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
         <Shape
           width={item.width}
           height={item.height}
+          opacity={0.46}
           listening={false}
           sceneFunc={(context) => {
             context.save();
@@ -88,15 +133,17 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
               context.rect(0, 0, item.width, item.height);
               context.clip();
             }
-            // Pinta el subrayado tipo marcador con opacidad suave detrás de las letras.
-            context.setAttr("globalAlpha", 0.46);
+            // Konva compone opacity={0.46} con la opacidad del grupo padre (fade/exit/layer.opacity).
             context.setAttr("lineCap", "round");
-            for (const seg of markerUnderlines) {
+            for (let idx = 0; idx < markerUnderlines.length; idx += 1) {
+              const seg = markerUnderlines[idx]!;
+              const frac = pillReveal < 1 ? decorationRevealFraction(idx, markerUnderlines.length, pillReveal) : 1;
+              if (frac <= 0.005) continue;
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
               context.moveTo(seg.x, seg.y);
-              context.lineTo(seg.x + seg.width, seg.y);
+              context.lineTo(seg.x + seg.width * frac, seg.y);
               context.stroke();
             }
             context.restore();
@@ -125,14 +172,21 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
               ctx.textAlign = "left";
               ctx.textBaseline = "alphabetic";
               ctx.lineJoin = "round";
-              for (const line of layout.lines) {
+              let wordCursor = 0;
+              for (let lineIdx = 0; lineIdx < layout.lines.length; lineIdx += 1) {
+                const line = layout.lines[lineIdx]!;
                 for (const word of line.words) {
-                  if (word.shadowColor === "none") continue;
+                  const unit = revealForWord(lineIdx, wordCursor);
+                  wordCursor += 1;
+                  if (word.shadowColor === "none" || unit.alpha <= 0.005) continue;
+                  ctx.save();
+                  // Multiplica sobre el globalAlpha heredado para respetar opacidad de capa y fade/exit.
+                  ctx.globalAlpha *= unit.alpha;
                   const color = word.shadowColor ?? extrusion.color;
                   ctx.font = canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic);
                   (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${word.fontSize * layout.tracking}px`;
                   const x = line.x + word.x + dx;
-                  const y = line.baseline + dy;
+                  const y = line.baseline + unit.offsetY + dy;
                   const drawnWord = word.text;
                   if (effects.strokeWidth && effects.strokeWidth > 0) {
                     ctx.strokeStyle = color;
@@ -143,6 +197,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
                     ctx.fillStyle = color;
                     ctx.fillText(drawnWord, x, y);
                   }
+                  ctx.restore();
                 }
               }
             });
@@ -151,8 +206,17 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
           context.setAttr("textBaseline", "alphabetic");
           // Cuando el degradado está activo, crea un único CanvasGradient sobre el bloque para que fluya continuo entre palabras.
           const textGradient = gradientBox ? createCanvasTextGradient(context, item, gradientBox) : null;
-          for (const line of layout.lines) {
+          // Conserva el globalAlpha heredado del grupo (layer.opacity, fade, exit) para componer textReveal sin sobrescribirlo.
+          const baseAlpha = context._context.globalAlpha;
+          let wordCursor = 0;
+          for (let lineIdx = 0; lineIdx < layout.lines.length; lineIdx += 1) {
+            const line = layout.lines[lineIdx]!;
             for (const word of line.words) {
+              const unit = revealForWord(lineIdx, wordCursor);
+              wordCursor += 1;
+              if (unit.alpha <= 0.005) continue;
+              context.save();
+              if (unit.alpha < 1) context.setAttr("globalAlpha", baseAlpha * unit.alpha);
               // La medición usa exactamente esta familia, peso y estilo para calcular cada renglón.
               context.setAttr("font", canvasFontSpec(layout.family, word.bold, word.fontSize, word.italic));
               context.setAttr("letterSpacing", word.fontSize * layout.tracking + "px");
@@ -163,6 +227,7 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
                 context.setAttr("shadowColor", wordShadowCanvasColor(word.shadowColor, layerShadowColor, layerShadowOpacity));
               }
               const x = line.x + word.x;
+              const y = line.baseline + unit.offsetY;
               const drawnWord = word.text;
               if (hollow) {
                 // En modo texto hueco dibuja únicamente el contorno (heredando el color de palabra si no hubo textOutlineColor).
@@ -170,20 +235,21 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
                 context.setAttr("strokeStyle", strokeColor);
                 context.setAttr("lineWidth", effects.strokeWidth);
                 context.setAttr("lineJoin", "round");
-                context.strokeText(drawnWord, x, line.baseline);
+                context.strokeText(drawnWord, x, y);
               } else if (effects.stroke) {
                 // Dibuja primero el contorno y aplica la sombra una sola vez antes del relleno.
                 context.setAttr("strokeStyle", effects.stroke);
                 context.setAttr("lineWidth", effects.strokeWidth);
                 context.setAttr("lineJoin", "round");
-                context.strokeText(drawnWord, x, line.baseline);
+                context.strokeText(drawnWord, x, y);
                 context.save();
                 context.setAttr("shadowColor", "transparent");
-                context.fillText(drawnWord, x, line.baseline);
+                context.fillText(drawnWord, x, y);
                 context.restore();
               } else {
-                context.fillText(drawnWord, x, line.baseline);
+                context.fillText(drawnWord, x, y);
               }
+              context.restore();
             }
           }
           context.restore();
@@ -203,25 +269,32 @@ export function WordTextArtwork({ item, fontsReady, countUp = 1 }: { item: Layer
             }
             context.setAttr("lineCap", "round");
             context.setAttr("lineJoin", "round");
-            for (const seg of frontUnderlines) {
+            for (let idx = 0; idx < frontUnderlines.length; idx += 1) {
+              const seg = frontUnderlines[idx]!;
+              const frac = pillReveal < 1 ? decorationRevealFraction(idx, frontUnderlines.length, pillReveal) : 1;
+              if (frac <= 0.005) continue;
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
               if (seg.style === "wavy") {
                 const pts = wavyUnderlinePoints(seg);
-                pts.forEach((pt, idx) => (idx === 0 ? context.moveTo(pt.x, pt.y) : context.lineTo(pt.x, pt.y)));
+                const maxPts = Math.max(2, Math.round(pts.length * frac));
+                pts.slice(0, maxPts).forEach((pt, pIdx) => (pIdx === 0 ? context.moveTo(pt.x, pt.y) : context.lineTo(pt.x, pt.y)));
               } else {
                 context.moveTo(seg.x, seg.y);
-                context.lineTo(seg.x + seg.width, seg.y);
+                context.lineTo(seg.x + seg.width * frac, seg.y);
               }
               context.stroke();
             }
-            for (const seg of strikeSegments) {
+            for (let idx = 0; idx < strikeSegments.length; idx += 1) {
+              const seg = strikeSegments[idx]!;
+              const frac = pillReveal < 1 ? decorationRevealFraction(idx, strikeSegments.length, pillReveal) : 1;
+              if (frac <= 0.005) continue;
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
               context.moveTo(seg.x, seg.y);
-              context.lineTo(seg.x + seg.width, seg.y);
+              context.lineTo(seg.x + seg.width * frac, seg.y);
               context.stroke();
             }
             context.restore();

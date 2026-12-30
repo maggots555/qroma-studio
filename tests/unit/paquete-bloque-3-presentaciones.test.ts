@@ -82,13 +82,17 @@ test("resolvePptxTransition y buildSlidesPptx generan <p:transition> OOXML váli
   assert.equal(resolvePptxTransition("fade"), "fade");
   assert.equal(resolvePptxTransition("push"), "push");
   assert.equal(resolvePptxTransition("wipe"), "wipe");
-  assert.throws(() => resolvePptxTransition("zoom"));
+  assert.equal(resolvePptxTransition("slideUp"), "slideUp");
+  assert.equal(resolvePptxTransition("zoom"), "zoom");
+  assert.throws(() => resolvePptxTransition("spin"));
 
   const zip = unzipSync(buildSlidesPptx([
     { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S1", transition: "none" },
     { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S2", transition: "fade" },
     { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S3", transition: "push" },
     { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S4", transition: "wipe" },
+    { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S5", transition: "slideUp" },
+    { image: minimalJpeg, format: "jpeg", width: 1280, height: 720, name: "S6", transition: "zoom" },
   ], "Transiciones"));
 
   assert.doesNotMatch(strFromU8(zip["ppt/slides/slide1.xml"]), /<p:transition/);
@@ -96,4 +100,6 @@ test("resolvePptxTransition y buildSlidesPptx generan <p:transition> OOXML váli
   assert.match(s2, /<\/p:clrMapOvr><p:transition spd="med"><p:fade\/><\/p:transition><\/p:sld>$/);
   assert.match(strFromU8(zip["ppt/slides/slide3.xml"]), /<p:transition spd="med"><p:push dir="l"\/><\/p:transition>/);
   assert.match(strFromU8(zip["ppt/slides/slide4.xml"]), /<p:transition spd="med"><p:wipe dir="r"\/><\/p:transition>/);
+  assert.match(strFromU8(zip["ppt/slides/slide5.xml"]), /<p:transition spd="med"><p:push dir="u"\/><\/p:transition>/);
+  assert.match(strFromU8(zip["ppt/slides/slide6.xml"]), /<p:transition spd="med"><p:zoom dir="in"\/><\/p:transition>/);
 });

@@ -18,7 +18,7 @@ import { CurvedTextArtwork } from "./CurvedTextArtwork";
 import { hasCurvedText } from "./textCurve";
 import { TextMarqueeArtwork } from "./TextMarqueeArtwork";
 import { isTextMarquee } from "./textMarquee";
-import { WordTextArtwork } from "./WordTextArtwork";
+import { WordTextArtwork, type WordTextRevealProp } from "./WordTextArtwork";
 import { hasWordText } from "./wordTextLayout";
 
 // La escena localiza este nodo para colocar el campo sobre la caja real de texto.
@@ -29,6 +29,7 @@ type TextArtworkProps = {
   fontsReady: boolean;
   verticalAlign?: TextVerticalAlign;
   countUp?: number;
+  textReveal?: WordTextRevealProp;
 };
 
 /** Dibuja el texto normal y sus efectos con el ajuste de Konva que usan las plantillas existentes. */
@@ -140,7 +141,7 @@ function PlainTextArtwork({ item, fontsReady, verticalAlign, countUp = 1 }: Text
   );
 }
 
-/** Elige el dibujo de una capa según si es banda repetida, texto curvo o palabras estilizadas. */
+/** Elige el dibujo de una capa según si es banda repetida, texto curvo, tipografía cinética o palabras estilizadas. */
 export function TextArtwork(props: TextArtworkProps) {
   const countUp = props.countUp ?? 1;
   if (isTextMarquee(props.item)) {
@@ -151,5 +152,8 @@ export function TextArtwork(props: TextArtworkProps) {
     const item = countUp < 1 ? { ...props.item, text: formatCountUpText(props.item.text, countUp) } : props.item;
     return <CurvedTextArtwork {...props} item={item} />;
   }
-  return hasWordText(props.item) ? <WordTextArtwork {...props} /> : <PlainTextArtwork {...props} />;
+  const wantsKinetic = Boolean(props.textReveal && props.textReveal.mode !== "none" && props.textReveal.progress < 1);
+  return hasWordText(props.item) || wantsKinetic
+    ? <WordTextArtwork {...props} />
+    : <PlainTextArtwork {...props} />;
 }

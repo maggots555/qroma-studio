@@ -27,9 +27,13 @@ export const motionHoldLimits = {
   defaultSeconds: 1.8,
 } as const;
 
+/** Modos de movimiento ambiental sutil aplicables a fondos degradados o auroras (`doc.motion.ambientBackground`). */
+export const motionAmbientBackgrounds = ["none", "breathe", "drift"] as const;
+export type MotionAmbientBackground = (typeof motionAmbientBackgrounds)[number];
+
 /**
  * Esquema estricto de `doc.motion` en el documento v1 (`.qroma`), en recetas y en series.
- * Ambos campos son opcionales; si coinciden con los valores por defecto se omiten al limpiar.
+ * Todos los campos son opcionales; si coinciden con los valores por defecto se omiten al limpiar.
  */
 export const documentMotionSchema = z.strictObject({
   speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
@@ -37,6 +41,9 @@ export const documentMotionSchema = z.strictObject({
     .optional(),
   holdSeconds: z.number().min(motionHoldLimits.min).max(motionHoldLimits.max)
     .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 6 s, defecto 1.8 s).")
+    .optional(),
+  ambientBackground: z.enum(motionAmbientBackgrounds)
+    .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio) o drift (órbita angular orgánica).")
     .optional(),
 });
 
@@ -60,7 +67,7 @@ export function clampMotionHoldSeconds(value: number | undefined): number {
 }
 
 /**
- * Limpia valores neutros (`speed === 1`, `holdSeconds === 1.8`) y devuelve `undefined`
+ * Limpia valores neutros (`speed === 1`, `holdSeconds === 1.8`, `ambientBackground === "none"`) y devuelve `undefined`
  * cuando no queda ningún ajuste distinto del defecto, manteniendo limpios los `.qroma`.
  */
 export function cleanDocumentMotion(motion: DocumentMotion | undefined): DocumentMotion | undefined {
@@ -74,7 +81,17 @@ export function cleanDocumentMotion(motion: DocumentMotion | undefined): Documen
     const holdSeconds = clampMotionHoldSeconds(motion.holdSeconds);
     if (Math.abs(holdSeconds - motionHoldLimits.defaultSeconds) >= 1e-4) cleaned.holdSeconds = holdSeconds;
   }
-  return cleaned.speed !== undefined || cleaned.holdSeconds !== undefined ? cleaned : undefined;
+  if (motion.ambientBackground && motion.ambientBackground !== "none") {
+    cleaned.ambientBackground = motion.ambientBackground;
+  }
+  return cleaned.speed !== undefined || cleaned.holdSeconds !== undefined || cleaned.ambientBackground !== undefined
+    ? cleaned
+    : undefined;
+}
+
+/** Devuelve el modo de fondo vivo efectivo del documento (`"none"` por defecto). */
+export function resolveDocumentAmbientBackground(motion: DocumentMotion | undefined): MotionAmbientBackground {
+  return motion?.ambientBackground ?? "none";
 }
 
 /** Devuelve el factor de ritmo efectivo del documento (`0.5..2`, defecto `1`). */

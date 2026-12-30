@@ -21,6 +21,8 @@ const transitionLabels: Record<SeriesPreviewTransitionChoice, string> = {
   fade: "Fundido",
   push: "Empuje lateral",
   wipe: "Barrido",
+  slideUp: "Subir (Reels)",
+  zoom: "Zoom suave",
 };
 
 const transitionChoices: readonly SeriesPreviewTransitionChoice[] = ["auto", ...pptxTransitions];

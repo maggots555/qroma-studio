@@ -19,10 +19,19 @@ import { formatCountUpText, hasCountableNumber } from "../../src/editor/motionCo
 import { applyChoreographChange, buildChoreographyPatches, normalizeChoreographChange } from "../../src/editor/motionChoreography.ts";
 import { projectWordTextCountUp, type WordTextLayoutResult } from "../../src/editor/wordTextCountUp.ts";
 import {
+  documentHasAmbientBackground,
+  evaluateAmbientBackground,
+  supportsAmbientBackgroundStyle,
+} from "../../src/editor/ambientBackgroundMotion.ts";
+import { applyPhotoCameraMotion } from "../../src/editor/photoCameraMotion.ts";
+import { decorationRevealFraction, lineRevealState, wordRevealState } from "../../src/editor/wordTextReveal.ts";
+import {
+  acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsTextReveal,
   cleanLayerMotion,
   documentHasMotion,
   evaluateLayerMotion,
@@ -32,6 +41,7 @@ import {
   motionTiming,
   neutralLayerMotionFrame,
   patchLayerMotion,
+  sanitizeInheritedMotion,
   summarizeDocumentMotion,
 } from "../../src/editor/layerMotion";
 import { blank, documentSchema, layer } from "../../src/editor/model";
@@ -797,4 +807,106 @@ test("Fase 6 Lote 2: remasterización de series .qroma en una llamada con slides
   assert.throws(() => collectSeriesArchivePaths({
     slides: [{ base: { type: "qroma", path: "/tmp/no-es-qroma.png" }, changes: [] }],
   }), /\.qroma/);
+});
+
+test("Fase 7 Lote 1: textReveal, camera Ken Burns y ambientBackground (contrato, matemática pura y esquema Gemini)", () => {
+  // 1. Reglas de compatibilidad y limpieza de valores neutros.
+  const textLayer = layer("text", "Titular", { text: "Hola mundo editorial", motion: { textReveal: "words" } });
+  const curvedText = layer("text", "Curvo", { text: "Curvo", design: { textCurve: 35 } });
+  const photoLayer = layer("photo", "Portada", { assetId: "studio-laptop", fit: "cover", motion: { camera: "zoomIn" } });
+  const graphicLayer = layer("graphic", "Caja", { style: "plain" });
+  assert.equal(acceptsTextReveal(textLayer), true);
+  assert.equal(acceptsTextReveal(curvedText), false);
+  assert.equal(acceptsTextReveal(photoLayer), false);
+  assert.equal(acceptsCamera(photoLayer), true);
+  assert.equal(acceptsCamera(textLayer), false);
+  assert.equal(acceptsCamera(graphicLayer), false);
+  assert.equal(cleanLayerMotion({ textReveal: "none", camera: "none" }), undefined);
+  assert.equal(cleanDocumentMotion({ ambientBackground: "none" }), undefined);
+  assert.deepEqual(cleanDocumentMotion({ ambientBackground: "drift" }), { ambientBackground: "drift" });
+
+  // sanitizeInheritedMotion limpia textReveal al aplicar textCurve si no se pidió explícitamente.
+  const curvedWithInherited = { ...curvedText, motion: { textReveal: "words" as const } };
+  assert.equal(sanitizeInheritedMotion(curvedWithInherited, undefined), undefined);
+
+  // 2. Matemática pura de wordTextReveal (`words`, `lines`, `highlight`).
+  const w0Mid = wordRevealState(0, 4, 0.35);
+  const w3Mid = wordRevealState(3, 4, 0.35);
+  assert.ok(w0Mid.alpha > w3Mid.alpha && w0Mid.alpha > 0.5);
+  assert.equal(wordRevealState(3, 4, 1).alpha, 1);
+  assert.equal(wordRevealState(3, 4, 1).offsetY, 0);
+  const l0 = lineRevealState(0, 3, 0.4);
+  const l2 = lineRevealState(2, 3, 0.4);
+  assert.ok(l0.alpha > l2.alpha);
+  assert.equal(decorationRevealFraction(0, 2, 0), 0);
+  assert.equal(decorationRevealFraction(1, 2, 1), 1);
+
+  // 3. Matemática pura de cámara Ken Burns (`zoomIn`, `zoomOut`, `panLeft`, `panRight`).
+  const zStart = applyPhotoCameraMotion(photoLayer, "zoomIn", 0);
+  const zEnd = applyPhotoCameraMotion(photoLayer, "zoomIn", 1);
+  assert.equal(zStart.photoZoom, 1);
+  assert.ok((zEnd.photoZoom ?? 1) > 1.09 && (zEnd.photoZoom ?? 1) <= 1.11);
+  const zoEnd = applyPhotoCameraMotion(photoLayer, "zoomOut", 1);
+  assert.equal(zoEnd.photoZoom, 1);
+  const panStart = applyPhotoCameraMotion(photoLayer, "panLeft", 0);
+  const panEnd = applyPhotoCameraMotion(photoLayer, "panLeft", 1);
+  assert.ok((panStart.photoZoom ?? 1) >= 1.12);
+  assert.ok(panStart.focusX > panEnd.focusX);
+
+  // 4. Reloj `evaluateLayerMotion` integra `textRevealProgress` y `cameraProgress` sin tocar estado estático.
+  assert.equal(evaluateLayerMotion(textLayer, undefined).textRevealMode, "none");
+  const textMid = evaluateLayerMotion(textLayer, motionTiming.textRevealMs / 2, undefined, 3000);
+  assert.equal(textMid.textRevealMode, "words");
+  assert.ok(textMid.textRevealProgress > 0.4 && textMid.textRevealProgress < 0.6);
+  const camMid = evaluateLayerMotion(photoLayer, 1500, undefined, 3000);
+  assert.equal(camMid.cameraMode, "zoomIn");
+  assert.ok(Math.abs(camMid.cameraProgress - 0.5) < 1e-4);
+
+  // 5. Fondo vivo (`ambientBackground`): reconoce documento animado y modula ángulo/difusión sin tocar el documento base.
+  assert.equal(supportsAmbientBackgroundStyle("backgroundAurora"), true);
+  assert.equal(supportsAmbientBackgroundStyle("plain"), false);
+  const auroraDoc = blank("Aurora viva", 1080, 1350);
+  auroraDoc.layers[0] = { ...auroraDoc.layers[0]!, style: "backgroundAurora", design: { angle: 45, balance: 55 } };
+  auroraDoc.motion = { ambientBackground: "drift" };
+  assert.equal(documentHasAmbientBackground(auroraDoc), true);
+  assert.equal(documentHasMotion(auroraDoc), true);
+  const auroraSummary = summarizeDocumentMotion(auroraDoc);
+  assert.equal(auroraSummary.loopable, true);
+  assert.equal(auroraSummary.totalDurationMs, 8000);
+  const drifted = evaluateAmbientBackground(auroraDoc.layers[0]!, "drift", 2000, auroraDoc.motion);
+  assert.ok((drifted.layer.design?.angle ?? 45) > 60);
+  const breathed = evaluateAmbientBackground(auroraDoc.layers[0]!, "breathe", 1600, { ambientBackground: "breathe" });
+  assert.ok((breathed.layer.design?.balance ?? 55) > 63);
+  assert.ok(breathed.radialScale > 1.05);
+
+  // 6. Contrato estricto para Gemini: cero números en `enum` en el esquema actualizado de `layerMotionSchema`.
+  const jsonSchema = sanitizeSchemaForGemini(z.toJSONSchema(layerMotionSchema) as Record<string, unknown>);
+  const serialized = JSON.stringify(jsonSchema);
+  assert.ok(serialized.includes('"words"') && serialized.includes('"zoomIn"'));
+  assert.equal(/"enum"\s*:\s*\[[^\]]*\d/.test(serialized), false);
+
+  // 7. Auditoría Lote 1: alias en recetas (`foldMotionFields`, `foldDocumentMotion`) y medición con solo fondo vivo.
+  const rawSet: Record<string, unknown> = { "text-reveal": "palabras", kenBurns: "acercar" };
+  foldMotionFields(rawSet);
+  assert.deepEqual(rawSet.motion, { textReveal: "words", camera: "zoomIn" });
+
+  const rawRecipe: Record<string, unknown> = { fondoVivo: "órbita" };
+  foldDocumentMotion(rawRecipe);
+  assert.deepEqual(rawRecipe.motion, { ambientBackground: "drift" });
+
+  assert.equal(measuredDocumentMotion(auroraDoc)?.totalDurationMs, 8000);
+  const seriesOnlyAmbient = summarizeSeriesMotion([auroraDoc, blank("Estática", 1080, 1350)]);
+  assert.equal(seriesOnlyAmbient?.animatedSlides, 1);
+  assert.equal(seriesOnlyAmbient?.staticSlides, 1);
+
+  // 8. Lote 2: choreograph asigna textReveal en titulares principales y camera zoomIn solo a fotos cover.
+  const headline = layer("text", "Titular", { text: "Diseño que respira", fontSize: 58, x: 80, y: 100, width: 800, height: 120 });
+  const coverPhoto = layer("photo", "Hero", { assetId: "studio-laptop", fit: "cover", x: 80, y: 260, width: 800, height: 400 });
+  const cutoutPhoto = layer("photo", "Garabato", { assetId: "studio-laptop", fit: "contain", x: 80, y: 700, width: 200, height: 200 });
+  const editorialPatches = buildChoreographyPatches([headline, coverPhoto, cutoutPhoto], { preset: "editorial" });
+  assert.equal(editorialPatches.find((p) => p.id === headline.id)?.patch.motion?.textReveal, "lines");
+  assert.equal(editorialPatches.find((p) => p.id === coverPhoto.id)?.patch.motion?.camera, "zoomIn");
+  assert.equal(editorialPatches.find((p) => p.id === cutoutPhoto.id)?.patch.motion?.camera, undefined);
+  const dynamicPatches = buildChoreographyPatches([headline, coverPhoto], { preset: "dinamico" });
+  assert.equal(dynamicPatches.find((p) => p.id === headline.id)?.patch.motion?.textReveal, "words");
 });

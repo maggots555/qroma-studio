@@ -7203,6 +7203,174 @@
           }
         ]
       }
+    },
+    {
+      "name": "El documento v1 acepta textReveal en texto, camera Ken Burns en foto, ambientBackground y transición slideUp",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase7-editorial-valido",
+        "revision": 0,
+        "name": "Editorial Fase 7",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "series": {
+          "id": "serie-f7",
+          "name": "Serie F7",
+          "order": 1,
+          "transition": "slideUp"
+        },
+        "motion": {
+          "speed": 0.9,
+          "ambientBackground": "drift"
+        },
+        "layers": [
+          {
+            "id": "fondo",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#0b1120",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "backgroundAurora"
+          },
+          {
+            "id": "titulo",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 120,
+            "width": 920,
+            "height": 180,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#f8fafc",
+            "text": "Tipografía cinética",
+            "fontSize": 64,
+            "font": "Bricolage Grotesque",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "textReveal": "words",
+              "exit": "fade"
+            }
+          },
+          {
+            "id": "foto",
+            "name": "Portada",
+            "kind": "photo",
+            "x": 80,
+            "y": 360,
+            "width": 920,
+            "height": 600,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 24,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "studio-laptop",
+            "maskId": null,
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "photoRounded",
+            "motion": {
+              "camera": "zoomIn"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "El documento v1 rechaza textReveal en una foto y camera en un texto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase7-camera-texto-invalido",
+        "revision": 0,
+        "name": "Camera en texto inválido",
+        "width": 1080,
+        "height": 1080,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "titulo",
+            "name": "Titular",
+            "kind": "text",
+            "x": 80,
+            "y": 120,
+            "width": 400,
+            "height": 100,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#0f172a",
+            "text": "Hola",
+            "fontSize": 48,
+            "font": "Arial",
+            "bold": true,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain",
+            "motion": {
+              "camera": "zoomIn"
+            }
+          }
+        ]
+      }
     }
   ]
 }

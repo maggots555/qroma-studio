@@ -56,6 +56,8 @@ export function ExportDeckSlideTiming({
         <option value="fade">Fundido</option>
         <option value="push">Empuje</option>
         <option value="wipe">Barrido</option>
+        <option value="slideUp">Subir</option>
+        <option value="zoom">Zoom</option>
       </select>
       <input
         type="number"

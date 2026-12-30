@@ -1,22 +1,29 @@
+import { ambientBackgroundTiming, documentHasAmbientBackground } from "./ambientBackgroundMotion";
 import { effectiveLayerSpeed, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
 import {
+  acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsTextReveal,
   isActiveMotion,
   motionStepLimits,
   type LayerMotion,
+  type MotionCamera,
   type MotionEntrance,
   type MotionExit,
   type MotionLayerLike,
+  type MotionTextReveal,
 } from "./motionRules";
 
 export {
+  acceptsCamera,
   acceptsCountUp,
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsTextReveal,
   cleanLayerMotion,
   dataRevealStyles,
   documentHasMotion,
@@ -24,18 +31,22 @@ export {
   hasActiveLayerMotion,
   isActiveMotion,
   layerMotionSchema,
+  motionCameras,
   motionEntrances,
   motionExits,
   motionIdles,
   motionStepLimits,
+  motionTextReveals,
   patchLayerMotion,
   sanitizeInheritedMotion,
   validateLayerMotion,
   type LayerMotion,
+  type MotionCamera,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
   type MotionLayerLike,
+  type MotionTextReveal,
 } from "./motionRules";
 
 /**
@@ -57,6 +68,8 @@ export const motionTiming = {
   drawStrokeMs: 660,
   /** Duración del llenado progresivo `dataReveal` y del conteo KPI `countUp`. */
   dataRevealMs: 836,
+  /** Duración estándar del revelado tipográfico cinético `textReveal`. */
+  textRevealMs: 760,
   /** Duración estándar de las animaciones de salida `exit` al cierre de la lámina. */
   exitMs: 420,
   /** Duración de un ciclo completo del movimiento ambiental `idle`. */
@@ -99,6 +112,14 @@ export type LayerMotionFrame = {
   strokeRevealProgress: number;
   /** Fracción de conteo KPI de 0 a 1 para textos y distintivos con `countUp` (1 = texto final completo). */
   countUpProgress: number;
+  /** Modo de revelado tipográfico cinético activo en la capa (`"none"` si no aplica). */
+  textRevealMode: MotionTextReveal;
+  /** Fracción de revelado tipográfico de 0 a 1 para `textReveal` (1 = completo). */
+  textRevealProgress: number;
+  /** Modo de cámara fotográfica Ken Burns activo en la capa (`"none"` si no aplica). */
+  cameraMode: MotionCamera;
+  /** Progreso continuo `0..1` del movimiento de cámara a lo largo de la lámina. */
+  cameraProgress: number;
 };
 
 /** Estado neutro devuelto cuando el lienzo está en reposo (`timeMs === undefined`) o sin animación. */
@@ -110,6 +131,10 @@ export const neutralLayerMotionFrame: Readonly<LayerMotionFrame> = Object.freeze
   dataRevealProgress: 1,
   strokeRevealProgress: 1,
   countUpProgress: 1,
+  textRevealMode: "none",
+  textRevealProgress: 1,
+  cameraMode: "none",
+  cameraProgress: 0,
 });
 
 /** Resumen agregado de la coreografía de un documento completo. */
@@ -187,7 +212,7 @@ function exitDurationMs(exit: MotionExit | undefined): number {
  * Recibe opcionalmente `clipDurationMs` (duración efectiva de la lámina) para activar `exit` al cierre.
  */
 export function evaluateLayerMotion(
-  layer: Pick<MotionLayerLike, "kind" | "style" | "assetId" | "motion">,
+  layer: Pick<MotionLayerLike, "kind" | "style" | "assetId" | "design" | "motion">,
   timeMs: number | undefined,
   docMotion?: DocumentMotion,
   clipDurationMs?: number,
@@ -206,6 +231,7 @@ export function evaluateLayerMotion(
   const exit = motion.exit ?? "none";
   const entranceDur = entranceDurationMs(entrance) / layerRate;
   const dataRevealDur = motionTiming.dataRevealMs / layerRate;
+  const textRevealDur = motionTiming.textRevealMs / layerRate;
   const exitDur = exitDurationMs(exit) / layerRate;
   const idleCycleDur = motionTiming.idleCycleMs / layerRate;
   const idleRampDur = motionTiming.idleRampMs / layerRate;
@@ -217,6 +243,10 @@ export function evaluateLayerMotion(
   let dataRevealProgress = 1;
   let strokeRevealProgress = 1;
   let countUpProgress = 1;
+  let textRevealMode: MotionTextReveal = "none";
+  let textRevealProgress = 1;
+  let cameraMode: MotionCamera = "none";
+  let cameraProgress = 0;
 
   // Fase 1: aparición inicial de la capa (incluye desplazamientos direccionales sutiles de 16 px).
   if (entrance === "fade") {
@@ -243,20 +273,38 @@ export function evaluateLayerMotion(
     opacityFactor = elapsed <= 0 ? 0 : 1;
   }
 
-  // Fase 2: revelado progresivo de datos (gráficas/tablas) y conteo KPI (`countUp`).
+  // Fase 2: revelado progresivo de datos (gráficas/tablas), conteo KPI (`countUp`) y tipografía cinética (`textReveal`).
   const hasReveal = Boolean(motion.dataReveal && acceptsDataReveal(layer));
   const hasCountUp = Boolean(motion.countUp && acceptsCountUp(layer));
+  const hasTextReveal = Boolean(motion.textReveal && motion.textReveal !== "none" && acceptsTextReveal(layer));
   if (hasReveal) {
     dataRevealProgress = elapsed <= 0 ? 0 : easeOutCubic(elapsed / dataRevealDur);
   }
   if (hasCountUp) {
     countUpProgress = elapsed <= 0 ? 0 : easeOutCubic(elapsed / dataRevealDur);
   }
+  if (hasTextReveal) {
+    textRevealMode = motion.textReveal!;
+    textRevealProgress = elapsed <= 0 ? 0 : clamp01(elapsed / textRevealDur);
+  }
+
+  // Cámara fotográfica Ken Burns continua a lo largo de la duración visible de la lámina.
+  if (motion.camera && motion.camera !== "none" && acceptsCamera(layer)) {
+    cameraMode = motion.camera;
+    const totalWindowMs = clipDurationMs !== undefined && Number.isFinite(clipDurationMs) && clipDurationMs > delayMs
+      ? clipDurationMs - delayMs
+      : motionTiming.minDurationMs / layerRate;
+    cameraProgress = elapsed <= 0 ? 0 : clamp01(elapsed / Math.max(1, totalWindowMs));
+  }
 
   // Calcula con antelación la salida opcional `exit` para amortiguar también el bucle `idle` sin cortes.
   let easedExit = 0;
   if (exit !== "none" && clipDurationMs !== undefined && Number.isFinite(clipDurationMs) && clipDurationMs > 0 && exitDur > 0) {
-    const oneShotEnd = delayMs + Math.max(entranceDur, hasReveal || hasCountUp ? dataRevealDur : 0);
+    const oneShotEnd = delayMs + Math.max(
+      entranceDur,
+      hasReveal || hasCountUp ? dataRevealDur : 0,
+      hasTextReveal ? textRevealDur : 0,
+    );
     const exitStart = Math.max(oneShotEnd, clipDurationMs - exitDur);
     if (t > exitStart) {
       const span = Math.max(1, clipDurationMs - exitStart);
@@ -301,6 +349,10 @@ export function evaluateLayerMotion(
     dataRevealProgress,
     strokeRevealProgress,
     countUpProgress,
+    textRevealMode,
+    textRevealProgress,
+    cameraMode,
+    cameraProgress,
   };
 }
 
@@ -321,6 +373,7 @@ export function summarizeDocumentMotion(
   let maxIdleCycleMs = 0;
   let hasOneShot = false;
   let hasIdle = false;
+  let hasCamera = false;
 
   for (const item of doc.layers) {
     if (!acceptsLayerMotion(item) || !isActiveMotion(item.motion)) continue;
@@ -337,11 +390,17 @@ export function summarizeDocumentMotion(
     const entranceDur = entranceDurationMs(motion.entrance) / layerRate;
     const revealDur = motion.dataReveal && acceptsDataReveal(item) ? motionTiming.dataRevealMs / layerRate : 0;
     const countUpDur = motion.countUp && acceptsCountUp(item) ? motionTiming.dataRevealMs / layerRate : 0;
+    const textRevealDur = motion.textReveal && motion.textReveal !== "none" && acceptsTextReveal(item)
+      ? motionTiming.textRevealMs / layerRate
+      : 0;
     const exitDur = exitDurationMs(motion.exit) / layerRate;
-    const oneShotDur = Math.max(entranceDur, revealDur, countUpDur);
+    const oneShotDur = Math.max(entranceDur, revealDur, countUpDur, textRevealDur);
     if (oneShotDur > 0) {
       hasOneShot = true;
       entranceEndMs = Math.max(entranceEndMs, delayMs + oneShotDur);
+    }
+    if (motion.camera && motion.camera !== "none" && acceptsCamera(item)) {
+      hasCamera = true;
     }
     if (exitDur > 0) {
       hasOneShot = true;
@@ -353,7 +412,8 @@ export function summarizeDocumentMotion(
     }
   }
 
-  if (animatedLayers === 0) {
+  const hasAmbientBg = documentHasAmbientBackground(doc);
+  if (animatedLayers === 0 && !hasAmbientBg) {
     return {
       animatedLayers: 0,
       hiddenAnimatedLayers,
@@ -366,10 +426,16 @@ export function summarizeDocumentMotion(
     };
   }
 
-  const loopable = hasIdle && !hasOneShot;
-  // Si solo hay movimiento ambiental `idle`, se usa un ciclo completo del bucle más lento para cerrar sin brinco.
+  const loopable = (hasIdle || hasAmbientBg) && !hasOneShot && !hasCamera;
+  // Si solo hay movimiento ambiental `idle` o fondo vivo, se usa un ciclo completo para cerrar sin brinco.
   if (loopable) {
-    const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(maxIdleCycleMs || motionTiming.idleCycleMs / speed)));
+    const ambientCycleMs = hasAmbientBg
+      ? (doc.motion?.ambientBackground === "drift"
+        ? ambientBackgroundTiming.driftCycleMs
+        : ambientBackgroundTiming.breatheCycleMs) / speed
+      : 0;
+    const baseCycle = Math.max(maxIdleCycleMs, ambientCycleMs) || motionTiming.idleCycleMs / speed;
+    const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(baseCycle)));
     return {
       animatedLayers,
       hiddenAnimatedLayers,

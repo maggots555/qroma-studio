@@ -9841,6 +9841,132 @@ test("MCP Fase 6: choreograph, remasterización .qroma en una llamada con slides
   }
 });
 
+test("MCP Fase 7: textReveal, camera Ken Burns, ambientBackground y transiciones slideUp/zoom en MP4 y PPTX", async () => {
+  const client = await connectQroma();
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-phase7-mcp-"));
+  try {
+    // 1) El esquema compacto expone textReveal y camera dentro de layerSet.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema: { layerSet: { values?: Record<string, string[]> } };
+    };
+    expect(schemaData.schema.layerSet.values?.["motion.textReveal"]).toEqual(
+      expect.arrayContaining(["none", "words", "lines", "highlight"]),
+    );
+    expect(schemaData.schema.layerSet.values?.["motion.camera"]).toEqual(
+      expect.arrayContaining(["none", "zoomIn", "zoomOut", "panLeft", "panRight"]),
+    );
+
+    // 2) Compone una serie de 2 láminas con textReveal, camera, ambientBackground y slideUp/zoom a PPTX + MP4.
+    const seriesRecipe = {
+      name: "Serie Fase 7",
+      base: { type: "blank", width: 480, height: 480, color: "#0b1120" },
+      autoAdvanceSeconds: 2.5,
+      slides: [
+        {
+          name: "Portada F7",
+          motion: { ambientBackground: "drift" },
+          changes: [
+            { op: "edit", layer: "Fondo", set: { style: "backgroundAurora", color: "#0b1120", design: { middleColor: "#1d4ed8", endColor: "#f43f5e" } } },
+            {
+              op: "add", kind: "text", name: "Titular",
+              set: {
+                x: 32, y: 32, width: 416, height: 90, ink: "#f8fafc",
+                text: "Tipografía viva en Qroma", fontSize: 34, bold: true,
+                motion: { textReveal: "words" },
+              },
+            },
+            {
+              op: "add", kind: "photo", name: "Foto",
+              set: {
+                x: 32, y: 160, width: 416, height: 260, assetId: "studio-laptop",
+                fit: "cover", style: "photoRounded", motion: { camera: "zoomIn" },
+              },
+            },
+          ],
+        },
+        {
+          name: "Cierre F7",
+          transition: "slideUp",
+          changes: [
+            {
+              op: "add", kind: "text", name: "Cierre",
+              set: {
+                x: 32, y: 180, width: 416, height: 100, ink: "#34d399",
+                text: "Segunda lámina", fontSize: 36, bold: true, align: "center",
+                motion: { textReveal: "lines" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie: seriesRecipe,
+        directorio: outDir,
+        actualizar: true,
+        formato: "pptx",
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+      },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as {
+      slides: Array<{ qroma: string }>;
+      pptx?: string;
+      mp4?: string;
+    };
+    expect(typeof composed.pptx).toBe("string");
+    expect(typeof composed.mp4).toBe("string");
+
+    // Verifica transición OOXML <p:push dir="u"/> en slide2.xml y MP4 fast-start válido.
+    const pptxZip = unzipSync(await readFile(composed.pptx!));
+    expect(strFromU8(pptxZip["ppt/slides/slide2.xml"])).toContain('<p:push dir="u"/>');
+    const mp4Bytes = await readFile(composed.mp4!);
+    expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(mp4Bytes.indexOf(Buffer.from("moov"))).toBeLessThan(mp4Bytes.indexOf(Buffer.from("mdat")));
+
+    // Verifica persistencia en .qroma con qroma_abrir.
+    const openedRes = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: composed.slides[0].qroma },
+    });
+    expect(openedRes.isError, JSON.stringify(openedRes.content)).not.toBe(true);
+    const opened = toolData(openedRes) as {
+      motion?: { ambientBackground?: string };
+      layers: Array<{ name: string; motion?: { textReveal?: string; camera?: string } }>;
+    };
+    expect(opened.motion?.ambientBackground).toBe("drift");
+    expect(opened.layers.find((l) => l.name === "Titular")?.motion?.textReveal).toBe("words");
+    expect(opened.layers.find((l) => l.name === "Foto")?.motion?.camera).toBe("zoomIn");
+
+    // Verifica rechazo explícito de `camera` en una capa de texto.
+    const badCamera = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Camera en texto",
+          base: { type: "blank", width: 400, height: 400 },
+          changes: [
+            { op: "add", kind: "text", name: "T", set: { x: 20, y: 20, width: 200, height: 60, text: "Hola", motion: { camera: "zoomIn" } } },
+          ],
+        },
+      },
+    });
+    expect(badCamera.isError).toBe(true);
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

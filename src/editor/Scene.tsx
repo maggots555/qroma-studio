@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import Konva from "konva";
 import { Stage, Layer, Group, Rect, Line, Transformer } from "react-konva";
+import { evaluateAmbientBackground } from "./ambientBackgroundMotion";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
@@ -14,6 +15,7 @@ import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { evaluateLayerMotion } from "./layerMotion";
 import { motionGroupTransform } from "./motionGeometry";
+import { applyPhotoCameraMotion } from "./photoCameraMotion";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
 import { canEditCanvasText, canTransformLayer, type TemplateDocument, type LayerData } from "./model";
@@ -27,7 +29,7 @@ import { CanvasGuides } from "./CanvasGuides";
 import type { LayoutGrid } from "./layoutGrid";
 import { canvasTextLayout, canvasWordTextLayout, CanvasTextEditor } from "./CanvasTextEditor";
 import { curvedTextNodeName } from "./CurvedTextArtwork";
-import { wordTextNodeName } from "./WordTextArtwork";
+import { wordTextNodeName, type WordTextRevealProp } from "./WordTextArtwork";
 import { useLayerDrag } from "./useLayerDrag";
 import { useConnectorPreview } from "./useConnectorPreview";
 import { usePhotoCropGesture } from "./usePhotoCropGesture";
@@ -90,6 +92,8 @@ function Artwork({
   dataReveal = 1,
   strokeReveal = 1,
   countUp = 1,
+  textReveal,
+  ambientRadialScale = 1,
 }: {
   item: LayerData;
   image?: Bitmap;
@@ -100,6 +104,8 @@ function Artwork({
   dataReveal?: number;
   strokeReveal?: number;
   countUp?: number;
+  textReveal?: WordTextRevealProp;
+  ambientRadialScale?: number;
 }) {
   const w = l.width,
     h = l.height;
@@ -127,12 +133,12 @@ function Artwork({
       </BlurredGroup>
     );
   }
-  if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} />;
+  if (l.kind === "background" && isGradientStyle(l.style)) return <GradientArtwork item={l} radialScale={ambientRadialScale} />;
   const pattern = l.kind === "graphic" && techDesignOf(l.style);
   if (pattern) return <BlurredGroup item={l}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
   if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
-  if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} />;
-  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} />;
+  if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />;
+  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />;
   return <Rect width={w} height={h} fill={l.color} />;
 }
 type SceneProps = {
@@ -305,9 +311,18 @@ export function Scene({
               const isTextClip = Boolean(clipFrame && acceptsTextClipFrame(clipFrame));
               const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               const hasGlass = backdropBlurRadius(l) > 0;
-              const activeItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
-              const motionFrame = evaluateLayerMotion(activeItem, motionTimeMs, doc.motion, motionDurationMs);
+              const baseItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
+              const motionFrame = evaluateLayerMotion(baseItem, motionTimeMs, doc.motion, motionDurationMs);
+              const ambientBg = isAnimating && baseItem.kind === "background"
+                ? evaluateAmbientBackground(baseItem, doc.motion?.ambientBackground, motionTimeMs, doc.motion)
+                : { layer: baseItem, radialScale: 1 };
+              const activeItem = motionFrame.cameraMode !== "none"
+                ? applyPhotoCameraMotion(ambientBg.layer, motionFrame.cameraMode, motionFrame.cameraProgress)
+                : ambientBg.layer;
               const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
+              const textRevealProp = motionFrame.textRevealMode !== "none"
+                ? { mode: motionFrame.textRevealMode, progress: motionFrame.textRevealProgress }
+                : undefined;
               const renderArtwork = (onPhotoReady?: () => void) => {
                 const artNode = (
                   <Artwork
@@ -318,6 +333,8 @@ export function Scene({
                     dataReveal={motionFrame.dataRevealProgress}
                     strokeReveal={motionFrame.strokeRevealProgress}
                     countUp={motionFrame.countUpProgress}
+                    textReveal={textRevealProp}
+                    ambientRadialScale={ambientBg.radialScale}
                   />
                 );
                 if (!hasGlass) return artNode;

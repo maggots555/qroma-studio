@@ -1,5 +1,12 @@
 import { useState } from "react";
 import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
+import { hasCompatibleAmbientBackgroundLayer } from "./ambientBackgroundMotion";
+import {
+  motionAmbientBackgrounds,
+  resolveDocumentAmbientBackground,
+  type DocumentMotion,
+  type MotionAmbientBackground,
+} from "./documentMotion";
 import type { LayerData, TemplateDocument } from "./model";
 import {
   buildChoreographyPatches,
@@ -11,20 +18,31 @@ import "./MotionChoreographyFields.css";
 
 const applyPresets: readonly Exclude<ChoreographyPreset, "limpiar">[] = ["editorial", "dinamico", "datos"];
 
+/** Etiquetas en español para el movimiento ambiental del fondo (`doc.motion.ambientBackground`). */
+const ambientBackgroundLabels: Record<MotionAmbientBackground, string> = {
+  none: "Quieto",
+  breathe: "Respirar suave",
+  drift: "Órbita lenta",
+};
+
 /**
  * Acordeón de coreografía de 1 clic a nivel de lámina dentro del Inspector.
  * Permite animar todas las capas elegibles con un preset editorial coherente (y salidas opcionales)
- * en una sola acción reversible con Deshacer/Rehacer.
+ * y configurar el fondo vivo (`doc.motion.ambientBackground`) en acciones reversibles con Deshacer/Rehacer.
  */
 export function MotionChoreographyFields({
   doc,
   patchLayers,
+  onDocMotion,
 }: {
   doc: TemplateDocument;
   patchLayers: (updates: ReadonlyArray<{ id: string; patch: Partial<LayerData> }>) => void;
+  onDocMotion?: (motion: DocumentMotion | null) => void;
 }) {
   const [withExit, setWithExit] = useState(false);
   const plan = planDocumentChoreography(doc.layers);
+  const canAmbientBg = Boolean(onDocMotion) && hasCompatibleAmbientBackgroundLayer(doc.layers);
+  const ambientBg = resolveDocumentAmbientBackground(doc.motion);
 
   /** Aplica el preset elegido sobre todas las capas visibles y desbloqueadas encima del fondo. */
   function applyPreset(preset: ChoreographyPreset) {
@@ -80,6 +98,23 @@ export function MotionChoreographyFields({
           <RotateCcw size={13} aria-hidden="true" />
           Quitar animaciones de la lámina
         </button>
+        {canAmbientBg && onDocMotion && (
+          <label>
+            Fondo vivo
+            <select
+              aria-label="Fondo vivo"
+              value={ambientBg}
+              onChange={(event) => {
+                const nextMode = event.target.value as MotionAmbientBackground;
+                onDocMotion({ ...doc.motion, ambientBackground: nextMode });
+              }}
+            >
+              {motionAmbientBackgrounds.map((option) => (
+                <option key={option} value={option}>{ambientBackgroundLabels[option]}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
     </details>
   );
