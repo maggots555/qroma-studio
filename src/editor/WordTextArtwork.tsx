@@ -253,6 +253,7 @@ export function WordTextArtwork({
           const baseAlpha = context._context.globalAlpha;
           let wordCursor = 0;
           let charCursor = 0;
+          let caret: { x: number; baseline: number; fontSize: number; color: string } | null = null;
           for (let lineIdx = 0; lineIdx < layout.lines.length; lineIdx += 1) {
             const line = layout.lines[lineIdx]!;
             const lineHeightPx = Math.max(layout.fontSize * 1.18, line.height);
@@ -312,8 +313,21 @@ export function WordTextArtwork({
               } else {
                 context.fillText(drawnWord, x, y);
               }
+              if (effectiveReveal === "typewriter") {
+                const measuredW = context._context.measureText(drawnWord).width;
+                caret = { x: x + measuredW + Math.max(2, word.fontSize * 0.06), baseline: y, fontSize: word.fontSize, color: word.ink };
+              }
               context.restore();
             }
+            context.restore();
+          }
+          // En `typewriter`, dibuja un cursor vertical fino junto al último carácter escrito mientras progresa (< 0.99).
+          if (effectiveReveal === "typewriter" && caret && revealProgress < 0.99 && Math.sin(revealProgress * Math.PI * 10) >= -0.25) {
+            context.save();
+            const caretW = Math.max(2, Math.round(caret.fontSize * 0.065));
+            const caretH = Math.round(caret.fontSize * 0.94);
+            context.setAttr("fillStyle", caret.color);
+            context.fillRect(caret.x, caret.baseline - caretH * 0.82, caretW, caretH);
             context.restore();
           }
           context.restore();

@@ -25,20 +25,24 @@ export function TextMarqueeArtwork({
   item,
   fontsReady,
   verticalAlign,
+  marqueeProgress = 0,
 }: {
   item: LayerData;
   fontsReady: boolean;
   verticalAlign?: TextVerticalAlign;
+  /** Progreso cíclico `0..1` del desplazamiento continuo (`idle: "marquee"`). */
+  marqueeProgress?: number;
 }) {
   const { width, height, fontSize, ink } = item;
   const { fontFamily, fontStyle, lineHeight, tracking } = textFitSettings(item);
   const resolvedVerticalAlign = effectiveVerticalAlign(item, verticalAlign);
   const unit = fontsReady ? normalizeMarqueeUnit(item.text) : "";
   const letterSpacing = fontSize * tracking;
+  const scrolling = marqueeProgress > 0;
 
-  // Mide una sola repetición con Konva para saber exactamente cuántas copias cubren `width`.
+  // Mide una sola repetición con Konva para saber exactamente cuántas copias cubren `width` (+1 extra al rodar).
   const layout = useMemo(() => {
-    if (!unit) return { text: "", width };
+    if (!unit) return { text: "", width, unitWidth: 0 };
     const probe = new Konva.Text({
       text: unit,
       fontSize,
@@ -50,13 +54,13 @@ export function TextMarqueeArtwork({
     });
     try {
       const unitWidth = Math.max(1, probe.measureSize(unit).width + letterSpacing);
-      const repeats = marqueeRepeatCount(width, unitWidth);
+      const repeats = marqueeRepeatCount(width, unitWidth) + (scrolling ? 1 : 0);
       const repeated = unit.repeat(repeats);
-      return { text: repeated, width: Math.max(width, unitWidth * repeats + 4) };
+      return { text: repeated, width: Math.max(width, unitWidth * repeats + 4), unitWidth };
     } finally {
       probe.destroy();
     }
-  }, [unit, width, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing]);
+  }, [unit, width, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing, scrolling]);
 
   const hollow = isTextHollow(item);
   const gradientActive = !hollow && hasTextGradient(item);
@@ -70,10 +74,34 @@ export function TextMarqueeArtwork({
   const extrusion = textExtrusionPlan(item.design, fontSize);
   const frontEffects = extrusion ? textEffectsWithoutShadow(effects) : effects;
 
+  const scrollX = scrolling && layout.unitWidth > 0 ? -(marqueeProgress * layout.unitWidth) : 0;
+
   return (
     <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height}>
-      {extrusion && layout.text && (
-        <PlainTextExtrusion
+      <Group x={scrollX} y={0}>
+        {extrusion && layout.text && (
+          <PlainTextExtrusion
+            width={layout.width}
+            height={height}
+            text={layout.text}
+            fontSize={fontSize}
+            fontFamily={fontFamily}
+            fontStyle={fontStyle}
+            align="left"
+            verticalAlign={resolvedVerticalAlign}
+            lineHeight={lineHeight}
+            letterSpacing={letterSpacing}
+            strokeWidth={effects.strokeWidth ?? 0}
+            hollow={hollow}
+            extrusion={extrusion}
+          />
+        )}
+        <Text
+          {...frontEffects}
+          {...fillProps}
+          name={marqueeTextNodeName}
+          x={0}
+          y={0}
           width={layout.width}
           height={height}
           text={layout.text}
@@ -84,29 +112,9 @@ export function TextMarqueeArtwork({
           verticalAlign={resolvedVerticalAlign}
           lineHeight={lineHeight}
           letterSpacing={letterSpacing}
-          strokeWidth={effects.strokeWidth ?? 0}
-          hollow={hollow}
-          extrusion={extrusion}
+          wrap="none"
         />
-      )}
-      <Text
-        {...frontEffects}
-        {...fillProps}
-        name={marqueeTextNodeName}
-        x={0}
-        y={0}
-        width={layout.width}
-        height={height}
-        text={layout.text}
-        fontSize={fontSize}
-        fontFamily={fontFamily}
-        fontStyle={fontStyle}
-        align="left"
-        verticalAlign={resolvedVerticalAlign}
-        lineHeight={lineHeight}
-        letterSpacing={letterSpacing}
-        wrap="none"
-      />
+      </Group>
     </Group>
   );
 }

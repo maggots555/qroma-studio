@@ -54,17 +54,19 @@ export async function resolveMotionAudioInput({
   audioPath,
   audioVolume,
   audioStart,
+  audioFadeIn,
   audioFadeOut,
+  audioLoop,
   format,
 } = {}) {
-  const hasAudioAdjustments = audioVolume !== undefined || audioStart !== undefined || audioFadeOut !== undefined;
+  const hasAudioAdjustments = audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined;
   if (!audioPath && !hasAudioAdjustments) return undefined;
 
   if (format !== "mp4" && format !== "webm") {
-    throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo al exportar video mp4 o webm.");
+    throw Error("Usa audio, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.");
   }
   if (!audioPath || typeof audioPath !== "string" || !audioPath.trim()) {
-    throw Error("Indica la ruta del archivo en audio para usar volumenAudio, inicioAudio o desvanecidoAudio.");
+    throw Error("Indica la ruta del archivo en audio para usar ajustes de audio.");
   }
   const trimmed = audioPath.trim();
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
@@ -73,7 +75,11 @@ export async function resolveMotionAudioInput({
 
   const volume = validateAudioRange(audioVolume, 0, 1, "volumenAudio");
   const trimStartSeconds = validateAudioRange(audioStart, 0, 600, "inicioAudio");
+  const fadeInSeconds = validateAudioRange(audioFadeIn, 0, 10, "entradaAudio");
   const fadeOutSeconds = validateAudioRange(audioFadeOut, 0, 10, "desvanecidoAudio");
+  if (audioLoop !== undefined && typeof audioLoop !== "boolean") {
+    throw Error("bucleAudio debe ser verdadero o falso (boolean).");
+  }
 
   const resolvedPath = resolve(trimmed);
   const loaded = await inPhase("leer pista de audio", async () => {
@@ -100,7 +106,9 @@ export async function resolveMotionAudioInput({
     options: {
       ...(volume !== undefined ? { volume } : {}),
       ...(trimStartSeconds !== undefined ? { trimStartSeconds } : {}),
+      ...(fadeInSeconds !== undefined ? { fadeInSeconds } : {}),
       ...(fadeOutSeconds !== undefined ? { fadeOutSeconds } : {}),
+      ...(audioLoop !== undefined ? { loop: audioLoop } : {}),
     },
   };
 }

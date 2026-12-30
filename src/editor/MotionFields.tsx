@@ -6,6 +6,7 @@ import {
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsMarqueeMotion,
   acceptsTextReveal,
   isActiveMotion,
   layerMotionDelayMs,
@@ -36,10 +37,14 @@ const entranceLabels: Record<MotionEntrance, string> = {
   fadeLeft: "Entrada izquierda",
   fadeRight: "Entrada derecha",
   popScale: "Escala pop",
+  zoomIn: "Acercamiento limpio",
   bounceIn: "Rebote elástico",
   tiltIn: "Inclinación suave",
   wipeLeft: "Cortina izquierda",
   wipeRight: "Cortina derecha",
+  wipeUp: "Cortina arriba",
+  wipeDown: "Cortina abajo",
+  blurIn: "Enfoque suave",
   drawStroke: "Trazar línea",
 };
 
@@ -51,6 +56,8 @@ const idleLabels: Record<MotionIdle, string> = {
   sway: "Vaivén suave",
   spinSlow: "Giro lento 360°",
   shimmer: "Destello sutil",
+  nudge: "Guiño periódico",
+  marquee: "Cinta continua",
 };
 
 /** Etiquetas en español para las animaciones de salida al cierre de la lámina. */
@@ -64,6 +71,7 @@ const exitLabels: Record<MotionExit, string> = {
   popScale: "Escala pop",
   tiltOut: "Inclinación salida",
   zoomOut: "Alejamiento suave",
+  blurOut: "Desenfoque suave",
 };
 
 /** Etiquetas en español para el revelado tipográfico cinético (`textReveal`). */
@@ -107,6 +115,7 @@ export function MotionFields({
   const motion = item.motion;
   const active = isActiveMotion(motion);
   const canStroke = acceptsDrawStroke(item);
+  const canMarquee = acceptsMarqueeMotion(item);
   const canReveal = acceptsDataReveal(item);
   const canCountUp = acceptsCountUp(item) && (hasCountableNumber(item.text) || Boolean(motion?.countUp));
   const canTextReveal = acceptsTextReveal(item);
@@ -128,6 +137,9 @@ export function MotionFields({
   const entranceOptions: readonly MotionEntrance[] = canStroke
     ? motionEntrances
     : motionEntrances.filter((option) => option !== "drawStroke");
+  const idleOptions: readonly MotionIdle[] = canMarquee
+    ? motionIdles
+    : motionIdles.filter((option) => option !== "marquee");
 
   return (
     <div className="motion-fields">
@@ -203,7 +215,7 @@ export function MotionFields({
           value={idle}
           onChange={(event) => updateMotion({ idle: event.target.value as MotionIdle })}
         >
-          {motionIdles.map((option) => (
+          {idleOptions.map((option) => (
             <option key={option} value={option}>{idleLabels[option]}</option>
           ))}
         </select>

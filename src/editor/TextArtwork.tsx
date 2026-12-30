@@ -30,6 +30,7 @@ type TextArtworkProps = {
   verticalAlign?: TextVerticalAlign;
   countUp?: number;
   textReveal?: WordTextRevealProp;
+  marqueeProgress?: number;
 };
 
 /** Dibuja el texto normal y sus efectos con el ajuste de Konva que usan las plantillas existentes. */

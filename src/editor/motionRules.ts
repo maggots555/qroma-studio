@@ -18,10 +18,14 @@ export const motionEntrances = [
   "fadeLeft",
   "fadeRight",
   "popScale",
+  "zoomIn",
   "bounceIn",
   "tiltIn",
   "wipeLeft",
   "wipeRight",
+  "wipeUp",
+  "wipeDown",
+  "blurIn",
   "drawStroke",
 ] as const;
 export type MotionEntrance = (typeof motionEntrances)[number];
@@ -37,11 +41,12 @@ export const motionExits = [
   "popScale",
   "tiltOut",
   "zoomOut",
+  "blurOut",
 ] as const;
 export type MotionExit = (typeof motionExits)[number];
 
 /** Catálogo acotado de movimientos ambientales sutiles tras la aparición. */
-export const motionIdles = ["none", "float", "pulse", "sway", "spinSlow", "shimmer"] as const;
+export const motionIdles = ["none", "float", "pulse", "sway", "spinSlow", "shimmer", "nudge", "marquee"] as const;
 export type MotionIdle = (typeof motionIdles)[number];
 
 /** Catálogo acotado de revelado tipográfico cinético para textos y distintivos sin imagen. */
@@ -84,7 +89,7 @@ export const dataRevealStyles = new Set([
  */
 export const layerMotionSchema = z.strictObject({
   entrance: z.enum(motionEntrances)
-    .describe("Aparición inicial de la capa: none (sin entrada), fade, fadeUp/fadeDown/fadeLeft/fadeRight (desplazamiento direccional de 16 px), popScale (escala elástica suave), bounceIn (rebote elástico expresivo), tiltIn (giro sutil de −6° a 0° con escala), wipeLeft/wipeRight (cortina direccional sin mover la caja) o drawStroke (trazado progresivo para conectores y líneas).")
+    .describe("Aparición inicial de la capa: none, fade, fadeUp/fadeDown/fadeLeft/fadeRight, popScale (escala con resorte), zoomIn (acercamiento limpio sin rebote), bounceIn (rebote elástico), tiltIn (giro −6°→0°), wipeLeft/wipeRight/wipeUp/wipeDown (cortina direccional), blurIn (enfoque cinematográfico) o drawStroke (trazado progresivo en conectores y líneas).")
     .optional(),
   step: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
     .describe("Orden de secuencia en la coreografía (entero de 0 a 20). El motor calcula automáticamente el retraso como step × 154 ms / ritmo global.")
@@ -96,16 +101,16 @@ export const layerMotionSchema = z.strictObject({
     .describe("true cuenta desde cero las cifras numéricas de una capa de texto o distintivo sin imagen (p. ej. \"$400 M\", \"458,709\", \"82.5 %\"), conservando formato, unidades y tamaño de fuente.")
     .optional(),
   textReveal: z.enum(motionTextReveals)
-    .describe("Revelado tipográfico cinético en capas de texto o distintivos sin imagen (sin texto curvo ni marquee): none (bloque completo), words (palabra por palabra), lines (renglón por renglón), highlight (barrido de resaltados/subrayados), maskUp (subida nítida desde máscara por renglón) o typewriter (máquina de escribir carácter por carácter).")
+    .describe("Revelado tipográfico cinético en capas de texto o distintivos sin imagen (sin texto curvo ni marquee): none (bloque completo), words (palabra por palabra), lines (renglón por renglón), highlight (barrido de resaltados/subrayados), maskUp (subida nítida desde máscara por renglón) o typewriter (máquina de escribir con cursor).")
     .optional(),
   camera: z.enum(motionCameras)
     .describe("Movimiento continuo de cámara fotográfica (Ken Burns) dentro del marco de una capa photo: none, zoomIn (+10 %), zoomOut, panLeft, panRight, panUp, panDown o zoomPan (acercamiento + paneo diagonal suave).")
     .optional(),
   idle: z.enum(motionIdles)
-    .describe("Movimiento ambiental continuo y sutil después de aparecer: none (quieto), float (flotación vertical ±3 px), pulse (respiración de escala), sway (vaivén suave ±2.5°), spinSlow (giro continuo 360° ideal para sellos y anillos) o shimmer (destello sutil de opacidad).")
+    .describe("Movimiento ambiental continuo después de aparecer: none, float (±3 px), pulse, sway (±2.5°), spinSlow (360°), shimmer (brillo sutil), nudge (guiño periódico con descanso) o marquee (cinta continua exclusiva de capas textMarquee).")
     .optional(),
   exit: z.enum(motionExits)
-    .describe("Salida editorial al cierre de la lámina: none (permanece), fade, fadeUp, fadeDown, fadeLeft, fadeRight, popScale, tiltOut (giro sutil + desvanecer) o zoomOut (alejamiento suave + desvanecer).")
+    .describe("Salida editorial al cierre de la lámina: none, fade, fadeUp, fadeDown, fadeLeft, fadeRight, popScale, tiltOut, zoomOut o blurOut (desenfoque cinematográfico).")
     .optional(),
   speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
     .describe("Velocidad propia de esta capa (0.5 = más pausada, 1 = normal, 2 = doble de ágil). Multiplica al ritmo global del documento sin desincronizar su paso.")
@@ -158,6 +163,11 @@ export function acceptsTextReveal(layer: Pick<MotionLayerLike, "kind" | "style" 
 /** Indica si la capa admite movimiento de cámara fotográfica Ken Burns (`camera`). */
 export function acceptsCamera(layer: Pick<MotionLayerLike, "kind">): boolean {
   return layer.kind === "photo";
+}
+
+/** Indica si la capa admite desplazamiento continuo de cinta (`idle: "marquee"`), exclusivo de `textMarquee`. */
+export function acceptsMarqueeMotion(layer: Pick<MotionLayerLike, "kind" | "style" | "assetId">): boolean {
+  return layer.kind === "text" && !layer.assetId && layer.style === "textMarquee";
 }
 
 /** Comprueba si una configuración de `motion` produce algún efecto visual real. */
@@ -265,6 +275,10 @@ export function sanitizeInheritedMotion(
     delete next.entrance;
     changed = true;
   }
+  if (next.idle === "marquee" && !acceptsMarqueeMotion(target) && explicitMotion?.idle !== "marquee") {
+    delete next.idle;
+    changed = true;
+  }
   return changed ? cleanLayerMotion(next) : current;
 }
 
@@ -320,6 +334,13 @@ export function validateLayerMotion(
       code: "custom",
       path: ["layers", index, "motion", "camera"],
       message: "Usa camera (Ken Burns) solo en capas de foto",
+    });
+  }
+  if (motion.idle === "marquee" && !acceptsMarqueeMotion(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "idle"],
+      message: "Usa idle: marquee solo en capas de texto con estilo textMarquee",
     });
   }
 }

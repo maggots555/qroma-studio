@@ -53,7 +53,9 @@ export async function exportMotionFromQromaFiles({
   audioPath,
   audioVolume,
   audioStart,
+  audioFadeIn,
   audioFadeOut,
+  audioLoop,
   order = "auto",
   selectedSlides,
   totalSlides,
@@ -80,7 +82,9 @@ export async function exportMotionFromQromaFiles({
     audioPath,
     audioVolume,
     audioStart,
-    audioFadeOut,
+    audioFadeIn,
+  audioFadeOut,
+  audioLoop,
     format,
   });
 

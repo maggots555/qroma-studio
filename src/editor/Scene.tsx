@@ -93,6 +93,7 @@ function Artwork({
   strokeReveal = 1,
   countUp = 1,
   textReveal,
+  marqueeProgress = 0,
   ambientRadialScale = 1,
 }: {
   item: LayerData;
@@ -105,6 +106,7 @@ function Artwork({
   strokeReveal?: number;
   countUp?: number;
   textReveal?: WordTextRevealProp;
+  marqueeProgress?: number;
   ambientRadialScale?: number;
 }) {
   const w = l.width,
@@ -138,7 +140,7 @@ function Artwork({
   if (pattern) return <BlurredGroup item={l}><PatternArtwork item={l} style={pattern.id} /></BlurredGroup>;
   if (hasBrandArtwork(l)) return <BrandArtwork item={l} fontsReady={fontsReady} />;
   if (l.kind === "badge") return <BadgeArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />;
-  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} />;
+  if (l.kind === "text") return <TextArtwork item={l} fontsReady={fontsReady} countUp={countUp} textReveal={textReveal} marqueeProgress={marqueeProgress} />;
   return <Rect width={w} height={h} fill={l.color} />;
 }
 type SceneProps = {
@@ -335,16 +337,20 @@ export function Scene({
                     strokeReveal={motionFrame.strokeRevealProgress}
                     countUp={motionFrame.countUpProgress}
                     textReveal={textRevealProp}
+                    marqueeProgress={motionFrame.marqueeProgress}
                     ambientRadialScale={ambientBg.radialScale}
                   />
                 );
-                if (!hasGlass) return artNode;
+                const maybeBlurred = motionFrame.blurPx > 0.05
+                  ? <BlurredGroup item={activeItem} extraBlurPx={motionFrame.blurPx} cacheKey={motionFrame.blurPx.toFixed(2)}>{artNode}</BlurredGroup>
+                  : artNode;
+                if (!hasGlass) return maybeBlurred;
                 // Con vidrio esmerilado, el fondo difuminado se pinta al 100 % y la opacidad regula solo el tinte encima.
                 return (
                   <>
                     <BackdropBlurArtwork item={activeItem} />
-                    {l.kind === "badge" ? artNode : (
-                      <Group opacity={l.opacity} {...layerBlendProps(l.blend)}>{artNode}</Group>
+                    {l.kind === "badge" ? maybeBlurred : (
+                      <Group opacity={l.opacity} {...layerBlendProps(l.blend)}>{maybeBlurred}</Group>
                     )}
                   </>
                 );

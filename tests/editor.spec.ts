@@ -7485,6 +7485,72 @@ test("Fase 7.1: selecciona maskUp, typewriter, panUp, bounceIn, spinSlow, flow y
   await expect(trSelect).toHaveValue("fadeBlack");
 });
 
+test("Fase 7.2: selecciona blurIn, wipeUp, nudge, marquee exclusivo de textMarquee y entradaAudio en el Editor", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  const doc = {
+    ...blank("Editorial F7.2", 640, 640),
+    id: "f72-doc-1",
+    revision: 1,
+    layers: [
+      { ...blank("Editorial F7.2", 640, 640).layers[0], color: "#0b1120" },
+      layer("text", "Banda F72", {
+        x: 0, y: 40, width: 640, height: 64, style: "textMarquee", ink: "#38bdf8",
+        text: "QROMA STUDIO · FASE 7.2", fontSize: 32, bold: true,
+      }),
+      layer("text", "Titular F72", {
+        x: 40, y: 180, width: 560, height: 120, ink: "#ffffff",
+        text: "Enfoque cinematográfico", fontSize: 44, bold: true,
+      }),
+      layer("badge", "CTA F72", {
+        x: 160, y: 420, width: 320, height: 72, color: "#fbbf24", ink: "#0b1120",
+        text: "Probar ahora", fontSize: 28, bold: true,
+      }),
+    ],
+  };
+  await page.evaluate(async (savedDoc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(savedDoc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, doc);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Editorial F7.2" }).click();
+  await page.getByRole("dialog", { name: "Editorial F7.2" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  // 1) En `textMarquee`, el selector Movimiento continuo ofrece `marquee` (Cinta continua).
+  await layers.getByRole("button", { name: "Banda F72", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Movimiento continuo").selectOption("marquee");
+  await expect(page.getByLabel("Movimiento continuo")).toHaveValue("marquee");
+
+  // 2) En texto normal, `blurIn` y `blurOut` están disponibles, pero `marquee` NO aparece.
+  await layers.getByRole("button", { name: "Titular F72", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Entrada").selectOption("blurIn");
+  await page.getByLabel("Salida de animación").selectOption("blurOut");
+  await expect(page.getByLabel("Movimiento continuo").locator('option[value="marquee"]')).toHaveCount(0);
+
+  // 3) En CTA, `wipeUp` + `nudge`.
+  await layers.getByRole("button", { name: "CTA F72", exact: true }).click();
+  await page.getByText("Animación", { exact: true }).click();
+  await page.getByLabel("Entrada").selectOption("wipeUp");
+  await page.getByLabel("Movimiento continuo").selectOption("nudge");
+  await expect(page.getByLabel("Movimiento continuo")).toHaveValue("nudge");
+});
+
 
 
 

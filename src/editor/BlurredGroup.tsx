@@ -18,6 +18,7 @@ export function BlurredGroup({
   children,
   renderChildren,
   cacheKey,
+  extraBlurPx = 0,
 }: {
   item: LayerData;
   children?: React.ReactNode;
@@ -25,8 +26,11 @@ export function BlurredGroup({
   renderChildren?: (onReady: () => void) => React.ReactNode;
   /** Clave extra (p. ej. progreso de `dataReveal`/`strokeReveal`) para refrescar el caché durante animación. */
   cacheKey?: string;
+  /** Desenfoque temporal adicional en píxeles aportado por `blurIn` / `blurOut` durante animación. */
+  extraBlurPx?: number;
 }) {
-  const blur = photoUsesFramedBlur(item) ? 0 : shapeBlurRadius(item);
+  const staticBlur = photoUsesFramedBlur(item) ? 0 : shapeBlurRadius(item);
+  const blur = Math.min(24, staticBlur + (extraBlurPx > 0.05 ? extraBlurPx : 0));
   const groupRef = useRef<Konva.Group>(null);
   const [readyTick, setReadyTick] = useState(0);
   // Solo dispara re-caché cuando realmente hay blur activo en este grupo; si blur === 0 evita re-renders innecesarios.

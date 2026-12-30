@@ -335,7 +335,7 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  */
 export async function writeComposition(
   input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioVolume, audioStart, audioFadeOut } = {},
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop } = {},
 ) {
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
@@ -343,7 +343,7 @@ export async function writeComposition(
   if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
-  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioVolume, audioStart, audioFadeOut, format: motionFormat });
+  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop, format: motionFormat });
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");

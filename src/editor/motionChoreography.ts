@@ -147,6 +147,7 @@ function motionForLayer(
   const isMultilineHeadline = isMainHeadline && (layer.text.includes("\n") || layer.text.length >= 24);
   const isTallPhoto = isCoverPhoto && layer.height > layer.width * 1.1;
   const isStampOrRing = layer.style === "waxSeal" || layer.style === "textRing";
+  const isMarquee = layer.kind === "text" && !layer.assetId && layer.style === "textMarquee";
   const isStickerDecor = layer.style === "washiTape" || layer.style === "photoPolaroid";
   const isHorizontalBar = layer.style.startsWith("accentBar") || (layer.kind === "graphic" && layer.width >= layer.height * 4 && !isData && !isStroke);
 
@@ -162,6 +163,7 @@ function motionForLayer(
     else if (layer.kind === "badge") entrance = "popScale";
     else if (isCutout) entrance = "popScale";
     else entrance = "fadeUp";
+    if (isMarquee) idle = "marquee";
     if (isMainHeadline) textReveal = isMultilineHeadline ? "maskUp" : "lines";
     if (isCoverPhoto) camera = isTallPhoto ? "panUp" : "zoomPan";
   } else if (options.preset === "dinamico") {
@@ -171,8 +173,10 @@ function motionForLayer(
     else if (isCutout) entrance = "popScale";
     else if (!wideSpan) entrance = isLeftHalf ? "fadeLeft" : "fadeRight";
     else entrance = "fadeUp";
-    if (isStampOrRing) idle = "spinSlow";
+    if (isMarquee) idle = "marquee";
+    else if (isStampOrRing) idle = "spinSlow";
     else if (isStickerDecor) idle = "sway";
+    else if (layer.kind === "badge") idle = "nudge";
     else if (isCutout) idle = "float";
     if (isMainHeadline) textReveal = "words";
     if (isCoverPhoto) camera = "zoomIn";
@@ -183,6 +187,7 @@ function motionForLayer(
     else if (isHorizontalBar) entrance = "wipeRight";
     else if (isKpi) entrance = "popScale";
     else entrance = step === 0 ? "fadeDown" : "fade";
+    if (isMarquee) idle = "marquee";
     if (isCoverPhoto) camera = "zoomIn";
   }
 

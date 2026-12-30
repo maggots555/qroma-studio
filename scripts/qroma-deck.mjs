@@ -44,7 +44,9 @@ export async function exportDeckFromQromaFiles({
   audioPath,
   audioVolume,
   audioStart,
+  audioFadeIn,
   audioFadeOut,
+  audioLoop,
   order = "auto",
 } = {}) {
   if (format === "webm" || format === "gif" || format === "mp4") {
@@ -65,14 +67,16 @@ export async function exportDeckFromQromaFiles({
       audioPath,
       audioVolume,
       audioStart,
-      audioFadeOut,
+      audioFadeIn,
+  audioFadeOut,
+  audioLoop,
       order,
     });
   }
   if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined) {
     throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato mp4, webm o gif.");
   }
-  if (audioPath !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeOut !== undefined) {
+  if (audioPath !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined) {
     throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo con formato mp4 o webm.");
   }
   const hasDir = directory !== undefined;
@@ -234,20 +238,24 @@ export async function composeSeriesWithDeck(input, options = {}) {
     audioPath,
     audioVolume,
     audioStart,
-    audioFadeOut,
+    audioFadeIn,
+  audioFadeOut,
+  audioLoop,
     ...seriesOptions
   } = options;
   if (motionFormat !== undefined && motionFormat !== "mp4" && motionFormat !== "webm" && motionFormat !== "gif") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
-  const hasAudioOptions = audioPath !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeOut !== undefined;
+  const hasAudioOptions = audioPath !== undefined || audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined;
   if (hasAudioOptions) {
     // Valida formato, rangos y legibilidad del archivo local antes de renderizar todas las láminas de la serie.
     await resolveMotionAudioInput({
       audioPath,
       audioVolume,
       audioStart,
-      audioFadeOut,
+      audioFadeIn,
+  audioFadeOut,
+  audioLoop,
       format: motionFormat,
     });
   }
@@ -338,7 +346,9 @@ export async function composeSeriesWithDeck(input, options = {}) {
           audioPath,
           audioVolume,
           audioStart,
-          audioFadeOut,
+          audioFadeIn,
+  audioFadeOut,
+  audioLoop,
           order: "auto",
         }
       : {
@@ -352,7 +362,9 @@ export async function composeSeriesWithDeck(input, options = {}) {
           audioPath,
           audioVolume,
           audioStart,
-          audioFadeOut,
+          audioFadeIn,
+  audioFadeOut,
+  audioLoop,
           order: "explicito",
           selectedSlides: seriesOptions.slides,
           totalSlides: totalSlideCount,

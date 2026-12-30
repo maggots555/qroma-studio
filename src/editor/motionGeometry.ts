@@ -180,11 +180,25 @@ export function composeLayerClipFunc<TCtx extends ClipCanvasContext, TNode>(
 ): ((ctx: TCtx, node: TNode) => [Path2D] | void) | undefined {
   if (!clipReveal || clipReveal.progress >= 0.999) return baseClip;
   const frac = clamp01(clipReveal.progress);
-  // Margen pequeño para no cortar bordes o trazos ligeros en los bordes superior/inferior de la caja.
+  // Margen pequeño para no cortar bordes o trazos ligeros en los ejes que no recorre la cortina.
   const pad = 24;
-  const revealW = Math.max(0, width * frac);
-  const rectX = clipReveal.direction === "left" ? -pad : width - revealW;
-  const rectW = Math.max(0, revealW + pad);
+  let rectX = -pad;
+  let rectY = -pad;
+  let rectW = width + pad * 2;
+  let rectH = height + pad * 2;
+  if (clipReveal.direction === "left") {
+    rectW = Math.max(0, width * frac + pad);
+  } else if (clipReveal.direction === "right") {
+    const revealW = Math.max(0, width * frac);
+    rectX = width - revealW;
+    rectW = Math.max(0, revealW + pad);
+  } else if (clipReveal.direction === "up") {
+    const revealH = Math.max(0, height * frac);
+    rectY = height - revealH;
+    rectH = Math.max(0, revealH + pad);
+  } else {
+    rectH = Math.max(0, height * frac + pad);
+  }
   return (ctx: TCtx, node: TNode): void => {
     if (baseClip) {
       const baseResult = baseClip(ctx, node);
@@ -195,6 +209,6 @@ export function composeLayerClipFunc<TCtx extends ClipCanvasContext, TNode>(
       }
     }
     ctx.beginPath();
-    ctx.rect(rectX, -pad, rectW, height + pad * 2);
+    ctx.rect(rectX, rectY, rectW, rectH);
   };
 }

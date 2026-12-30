@@ -16,6 +16,7 @@ import {
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsMarqueeMotion,
   acceptsTextReveal,
   isActiveMotion,
   motionStepLimits,
@@ -35,6 +36,7 @@ export {
   acceptsDataReveal,
   acceptsDrawStroke,
   acceptsLayerMotion,
+  acceptsMarqueeMotion,
   acceptsTextReveal,
   cleanLayerMotion,
   dataRevealStyles,
@@ -108,8 +110,12 @@ export type LayerMotionFrame = {
   scale: number;
   /** Giro temporal en grados alrededor del centro de la capa (`0` = sin cambio). */
   rotationOffset: number;
-  /** Recorte direccional tipo cortina (`wipeLeft`/`wipeRight`), o `null` cuando la capa está completa. */
+  /** Desenfoque temporal en píxeles (`0` = nítido, hasta `12` en `blurIn`/`blurOut`). */
+  blurPx: number;
+  /** Recorte direccional tipo cortina (`wipeLeft`/`wipeRight`/`wipeUp`/`wipeDown`), o `null` cuando la capa está completa. */
   clipReveal: LayerClipReveal;
+  /** Progreso cíclico `0..1` del desplazamiento continuo en capas `textMarquee` con `idle: "marquee"`. */
+  marqueeProgress: number;
   /** Fracción de revelado de datos de 0 a 1 para gráficas y tablas con `dataReveal` (1 = completo). */
   dataRevealProgress: number;
   /** Fracción de trazado de 0 a 1 para conectores y líneas con `drawStroke` (1 = completo). */
@@ -133,7 +139,9 @@ export const neutralLayerMotionFrame: Readonly<LayerMotionFrame> = Object.freeze
   offsetY: 0,
   scale: 1,
   rotationOffset: 0,
+  blurPx: 0,
   clipReveal: null,
+  marqueeProgress: 0,
   dataRevealProgress: 1,
   strokeRevealProgress: 1,
   countUpProgress: 1,
@@ -263,6 +271,7 @@ export function evaluateLayerMotion(
   }
 
   // Fase 3: movimiento ambiental continuo una vez terminada la entrada (sin saltos al iniciar ni al salir).
+  let marqueeProgress = 0;
   const idle = motion.idle ?? "none";
   if (idle !== "none") {
     const idleStart = delayMs + entranceDur;
@@ -270,7 +279,12 @@ export function evaluateLayerMotion(
       const idleElapsed = t - idleStart;
       // Si la capa no tenía entrada, entra en bucle desde t = 0 sin amortiguación artificial para permitir ciclos limpios.
       const ramp = entranceDur > 0 ? clamp01(idleElapsed / idleRampDur) : 1;
-      applyIdlePose(pose, idle, idleElapsed, idleCycleDur, spinCycleDur, ramp, 1 - easedExit);
+      if (idle === "marquee" && acceptsMarqueeMotion(layer)) {
+        const marqueeCycleDur = motionAmplitudes.marqueeCycleMs / layerRate;
+        marqueeProgress = ((idleElapsed / Math.max(1, marqueeCycleDur)) % 1 + 1) % 1;
+      } else {
+        applyIdlePose(pose, idle, idleElapsed, idleCycleDur, spinCycleDur, ramp, 1 - easedExit);
+      }
     }
   }
 
@@ -283,7 +297,9 @@ export function evaluateLayerMotion(
     offsetY: pose.offsetY === 0 ? 0 : pose.offsetY,
     scale: pose.scale,
     rotationOffset: pose.rotationOffset === 0 ? 0 : pose.rotationOffset,
+    blurPx: pose.blurPx <= 0.01 ? 0 : pose.blurPx,
     clipReveal: pose.clipReveal,
+    marqueeProgress,
     dataRevealProgress,
     strokeRevealProgress: pose.strokeRevealProgress,
     countUpProgress,
@@ -346,7 +362,13 @@ export function summarizeDocumentMotion(
     }
     if (motion.idle && motion.idle !== "none") {
       hasIdle = true;
-      const cycleBase = motion.idle === "spinSlow" ? motionAmplitudes.spinSlowCycleMs : motionTiming.idleCycleMs;
+      const cycleBase = motion.idle === "spinSlow"
+        ? motionAmplitudes.spinSlowCycleMs
+        : motion.idle === "marquee"
+          ? motionAmplitudes.marqueeCycleMs
+          : motion.idle === "nudge"
+            ? motionAmplitudes.nudgeCycleMs
+            : motionTiming.idleCycleMs;
       maxIdleCycleMs = Math.max(maxIdleCycleMs, cycleBase / layerRate);
     }
   }

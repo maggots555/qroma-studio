@@ -7,24 +7,28 @@ import type { MotionEntrance, MotionExit, MotionIdle } from "./motionRules";
  * Todas las funciones aquí son deterministas y no dependen del DOM ni de Konva.
  */
 
-/** Recorte direccional tipo cortina (`wipeLeft` / `wipeRight`) aplicado sobre la caja local de la capa. */
+/** Recorte direccional tipo cortina (`wipeLeft`/`wipeRight`/`wipeUp`/`wipeDown`) sobre la caja local. */
 export type LayerClipReveal = {
-  /** Dirección desde la cual avanza la cortina (`"left"` = izq→der, `"right"` = der→izq). */
-  direction: "left" | "right";
-  /** Fracción visible `0..1` del ancho de la capa. */
+  /** Dirección desde la cual avanza la cortina (`left`, `right`, `up` = abajo→arriba, `down` = arriba→abajo). */
+  direction: "left" | "right" | "up" | "down";
+  /** Fracción visible `0..1` del lado recorrido de la capa. */
   progress: number;
 } | null;
 
-/** Magnitudes editoriales sutiles de desplazamiento, escala, ángulo y brillo en unidades del lienzo. */
+/** Magnitudes editoriales sutiles de desplazamiento, escala, ángulo, enfoque y brillo en unidades del lienzo. */
 export const motionAmplitudes = {
   /** Desplazamiento direccional inicial en píxeles del anuncio para `fadeUp`/`fadeDown`/`fadeLeft`/`fadeRight`. */
   fadeUpPx: 16,
   /** Escala inicial (factor 0..1) desde la que crece `popScale`. */
   popScaleFrom: 0.94,
+  /** Escala inicial limpia sin rebote (factor 0..1) para `zoomIn`. */
+  zoomInScaleFrom: 0.88,
   /** Escala inicial (factor 0..1) desde la que rebota `bounceIn`. */
   bounceScaleFrom: 0.84,
   /** Inclinación inicial/final en grados para `tiltIn` (−6° → 0°) y `tiltOut` (0° → +6°). */
   tiltDeg: 6,
+  /** Desenfoque máximo en píxeles del lienzo para `blurIn` (12 → 0) y `blurOut` (0 → 12). */
+  blurMaxPx: 12,
   /** Escala final en la salida `zoomOut` (1.0 → 0.90). */
   exitZoomOutTo: 0.9,
   /** Desplazamiento vertical máximo (±px) del bucle suave `float`. */
@@ -37,6 +41,10 @@ export const motionAmplitudes = {
   idleShimmerMin: 0.86,
   /** Duración base en milisegundos de una vuelta completa (360°) en `spinSlow`. */
   spinSlowCycleMs: 10000,
+  /** Duración base en milisegundos de un ciclo periódico `nudge` (25 % guiño + 75 % reposo). */
+  nudgeCycleMs: 2800,
+  /** Duración base en milisegundos para desplazar una unidad completa de `textMarquee`. */
+  marqueeCycleMs: 4200,
 } as const;
 
 /** Acota cualquier número al rango cerrado `[0, 1]`. */
@@ -99,6 +107,7 @@ export type EntrancePose = {
   offsetY: number;
   scale: number;
   rotationOffset: number;
+  blurPx: number;
   strokeRevealProgress: number;
   clipReveal: LayerClipReveal;
 };
@@ -119,6 +128,7 @@ export function evaluateEntrancePose(
     offsetY: 0,
     scale: 1,
     rotationOffset: 0,
+    blurPx: 0,
     strokeRevealProgress: 1,
     clipReveal: null,
   };
@@ -150,6 +160,13 @@ export function evaluateEntrancePose(
     return pose;
   }
 
+  if (entrance === "zoomIn") {
+    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    pose.opacityFactor = eased;
+    pose.scale = motionAmplitudes.zoomInScaleFrom + (1 - motionAmplitudes.zoomInScaleFrom) * eased;
+    return pose;
+  }
+
   if (entrance === "bounceIn") {
     const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
     pose.opacityFactor = easeOutCubic(clamp01(progress * 1.8));
@@ -166,13 +183,25 @@ export function evaluateEntrancePose(
     return pose;
   }
 
-  if (entrance === "wipeLeft" || entrance === "wipeRight") {
+  if (entrance === "blurIn") {
+    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    pose.opacityFactor = eased;
+    pose.blurPx = Math.round((1 - eased) * motionAmplitudes.blurMaxPx * 100) / 100;
+    return pose;
+  }
+
+  if (entrance === "wipeLeft" || entrance === "wipeRight" || entrance === "wipeUp" || entrance === "wipeDown") {
     const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
     pose.opacityFactor = elapsed <= 0 ? 0 : 1;
+    const direction = entrance === "wipeLeft"
+      ? "left"
+      : entrance === "wipeRight"
+        ? "right"
+        : entrance === "wipeUp"
+          ? "up"
+          : "down";
     // Al completar `eased >= 0.999` deja `clipReveal = null` para no recortar sombras ni bordes en reposo.
-    pose.clipReveal = eased >= 0.999
-      ? null
-      : { direction: entrance === "wipeLeft" ? "left" : "right", progress: eased };
+    pose.clipReveal = eased >= 0.999 ? null : { direction, progress: eased };
     return pose;
   }
 
@@ -206,6 +235,21 @@ export function applyIdlePose(
     return;
   }
 
+  if (idle === "nudge") {
+    // Guiño periódico de atención: actúa en el primer 25 % de cada ciclo y descansa el 75 % restante.
+    const nudgeCycle = Math.max(1, motionAmplitudes.nudgeCycleMs * (idleCycleDur / 3080));
+    const phase = (idleElapsed % nudgeCycle) / nudgeCycle;
+    if (phase < 0.25) {
+      const localT = phase / 0.25;
+      const envelope = Math.sin(localT * Math.PI) * ramp * exitDamping;
+      pose.scale *= 1 + envelope * 0.04;
+      pose.rotationOffset += Math.sin(localT * Math.PI * 3) * 4 * envelope;
+    }
+    return;
+  }
+
+  if (idle === "marquee") return;
+
   const wave = Math.sin((idleElapsed / Math.max(1, idleCycleDur)) * Math.PI * 2) * ramp * exitDamping;
   if (idle === "float") {
     pose.offsetY += -wave * motionAmplitudes.idleFloatPx;
@@ -225,7 +269,7 @@ export function applyIdlePose(
  * Aplica in-place la animación de salida (`exit`) al cierre de la lámina (`easedExit` en `0..1`).
  */
 export function applyExitPose(
-  pose: { opacityFactor: number; offsetX: number; offsetY: number; scale: number; rotationOffset: number },
+  pose: { opacityFactor: number; offsetX: number; offsetY: number; scale: number; rotationOffset: number; blurPx: number },
   exit: MotionExit,
   easedExit: number,
 ): void {
@@ -242,5 +286,7 @@ export function applyExitPose(
     pose.scale *= 1 - easedExit * (1 - motionAmplitudes.popScaleFrom);
   } else if (exit === "zoomOut") {
     pose.scale *= 1 - easedExit * (1 - motionAmplitudes.exitZoomOutTo);
+  } else if (exit === "blurOut") {
+    pose.blurPx = Math.max(pose.blurPx, Math.round(easedExit * motionAmplitudes.blurMaxPx * 100) / 100);
   }
 }

@@ -18,10 +18,14 @@ const entranceLabels: Record<MotionEntrance, string> = {
   fadeLeft: "Entrada izquierda",
   fadeRight: "Entrada derecha",
   popScale: "Escala pop",
+  zoomIn: "Acercamiento limpio",
   bounceIn: "Rebote elástico",
   tiltIn: "Inclinación suave",
   wipeLeft: "Cortina izquierda",
   wipeRight: "Cortina derecha",
+  wipeUp: "Cortina arriba",
+  wipeDown: "Cortina abajo",
+  blurIn: "Enfoque suave",
   drawStroke: "Trazar línea",
 };
 
@@ -35,6 +39,7 @@ const exitLabels: Record<MotionExit, string> = {
   popScale: "Escala pop",
   tiltOut: "Inclinación salida",
   zoomOut: "Alejamiento suave",
+  blurOut: "Desenfoque suave",
 };
 
 const idleLabels: Record<MotionIdle, string> = {
@@ -44,6 +49,8 @@ const idleLabels: Record<MotionIdle, string> = {
   sway: "Vaivén suave",
   spinSlow: "Giro lento 360°",
   shimmer: "Destello sutil",
+  nudge: "Guiño periódico",
+  marquee: "Cinta continua",
 };
 
 /**

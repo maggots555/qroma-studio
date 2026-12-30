@@ -94,6 +94,61 @@ export function applyAudioEnvelope(
   return out;
 }
 
+/** Duración por defecto del empalme suave (`crossfade`) al repetir en bucle una pista más corta que el video. */
+export const motionAudioLoopCrossfadeSeconds = 0.35;
+
+/**
+ * Construye un canal PCM de `targetFrames` muestras a partir de `source`, comenzando en `trimStartFrame`.
+ * Cuando `loop` es `true` y el segmento útil es más corto que `targetFrames`, repite el segmento
+ * aplicando un empalme lineal (`crossfade`) en cada costura para eliminar clics audibles.
+ * Es una función pura (sin DOM) verificable directamente en pruebas unitarias de Node.
+ */
+export function renderLoopedChannelWithCrossfade(
+  source: Float32Array,
+  sampleRate: number,
+  targetFrames: number,
+  trimStartFrame = 0,
+  loop = true,
+  crossfadeSeconds = motionAudioLoopCrossfadeSeconds,
+): Float32Array {
+  const safeTarget = Math.max(1, Math.floor(targetFrames));
+  const out = new Float32Array(safeTarget);
+  if (source.length === 0) return out;
+  const start = Math.max(0, Math.min(source.length - 1, Math.floor(trimStartFrame)));
+  const segLen = source.length - start;
+  if (segLen <= 0) return out;
+
+  if (!loop || segLen >= safeTarget) {
+    const copyLen = Math.min(segLen, safeTarget);
+    out.set(source.subarray(start, start + copyLen), 0);
+    return out;
+  }
+
+  // Acota el crossfade al 20 % del segmento para conservar siempre al menos 60 % de cuerpo estable.
+  const requestedFade = Math.max(0, Math.round(crossfadeSeconds * Math.max(1, sampleRate)));
+  const fadeFrames = Math.min(requestedFade, Math.floor(segLen * 0.2));
+  const stride = Math.max(1, segLen - fadeFrames);
+
+  let writePos = 0;
+  let iteration = 0;
+  while (writePos < safeTarget) {
+    const chunkStart = iteration === 0 ? 0 : writePos;
+    for (let i = 0; i < segLen && chunkStart + i < safeTarget; i += 1) {
+      const sample = source[start + i]!;
+      const destIdx = chunkStart + i;
+      if (iteration > 0 && fadeFrames > 0 && i < fadeFrames) {
+        // Zona de empalme: desvanece la cola anterior mientras sube suavemente el inicio de la nueva vuelta.
+        const t = i / fadeFrames;
+        out[destIdx] = out[destIdx]! * (1 - t) + sample * t;
+      } else {
+        out[destIdx] = sample;
+      }
+    }
+    writePos = chunkStart + stride;
+    iteration += 1;
+  }
+  return out;
+}
 /** Convierte la entrada de audio (`Blob`, `ArrayBuffer` o `Uint8Array`) en un `ArrayBuffer` validado. */
 async function readAudioArrayBuffer(data: MotionAudioInput["data"]): Promise<ArrayBuffer> {
   if (data instanceof Blob) {
@@ -141,32 +196,37 @@ export async function prepareAudioTrackPcm(
   const trimStart = clampNumber(audio.trimStartSeconds, 0, Math.max(0, decoded.duration - 0.05), 0);
   const shouldLoop = audio.loop !== false;
 
-  const renderCtx = new OfflineAudioContext(motionAudioChannels, totalFrames, motionAudioSampleRate);
-  const source = renderCtx.createBufferSource();
+  // Re-muestrea primero el archivo completo a 48 kHz estéreo para poder aplicar crossfade determinista en el bucle.
+  const resampledFrames = Math.max(1, Math.round(decoded.duration * motionAudioSampleRate));
+  const resampleCtx = new OfflineAudioContext(motionAudioChannels, resampledFrames, motionAudioSampleRate);
+  const source = resampleCtx.createBufferSource();
   source.buffer = decoded;
-  if (shouldLoop) {
-    source.loop = true;
-    source.loopStart = trimStart;
-    source.loopEnd = decoded.duration;
-    source.start(0, trimStart);
-  } else {
-    const playable = Math.max(0.01, Math.min(targetSeconds, decoded.duration - trimStart));
-    source.start(0, trimStart, playable);
-  }
-  source.connect(renderCtx.destination);
+  source.connect(resampleCtx.destination);
+  source.start(0);
+  const resampled = await resampleCtx.startRendering();
 
-  const rendered = await renderCtx.startRendering();
+  const trimStartFrame = Math.round(trimStart * motionAudioSampleRate);
+  const rawLeft = renderLoopedChannelWithCrossfade(
+    resampled.getChannelData(0),
+    motionAudioSampleRate,
+    totalFrames,
+    trimStartFrame,
+    shouldLoop,
+  );
+  const rawRight = renderLoopedChannelWithCrossfade(
+    resampled.numberOfChannels > 1 ? resampled.getChannelData(1) : resampled.getChannelData(0),
+    motionAudioSampleRate,
+    totalFrames,
+    trimStartFrame,
+    shouldLoop,
+  );
   const envelopeOpts = {
     volume: audio.volume,
     fadeInSeconds: audio.fadeInSeconds,
     fadeOutSeconds: audio.fadeOutSeconds,
   };
-  const left = applyAudioEnvelope(rendered.getChannelData(0), motionAudioSampleRate, envelopeOpts);
-  const right = applyAudioEnvelope(
-    rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : rendered.getChannelData(0),
-    motionAudioSampleRate,
-    envelopeOpts,
-  );
+  const left = applyAudioEnvelope(rawLeft, motionAudioSampleRate, envelopeOpts);
+  const right = applyAudioEnvelope(rawRight, motionAudioSampleRate, envelopeOpts);
 
   return {
     sampleRate: motionAudioSampleRate,

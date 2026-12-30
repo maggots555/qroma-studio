@@ -10070,6 +10070,88 @@ test("Fase 7.1 por MCP: maskUp, typewriter, panUp, bounceIn, tiltIn, wipeLeft, s
   }
 });
 
+test("Fase 7.2 por MCP: textMarquee vivo, blurIn/blurOut, wipeUp, nudge, cursor typewriter y rechazo de marquee en texto normal", async () => {
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-mcp-f72-"));
+  const client = await connectQroma();
+  try {
+    const recipe = {
+      name: "Showcase Fase 7.2 MCP",
+      base: { type: "blank", width: 480, height: 480, color: "#0b1120" },
+      motion: { speed: 1, holdSeconds: 0.8 },
+      changes: [
+        {
+          op: "add", kind: "text", name: "Banda",
+          set: {
+            x: 0, y: 24, width: 480, height: 52, style: "textMarquee", ink: "#38bdf8",
+            text: "QROMA · FASE 7.2", fontSize: 28, bold: true,
+            motion: { idle: "marquee" },
+          },
+        },
+        {
+          op: "add", kind: "text", name: "Enfoque",
+          set: {
+            x: 32, y: 120, width: 416, height: 90, ink: "#ffffff",
+            text: "Enfoque blurIn", fontSize: 36, bold: true,
+            motion: { entrance: "blurIn", exit: "blurOut", textReveal: "typewriter", step: 0 },
+          },
+        },
+        {
+          op: "add", kind: "badge", name: "CTA",
+          set: {
+            x: 90, y: 310, width: 300, height: 68, color: "#fbbf24", ink: "#0b1120",
+            text: "Acción", fontSize: 26, bold: true,
+            motion: { entrance: "wipeUp", idle: "nudge", step: 1 },
+          },
+        },
+      ],
+    };
+
+    const composeRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: recipe,
+        directorio: outDir,
+        actualizar: true,
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+      },
+    });
+    expect(composeRes.isError, JSON.stringify(composeRes.content)).not.toBe(true);
+    const composed = toolData(composeRes) as { qroma: string; mp4?: string };
+    expect(typeof composed.mp4).toBe("string");
+    const mp4Bytes = await readFile(composed.mp4!);
+    expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+
+    const openedRes = await client.callTool({ name: "qroma_abrir", arguments: { ruta: composed.qroma } });
+    expect(openedRes.isError, JSON.stringify(openedRes.content)).not.toBe(true);
+    const opened = toolData(openedRes) as {
+      layers: Array<{ name: string; motion?: { entrance?: string; exit?: string; idle?: string; textReveal?: string } }>;
+    };
+    expect(opened.layers.find((l) => l.name === "Banda")?.motion).toMatchObject({ idle: "marquee" });
+    expect(opened.layers.find((l) => l.name === "Enfoque")?.motion).toMatchObject({ entrance: "blurIn", exit: "blurOut", textReveal: "typewriter" });
+    expect(opened.layers.find((l) => l.name === "CTA")?.motion).toMatchObject({ entrance: "wipeUp", idle: "nudge" });
+
+    // Verifica rechazo estricto de `idle: "marquee"` en un texto normal (no textMarquee).
+    const badMarquee = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Marquee inválido",
+          base: { type: "blank", width: 400, height: 400 },
+          changes: [
+            { op: "add", kind: "text", name: "T", set: { x: 20, y: 20, width: 200, height: 60, text: "Hola", motion: { idle: "marquee" } } },
+          ],
+        },
+      },
+    });
+    expect(badMarquee.isError).toBe(true);
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

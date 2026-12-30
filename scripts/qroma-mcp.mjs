@@ -99,8 +99,12 @@ async function main() {
     .describe("Con audio: volumen de salida de 0 a 1 (defecto 0.85).");
   const audioStartSchema = z.number().min(0).max(600).optional()
     .describe("Con audio: segundo desde donde empieza a sonar la pista (0 a 600, defecto 0).");
+  const audioFadeInSchema = z.number().min(0).max(10).optional()
+    .describe("Con audio: duración del desvanecido inicial en segundos (0 a 10, defecto 0.25).");
   const audioFadeOutSchema = z.number().min(0).max(10).optional()
-    .describe("Con audio: duración del desvanecido final en segundos (0 a 10, defecto 1.5).");
+    .describe("Con audio: duración del desvanecido final en segundos (0 a 10, defecto 1.2).");
+  const audioLoopSchema = z.boolean().optional()
+    .describe("Con audio: true (defecto) repite la pista con crossfade suave de 0.35 s si es más corta que el video; false la deja terminar en silencio.");
 
   /** Registra la última etapa de cada herramienta y le entrega la señal de cancelación del protocolo. */
   function register(name, options, handler) {
@@ -248,7 +252,9 @@ async function main() {
       audio: audioPathSchema,
       volumenAudio: audioVolumeSchema,
       inicioAudio: audioStartSchema,
+      entradaAudio: audioFadeInSchema,
       desvanecidoAudio: audioFadeOutSchema,
+      bucleAudio: audioLoopSchema,
       calidad: deckQuality.optional().describe(`Calidad en porcentaje (${qualityRangeText}) para formatoImagen webp/jpeg o para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Con formato: imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
       transicion: pptxTransition.optional().describe(`Con formato o animacion en una serie: transición entre láminas (${transitionsText}).`),
@@ -256,7 +262,7 @@ async function main() {
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, audio, volumenAudio, inicioAudio, desvanecidoAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, audio, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -268,9 +274,9 @@ async function main() {
     if ((fps !== undefined || ladoMaximoAnimacion !== undefined) && !animacion) {
       throw Error("Usa fps y ladoMaximoAnimacion junto con animacion.");
     }
-    const hasAudioArgs = audio !== undefined || volumenAudio !== undefined || inicioAudio !== undefined || desvanecidoAudio !== undefined;
+    const hasAudioArgs = audio !== undefined || volumenAudio !== undefined || inicioAudio !== undefined || entradaAudio !== undefined || desvanecidoAudio !== undefined || bucleAudio !== undefined;
     if (hasAudioArgs && animacion !== "mp4" && animacion !== "webm") {
-      throw Error("Usa audio, volumenAudio, inicioAudio y desvanecidoAudio solo junto con animacion mp4 o webm.");
+      throw Error("Usa audio, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo junto con animacion mp4 o webm.");
     }
     if (imagenPptx !== undefined && !formato) {
       throw Error("Usa imagenPptx junto con formato en una serie.");
@@ -288,14 +294,14 @@ async function main() {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
         motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
-        audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeOut: desvanecidoAudio,
+        audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeIn: entradaAudio, audioFadeOut: desvanecidoAudio, audioLoop: bucleAudio,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
       imageFormat: formatoImagen, quality: calidad,
       motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
-      audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeOut: desvanecidoAudio,
+      audioPath: audio, audioVolume: volumenAudio, audioStart: inicioAudio, audioFadeIn: entradaAudio, audioFadeOut: desvanecidoAudio, audioLoop: bucleAudio,
     }));
   });
 
@@ -317,11 +323,13 @@ async function main() {
       audio: audioPathSchema,
       volumenAudio: audioVolumeSchema,
       inicioAudio: audioStartSchema,
+      entradaAudio: audioFadeInSchema,
       desvanecidoAudio: audioFadeOutSchema,
+      bucleAudio: audioLoopSchema,
       orden: deckOrder.optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, audio, volumenAudio, inicioAudio, desvanecidoAudio, orden }) => {
+  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, audio, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, orden }) => {
     return result(await exportDeckFromQromaFiles({
       directory: directorio,
       files: archivos,
@@ -338,7 +346,9 @@ async function main() {
       audioPath: audio,
       audioVolume: volumenAudio,
       audioStart: inicioAudio,
+      audioFadeIn: entradaAudio,
       audioFadeOut: desvanecidoAudio,
+      audioLoop: bucleAudio,
       order: orden ?? "auto",
     }));
   });

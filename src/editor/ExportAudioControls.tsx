@@ -154,6 +154,19 @@ export function ExportAudioControls({
               />
             </label>
             <label>
+              <span>Entrada (s)</span>
+              <input
+                type="number"
+                aria-label="Desvanecido inicial del audio en segundos"
+                min={0}
+                max={10}
+                step={0.25}
+                disabled={disabled}
+                value={value.fadeInSeconds ?? 0.25}
+                onChange={(event) => patchAudio({ fadeInSeconds: Math.max(0, Math.min(10, Number(event.target.value) || 0)) })}
+              />
+            </label>
+            <label>
               <span>Desvanecido final (s)</span>
               <input
                 type="number"
