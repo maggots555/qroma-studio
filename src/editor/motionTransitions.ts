@@ -1,4 +1,5 @@
 import type { PptxTransition } from "./deckSourcePlan";
+import type { MotionFeel } from "./documentMotion";
 
 /**
  * Matemática pura y compositor 2D determinista para transiciones entre láminas de una serie
@@ -14,6 +15,8 @@ export type SlideTransitionSpec = {
   kind: SlideTransitionKind;
   /** Progreso normalizado `0..1` dentro de la ventana de transición (0 = lámina anterior, 1 = entrante). */
   progress: number;
+  /** Carácter opcional de la lámina entrante (`suave`, `agil` o `elastico`). */
+  feel?: MotionFeel;
 };
 
 /** Duración editorial por defecto en milisegundos de cada transición entre láminas. */
@@ -51,11 +54,19 @@ function clamp01(value: number): number {
 }
 
 /**
- * Curva suave de entrada y salida cúbica (`easeInOutCubic`) para transiciones entre láminas.
- * Arranca sin golpe, acelera en el centro y asienta con precisión sobre la lámina entrante.
+ * Curva de transición entre láminas adaptada al carácter global (`feel`):
+ * - `"suave"` (defecto): `easeInOutCubic`, transición editorial clásica.
+ * - `"agil"`: `easeOutQuint`, entrada rápida con asentamiento preciso.
+ * - `"elastico"`: aceleración viva con llegada ligeramente más enérgica sin rebasar `[0, 1]`.
  */
-export function easeTransitionProgress(progress: number): number {
+export function easeTransitionProgress(progress: number, feel: MotionFeel = "suave"): number {
   const t = clamp01(progress);
+  if (feel === "agil") {
+    return 1 - (1 - t) ** 5;
+  }
+  if (feel === "elastico") {
+    return t < 0.5 ? 8 * t * t * t * t : 1 - ((-2 * t + 2) ** 4) / 2;
+  }
   return t < 0.5
     ? 4 * t * t * t
     : 1 - ((-2 * t + 2) ** 3) / 2;
@@ -70,8 +81,9 @@ export function computeTransitionGeometry(
   progress: number,
   width: number,
   height = width,
+  feel: MotionFeel = "suave",
 ): SlideTransitionGeometry {
-  const eased = easeTransitionProgress(progress);
+  const eased = easeTransitionProgress(progress, feel);
   if (kind === "fade") {
     return {
       eased,
@@ -223,7 +235,7 @@ export function compositeSlideTransition(
   width: number,
   height: number,
 ): void {
-  const geo = computeTransitionGeometry(transition.kind, transition.progress, width, height);
+  const geo = computeTransitionGeometry(transition.kind, transition.progress, width, height, transition.feel);
   targetCtx.save();
   try {
     // Relleno base opaco con alfa en 1 para evitar halos si el contexto traía transparencia previa.

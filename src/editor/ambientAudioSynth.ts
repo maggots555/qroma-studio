@@ -1,3 +1,4 @@
+import { applyStereoMicroReverb, applyWarmLowPass, applyWarmSoftLimiter } from "./ambientAudioDsp";
 import {
   applyAudioEnvelope,
   motionAudioChannels,
@@ -27,9 +28,21 @@ type PresetProfile = {
   kickRateHz: number;
   kickGain: number;
   padPulseHz: number;
+  /** Riqueza armónica del pad (peso de 2.º y 3.er armónico para color Rhodes/lo-fi). */
+  harmonicMix: number;
+  /** Peso del sub-bajo una octava debajo de la fundamental del acorde. */
+  subGain: number;
+  /** Frecuencia de corte central del filtro paso-bajo cálido (Hz). */
+  filterCutoffHz: number;
+  /** Velocidad del barrido LFO del filtro (Hz) y amplitud (Hz). */
+  filterLfoHz: number;
+  filterSweepHz: number;
+  /** Mezcla (`0..0.5`) y cola (`0..0.6`) de la micro-reverberación estéreo. */
+  reverbWet: number;
+  reverbDecay: number;
 };
 
-/** Perfiles armónicos y rítmicos deterministas para los 4 ambientes integrados. */
+/** Perfiles armónicos, rítmicos y tímbricos deterministas para los 4 ambientes integrados. */
 const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
   editorial: {
     chords: [
@@ -40,11 +53,18 @@ const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
     ],
     chordSeconds: 4,
     arpRateHz: 2,
-    arpGain: 0.09,
-    arpDecay: 5.5,
+    arpGain: 0.095,
+    arpDecay: 5.2,
     kickRateHz: 1,
-    kickGain: 0.16,
+    kickGain: 0.15,
     padPulseHz: 0.5,
+    harmonicMix: 0.28,
+    subGain: 0.14,
+    filterCutoffHz: 2100,
+    filterLfoHz: 0.14,
+    filterSweepHz: 480,
+    reverbWet: 0.24,
+    reverbDecay: 0.36,
   },
   tecnologia: {
     chords: [
@@ -56,10 +76,17 @@ const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
     chordSeconds: 3.5,
     arpRateHz: 3,
     arpGain: 0.11,
-    arpDecay: 6.5,
+    arpDecay: 6.2,
     kickRateHz: 1.25,
-    kickGain: 0.17,
+    kickGain: 0.16,
     padPulseHz: 0.65,
+    harmonicMix: 0.32,
+    subGain: 0.15,
+    filterCutoffHz: 3300,
+    filterLfoHz: 0.2,
+    filterSweepHz: 700,
+    reverbWet: 0.22,
+    reverbDecay: 0.32,
   },
   calma: {
     chords: [
@@ -70,11 +97,18 @@ const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
     ],
     chordSeconds: 5,
     arpRateHz: 1,
-    arpGain: 0.05,
-    arpDecay: 3.5,
+    arpGain: 0.055,
+    arpDecay: 3.4,
     kickRateHz: 0,
     kickGain: 0,
     padPulseHz: 0.25,
+    harmonicMix: 0.22,
+    subGain: 0.16,
+    filterCutoffHz: 1450,
+    filterLfoHz: 0.1,
+    filterSweepHz: 320,
+    reverbWet: 0.34,
+    reverbDecay: 0.48,
   },
   dinamico: {
     chords: [
@@ -85,11 +119,18 @@ const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
     ],
     chordSeconds: 3,
     arpRateHz: 4,
-    arpGain: 0.12,
-    arpDecay: 7,
+    arpGain: 0.115,
+    arpDecay: 6.8,
     kickRateHz: 2,
-    kickGain: 0.2,
+    kickGain: 0.19,
     padPulseHz: 1,
+    harmonicMix: 0.35,
+    subGain: 0.15,
+    filterCutoffHz: 3000,
+    filterLfoHz: 0.25,
+    filterSweepHz: 620,
+    reverbWet: 0.16,
+    reverbDecay: 0.26,
   },
 };
 
@@ -125,39 +166,64 @@ export function synthesizeAmbientAudioPcm(
     const chordOut = Math.min(1, Math.max(0, profile.chordSeconds - chordLocalSec) / chordFadeSec);
     const chordEnv = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(chordIn, chordOut));
     const pulse = (0.65 + 0.35 * Math.sin(twoPi * profile.padPulseHz * t)) * chordEnv;
-    let padL = 0;
-    let padR = 0;
+    // Capa sub-bajo limpia una octava debajo de la raíz para dar cuerpo cálido en bocinas pequeñas.
+    const subSample = Math.sin(twoPi * (chord[0]! * 0.5) * chordLocalSec) * profile.subGain * chordEnv;
+    let padL = subSample * 0.5;
+    let padR = subSample * 0.5;
     for (let k = 0; k < chord.length; k += 1) {
       const freq = chord[k]!;
-      const amp = k === 0 ? 0.22 : 0.11;
-      const sample = Math.sin(twoPi * freq * chordLocalSec) * amp;
-      const panL = k % 2 === 0 ? 0.62 : 0.38;
+      const amp = k === 0 ? 0.2 : 0.1;
+      const phase = twoPi * freq * chordLocalSec;
+      // Armónicos suaves 2.º y 3.º dan timbre tipo piano eléctrico / pad cálido en lugar de seno puro.
+      const tone = Math.sin(phase)
+        + Math.sin(phase * 2) * (profile.harmonicMix * 0.65)
+        + Math.sin(phase * 3) * (profile.harmonicMix * 0.22);
+      const sample = tone * amp;
+      const panL = k % 2 === 0 ? 0.64 : 0.36;
       padL += sample * panL;
       padR += sample * (1 - panL);
     }
 
     let arp = 0;
+    let arpPanL = 0.58;
     if (profile.arpRateHz > 0 && profile.arpGain > 0) {
+      const stepIndex = Math.floor(t * profile.arpRateHz);
       const stepPhase = (t * profile.arpRateHz) % 1;
       const noteLocalSec = stepPhase / profile.arpRateHz;
-      const noteFreq = chord[Math.floor(t * profile.arpRateHz) % chord.length]! * 2;
-      // Ataque suave de 4 ms y fase reiniciada en 0 por nota para eliminar chasquidos en el arpegio.
+      const noteFreq = chord[stepIndex % chord.length]! * 2;
+      // Ataque suave de 4 ms, fase reiniciada en 0 y 2.º armónico más corto para simular ataque de teclado suave.
       const attack = Math.min(1, noteLocalSec / 0.004);
-      arp = Math.sin(twoPi * noteFreq * noteLocalSec) * attack * Math.exp(-stepPhase * profile.arpDecay) * profile.arpGain;
+      const envMain = Math.exp(-stepPhase * profile.arpDecay);
+      const envBright = Math.exp(-stepPhase * (profile.arpDecay * 1.9));
+      const arpWave = Math.sin(twoPi * noteFreq * noteLocalSec) * envMain
+        + Math.sin(twoPi * noteFreq * 2 * noteLocalSec) * envBright * 0.32;
+      arp = arpWave * attack * profile.arpGain;
+      arpPanL = stepIndex % 2 === 0 ? 0.66 : 0.34;
     }
 
     let kick = 0;
     if (profile.kickRateHz > 0 && profile.kickGain > 0) {
       const beat = (t * profile.kickRateHz) % 1;
-      const pitch = 56 + 44 * Math.exp(-beat * 18);
+      const pitch = 54 + 46 * Math.exp(-beat * 18);
       kick = Math.exp(-beat * 14) * Math.sin(twoPi * pitch * beat) * profile.kickGain;
     }
 
-    const sampleL = Math.max(-0.95, Math.min(0.95, padL * pulse + arp * 0.62 + kick));
-    const sampleR = Math.max(-0.95, Math.min(0.95, padR * pulse + arp * 0.38 + kick));
-    rawLeft[i] = sampleL;
-    rawRight[i] = sampleR;
+    rawLeft[i] = padL * pulse + arp * arpPanL + kick;
+    rawRight[i] = padR * pulse + arp * (1 - arpPanL) + kick;
   }
+
+  // Post-proceso DSP determinista: filtro paso-bajo orgánico, micro-reverb estéreo y limitador suave `tanh`.
+  applyWarmLowPass(
+    rawLeft,
+    rawRight,
+    motionAudioSampleRate,
+    profile.filterCutoffHz,
+    profile.filterLfoHz,
+    profile.filterSweepHz,
+  );
+  applyStereoMicroReverb(rawLeft, rawRight, motionAudioSampleRate, profile.reverbWet, profile.reverbDecay);
+  applyWarmSoftLimiter(rawLeft, 1.22);
+  applyWarmSoftLimiter(rawRight, 1.22);
 
   const envelopeOpts = {
     volume: options.volume ?? 0.78,

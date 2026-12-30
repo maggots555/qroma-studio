@@ -1,5 +1,5 @@
 import type { PptxTransition } from "./deckSourcePlan";
-import { applyExportSpeedMultiplier, resolveDocumentSpeed } from "./documentMotion";
+import { applyExportSpeedMultiplier, resolveDocumentFeel, resolveDocumentSpeed } from "./documentMotion";
 import { planDeckExportSlides } from "./exportDeck";
 import { documentHasMotion, motionTiming, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -90,13 +90,18 @@ export const motionExportFormatMeta: Record<MotionExportFormat, {
   },
 };
 
-/** Límites seguros de FPS, resolución y cuadros para evitar agotar memoria en el navegador. */
+/** Límites seguros de FPS, resolución y cuadros para evitar agotar memoria en el navegador o IPC. */
 export const motionExportLimits = {
   fps: { min: 6, max: 60 },
   maxDimension: { min: 240, max: 1920 },
-  /** Tope de cuadros para WebM (p. ej. 60 s × 30 fps = 1800 cuadros; cada VideoFrame se libera al codificar). */
-  maxFrames: 1800,
-  /** Tope de cuadros para GIF (p. ej. 24 s × 15 fps = 360 cuadros; conserva buffers RGBA en RAM hasta empaquetar). */
+  /**
+   * Tope de cuadros para MP4/WebM (5 min a 30 fps / 6.25 min a 24 fps = 9,000 cuadros).
+   * Cubre presentaciones largas de 12+ láminas manteniéndose debajo de los techos de RAM y base64 en V8.
+   */
+  maxFrames: 9000,
+  /** Umbral orientativo no bloqueante (60 s a 30 fps): a partir de aquí el diálogo sugiere bajar a 24 fps. */
+  softWarningFrames: 1800,
+  /** Tope de cuadros para GIF (24 s a 15 fps = 360 cuadros; conserva buffers RGBA sin comprimir en RAM). */
   maxGifFrames: 360,
   /** Duración de respaldo en ms para una lámina estática dentro de una serie cuando no fija `autoAdvanceSeconds`. */
   staticSlideHoldMs: 2400,
@@ -351,7 +356,7 @@ export function planMotionExportTimeline(
       const durationUs = Math.round(((frameIndex + 1) * 1_000_000) / fps) - timestampUs;
       const transition: SlideTransitionSpec | undefined = effectiveTransition !== "none" && localIdx < transitionFrames
         // Progreso estrictamente en `(0, 1)` para no duplicar ni el último cuadro saliente ni el primero asentado.
-        ? { kind: effectiveTransition, progress: (localIdx + 1) / (transitionFrames + 1) }
+        ? { kind: effectiveTransition, progress: (localIdx + 1) / (transitionFrames + 1), feel: resolveDocumentFeel(doc.motion) }
         : undefined;
       frames.push({
         slideIndex,
@@ -393,4 +398,40 @@ export function recommendedWebmBitrate(width: number, height: number, fps: numbe
   const pixelsPerSec = width * height * fps;
   // ~0.16 bits por píxel ofrece excelente nitidez en textos y gráficas vectoriales.
   return Math.max(1_200_000, Math.min(8_000_000, Math.round(pixelsPerSec * 0.16)));
+}
+
+/** Diagnóstico orientativo de peso y fluidez de un plan de exportación animado (sin bloquear). */
+export type MotionExportWeightAssessment = {
+  /** `true` cuando un MP4/WebM supera el umbral suave (`softWarningFrames = 1800`) y conviene avisar. */
+  isLongClip: boolean;
+  /** Peso aproximado del archivo final en megabytes (redondeado a 1 decimal). */
+  estimatedMb: number;
+  /** `true` cuando bajar de 30 fps a 24 fps ahorraría ~20 % de tiempo y peso. */
+  canSuggest24Fps: boolean;
+  /** Cantidad estimada de cuadros al pasar el mismo clip a 24 fps. */
+  framesAt24Fps: number;
+};
+
+/**
+ * Evalúa el peso y la duración de un plan ya calculado para orientar a la persona en clips largos
+ * (> 60 s en MP4/WebM) y ofrecerle bajar a 24 fps en 1 clic sin bloquear nunca la descarga.
+ */
+export function assessMotionExportWeight(
+  plan: Pick<MotionExportPlan, "format" | "width" | "height" | "fps" | "totalDurationMs" | "frames">,
+  hasAudio = false,
+): MotionExportWeightAssessment {
+  const durationSec = Math.max(0.1, plan.totalDurationMs / 1000);
+  const baseBitrate = recommendedWebmBitrate(plan.width, plan.height, plan.fps);
+  const videoBitrate = plan.format === "mp4" ? Math.min(10_000_000, Math.round(baseBitrate * 1.25)) : baseBitrate;
+  const audioBitrate = hasAudio && plan.format !== "gif" ? 128_000 : 0;
+  // Estima en MB con factor conservador de compresión real en gráficos planos (~0.75 del techo de tasa).
+  const rawMb = ((videoBitrate * 0.75 + audioBitrate) * durationSec) / 8 / (1024 * 1024);
+  const estimatedMb = Math.max(0.1, Math.round(rawMb * 10) / 10);
+  const isLongClip = plan.format !== "gif" && plan.frames.length > motionExportLimits.softWarningFrames;
+  return {
+    isLongClip,
+    estimatedMb,
+    canSuggest24Fps: isLongClip && plan.fps > 24,
+    framesAt24Fps: Math.max(1, Math.round(durationSec * 24)),
+  };
 }

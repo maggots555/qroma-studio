@@ -3,9 +3,13 @@ import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
 import { hasCompatibleAmbientBackgroundLayer } from "./ambientBackgroundMotion";
 import {
   motionAmbientBackgrounds,
+  motionFeelMeta,
+  motionFeels,
   resolveDocumentAmbientBackground,
+  resolveDocumentFeel,
   type DocumentMotion,
   type MotionAmbientBackground,
+  type MotionFeel,
 } from "./documentMotion";
 import type { LayerData, TemplateDocument } from "./model";
 import {
@@ -44,6 +48,7 @@ export function MotionChoreographyFields({
   const plan = planDocumentChoreography(doc.layers);
   const canAmbientBg = Boolean(onDocMotion) && hasCompatibleAmbientBackgroundLayer(doc.layers);
   const ambientBg = resolveDocumentAmbientBackground(doc.motion);
+  const feel = resolveDocumentFeel(doc.motion);
 
   /** Aplica el preset elegido sobre todas las capas visibles y desbloqueadas encima del fondo. */
   function applyPreset(preset: ChoreographyPreset) {
@@ -99,6 +104,24 @@ export function MotionChoreographyFields({
           <RotateCcw size={13} aria-hidden="true" />
           Quitar animaciones de la lámina
         </button>
+        {onDocMotion && (
+          <label>
+            Carácter del movimiento
+            <select
+              aria-label="Carácter del movimiento"
+              value={feel}
+              title={motionFeelMeta[feel].hint}
+              onChange={(event) => {
+                const nextFeel = event.target.value as MotionFeel;
+                onDocMotion({ ...doc.motion, feel: nextFeel });
+              }}
+            >
+              {motionFeels.map((option) => (
+                <option key={option} value={option}>{motionFeelMeta[option].label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {canAmbientBg && onDocMotion && (
           <label>
             Fondo vivo

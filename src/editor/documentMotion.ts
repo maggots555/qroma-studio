@@ -31,6 +31,47 @@ export const motionHoldLimits = {
 export const motionAmbientBackgrounds = ["none", "breathe", "drift", "flow"] as const;
 export type MotionAmbientBackground = (typeof motionAmbientBackgrounds)[number];
 
+/** Carácter global de curvas y dinamismo del movimiento (`doc.motion.feel`). */
+export const motionFeels = ["suave", "agil", "elastico"] as const;
+export type MotionFeel = (typeof motionFeels)[number];
+
+/** Etiquetas y descripciones en español para el selector de carácter en el Inspector. */
+export const motionFeelMeta: Record<MotionFeel, { label: string; hint: string }> = {
+  suave: { label: "Suave (Editorial)", hint: "Desaceleración clásica y fluida para marcas, historias y carruseles." },
+  agil: { label: "Ágil (Preciso)", hint: "Arranque rápido y frenado seco sin rebote, ideal para datos y producto." },
+  elastico: { label: "Elástico (Juguetón)", hint: "Rebote sutil y mayor recorrido para Reels, anuncios y redes." },
+};
+
+const motionFeelAliases: Record<string, MotionFeel> = {
+  suave: "suave",
+  editorial: "suave",
+  smooth: "suave",
+  calm: "suave",
+  calma: "suave",
+  default: "suave",
+  agil: "agil",
+  snappy: "agil",
+  sharp: "agil",
+  crisp: "agil",
+  preciso: "agil",
+  corporativo: "agil",
+  rapido: "agil",
+  elastico: "elastico",
+  elastic: "elastico",
+  bouncy: "elastico",
+  spring: "elastico",
+  jugueton: "elastico",
+  playful: "elastico",
+  dinamico: "elastico",
+};
+
+/** Traduce un texto o alias conocido al valor canónico de `doc.motion.feel`, conservando desconocidos para validación. */
+export function normalizeMotionFeel(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const key = value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_-]+/g, "");
+  return motionFeelAliases[key] ?? value;
+}
+
 /**
  * Esquema estricto de `doc.motion` en el documento v1 (`.qroma`), en recetas y en series.
  * Todos los campos son opcionales; si coinciden con los valores por defecto se omiten al limpiar.
@@ -44,6 +85,9 @@ export const documentMotionSchema = z.strictObject({
     .optional(),
   ambientBackground: z.enum(motionAmbientBackgrounds)
     .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio), drift (órbita angular orgánica) o flow (rotación angular continua 0°→360°).")
+    .optional(),
+  feel: z.enum(motionFeels)
+    .describe("Carácter global de las curvas de animación: suave (editorial clásico, defecto), agil (preciso y seco sin rebote) o elastico (resorte expresivo para redes).")
     .optional(),
 });
 
@@ -67,8 +111,8 @@ export function clampMotionHoldSeconds(value: number | undefined): number {
 }
 
 /**
- * Limpia valores neutros (`speed === 1`, `holdSeconds === 1.8`, `ambientBackground === "none"`) y devuelve `undefined`
- * cuando no queda ningún ajuste distinto del defecto, manteniendo limpios los `.qroma`.
+ * Limpia valores neutros (`speed === 1`, `holdSeconds === 1.8`, `ambientBackground === "none"`, `feel === "suave"`)
+ * y devuelve `undefined` cuando no queda ningún ajuste distinto del defecto, manteniendo limpios los `.qroma`.
  */
 export function cleanDocumentMotion(motion: DocumentMotion | undefined): DocumentMotion | undefined {
   if (!motion) return undefined;
@@ -84,9 +128,20 @@ export function cleanDocumentMotion(motion: DocumentMotion | undefined): Documen
   if (motion.ambientBackground && motion.ambientBackground !== "none") {
     cleaned.ambientBackground = motion.ambientBackground;
   }
-  return cleaned.speed !== undefined || cleaned.holdSeconds !== undefined || cleaned.ambientBackground !== undefined
+  if (motion.feel && motion.feel !== "suave") {
+    cleaned.feel = motion.feel;
+  }
+  return cleaned.speed !== undefined
+    || cleaned.holdSeconds !== undefined
+    || cleaned.ambientBackground !== undefined
+    || cleaned.feel !== undefined
     ? cleaned
     : undefined;
+}
+
+/** Devuelve el carácter global de curvas efectivo del documento (`"suave"` por defecto). */
+export function resolveDocumentFeel(motion: DocumentMotion | undefined): MotionFeel {
+  return motion?.feel ?? "suave";
 }
 
 /** Devuelve el modo de fondo vivo efectivo del documento (`"none"` por defecto). */

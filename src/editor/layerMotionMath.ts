@@ -1,3 +1,4 @@
+import type { MotionFeel } from "./documentMotion";
 import type { MotionEntrance, MotionExit, MotionIdle } from "./motionRules";
 
 /**
@@ -60,10 +61,35 @@ export function easeOutCubic(progress: number): number {
   return 1 - (1 - t) ** 3;
 }
 
+/** Curva rápida con asentamiento quirúrgico (`easeOutQuint`) para el carácter `"agil"`. */
+export function easeOutQuint(progress: number): number {
+  const t = clamp01(progress);
+  return 1 - (1 - t) ** 5;
+}
+
 /** Curva suave de aceleración cúbica (`easeInCubic`), espejo natural de `easeOutCubic` para salidas `exit`. */
 export function easeInCubic(progress: number): number {
   const t = clamp01(progress);
   return t ** 3;
+}
+
+/** Curva de aceleración cuadrática (`easeInQuad`) para salidas rápidas en carácter `"agil"`. */
+export function easeInQuad(progress: number): number {
+  const t = clamp01(progress);
+  return t * t;
+}
+
+/**
+ * Curva de resorte parametrizada (`easeOutBack`): parte de 0, rebasa brevemente según `overshoot`
+ * y asienta exactamente en `1` al completar `progress === 1`.
+ */
+export function easeOutSpring(progress: number, overshoot = 1.15): number {
+  const t = clamp01(progress);
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const c1 = Math.max(0, overshoot);
+  const c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 }
 
 /**
@@ -71,10 +97,45 @@ export function easeInCubic(progress: number): number {
  * parte de 0, rebasa apenas ~3 % al final y asienta exactamente en 1 sin rebotes exagerados.
  */
 export function easeOutSoftSpring(progress: number): number {
-  const t = clamp01(progress);
-  const c1 = 1.15;
-  const c3 = c1 + 1;
-  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+  return easeOutSpring(progress, 1.15);
+}
+
+/** Parámetros de sensación derivados de `doc.motion.feel` (`suave`, `agil` o `elastico`). */
+export type MotionFeelProfile = {
+  travelScale: number;
+  staggerScale: number;
+  popOvershoot: number;
+  easeEntrance: (t: number) => number;
+  easeExit: (t: number) => number;
+};
+
+/** Devuelve las curvas y factores de recorrido propios de cada carácter de movimiento `feel`. */
+export function motionFeelProfile(feel: MotionFeel = "suave"): MotionFeelProfile {
+  if (feel === "agil") {
+    return {
+      travelScale: 0.75,
+      staggerScale: 0.85,
+      popOvershoot: 0,
+      easeEntrance: easeOutQuint,
+      easeExit: easeInQuad,
+    };
+  }
+  if (feel === "elastico") {
+    return {
+      travelScale: 1.25,
+      staggerScale: 0.92,
+      popOvershoot: 1.65,
+      easeEntrance: (t) => easeOutSpring(t, 1.05),
+      easeExit: easeInCubic,
+    };
+  }
+  return {
+    travelScale: 1,
+    staggerScale: 1,
+    popOvershoot: 1.15,
+    easeEntrance: easeOutCubic,
+    easeExit: easeInCubic,
+  };
 }
 
 /**
@@ -114,13 +175,15 @@ export type EntrancePose = {
 
 /**
  * Evalúa la pose de entrada (`entrance`) en `elapsed` milisegundos respecto al `step` de la capa.
- * `allowDrawStroke` indica si la capa es un trazo compatible con `drawStroke`.
+ * `allowDrawStroke` indica si la capa es un trazo compatible con `drawStroke`, y `feel` ajusta
+ * la curva de aceleración y el recorrido (`suave`, `agil` o `elastico`).
  */
 export function evaluateEntrancePose(
   entrance: MotionEntrance,
   elapsed: number,
   entranceDur: number,
   allowDrawStroke: boolean,
+  feel: MotionFeel = "suave",
 ): EntrancePose {
   const pose: EntrancePose = {
     opacityFactor: 1,
@@ -133,17 +196,19 @@ export function evaluateEntrancePose(
     clipReveal: null,
   };
   if (entrance === "none" || entranceDur <= 0) return pose;
+  const profile = motionFeelProfile(feel);
 
   if (entrance === "fade") {
-    pose.opacityFactor = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    pose.opacityFactor = elapsed <= 0 ? 0 : clamp01(profile.easeEntrance(elapsed / entranceDur));
     return pose;
   }
 
   if (entrance === "fadeUp" || entrance === "fadeDown" || entrance === "fadeLeft" || entrance === "fadeRight") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-    pose.opacityFactor = eased;
-    const travel = (1 - eased) * motionAmplitudes.fadeUpPx;
-    if (travel > 0) {
+    const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
+    const eased = progress <= 0 ? 0 : profile.easeEntrance(progress);
+    pose.opacityFactor = progress <= 0 ? 0 : clamp01(easeOutCubic(Math.min(1, progress * (feel === "elastico" ? 1.35 : 1))));
+    const travel = (1 - eased) * motionAmplitudes.fadeUpPx * profile.travelScale;
+    if (Math.abs(travel) > 1e-4) {
       if (entrance === "fadeUp") pose.offsetY = travel;
       else if (entrance === "fadeDown") pose.offsetY = -travel;
       else if (entrance === "fadeLeft") pose.offsetX = travel;
@@ -155,14 +220,19 @@ export function evaluateEntrancePose(
   if (entrance === "popScale") {
     const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
     pose.opacityFactor = easeOutCubic(clamp01(progress * 1.4));
-    const sprung = elapsed <= 0 ? 0 : easeOutSoftSpring(progress);
+    const sprung = elapsed <= 0
+      ? 0
+      : profile.popOvershoot > 0
+        ? easeOutSpring(progress, profile.popOvershoot)
+        : profile.easeEntrance(progress);
     pose.scale = motionAmplitudes.popScaleFrom + (1 - motionAmplitudes.popScaleFrom) * sprung;
     return pose;
   }
 
   if (entrance === "zoomIn") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-    pose.opacityFactor = eased;
+    const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
+    const eased = progress <= 0 ? 0 : profile.easeEntrance(progress);
+    pose.opacityFactor = clamp01(eased);
     pose.scale = motionAmplitudes.zoomInScaleFrom + (1 - motionAmplitudes.zoomInScaleFrom) * eased;
     return pose;
   }
@@ -176,22 +246,23 @@ export function evaluateEntrancePose(
   }
 
   if (entrance === "tiltIn") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
-    pose.opacityFactor = eased;
+    const progress = elapsed <= 0 ? 0 : clamp01(elapsed / entranceDur);
+    const eased = progress <= 0 ? 0 : profile.easeEntrance(progress);
+    pose.opacityFactor = clamp01(eased);
     pose.scale = motionAmplitudes.popScaleFrom + (1 - motionAmplitudes.popScaleFrom) * eased;
     pose.rotationOffset = -(1 - eased) * motionAmplitudes.tiltDeg;
     return pose;
   }
 
   if (entrance === "blurIn") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    const eased = elapsed <= 0 ? 0 : clamp01(profile.easeEntrance(elapsed / entranceDur));
     pose.opacityFactor = eased;
     pose.blurPx = Math.round((1 - eased) * motionAmplitudes.blurMaxPx * 100) / 100;
     return pose;
   }
 
   if (entrance === "wipeLeft" || entrance === "wipeRight" || entrance === "wipeUp" || entrance === "wipeDown") {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    const eased = elapsed <= 0 ? 0 : clamp01(profile.easeEntrance(elapsed / entranceDur));
     pose.opacityFactor = elapsed <= 0 ? 0 : 1;
     const direction = entrance === "wipeLeft"
       ? "left"
@@ -206,7 +277,7 @@ export function evaluateEntrancePose(
   }
 
   if (entrance === "drawStroke" && allowDrawStroke) {
-    const eased = elapsed <= 0 ? 0 : easeOutCubic(elapsed / entranceDur);
+    const eased = elapsed <= 0 ? 0 : clamp01(profile.easeEntrance(elapsed / entranceDur));
     pose.strokeRevealProgress = eased;
     pose.opacityFactor = elapsed <= 0 ? 0 : 1;
   }

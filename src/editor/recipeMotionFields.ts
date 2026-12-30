@@ -1,4 +1,4 @@
-import type { MotionAmbientBackground } from "./documentMotion";
+import { normalizeMotionFeel, type MotionAmbientBackground } from "./documentMotion";
 import {
   patchLayerMotion,
   type LayerMotion,
@@ -427,7 +427,7 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   const motion: Record<string, unknown> = rawMotion ? { ...rawMotion } : {};
   let touched = rawMotion !== null;
 
-  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground"]> = [
+  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel"]> = [
     ["motionSpeed", "speed"],
     ["velocidad", "speed"],
     ["ritmo", "speed"],
@@ -435,6 +435,8 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
     ["pausaFinal", "holdSeconds"],
     ["ambientBackground", "ambientBackground"],
     ["fondoVivo", "ambientBackground"],
+    ["motionFeel", "feel"],
+    ["caracter", "feel"],
   ];
   for (const [alias, canonical] of rootAliases) {
     if (recipe[alias] !== undefined) {
@@ -445,7 +447,7 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   }
   if (!touched) return;
 
-  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground"]> = [
+  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel"]> = [
     ["velocidad", "speed"],
     ["ritmo", "speed"],
     ["rate", "speed"],
@@ -456,6 +458,10 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
     ["ambient-background", "ambientBackground"],
     ["ambient_background", "ambientBackground"],
     ["backgroundMotion", "ambientBackground"],
+    ["caracter", "feel"],
+    ["estiloMovimiento", "feel"],
+    ["easing", "feel"],
+    ["curva", "feel"],
   ];
   for (const [alias, canonical] of nestedAliases) {
     if (motion[alias] !== undefined) {
@@ -468,6 +474,7 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   if (motion.ambientBackground !== undefined) {
     motion.ambientBackground = normalizeAmbientBackgroundValue(motion.ambientBackground);
   }
+  if (motion.feel !== undefined) motion.feel = normalizeMotionFeel(motion.feel);
   recipe.motion = motion;
 }
 

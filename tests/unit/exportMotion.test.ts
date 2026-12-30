@@ -369,8 +369,8 @@ test("planMotionExportTimeline encadena series estáticas y mixtas respetando pr
   assert.ok(slide2Transitions[0].transition!.progress > 0 && slide2Transitions[0].transition!.progress < 1);
   assert.ok(slide2Transitions.at(-1)!.transition!.progress > 0 && slide2Transitions.at(-1)!.transition!.progress < 1);
 
-  // Los topes de cuadros distinguen WebM (1800) de GIF (360) y avisan sugiriendo WebM cuando GIF se excede.
-  assert.equal(maxFramesForMotionFormat("webm"), 1800);
+  // Los topes de cuadros distinguen MP4/WebM (9000) de GIF (360) y avisan sugiriendo MP4/WebM cuando GIF se excede.
+  assert.equal(maxFramesForMotionFormat("webm"), 9000);
   assert.equal(maxFramesForMotionFormat("gif"), 360);
   const longSeries = Array.from({ length: 12 }, (_, idx) => ({
     ...blank(`Lámina ${idx + 1}`, 1080, 1080),

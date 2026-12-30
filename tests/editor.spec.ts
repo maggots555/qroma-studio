@@ -7710,6 +7710,69 @@ test("Fase 8 Lote 4: plantillas animadas en Biblioteca con insignia Animada y Co
   await expect(page.getByLabel("Salida de animación")).toHaveValue("zoomOut");
 });
 
+test("Fase 9: carácter del movimiento (feel) con Deshacer y aviso suave de 24 fps en serie larga (> 60 s)", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+  const seriesId = "serie-f9-larga";
+  const slides = Array.from({ length: 10 }, (_, i) => ({
+    schemaVersion: 1,
+    id: `f9-slide-${i + 1}`,
+    revision: 1,
+    name: `Serie F9 · ${i + 1}`,
+    width: 1080,
+    height: 1080,
+    type: "template",
+    source: null,
+    createdAt: `2026-12-30T02:00:0${i}.000Z`,
+    series: { id: seriesId, name: "Serie F9 Larga", order: i + 1, autoAdvanceSeconds: 7 },
+    layers: [
+      { id: `bg-${i}`, name: "Fondo", kind: "background", x: 0, y: 0, width: 1080, height: 1080, rotation: 0, visible: true, locked: false, opacity: 1, color: "#111827", ink: "#ffffff", text: "", fontSize: 40, font: "Arial", bold: false, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], style: "plain" },
+      { id: `tx-${i}`, name: "Titular", kind: "text", x: 80, y: 420, width: 920, height: 140, rotation: 0, visible: true, locked: false, opacity: 1, color: "#111827", ink: "#ffffff", text: `Lámina ${i + 1}`, fontSize: 64, font: "Inter Variable", bold: true, align: "center", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], style: "plain", motion: { entrance: "popScale", step: 0 } },
+    ],
+  }));
+
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const d of docs) tx.objectStore("documents").put(d);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, slides);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Serie F9 · 1", exact: true }).click();
+  await page.getByRole("dialog", { name: "Serie F9 · 1", exact: true }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Cambia el carácter de movimiento (`feel`) desde Coreografía de animación y comprueba Deshacer.
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await inspector.locator("details.choreography-section summary").click();
+  const feelSelect = inspector.getByLabel("Carácter del movimiento");
+  await expect(feelSelect).toHaveValue("suave");
+  await feelSelect.selectOption("elastico");
+  await expect(feelSelect).toHaveValue("elastico");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(feelSelect).toHaveValue("suave");
+
+  // 2) Abre Video / GIF: 10 × 7 s = 70 s (2,100 cuadros @ 30 fps) NO bloquea y ofrece el botón «Usar 24 fps».
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  await page.getByRole("dialog", { name: "Vista previa" }).getByRole("button", { name: "Video / GIF" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await expect(exportDialog.getByText(/Video largo/i)).toBeVisible();
+  const btn24 = exportDialog.getByRole("button", { name: /Usar 24 fps/i });
+  await expect(btn24).toBeVisible();
+  await btn24.click();
+  await expect(exportDialog.getByRole("button", { name: "24 fps", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(exportDialog.getByRole("button", { name: /Descargar (MP4|WebM)/i })).toBeEnabled();
+});
+
 
 
 

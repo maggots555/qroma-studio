@@ -7,6 +7,7 @@ import { motionSpeedPresets } from "./documentMotion";
 import { ExportAudioControls } from "./ExportAudioControls";
 import { moveSlideOrder } from "./exportDeck";
 import {
+  assessMotionExportWeight,
   motionExportFormatMeta,
   motionExportFormats,
   motionExportQuickPresets,
@@ -363,17 +364,39 @@ export function ExportMotionDialog({
           />
         )}
 
-        {planPreview.plan && (
-          <p className="export-motion-summary">
-            Salida: <strong>{planPreview.plan.width} × {planPreview.plan.height} px</strong> ·{" "}
-            <strong>{(planPreview.plan.totalDurationMs / 1000).toFixed(1)} s</strong> ({planPreview.plan.frames.length} cuadros) ·{" "}
-            {planPreview.plan.slideCount > 1
-              ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
-              : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
-                ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
-                : "fondo vivo."}
-          </p>
-        )}
+        {planPreview.plan && (() => {
+          const weight = assessMotionExportWeight(planPreview.plan, Boolean(audio && audioEncodingSupported));
+          return (
+            <>
+              <p className="export-motion-summary">
+                Salida: <strong>{planPreview.plan.width} × {planPreview.plan.height} px</strong> ·{" "}
+                <strong>{(planPreview.plan.totalDurationMs / 1000).toFixed(1)} s</strong> ({planPreview.plan.frames.length} cuadros) ·{" "}
+                {planPreview.plan.slideCount > 1
+                  ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
+                  : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
+                    ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
+                    : "fondo vivo."}
+              </p>
+              {weight.isLongClip && (
+                <div className="export-motion-advisory" role="status">
+                  <span>
+                    Video largo (~{weight.estimatedMb} MB). Puede tardar un par de minutos en renderizarse.
+                  </span>
+                  {weight.canSuggest24Fps && (
+                    <button
+                      type="button"
+                      className="export-motion-inline-btn"
+                      disabled={busy}
+                      onClick={() => setFps(24)}
+                    >
+                      Usar 24 fps ({weight.framesAt24Fps} cuadros)
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {!webmSupported && (format === "webm" || format === "mp4") && (
           <p className="export-motion-note">
@@ -399,7 +422,21 @@ export function ExportMotionDialog({
           </div>
         )}
 
-        {visibleError && <p className="export-motion-error" role="alert">{visibleError}</p>}
+        {visibleError && (
+          <div className="export-motion-error-row" role="alert">
+            <p className="export-motion-error">{visibleError}</p>
+            {format === "gif" && (mp4Supported || webmSupported) && /máximo de \d+ cuadros para GIF/i.test(visibleError) && (
+              <button
+                type="button"
+                className="export-motion-inline-btn"
+                disabled={busy}
+                onClick={() => selectFormat(mp4Supported ? "mp4" : "webm")}
+              >
+                Cambiar a {mp4Supported ? "MP4" : "WebM"}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="dialog-actions">
           <button type="button" onClick={handleClose}>

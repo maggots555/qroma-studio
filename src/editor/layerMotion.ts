@@ -1,13 +1,19 @@
 import { ambientBackgroundTiming, documentHasAmbientBackground } from "./ambientBackgroundMotion";
-import { effectiveLayerSpeed, resolveDocumentHoldMs, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import {
+  effectiveLayerSpeed,
+  resolveDocumentFeel,
+  resolveDocumentHoldMs,
+  resolveDocumentSpeed,
+  type DocumentMotion,
+} from "./documentMotion";
 import {
   applyExitPose,
   applyIdlePose,
   clamp01,
-  easeInCubic,
   easeOutCubic,
   evaluateEntrancePose,
   motionAmplitudes,
+  motionFeelProfile,
   type LayerClipReveal,
 } from "./layerMotionMath";
 import {
@@ -171,11 +177,12 @@ export type DocumentMotionSummary = {
   loopable: boolean;
 };
 
-/** Calcula el retraso en milisegundos de una capa a partir de su índice `step` y el ritmo global. */
+/** Calcula el retraso en milisegundos de una capa a partir de su índice `step`, ritmo y carácter global. */
 export function layerMotionDelayMs(motion: LayerMotion | undefined, docMotion?: DocumentMotion): number {
   const step = motion?.step ?? 0;
-  // El escalonamiento depende solo del ritmo global para que capas en el mismo `step` arranquen juntas.
-  return (Math.max(0, Math.min(motionStepLimits.max, step)) * motionTiming.staggerMs) / resolveDocumentSpeed(docMotion);
+  const feelScale = motionFeelProfile(resolveDocumentFeel(docMotion)).staggerScale;
+  // El escalonamiento depende solo del ritmo/carácter global para que capas en el mismo `step` arranquen juntas.
+  return (Math.max(0, Math.min(motionStepLimits.max, step)) * motionTiming.staggerMs * feelScale) / resolveDocumentSpeed(docMotion);
 }
 
 /** Devuelve la duración en milisegundos de la fase de entrada de la capa (0 si no tiene entrada). */
@@ -208,6 +215,8 @@ export function evaluateLayerMotion(
   if (!isActiveMotion(motion)) return neutralLayerMotionFrame;
 
   const t = Math.max(0, timeMs);
+  const feel = resolveDocumentFeel(docMotion);
+  const feelProfile = motionFeelProfile(feel);
   const delayMs = layerMotionDelayMs(motion, docMotion);
   const elapsed = t - delayMs;
   const layerRate = effectiveLayerSpeed(docMotion, motion.speed);
@@ -222,7 +231,7 @@ export function evaluateLayerMotion(
   const idleRampDur = motionTiming.idleRampMs / layerRate;
 
   // Fase 1: aparición inicial de la capa (desplazamientos, pop, rebote, inclinación, cortina o trazo).
-  const pose = evaluateEntrancePose(entrance, elapsed, entranceDur, acceptsDrawStroke(layer));
+  const pose = evaluateEntrancePose(entrance, elapsed, entranceDur, acceptsDrawStroke(layer), feel);
 
   // Fase 2: revelado progresivo de datos (gráficas/tablas), conteo KPI (`countUp`) y tipografía cinética (`textReveal`).
   let dataRevealProgress = 1;
@@ -266,7 +275,7 @@ export function evaluateLayerMotion(
     const exitStart = Math.max(oneShotEnd, clipDurationMs - exitDur);
     if (t > exitStart) {
       const span = Math.max(1, clipDurationMs - exitStart);
-      easedExit = easeInCubic((t - exitStart) / span);
+      easedExit = feelProfile.easeExit((t - exitStart) / span);
     }
   }
 

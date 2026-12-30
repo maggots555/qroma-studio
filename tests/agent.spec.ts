@@ -10281,6 +10281,44 @@ test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin
     expect(seriesData.slides?.[0]?.layers?.length).toBe(3);
     expect(seriesData.slides?.[1]?.layers?.length).toBe(2);
     expect(seriesData.slides?.[1]?.layers?.some((layer) => layer.name === "SoloUno")).toBe(false);
+
+    // Fase 9 por MCP: `doc.motion.feel` aparece en catálogo compacto y persiste intacto en `.qroma` y MP4 con audio DSP.
+    const catF9 = toolData(catRes) as { schema?: { motion?: { values?: Record<string, unknown> } } };
+    expect(catF9.schema?.motion?.values?.feel).toEqual(["suave", "agil", "elastico"]);
+
+    const f9Res = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Fase 9 Feel",
+          base: { type: "blank", width: 360, height: 360, color: "#0f172a" },
+          motion: { feel: "elastico", holdSeconds: 1.2 },
+          changes: [
+            { op: "add", kind: "badge", name: "CTA", set: { x: 60, y: 140, width: 240, height: 80, color: "#38bdf8", ink: "#0f172a", text: "Fase 9", fontSize: 28, bold: true, motion: { entrance: "popScale" } } },
+          ],
+        },
+        directorio: outDir,
+        actualizar: true,
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        audioPreset: "calma",
+        volumenAudio: 0.8,
+      },
+    });
+    expect(f9Res.isError, JSON.stringify(f9Res.content)).not.toBe(true);
+    const f9Data = toolData(f9Res) as { mp4?: string; qroma?: string };
+    const f9Mp4 = await readFile(f9Data.mp4!);
+    expect(f9Mp4.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(f9Mp4.includes(Buffer.from("mp4a"))).toBe(true);
+
+    const openedF9 = await client.callTool({
+      name: "qroma_abrir",
+      arguments: { ruta: f9Data.qroma! },
+    });
+    expect(openedF9.isError, JSON.stringify(openedF9.content)).not.toBe(true);
+    const openedF9Data = toolData(openedF9) as { motion?: { feel?: string; holdSeconds?: number } };
+    expect(openedF9Data.motion?.feel).toBe("elastico");
   } finally {
     await client.close();
     await rm(outDir, { recursive: true, force: true });
