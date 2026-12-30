@@ -9,8 +9,11 @@ import { moveSlideOrder } from "./exportDeck";
 import {
   motionExportFormatMeta,
   motionExportFormats,
+  motionExportQuickPresets,
   planMotionExportTimeline,
+  resolveQuickExportPreset,
   type MotionExportFormat,
+  type MotionExportQuickPreset,
 } from "./exportMotion";
 import { downloadMotionExport, hasWebCodecsSupport, probeMp4Support } from "./exportMotionBrowser";
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
@@ -133,6 +136,17 @@ export function ExportMotionDialog({
     [activeDocs],
   );
 
+  /** Aplica un atajo rápido (Reels / WhatsApp / GIF) respetando el soporte real del navegador. */
+  function applyQuickPreset(preset: MotionExportQuickPreset) {
+    if (busy) return;
+    userPickedFormatRef.current = true;
+    const resolved = resolveQuickExportPreset(preset, { mp4Supported, webmSupported });
+    setFormat(resolved.format);
+    setFps(resolved.fps);
+    setMaxDimension(resolved.maxDimension);
+    setError("");
+  }
+
   /** Cambia de formato ajustando FPS y resolución recomendados para ese formato. */
   function selectFormat(next: MotionExportFormat) {
     if (busy) return;
@@ -245,6 +259,28 @@ export function ExportMotionDialog({
             onSlideOverrideChange={updateSlideOverride}
           />
         )}
+
+        <div className="export-motion-row">
+          <span className="export-motion-label">Atajos rápidos</span>
+          <div className="segments" role="group" aria-label="Atajos rápidos de exportación">
+            {motionExportQuickPresets.map((preset) => {
+              const resolved = resolveQuickExportPreset(preset, { mp4Supported, webmSupported });
+              const active = format === resolved.format && fps === resolved.fps && maxDimension === resolved.maxDimension;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={busy}
+                  title={preset.hint}
+                  onClick={() => applyQuickPreset(preset)}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="export-motion-row">
           <span className="export-motion-label">Formato</span>

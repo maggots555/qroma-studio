@@ -1,3 +1,4 @@
+import type { AmbientAudioPreset } from "./ambientAudioSynth";
 import { encodeAudioTrack, type EncodedAudioTrack } from "./audioEncoder";
 import { prepareAudioTrackPcm, type MotionAudioInput } from "./audioTrack";
 import type { PptxTransition } from "./deckSourcePlan";
@@ -298,24 +299,36 @@ function motionBlobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-/** Referencia serializable de audio servido en memoria dentro de Chromium para CLI y MCP. */
+/** Referencia serializable de audio servido en memoria o ambiente integrado dentro de Chromium para CLI y MCP. */
 export type MotionAudioSource = {
-  url: string;
+  url?: string;
+  preset?: AmbientAudioPreset;
   volume?: number;
   trimStartSeconds?: number;
+  fadeInSeconds?: number;
   fadeOutSeconds?: number;
   loop?: boolean;
 };
 
-/** Carga una pista de audio servida por URL interna y la convierte a `MotionAudioInput`. */
+/** Carga una pista de audio servida por URL interna o prepara un ambiente integrado como `MotionAudioInput`. */
 async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<MotionAudioInput | undefined> {
-  if (!source?.url) return undefined;
+  if (!source) return undefined;
+  if (source.preset) {
+    return {
+      preset: source.preset,
+      volume: source.volume,
+      fadeInSeconds: source.fadeInSeconds,
+      fadeOutSeconds: source.fadeOutSeconds,
+    };
+  }
+  if (!source.url) return undefined;
   const response = await fetch(source.url);
   if (!response.ok) throw Error("No se pudo leer la pista de audio en el renderizador de Qroma.");
   return {
     data: await response.blob(),
     volume: source.volume,
     trimStartSeconds: source.trimStartSeconds,
+    fadeInSeconds: source.fadeInSeconds,
     fadeOutSeconds: source.fadeOutSeconds,
     loop: source.loop,
   };

@@ -18,6 +18,38 @@ import { resolveEffectiveSlidePptxTiming, type SlidePptxTimingOverride } from ".
 export const motionExportFormats = ["mp4", "webm", "gif"] as const;
 export type MotionExportFormat = (typeof motionExportFormats)[number];
 
+/** Atajo rápido de exportación listo para redes sociales, mensajería o web. */
+export type MotionExportQuickPreset = {
+  id: "reels" | "whatsapp" | "gif";
+  label: string;
+  hint: string;
+  format: MotionExportFormat;
+  fps: number;
+  maxDimension: number;
+};
+
+/** 3 presets de 1 clic para configurar formato, fluidez y resolución sin bloquear ajustes manuales. */
+export const motionExportQuickPresets: readonly MotionExportQuickPreset[] = [
+  { id: "reels", label: "Reels / TikTok", hint: "MP4 30 fps · 1080 px", format: "mp4", fps: 30, maxDimension: 1080 },
+  { id: "whatsapp", label: "WhatsApp ligero", hint: "MP4 24 fps · 720 px", format: "mp4", fps: 24, maxDimension: 720 },
+  { id: "gif", label: "GIF compacto", hint: "GIF 15 fps · 480 px", format: "gif", fps: 15, maxDimension: 480 },
+];
+
+/**
+ * Resuelve la configuración efectiva de un atajo rápido según las capacidades reales del navegador
+ * (cayendo de MP4 a WebM o GIF si el navegador no soporta WebCodecs H.264).
+ */
+export function resolveQuickExportPreset(
+  preset: MotionExportQuickPreset,
+  caps: { mp4Supported: boolean; webmSupported: boolean },
+): { format: MotionExportFormat; fps: number; maxDimension: number } {
+  if (preset.format === "mp4" && !caps.mp4Supported) {
+    if (caps.webmSupported) return { format: "webm", fps: preset.fps, maxDimension: preset.maxDimension };
+    return { format: "gif", fps: Math.min(20, preset.fps), maxDimension: Math.min(640, preset.maxDimension) };
+  }
+  return { format: preset.format, fps: preset.fps, maxDimension: preset.maxDimension };
+}
+
 /** Metadatos compartidos entre el diálogo del navegador, el CLI y el MCP. */
 export const motionExportFormatMeta: Record<MotionExportFormat, {
   label: string;

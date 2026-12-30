@@ -6,6 +6,7 @@ import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
 import { layoutGridForDocument } from "./layoutGrid";
 import type { DocumentMotion } from "./documentMotion";
+import { patchLayerMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
 import { MotionPreviewBar } from "./MotionPreviewBar";
 import { Scene } from "./Scene";
@@ -194,6 +195,8 @@ export function EditorWorkspace({
         status={motionPlayer.status}
         timeMs={motionPlayer.timeMs}
         docMotion={doc.motion}
+        layers={doc.layers}
+        selectedIds={scene.selection}
         seriesCount={seriesCount}
         disabled={aiWorking}
         onPlay={motionPlayer.play}
@@ -202,6 +205,14 @@ export function EditorWorkspace({
         onSeek={motionPlayer.seek}
         onMotion={!piece ? onMotion : undefined}
         onApplyToSeries={!piece ? onApplyMotionToSeries : undefined}
+        onSelectLayer={!piece ? (id) => scene.onSelect?.(id) : undefined}
+        onLayerStepChange={!piece && scene.onChange
+          ? (id, step) => {
+            const target = doc.layers.find((item) => item.id === id);
+            if (!target) return;
+            scene.onChange?.(id, { motion: patchLayerMotion(target.motion, { step }) });
+          }
+          : undefined}
       />
       <div className="workspace-foot">
         <div className="canvas-mode">

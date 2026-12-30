@@ -14,6 +14,7 @@ import {
   keepsakePolaroidCoverPreset,
 } from "./keepsakePresets";
 import { presentationCoverPreset, presentationDataPreset, presentationProcessPreset } from "./presentationPresets";
+import { motionKpiPreset, motionLaunchPreset } from "./motionPresets";
 
 /** Relaciona las fotografías instaladas con sus archivos públicos para la vista y la exportación. */
 export const bundled: Record<string, string> = Object.fromEntries(
@@ -148,5 +149,7 @@ export function presets(): TemplateDocument[] {
     keepsakeOvalRingPreset(),
     keepsakeFilmNightPreset(),
     keepsakePhotoboothStripPreset(),
+    motionLaunchPreset(),
+    motionKpiPreset(),
   ];
 }

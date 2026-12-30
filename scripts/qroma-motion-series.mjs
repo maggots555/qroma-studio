@@ -51,6 +51,7 @@ export async function exportMotionFromQromaFiles({
   autoAdvanceSeconds,
   speedMultiplier,
   audioPath,
+  audioPreset,
   audioVolume,
   audioStart,
   audioFadeIn,
@@ -80,6 +81,7 @@ export async function exportMotionFromQromaFiles({
   // Valida y lee el archivo de audio local antes de abrir Chromium para fallar rápido si no existe o excede 24 MB.
   const resolvedAudio = await resolveMotionAudioInput({
     audioPath,
+    audioPreset,
     audioVolume,
     audioStart,
     audioFadeIn,
@@ -118,7 +120,7 @@ export async function exportMotionFromQromaFiles({
         file: filePath,
       }));
       const fallbackFolder = sourceFolder ? basename(sourceFolder) : undefined;
-      const audioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : undefined;
+      const audioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : resolvedAudio?.options?.preset ? { ...resolvedAudio.options } : undefined;
       const rendered = await inPhase(`renderizar animación ${format.toUpperCase()}`, () =>
         page.evaluate(
           async ({ entry, sources, options }) =>

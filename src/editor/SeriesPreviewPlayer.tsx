@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
+import {
+  ambientAudioPresetMeta,
+  ambientAudioPresets,
+  encodePcmToWavBytes,
+  synthesizeAmbientAudioPcm,
+  type AmbientAudioPreset,
+} from "./ambientAudioSynth";
 import { pptxTransitions } from "./deckSourcePlan";
 import { motionSpeedPresets } from "./documentMotion";
 import type { TemplateDocument } from "./model";
@@ -47,9 +54,12 @@ export function SeriesPreviewPlayer({
 }) {
   const [transition, setTransition] = useState<SeriesPreviewTransitionChoice>("auto");
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
+  const [audioPreset, setAudioPreset] = useState<"" | AmbientAudioPreset>("");
   const [playback, setPlayback] = useState<SeriesPreviewPlaybackState>({ status: "paused", timeMs: 0 });
   const [loadingSlide, setLoadingSlide] = useState(false);
   const [error, setError] = useState("");
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
 
   const timeline = useMemo(
     () => buildSeriesPreviewTimeline(slides, { transition, speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined }),
@@ -207,6 +217,53 @@ export function SeriesPreviewPlayer({
   const activeSegment = timeline.segments[position.slideIndex];
   const isPlaying = playback.status === "playing";
 
+  // Prepara la pista WAV sintetizada en memoria cuando la persona elige un ambiente musical en la vista previa.
+  useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if (!audioPreset || timeline.totalDurationMs <= 0) return;
+    const pcm = synthesizeAmbientAudioPcm(audioPreset, timeline.totalDurationMs, {
+      volume: 0.72,
+      fadeInSeconds: 0.35,
+      fadeOutSeconds: 1.2,
+    });
+    const wav = encodePcmToWavBytes(pcm);
+    const url = URL.createObjectURL(new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" }));
+    audioUrlRef.current = url;
+    audioElRef.current = new Audio(url);
+    return () => {
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current = null;
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      }
+    };
+  }, [audioPreset, timeline.totalDurationMs]);
+
+  // Sincroniza reproducción, pausa y saltos de cabezal del audio con el reloj de la serie.
+  useEffect(() => {
+    const el = audioElRef.current;
+    if (!el) return;
+    const targetSec = Math.max(0, playback.timeMs / 1000);
+    if (Math.abs(el.currentTime - targetSec) > 0.25) {
+      el.currentTime = targetSec;
+    }
+    if (isPlaying) {
+      if (el.paused) void el.play().catch(() => {});
+    } else if (!el.paused) {
+      el.pause();
+    }
+  }, [isPlaying, playback.timeMs, audioPreset, timeline.totalDurationMs]);
+
   return (
     <div className="series-preview-player" role="region" aria-label="Reproductor continuo de la serie">
       <div className="series-preview-meta">
@@ -302,6 +359,19 @@ export function SeriesPreviewPlayer({
             >
               {motionSpeedPresets.map((preset) => (
                 <option key={preset} value={String(preset)}>{preset}×</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Música previa</span>
+            <select
+              aria-label="Música en vista previa de serie"
+              value={audioPreset}
+              onChange={(event) => setAudioPreset(event.target.value as "" | AmbientAudioPreset)}
+            >
+              <option value="">Sin música</option>
+              {ambientAudioPresets.map((preset) => (
+                <option key={preset} value={preset}>{ambientAudioPresetMeta[preset].label}</option>
               ))}
             </select>
           </label>

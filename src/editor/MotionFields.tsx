@@ -1,5 +1,12 @@
-import { RotateCcw } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
 import { motionSpeedLimits, resolveLayerSpeed, type DocumentMotion } from "./documentMotion";
+import {
+  adaptMotionForLayer,
+  copyLayerMotion,
+  readCopiedLayerMotion,
+  subscribeMotionClipboard,
+} from "./motionClipboard";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -114,6 +121,8 @@ export function MotionFields({
 
   const motion = item.motion;
   const active = isActiveMotion(motion);
+  const copied = useSyncExternalStore(subscribeMotionClipboard, readCopiedLayerMotion, () => null);
+  const adaptedPaste = copied ? adaptMotionForLayer(copied, item) : undefined;
   const canStroke = acceptsDrawStroke(item);
   const canMarquee = acceptsMarqueeMotion(item);
   const canReveal = acceptsDataReveal(item);
@@ -271,6 +280,34 @@ export function MotionFields({
             Quitar animación
           </button>
         </>
+      )}
+      {(active || adaptedPaste) && (
+        <div className="motion-clipboard-row" style={{ display: "flex", gap: "6px", marginTop: "6px" }}>
+          {active && (
+            <button
+              type="button"
+              className="motion-reset-btn"
+              style={{ flex: 1 }}
+              onClick={() => copyLayerMotion(motion)}
+              title="Copiar animación de esta capa"
+            >
+              <Copy size={13} aria-hidden="true" />
+              Copiar
+            </button>
+          )}
+          {adaptedPaste && (
+            <button
+              type="button"
+              className="motion-reset-btn"
+              style={{ flex: 1 }}
+              onClick={() => change({ motion: adaptedPaste })}
+              title="Pegar animación copiada adaptándola a esta capa"
+            >
+              <ClipboardPaste size={13} aria-hidden="true" />
+              Pegar
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

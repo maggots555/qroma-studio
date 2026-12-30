@@ -10152,6 +10152,57 @@ test("Fase 7.2 por MCP: textMarquee vivo, blurIn/blurOut, wipeUp, nudge, cursor 
   }
 });
 
+test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin archivo externo y rechaza combinarlo con audio", async () => {
+  const outDir = await mkdtemp(join(tmpdir(), "qroma-mcp-f8-l2-"));
+  const client = await connectQroma();
+  try {
+    const res = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: {
+          name: "Audio offline F8",
+          base: { type: "blank", width: 360, height: 360, color: "#0b1120" },
+          motion: { holdSeconds: 1.2 },
+          changes: [
+            { op: "add", kind: "text", name: "T", set: { x: 20, y: 120, width: 320, height: 80, ink: "#ffffff", text: "Audio offline", fontSize: 32, bold: true, align: "center", motion: { entrance: "fadeUp" } } },
+          ],
+        },
+        directorio: outDir,
+        actualizar: true,
+        animacion: "mp4",
+        fps: 12,
+        ladoMaximoAnimacion: 360,
+        audioPreset: "editorial",
+        volumenAudio: 0.75,
+        entradaAudio: 0.3,
+        desvanecidoAudio: 0.6,
+      },
+    });
+    expect(res.isError, JSON.stringify(res.content)).not.toBe(true);
+    const composed = toolData(res) as { mp4?: string };
+    expect(typeof composed.mp4).toBe("string");
+    const mp4Bytes = await readFile(composed.mp4!);
+    expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    expect(mp4Bytes.includes(Buffer.from("mp4a"))).toBe(true);
+
+    const conflict = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        receta: { name: "Conflicto", base: { type: "blank", width: 360, height: 360 }, changes: [] },
+        directorio: outDir,
+        actualizar: true,
+        animacion: "mp4",
+        audio: "/tmp/no-existe.wav",
+        audioPreset: "calma",
+      },
+    });
+    expect(conflict.isError).toBe(true);
+  } finally {
+    await client.close();
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

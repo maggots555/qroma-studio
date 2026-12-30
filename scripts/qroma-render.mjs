@@ -335,7 +335,7 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  */
 export async function writeComposition(
   input,
-  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop } = {},
+  { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, audioPath, audioPreset, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop } = {},
 ) {
   if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
     throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
@@ -343,7 +343,7 @@ export async function writeComposition(
   if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
-  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop, format: motionFormat });
+  const resolvedAudio = await resolveMotionAudioInput({ audioPath, audioPreset, audioVolume, audioStart, audioFadeIn, audioFadeOut, audioLoop, format: motionFormat });
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
   const prefix = outputFolderPrefix(input && typeof input === "object" ? input.name : undefined, "arte");
@@ -355,7 +355,7 @@ export async function writeComposition(
   const tempToken = randomBytes(6).toString("hex");
   try {
     return await withRenderer(async (page, entry, { archiveUrl, audioUrl, imageSources }) => {
-      const motionAudioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : undefined;
+      const motionAudioSource = audioUrl ? { url: audioUrl, ...resolvedAudio?.options } : resolvedAudio?.options?.preset ? { ...resolvedAudio.options } : undefined;
       const {
         qromaBase64, imageBase64, imageExtension, pngBase64: _p, jpegBase64: _j, preview,
         motionBase64, motionExtension, motionDurationMs, motionFrameCount, motionWidth, motionHeight,

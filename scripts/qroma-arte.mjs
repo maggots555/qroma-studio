@@ -33,7 +33,7 @@ function readArgs(args) {
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
     formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined,
-    audio: undefined, volumenAudio: undefined, inicioAudio: undefined, entradaAudio: undefined, desvanecidoAudio: undefined, bucleAudio: undefined,
+    audio: undefined, audioPreset: undefined, volumenAudio: undefined, inicioAudio: undefined, entradaAudio: undefined, desvanecidoAudio: undefined, bucleAudio: undefined,
     titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
@@ -45,7 +45,7 @@ function readArgs(args) {
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
     else if (arg === "--sin-bucle-audio") options.bucleAudio = false;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--audio-preset" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -98,6 +98,8 @@ function readArgs(args) {
         options.velocidad = num;
       } else if (arg === "--audio") {
         options.audio = value.trim();
+      } else if (arg === "--audio-preset") {
+        options.audioPreset = value.trim().toLowerCase();
       } else if (arg === "--volumen-audio") {
         const num = Number(value.trim());
         if (!Number.isFinite(num) || num < 0 || num > 1) {
@@ -168,7 +170,7 @@ async function main(argv) {
   if (options.formatoImagen && command !== "componer") throw Error(help);
   if (options.animacion && command !== "componer") throw Error(help);
   if ((options.fps !== undefined || options.ladoMaximo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
-  if ((options.audio || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
+  if ((options.audio || options.audioPreset !== undefined || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.titulo || options.salida || options.orden || options.avanceAutomatico !== undefined) && command !== "presentar") throw Error(help);
   if (options.imagenes.length && command !== "medir" && command !== "componer") throw Error(help);
@@ -228,7 +230,7 @@ async function main(argv) {
     if (options.velocidad !== undefined) {
       throw Error("Usa --velocidad solo con presentar --formato mp4|webm|gif (en recetas fija motion.speed).");
     }
-    const hasAudioArgs = options.audio || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined;
+    const hasAudioArgs = options.audio || options.audioPreset !== undefined || options.volumenAudio !== undefined || options.inicioAudio !== undefined || options.entradaAudio !== undefined || options.desvanecidoAudio !== undefined || options.bucleAudio !== undefined;
     if (hasAudioArgs && options.animacion !== "mp4" && options.animacion !== "webm") {
       throw Error("Usa --audio, --volumen-audio, --inicio-audio y --desvanecido-audio solo junto con --animacion mp4 o webm.");
     }
@@ -252,6 +254,7 @@ async function main(argv) {
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
           audioPath: options.audio,
+          audioPreset: options.audioPreset,
           audioVolume: options.volumenAudio,
           audioStart: options.inicioAudio,
           audioFadeIn: options.entradaAudio,
@@ -268,6 +271,7 @@ async function main(argv) {
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
           audioPath: options.audio,
+          audioPreset: options.audioPreset,
           audioVolume: options.volumenAudio,
           audioStart: options.inicioAudio,
           audioFadeIn: options.entradaAudio,
@@ -289,6 +293,7 @@ async function main(argv) {
       autoAdvanceSeconds: options.avanceAutomatico,
       speedMultiplier: options.velocidad,
       audioPath: options.audio,
+      audioPreset: options.audioPreset,
       audioVolume: options.volumenAudio,
       audioStart: options.inicioAudio,
       audioFadeIn: options.entradaAudio,

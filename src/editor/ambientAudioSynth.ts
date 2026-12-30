@@ -1,0 +1,206 @@
+import {
+  applyAudioEnvelope,
+  motionAudioChannels,
+  motionAudioSampleRate,
+  type MotionAudioInput,
+  type PreparedAudioPcm,
+} from "./audioTrack";
+
+/** Catálogo oficial de ambientes musicales generativos 100 % offline y sin derechos de autor. */
+export const ambientAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"] as const;
+export type AmbientAudioPreset = (typeof ambientAudioPresets)[number];
+
+/** Etiquetas y descripciones en español para el selector en el Editor, CLI y MCP. */
+export const ambientAudioPresetMeta: Record<AmbientAudioPreset, { label: string; hint: string }> = {
+  editorial: { label: "Editorial cálido", hint: "Acordes suaves con pulso moderado para casos y carruseles." },
+  tecnologia: { label: "Tecnología moderna", hint: "Arpegio cristalino y bajo sutil para producto y datos." },
+  calma: { label: "Calma ambiental", hint: "Pad lento y envolvente para citas, historias y lecturas." },
+  dinamico: { label: "Dinámico redes", hint: "Pulso ágil y brillante pensado para Reels y anuncios cortos." },
+};
+
+type PresetProfile = {
+  chords: readonly (readonly number[])[];
+  chordSeconds: number;
+  arpRateHz: number;
+  arpGain: number;
+  arpDecay: number;
+  kickRateHz: number;
+  kickGain: number;
+  padPulseHz: number;
+};
+
+/** Perfiles armónicos y rítmicos deterministas para los 4 ambientes integrados. */
+const presetProfiles: Record<AmbientAudioPreset, PresetProfile> = {
+  editorial: {
+    chords: [
+      [130.81, 196.0, 261.63, 329.63],
+      [110.0, 164.81, 220.0, 261.63],
+      [146.83, 220.0, 293.66, 349.23],
+      [98.0, 146.83, 196.0, 246.94],
+    ],
+    chordSeconds: 4,
+    arpRateHz: 2,
+    arpGain: 0.09,
+    arpDecay: 5.5,
+    kickRateHz: 1,
+    kickGain: 0.16,
+    padPulseHz: 0.5,
+  },
+  tecnologia: {
+    chords: [
+      [110.0, 164.81, 220.0, 293.66],
+      [87.31, 130.81, 174.61, 261.63],
+      [98.0, 146.83, 196.0, 293.66],
+      [123.47, 164.81, 246.94, 329.63],
+    ],
+    chordSeconds: 3.5,
+    arpRateHz: 3,
+    arpGain: 0.11,
+    arpDecay: 6.5,
+    kickRateHz: 1.25,
+    kickGain: 0.17,
+    padPulseHz: 0.65,
+  },
+  calma: {
+    chords: [
+      [130.81, 196.0, 246.94, 329.63],
+      [116.54, 174.61, 220.0, 293.66],
+      [110.0, 164.81, 220.0, 261.63],
+      [98.0, 146.83, 196.0, 293.66],
+    ],
+    chordSeconds: 5,
+    arpRateHz: 1,
+    arpGain: 0.05,
+    arpDecay: 3.5,
+    kickRateHz: 0,
+    kickGain: 0,
+    padPulseHz: 0.25,
+  },
+  dinamico: {
+    chords: [
+      [146.83, 220.0, 293.66, 369.99],
+      [110.0, 164.81, 220.0, 277.18],
+      [123.47, 185.0, 246.94, 293.66],
+      [98.0, 146.83, 196.0, 246.94],
+    ],
+    chordSeconds: 3,
+    arpRateHz: 4,
+    arpGain: 0.12,
+    arpDecay: 7,
+    kickRateHz: 2,
+    kickGain: 0.2,
+    padPulseHz: 1,
+  },
+};
+
+/** Comprueba si una cadena corresponde a un ambiente musical integrado válido. */
+export function isAmbientAudioPreset(value: unknown): value is AmbientAudioPreset {
+  return typeof value === "string" && (ambientAudioPresets as readonly string[]).includes(value);
+}
+
+/**
+ * Sintetiza una pista estéreo PCM a 48 kHz 100 % determinista para `preset` y `targetDurationMs`,
+ * aplicando volumen y envolventes suaves (`fadeInSeconds` / `fadeOutSeconds`).
+ * No requiere archivos externos ni `OfflineAudioContext`, por lo que corre idéntico en navegador y Node.
+ */
+export function synthesizeAmbientAudioPcm(
+  preset: AmbientAudioPreset,
+  targetDurationMs: number,
+  options: Pick<MotionAudioInput, "volume" | "fadeInSeconds" | "fadeOutSeconds"> = {},
+): PreparedAudioPcm {
+  const profile = presetProfiles[preset];
+  const targetSeconds = Math.max(0.1, Number.isFinite(targetDurationMs) ? targetDurationMs / 1000 : 1);
+  const totalFrames = Math.max(1, Math.round(targetSeconds * motionAudioSampleRate));
+  const rawLeft = new Float32Array(totalFrames);
+  const rawRight = new Float32Array(totalFrames);
+
+  const twoPi = Math.PI * 2;
+  for (let i = 0; i < totalFrames; i += 1) {
+    const t = i / motionAudioSampleRate;
+    const chord = profile.chords[Math.floor(t / profile.chordSeconds) % profile.chords.length]!;
+    const pulse = 0.65 + 0.35 * Math.sin(twoPi * profile.padPulseHz * t);
+    let padL = 0;
+    let padR = 0;
+    for (let k = 0; k < chord.length; k += 1) {
+      const freq = chord[k]!;
+      const amp = k === 0 ? 0.22 : 0.11;
+      const sample = Math.sin(twoPi * freq * t) * amp;
+      const panL = k % 2 === 0 ? 0.62 : 0.38;
+      padL += sample * panL;
+      padR += sample * (1 - panL);
+    }
+
+    let arp = 0;
+    if (profile.arpRateHz > 0 && profile.arpGain > 0) {
+      const stepPhase = (t * profile.arpRateHz) % 1;
+      const noteFreq = chord[Math.floor(t * profile.arpRateHz) % chord.length]! * 2;
+      arp = Math.sin(twoPi * noteFreq * t) * Math.exp(-stepPhase * profile.arpDecay) * profile.arpGain;
+    }
+
+    let kick = 0;
+    if (profile.kickRateHz > 0 && profile.kickGain > 0) {
+      const beat = (t * profile.kickRateHz) % 1;
+      const pitch = 56 + 44 * Math.exp(-beat * 18);
+      kick = Math.exp(-beat * 14) * Math.sin(twoPi * pitch * beat) * profile.kickGain;
+    }
+
+    const sampleL = Math.max(-0.95, Math.min(0.95, padL * pulse + arp * 0.62 + kick));
+    const sampleR = Math.max(-0.95, Math.min(0.95, padR * pulse + arp * 0.38 + kick));
+    rawLeft[i] = sampleL;
+    rawRight[i] = sampleR;
+  }
+
+  const envelopeOpts = {
+    volume: options.volume ?? 0.78,
+    fadeInSeconds: options.fadeInSeconds ?? 0.4,
+    fadeOutSeconds: options.fadeOutSeconds ?? 1.4,
+  };
+  return {
+    sampleRate: motionAudioSampleRate,
+    numberOfChannels: motionAudioChannels,
+    totalFrames,
+    channels: [
+      applyAudioEnvelope(rawLeft, motionAudioSampleRate, envelopeOpts),
+      applyAudioEnvelope(rawRight, motionAudioSampleRate, envelopeOpts),
+    ],
+  };
+}
+
+/**
+ * Empaqueta un `PreparedAudioPcm` estéreo/mono en bytes WAV PCM 16-bit estándar (`RIFF`/`WAVE`),
+ * útil para previsualización instantánea en `<audio>` del navegador sin depender de librerías externas.
+ */
+export function encodePcmToWavBytes(pcm: PreparedAudioPcm): Uint8Array {
+  const channels = Math.max(1, pcm.numberOfChannels);
+  const frames = Math.max(1, pcm.totalFrames);
+  const dataBytes = frames * channels * 2;
+  const out = new Uint8Array(44 + dataBytes);
+  const view = new DataView(out.buffer);
+  const writeTag = (offset: number, tag: string) => {
+    for (let i = 0; i < 4; i += 1) out[offset + i] = tag.charCodeAt(i);
+  };
+  writeTag(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  writeTag(8, "WAVE");
+  writeTag(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, pcm.sampleRate, true);
+  view.setUint32(28, pcm.sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  writeTag(36, "data");
+  view.setUint32(40, dataBytes, true);
+
+  let offset = 44;
+  for (let i = 0; i < frames; i += 1) {
+    for (let ch = 0; ch < channels; ch += 1) {
+      const chBuf = pcm.channels[ch] ?? pcm.channels[0]!;
+      const sample = Math.max(-1, Math.min(1, chBuf[i] ?? 0));
+      view.setInt16(offset, Math.round(sample * 32767), true);
+      offset += 2;
+    }
+  }
+  return out;
+}

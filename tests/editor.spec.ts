@@ -7551,6 +7551,165 @@ test("Fase 7.2: selecciona blurIn, wipeUp, nudge, marquee exclusivo de textMarqu
   await expect(page.getByLabel("Movimiento continuo")).toHaveValue("nudge");
 });
 
+test("Fase 8 Lote 1: mini línea de tiempo plegable, selección por fila, arrastre de step y Deshacer", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  const doc = {
+    ...blank("Timeline F8", 640, 640),
+    id: "f8-timeline-doc",
+    revision: 1,
+    layers: [
+      { ...blank("Timeline F8", 640, 640).layers[0], color: "#0b1120" },
+      layer("text", "Titular F8", {
+        x: 40, y: 120, width: 560, height: 100, ink: "#ffffff",
+        text: "Línea de tiempo", fontSize: 44, bold: true,
+        motion: { entrance: "fadeUp", step: 0 },
+      }),
+      layer("badge", "CTA F8", {
+        x: 160, y: 380, width: 320, height: 72, color: "#fbbf24", ink: "#0b1120",
+        text: "Botón F8", fontSize: 28, bold: true,
+        motion: { entrance: "zoomIn", exit: "zoomOut", step: 1 },
+      }),
+    ],
+  };
+  await page.evaluate(async (savedDoc) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(savedDoc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, doc);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Timeline F8" }).click();
+  await page.getByRole("dialog", { name: "Timeline F8" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Plegada por defecto.
+  await expect(page.getByRole("region", { name: "Línea de tiempo por capa" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Línea de tiempo" }).click();
+  const drawer = page.getByRole("region", { name: "Línea de tiempo por capa" });
+  await expect(drawer).toBeVisible();
+
+  // 2) Clic en la fila "CTA F8" la selecciona en el lienzo/inspector.
+  await drawer.getByRole("button", { name: /CTA F8/ }).click();
+  await expect(drawer.locator(".motion-timeline-row.is-selected")).toContainText("CTA F8");
+
+  // 3) Arrastrar su barra hacia la derecha incrementa `step` (P1 -> P>1) y Deshacer lo revierte en 1 paso.
+  const ctaBar = drawer.locator(".motion-timeline-row.is-selected .motion-bar-entrance");
+  const box = await ctaBar.boundingBox();
+  if (!box) throw Error("No se encontró la barra de CTA F8 en la línea de tiempo.");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+
+  await expect(drawer.locator(".motion-timeline-row.is-selected .motion-timeline-step-pill")).not.toHaveText("P1");
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(drawer.locator(".motion-timeline-row.is-selected .motion-timeline-step-pill")).toHaveText("P1");
+});
+
+test("Fase 8 Lote 3: atajos rápidos de exportación (Reels, WhatsApp, GIF) y música previa en SeriesPreviewPlayer", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  const s1 = {
+    ...blank("Serie F8 L3 · 1", 640, 640),
+    id: "f8-l3-s1",
+    revision: 1,
+    series: { id: "serie-f8-l3", name: "Serie F8 L3", order: 1, autoAdvanceSeconds: 2 },
+    layers: [
+      { ...blank("Serie F8 L3 · 1", 640, 640).layers[0], color: "#0b1120" },
+      layer("text", "T1", { x: 40, y: 240, width: 560, height: 100, ink: "#ffffff", text: "Lámina uno", fontSize: 40, bold: true, motion: { entrance: "fadeUp" } }),
+    ],
+  };
+  const s2 = {
+    ...blank("Serie F8 L3 · 2", 640, 640),
+    id: "f8-l3-s2",
+    revision: 1,
+    series: { id: "serie-f8-l3", name: "Serie F8 L3", order: 2, transition: "fadeBlack" as const, autoAdvanceSeconds: 2 },
+    layers: [
+      { ...blank("Serie F8 L3 · 2", 640, 640).layers[0], color: "#111c33" },
+      layer("text", "T2", { x: 40, y: 240, width: 560, height: 100, ink: "#fbbf24", text: "Lámina dos", fontSize: 40, bold: true, motion: { entrance: "zoomIn" } }),
+    ],
+  };
+  await page.evaluate(async (docs) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("qroma-studio", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      for (const d of docs) tx.objectStore("documents").put(d);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, [s1, s2]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Serie F8 L3 · 1" }).click();
+  await page.getByRole("dialog", { name: "Serie F8 L3 · 1" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 1) Vista previa continua con selector de música integrada.
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: "Vista previa" });
+  await previewDialog.getByRole("button", { name: "Reproducir serie (2)" }).click();
+  const musicSelect = previewDialog.getByLabel("Música en vista previa de serie");
+  await musicSelect.selectOption("editorial");
+  await expect(musicSelect).toHaveValue("editorial");
+
+  // 2) Diálogo Video / GIF: prueba los 3 atajos rápidos y comprueba su estado activo.
+  await previewDialog.getByRole("button", { name: "Video / GIF" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Exportar serie animada" });
+  await exportDialog.getByRole("button", { name: "WhatsApp ligero" }).click();
+  await expect(exportDialog.getByRole("button", { name: "WhatsApp ligero" })).toHaveAttribute("aria-pressed", "true");
+  await expect(exportDialog.getByRole("button", { name: "24 fps", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(exportDialog.getByRole("button", { name: "720 px", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await exportDialog.getByRole("button", { name: "GIF compacto" }).click();
+  await expect(exportDialog.getByRole("button", { name: "GIF compacto" })).toHaveAttribute("aria-pressed", "true");
+  await expect(exportDialog.getByRole("button", { name: "Descargar GIF" })).toBeVisible();
+
+  await exportDialog.getByRole("button", { name: "Reels / TikTok" }).click();
+  await expect(exportDialog.getByRole("button", { name: "Reels / TikTok" })).toHaveAttribute("aria-pressed", "true");
+  await expect(exportDialog.getByLabel("Música integrada sin copyright")).toBeVisible();
+});
+
+test("Fase 8 Lote 4: plantillas animadas en Biblioteca con insignia Animada y Copiar/Pegar animación", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  // 1) Verifica que «Lanzamiento Motion» aparece con la insignia Animada en la vista Galería y se abre directo.
+  const tile = page.locator("article.gallery-tile", { hasText: "Lanzamiento Motion" });
+  await expect(tile).toBeVisible();
+  await expect(tile).toContainText("Animada");
+  await page.getByRole("button", { name: "Vista previa de Lanzamiento Motion" }).click();
+  await page.getByRole("dialog", { name: "Lanzamiento Motion" }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  // 2) Copia la animación de «Producto principal» (wipeUp + zoomPan + zoomOut) y la pega en «Subtítulo oferta».
+  const layers = page.getByRole("complementary", { name: "Capas" });
+  await layers.getByRole("button", { name: "Producto principal", exact: true }).click();
+  await page.getByRole("button", { name: "Copiar", exact: true }).click();
+
+  await layers.getByRole("button", { name: "Subtítulo oferta", exact: true }).click();
+  await page.getByRole("button", { name: "Pegar", exact: true }).click();
+
+  // Verifica que heredó `wipeUp` y `zoomOut` adaptando fuera `camera` (sin errores en texto).
+  await expect(page.getByLabel("Entrada")).toHaveValue("wipeUp");
+  await expect(page.getByLabel("Salida de animación")).toHaveValue("zoomOut");
+});
+
 
 
 

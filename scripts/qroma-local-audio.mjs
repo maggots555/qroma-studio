@@ -1,12 +1,15 @@
 import { basename, extname, resolve } from "node:path";
-import { maxMotionAudioBytes } from "../src/editor/audioTrack.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
 
 /**
  * Lectura y validación segura de un archivo de audio local (MP3, WAV, M4A, OGG o WebM)
  * para adjuntarlo al exportar video MP4 o WebM desde CLI y MCP sin exponer rutas a Chromium.
+ * No importa módulos de `src/editor/` con dependencias relativas para arrancar directo en Node ESM.
  */
+
+/** Tamaño máximo permitido para una pista de audio de exportación (espejo de `audioTrack.ts`: 24 MB). */
+const maxMotionAudioBytes = 24 * 1024 * 1024;
 
 const allowedAudioExtensions = new Set([".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".webm"]);
 
@@ -50,8 +53,12 @@ function validateAudioRange(value, min, max, label) {
  * Valida las opciones de audio para CLI/MCP y lee desde disco los bytes acotados del archivo local
  * cuando se indicó `audioPath`. Rechaza combinaciones inválidas (como audio junto a GIF/PDF/PPTX).
  */
+/** Ambientes musicales integrados 100 % offline admitidos en CLI y MCP (espejo de `ambientAudioPresets`). */
+export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"];
+
 export async function resolveMotionAudioInput({
   audioPath,
+  audioPreset,
   audioVolume,
   audioStart,
   audioFadeIn,
@@ -60,17 +67,13 @@ export async function resolveMotionAudioInput({
   format,
 } = {}) {
   const hasAudioAdjustments = audioVolume !== undefined || audioStart !== undefined || audioFadeIn !== undefined || audioFadeOut !== undefined || audioLoop !== undefined;
-  if (!audioPath && !hasAudioAdjustments) return undefined;
+  if (!audioPath && !audioPreset && !hasAudioAdjustments) return undefined;
 
   if (format !== "mp4" && format !== "webm") {
-    throw Error("Usa audio, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.");
+    throw Error("Usa audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.");
   }
-  if (!audioPath || typeof audioPath !== "string" || !audioPath.trim()) {
-    throw Error("Indica la ruta del archivo en audio para usar ajustes de audio.");
-  }
-  const trimmed = audioPath.trim();
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
-    throw Error("Indica una ruta de archivo local para la pista de audio.");
+  if (audioPath && audioPreset) {
+    throw Error("Elige o un archivo local en audio o un ambiente integrado en audioPreset, no ambos a la vez.");
   }
 
   const volume = validateAudioRange(audioVolume, 0, 1, "volumenAudio");
@@ -79,6 +82,29 @@ export async function resolveMotionAudioInput({
   const fadeOutSeconds = validateAudioRange(audioFadeOut, 0, 10, "desvanecidoAudio");
   if (audioLoop !== undefined && typeof audioLoop !== "boolean") {
     throw Error("bucleAudio debe ser verdadero o falso (boolean).");
+  }
+
+  if (audioPreset !== undefined) {
+    if (typeof audioPreset !== "string" || !localAudioPresets.includes(audioPreset)) {
+      throw Error(`Ambiente musical inválido en audioPreset. Usa ${localAudioPresets.join(", ")}.`);
+    }
+    return {
+      file: undefined,
+      options: {
+        preset: audioPreset,
+        ...(volume !== undefined ? { volume } : {}),
+        ...(fadeInSeconds !== undefined ? { fadeInSeconds } : {}),
+        ...(fadeOutSeconds !== undefined ? { fadeOutSeconds } : {}),
+      },
+    };
+  }
+
+  if (!audioPath || typeof audioPath !== "string" || !audioPath.trim()) {
+    throw Error("Indica la ruta del archivo en audio o un ambiente en audioPreset para usar ajustes de audio.");
+  }
+  const trimmed = audioPath.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
+    throw Error("Indica una ruta de archivo local para la pista de audio.");
   }
 
   const resolvedPath = resolve(trimmed);

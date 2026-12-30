@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Pause, Play, Square } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Pause, Play, Square } from "lucide-react";
 import {
   clampMotionHoldSeconds,
   clampMotionSpeed,
@@ -11,6 +11,8 @@ import {
 } from "./documentMotion";
 import type { DocumentMotionSummary } from "./layerMotion";
 import type { MotionPlaybackState } from "./motionPlaybackPlan";
+import { MotionTimelineDrawer } from "./MotionTimelineDrawer";
+import { buildMotionTimelineTracks, type TimelineLayerLike } from "./motionTimelinePlan";
 import "./MotionPreviewBar.css";
 
 /** Formatea milisegundos como segundos legibles con un decimal (p. ej. `1.4 s`). */
@@ -34,6 +36,8 @@ export function MotionPreviewBar({
   status,
   timeMs,
   docMotion,
+  layers,
+  selectedIds,
   seriesCount = 0,
   disabled = false,
   onPlay,
@@ -42,11 +46,15 @@ export function MotionPreviewBar({
   onSeek,
   onMotion,
   onApplyToSeries,
+  onSelectLayer,
+  onLayerStepChange,
 }: {
   summary: DocumentMotionSummary;
   status: MotionPlaybackState["status"];
   timeMs: number;
   docMotion?: DocumentMotion;
+  layers?: readonly TimelineLayerLike[];
+  selectedIds?: readonly string[];
   seriesCount?: number;
   disabled?: boolean;
   onPlay: () => void;
@@ -55,14 +63,22 @@ export function MotionPreviewBar({
   onSeek: (timeMs: number) => void;
   onMotion?: (next: DocumentMotion | null) => void;
   onApplyToSeries?: () => void;
+  onSelectLayer?: (id: string) => void;
+  onLayerStepChange?: (id: string, step: number) => void;
 }) {
   const currentSpeed = resolveDocumentSpeed(docMotion);
   const currentHoldSeconds = Number((resolveDocumentHoldMs(docMotion) / 1000).toFixed(1));
-  // Borrador de texto declarado antes del retorno temprano para cumplir siempre las reglas de Hooks de React.
+  // Borrador de texto y estado plegable declarados antes del retorno temprano para cumplir las reglas de Hooks.
   const [holdDraft, setHoldDraft] = useState(String(currentHoldSeconds));
+  const [timelineOpen, setTimelineOpen] = useState(false);
   useEffect(() => {
     setHoldDraft(String(currentHoldSeconds));
   }, [currentHoldSeconds]);
+
+  const tracks = useMemo(
+    () => (layers ? buildMotionTimelineTracks({ layers, motion: docMotion }, summary) : []),
+    [layers, docMotion, summary],
+  );
 
   if (summary.totalDurationMs <= 0) return null;
 
@@ -100,7 +116,21 @@ export function MotionPreviewBar({
   }
 
   return (
-    <div className="motion-preview-bar" role="region" aria-label="Vista previa de animación">
+    <>
+      {timelineOpen && tracks.length > 0 && (
+        <MotionTimelineDrawer
+          tracks={tracks}
+          totalDurationMs={summary.totalDurationMs}
+          currentTimeMs={displayTime}
+          docMotion={docMotion}
+          selectedIds={selectedIds}
+          disabled={disabled}
+          onSeek={onSeek}
+          onSelectLayer={onSelectLayer}
+          onStepChange={onLayerStepChange}
+        />
+      )}
+      <div className="motion-preview-bar" role="region" aria-label="Vista previa de animación">
       <button
         type="button"
         className={isPlaying ? "motion-play-btn is-active" : "motion-play-btn"}
@@ -141,6 +171,20 @@ export function MotionPreviewBar({
       <span className="motion-time-readout">
         {formatSeconds(displayTime)} / {formatSeconds(summary.totalDurationMs)}
       </span>
+
+      {tracks.length > 0 && (
+        <button
+          type="button"
+          className={timelineOpen ? "motion-series-btn is-active" : "motion-series-btn"}
+          disabled={disabled}
+          aria-expanded={timelineOpen}
+          onClick={() => setTimelineOpen((open) => !open)}
+          title={timelineOpen ? "Ocultar línea de tiempo por capa" : "Mostrar línea de tiempo por capa"}
+        >
+          {timelineOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+          <span>Línea de tiempo</span>
+        </button>
+      )}
 
       {onMotion && (
         <div className="motion-global-controls" role="group" aria-label="Ritmo global de la lámina">
@@ -204,6 +248,7 @@ export function MotionPreviewBar({
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

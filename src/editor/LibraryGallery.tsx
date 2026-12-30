@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Layers, Maximize2, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Film, Layers, Maximize2, Sparkles } from "lucide-react";
 import { Dialog, PreviewArtwork } from "./Dialogs";
 import { groupDocumentsBySeries, type DocumentSeriesGroup } from "./documentSeries";
+import { documentHasMotion } from "./layerMotion";
 import { LibraryGallerySeriesPanel, LibraryGallerySeriesTile } from "./LibraryGallerySeries";
 import type { TemplateSizeGroup } from "./librarySizes";
 import type { TemplateDocument } from "./model";
@@ -187,6 +188,7 @@ export function LibraryGallery({
                 </span>
               )}
               {doc.origin === "ai" && <span className="library-ai-origin"><Sparkles aria-hidden="true" /> Creada con IA</span>}
+              {documentHasMotion(doc) && <span className="gallery-series-origin" title="Plantilla con animaciones"><Film aria-hidden="true" /> Animada</span>}
             </div>
             <button type="button" className="gallery-tile-open" aria-label={"Vista previa de " + doc.name}
               disabled={busy} onClick={() => onPreview(doc)}><span className="gallery-expand"><Maximize2 aria-hidden="true" /></span></button>

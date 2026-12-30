@@ -1,9 +1,12 @@
+import { synthesizeAmbientAudioPcm, type AmbientAudioPreset } from "./ambientAudioSynth";
+
 /**
- * Decodificación, recorte, bucle y envolventes suaves (`fadeIn` / `fadeOut`) para pistas de audio
- * opcionales al exportar video MP4 o WebM 100 % en el navegador mediante `OfflineAudioContext`.
+ * Decodificación, recorte, bucle con crossfade, síntesis offline y envolventes suaves (`fadeIn` / `fadeOut`)
+ * para pistas de audio opcionales al exportar video MP4 o WebM 100 % en el navegador.
  *
  * Acepta cualquier formato que el navegador decodifique nativamente (MP3, WAV, M4A/AAC, OGG, WebM)
- * y devuelve PCM estéreo a 48 kHz listo para alimentar `AudioEncoder` (AAC-LC u Opus).
+ * o un ambiente integrado sin derechos de autor (`preset`), y devuelve PCM estéreo a 48 kHz listo
+ * para alimentar `AudioEncoder` (AAC-LC u Opus).
  */
 
 /** Tamaño máximo permitido para una pista de audio de exportación (24 MB). */
@@ -17,8 +20,10 @@ export const motionAudioChannels = 2;
 
 /** Parámetros opcionales de la pista de audio que acompañará la exportación de video. */
 export type MotionAudioInput = {
-  /** Archivo o bytes de audio (MP3, WAV, M4A/AAC, OGG o WebM). */
-  data: Blob | ArrayBuffer | Uint8Array;
+  /** Archivo o bytes de audio (MP3, WAV, M4A/AAC, OGG o WebM). Opcional si se elige `preset`. */
+  data?: Blob | ArrayBuffer | Uint8Array;
+  /** Ambiente musical generativo 100 % offline (`editorial`, `tecnologia`, `calma` o `dinamico`). */
+  preset?: AmbientAudioPreset;
   /** Nombre legible opcional para mostrar en la interfaz. */
   name?: string;
   /** Volumen lineal `0..1` (defecto `0.85`). */
@@ -150,7 +155,7 @@ export function renderLoopedChannelWithCrossfade(
   return out;
 }
 /** Convierte la entrada de audio (`Blob`, `ArrayBuffer` o `Uint8Array`) en un `ArrayBuffer` validado. */
-async function readAudioArrayBuffer(data: MotionAudioInput["data"]): Promise<ArrayBuffer> {
+async function readAudioArrayBuffer(data: NonNullable<MotionAudioInput["data"]>): Promise<ArrayBuffer> {
   if (data instanceof Blob) {
     if (data.size <= 0) throw Error("El archivo de audio está vacío.");
     if (data.size > maxMotionAudioBytes) throw Error("El archivo de audio supera los 24 MB permitidos.");
@@ -176,6 +181,16 @@ export async function prepareAudioTrackPcm(
   audio: MotionAudioInput,
   targetDurationMs: number,
 ): Promise<PreparedAudioPcm> {
+  if (audio.preset) {
+    return synthesizeAmbientAudioPcm(audio.preset, targetDurationMs, {
+      volume: audio.volume,
+      fadeInSeconds: audio.fadeInSeconds,
+      fadeOutSeconds: audio.fadeOutSeconds,
+    });
+  }
+  if (!audio.data) {
+    throw Error("Indica un archivo de audio o un ambiente musical integrado.");
+  }
   if (typeof OfflineAudioContext !== "function") {
     throw Error("Este navegador no soporta OfflineAudioContext para mezclar pistas de audio.");
   }

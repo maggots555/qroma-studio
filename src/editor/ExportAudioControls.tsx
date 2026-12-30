@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Music, Trash2 } from "lucide-react";
+import { Music, Square, Trash2, Volume2 } from "lucide-react";
+import {
+  ambientAudioPresetMeta,
+  ambientAudioPresets,
+  encodePcmToWavBytes,
+  synthesizeAmbientAudioPcm,
+  type AmbientAudioPreset,
+} from "./ambientAudioSynth";
 import { probeAudioEncodingInfo, type MotionAudioSupport } from "./audioEncoder";
 import { maxMotionAudioBytes, type MotionAudioInput } from "./audioTrack";
 import "./ExportAudioControls.css";
@@ -20,8 +27,26 @@ export function ExportAudioControls({
   onChange: (next: MotionAudioInput | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [support, setSupport] = useState<MotionAudioSupport | null | "checking">("checking");
   const [localError, setLocalError] = useState("");
+
+  /** Detiene cualquier escucha rápida activa y libera su ObjectURL. */
+  function stopPreview() {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewing(false);
+  }
+
+  useEffect(() => () => stopPreview(), []);
 
   useEffect(() => {
     let active = true;
@@ -57,13 +82,54 @@ export function ExportAudioControls({
     });
   }
 
-  /** Actualiza un ajuste numérico o booleano conservando el archivo de audio actual. */
+  /** Selecciona un ambiente musical integrado 100 % offline (o lo quita si es vacío). */
+  function handlePickPreset(nextPreset: "" | AmbientAudioPreset) {
+    stopPreview();
+    setLocalError("");
+    if (!nextPreset) {
+      if (value?.preset) onChange(null);
+      return;
+    }
+    onChange({
+      preset: nextPreset,
+      name: ambientAudioPresetMeta[nextPreset].label,
+      volume: value?.volume ?? 0.78,
+      fadeInSeconds: value?.fadeInSeconds ?? 0.4,
+      fadeOutSeconds: value?.fadeOutSeconds ?? 1.4,
+    });
+  }
+
+  /** Reproduce una muestra rápida de 4 segundos del ambiente integrado elegido. */
+  function togglePresetPreview() {
+    if (previewing) {
+      stopPreview();
+      return;
+    }
+    if (!value?.preset) return;
+    stopPreview();
+    const pcm = synthesizeAmbientAudioPcm(value.preset, 4000, {
+      volume: value.volume ?? 0.78,
+      fadeInSeconds: 0.25,
+      fadeOutSeconds: 0.6,
+    });
+    const wav = encodePcmToWavBytes(pcm);
+    const url = URL.createObjectURL(new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" }));
+    previewUrlRef.current = url;
+    const el = new Audio(url);
+    previewAudioRef.current = el;
+    el.onended = () => stopPreview();
+    setPreviewing(true);
+    void el.play().catch(() => stopPreview());
+  }
+
+  /** Actualiza un ajuste numérico o booleano conservando el archivo o ambiente actual. */
   function patchAudio(patch: Partial<MotionAudioInput>) {
     if (!value) return;
     onChange({ ...value, ...patch });
   }
 
   const audioUnsupported = support === null;
+  const isPreset = Boolean(value?.preset);
   const volumePct = Math.round((value?.volume ?? 0.85) * 100);
   const codecLabel = support && support !== "checking"
     ? support.codec === "aac"
@@ -92,21 +158,46 @@ export function ExportAudioControls({
           }}
         />
         {!value ? (
-          <button
-            type="button"
-            className="export-audio-pick-btn"
-            disabled={disabled || audioUnsupported}
-            onClick={() => inputRef.current?.click()}
-          >
-            <Music size={14} aria-hidden="true" />
-            <span>Agregar audio (MP3, WAV, M4A, OGG)</span>
-          </button>
+          <div className="export-audio-numbers">
+            <select
+              aria-label="Música integrada sin copyright"
+              disabled={disabled || audioUnsupported}
+              value=""
+              onChange={(event) => handlePickPreset(event.target.value as "" | AmbientAudioPreset)}
+            >
+              <option value="">Música integrada…</option>
+              {ambientAudioPresets.map((preset) => (
+                <option key={preset} value={preset}>{ambientAudioPresetMeta[preset].label}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="export-audio-pick-btn"
+              disabled={disabled || audioUnsupported}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Music size={14} aria-hidden="true" />
+              <span>Subir MP3 / WAV</span>
+            </button>
+          </div>
         ) : (
           <div className="export-audio-pill">
             <Music size={13} aria-hidden="true" />
             <span className="export-audio-name" title={value.name ?? "Audio seleccionado"}>
               {value.name ?? "Audio seleccionado"}
             </span>
+            {isPreset && (
+              <button
+                type="button"
+                className="export-audio-remove-btn"
+                disabled={disabled}
+                aria-label={previewing ? "Detener muestra de música" : "Escuchar muestra de música"}
+                title={previewing ? "Detener muestra" : "Escuchar muestra (4 s)"}
+                onClick={togglePresetPreview}
+              >
+                {previewing ? <Square size={12} aria-hidden="true" /> : <Volume2 size={13} aria-hidden="true" />}
+              </button>
+            )}
             <button
               type="button"
               className="export-audio-remove-btn"
@@ -114,6 +205,7 @@ export function ExportAudioControls({
               aria-label="Quitar pista de audio"
               title="Quitar pista de audio"
               onClick={() => {
+                stopPreview();
                 setLocalError("");
                 onChange(null);
               }}
@@ -140,19 +232,21 @@ export function ExportAudioControls({
             />
           </label>
           <div className="export-audio-numbers">
-            <label>
-              <span>Inicio (s)</span>
-              <input
-                type="number"
-                aria-label="Segundo de inicio del audio"
-                min={0}
-                max={600}
-                step={0.5}
-                disabled={disabled}
-                value={value.trimStartSeconds ?? 0}
-                onChange={(event) => patchAudio({ trimStartSeconds: Math.max(0, Number(event.target.value) || 0) })}
-              />
-            </label>
+            {!isPreset && (
+              <label>
+                <span>Inicio (s)</span>
+                <input
+                  type="number"
+                  aria-label="Segundo de inicio del audio"
+                  min={0}
+                  max={600}
+                  step={0.5}
+                  disabled={disabled}
+                  value={value.trimStartSeconds ?? 0}
+                  onChange={(event) => patchAudio({ trimStartSeconds: Math.max(0, Number(event.target.value) || 0) })}
+                />
+              </label>
+            )}
             <label>
               <span>Entrada (s)</span>
               <input
@@ -180,15 +274,17 @@ export function ExportAudioControls({
               />
             </label>
           </div>
-          <label className="check export-audio-loop">
-            <input
-              type="checkbox"
-              disabled={disabled}
-              checked={value.loop !== false}
-              onChange={(event) => patchAudio({ loop: event.target.checked })}
-            />
-            Repetir audio si es más corto que el video
-          </label>
+          {!isPreset && (
+            <label className="check export-audio-loop">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                checked={value.loop !== false}
+                onChange={(event) => patchAudio({ loop: event.target.checked })}
+              />
+              Repetir audio si es más corto que el video
+            </label>
+          )}
           {codecLabel && (
             <p className="export-audio-codec-hint">
               Códec de audio en este navegador:{" "}
