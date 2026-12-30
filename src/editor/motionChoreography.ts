@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { hasCountableNumber } from "./motionCountUp";
+import {
+  assignReadingSteps,
+  isChromeText,
+  isDecorativeCutout,
+  isFrameProgressBar,
+  looksLikeKpiNumber,
+  sortByReadingOrder,
+} from "./motionChoreographyRoles";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -20,7 +27,8 @@ import {
   type MotionIdle,
   type MotionTextReveal,
 } from "./motionRules";
-import { motionSpeedLimits } from "./documentMotion";
+import { cleanDocumentMotion, motionSpeedLimits, type DocumentMotion } from "./documentMotion";
+import { estimateSlideReadingPace } from "./motionReadingPace";
 import type { LayerData } from "./model";
 
 /**
@@ -54,94 +62,33 @@ export type ChoreographyOptions = {
   preset: ChoreographyPreset;
   /** Si es true, asigna salidas coordinadas (`exit`) al cierre de la lámina. */
   withExit?: boolean;
-  /** Ancho del lienzo en píxeles (para decidir entradas laterales en `dinamico`). */
+  /** Ancho del lienzo en píxeles (para decidir entradas laterales y barras de marco). */
   canvasWidth?: number;
+  /** Alto del lienzo en píxeles (para detectar encabezados y pies de lámina discretos). */
+  canvasHeight?: number;
   /** Velocidad opcional (`0.5..2`) aplicada a cada capa coreografiada. */
   speed?: number;
   /** Subconjunto opcional de IDs de capa a coreografiar; si se omite aplica a todas las elegibles. */
   onlyIds?: ReadonlySet<string>;
 };
 
-/** Determina si una capa `text` o `badge` contiene una cifra KPI corta apta para `countUp`. */
-function looksLikeKpiNumber(layer: LayerData): boolean {
-  if (!acceptsCountUp(layer)) return false;
-  const trimmed = layer.text.trim();
-  if (!trimmed || trimmed.length > 44) return false;
-  if (!hasCountableNumber(trimmed)) return false;
-  // Evita activar countUp en contadores de página del encabezado ("01 / 7") o notas largas.
-  if (/^\d{1,2}\s*\/\s*\d{1,2}$/.test(trimmed)) return false;
-  return layer.fontSize >= 26 || layer.kind === "badge";
-}
-
-/** Detecta si la caja de `inner` cae mayoritariamente dentro de la tarjeta contenedor `outer`. */
-function isInsideCard(inner: LayerData, outer: LayerData): boolean {
-  if (inner.id === outer.id) return false;
-  if (outer.kind !== "graphic" || outer.style !== "plain") return false;
-  const cx = inner.x + inner.width / 2;
-  const cy = inner.y + inner.height / 2;
-  return cx >= outer.x - 8 && cx <= outer.x + outer.width + 8 && cy >= outer.y - 8 && cy <= outer.y + outer.height + 8;
-}
-
-/**
- * Ordena las capas por flujo natural de lectura (bandas verticales de 72 px y luego izquierda → derecha)
- * para asignar pasos `step` coherentes con lo que el ojo recorre primero.
- */
-function sortByReadingOrder(layers: readonly LayerData[]): LayerData[] {
-  return [...layers].sort((a, b) => {
-    const bandA = Math.floor(a.y / 72);
-    const bandB = Math.floor(b.y / 72);
-    if (bandA !== bandB) return bandA - bandB;
-    if (Math.abs(a.x - b.x) > 12) return a.x - b.x;
-    return a.y - b.y;
-  });
-}
-
-/**
- * Asigna un paso `step` (`0..20`) a cada capa agrupando las capas que viven dentro de la misma
- * tarjeta contenedor o en la misma banda visual estrecha para evitar secuencias excesivamente largas.
- */
-function assignReadingSteps(ordered: readonly LayerData[]): Map<string, number> {
-  const steps = new Map<string, number>();
-  const cards = ordered.filter((l) => l.kind === "graphic" && l.style === "plain" && l.width >= 160 && l.height >= 80);
-  let nextStep = 0;
-  let lastBandY = -Infinity;
-
-  for (const item of ordered) {
-    // Si esta capa vive dentro de una tarjeta ya asignada, hereda su paso (o +1 si es gráfica con dataReveal).
-    const hostCard = cards.find((card) => isInsideCard(item, card));
-    if (hostCard && steps.has(hostCard.id)) {
-      const hostStep = steps.get(hostCard.id)!;
-      const offset = acceptsDataReveal(item) ? 1 : 0;
-      steps.set(item.id, Math.min(motionStepLimits.max, hostStep + offset));
-      continue;
-    }
-
-    // Si comparte banda vertical muy cercana con la capa anterior y no es una nueva tarjeta, comparte paso.
-    const sameBand = Math.abs(item.y - lastBandY) <= 44;
-    const assigned = steps.size === 0 ? 0 : sameBand ? Math.max(0, nextStep - 1) : nextStep;
-    const clamped = Math.min(motionStepLimits.max, assigned);
-    steps.set(item.id, clamped);
-    if (!sameBand || steps.size === 1) {
-      nextStep = Math.min(motionStepLimits.max, clamped + 1);
-      lastBandY = item.y;
-    }
-  }
-  return steps;
-}
-
-/** Decide la animación `LayerMotion` adecuada para una capa según el preset elegido. */
+/** Decide la animación `LayerMotion` adecuada para una capa según el preset elegido y su rol visual. */
 function motionForLayer(
   layer: LayerData,
   step: number,
   options: ChoreographyOptions,
 ): LayerMotion {
   const canvasW = options.canvasWidth ?? 1080;
+  const canvasH = options.canvasHeight ?? 1080;
   const centerX = layer.x + layer.width / 2;
   const wideSpan = layer.width >= canvasW * 0.62;
   const isLeftHalf = centerX < canvasW * 0.48;
-  const isCutout = (layer.kind === "photo" && layer.fit === "contain") || layer.kind === "logo";
+  const isDecorative = isDecorativeCutout(layer);
+  const isCutout = isDecorative || layer.kind === "logo";
   const isCoverPhoto = layer.kind === "photo" && layer.fit === "cover" && acceptsCamera(layer);
   const isData = acceptsDataReveal(layer);
+  const isFrameBar = isFrameProgressBar(layer, canvasW);
+  const isChrome = isChromeText(layer, canvasH);
   const isStroke = acceptsDrawStroke(layer);
   const isKpi = looksLikeKpiNumber(layer);
   const isMainHeadline = layer.kind === "text" && layer.fontSize >= 44 && !isKpi && acceptsTextReveal(layer);
@@ -158,13 +105,23 @@ function motionForLayer(
   let textReveal: MotionTextReveal | undefined;
   let camera: MotionCamera | undefined;
 
-  if (options.preset === "editorial") {
+  if (isFrameBar) {
+    // La barra de progreso de marco avanza suavemente desde el paso 0 sin salto vertical.
+    entrance = "fade";
+  } else if (isChrome) {
+    // Encabezados pequeños, fuentes al pie y contadores `01 / 12` entran limpios sin robar foco.
+    entrance = "fade";
+  } else if (options.preset === "editorial") {
     if (isStroke) entrance = "drawStroke";
+    else if (isStampOrRing) entrance = "zoomIn";
+    else if (isDecorative) entrance = "tiltIn";
     else if (isData) entrance = "fadeUp";
     else if (layer.kind === "badge") entrance = "popScale";
     else if (isCutout) entrance = "popScale";
     else entrance = "fadeUp";
     if (isMarquee) idle = "marquee";
+    else if (isStampOrRing) idle = "spinSlow";
+    else if (isDecorative) idle = "float";
     if (isMainHeadline) textReveal = isMultilineHeadline ? "maskUp" : "lines";
     if (isCoverPhoto) camera = isTallPhoto ? "panUp" : "zoomPan";
   } else if (options.preset === "dinamico") {
@@ -178,21 +135,26 @@ function motionForLayer(
     else if (isStampOrRing) idle = "spinSlow";
     else if (isStickerDecor) idle = "sway";
     else if (layer.kind === "badge") idle = "nudge";
-    else if (isCutout) idle = "float";
+    else if (isDecorative) idle = "float";
     if (isMainHeadline) textReveal = "words";
     if (isCoverPhoto) camera = "zoomIn";
   } else {
     // Preset `datos`: foco protagonista en gráficas, tablas y cifras KPI.
     if (isStroke) entrance = "drawStroke";
+    else if (isStampOrRing) entrance = "zoomIn";
     else if (isData) entrance = "fadeUp";
     else if (isHorizontalBar) entrance = "wipeRight";
     else if (isKpi) entrance = "popScale";
+    else if (isDecorative) entrance = "fadeUp";
     else entrance = step === 0 ? "fadeDown" : "fade";
     if (isMarquee) idle = "marquee";
+    else if (isStampOrRing) idle = "spinSlow";
+    else if (isDecorative) idle = "float";
+    if (isMainHeadline) textReveal = "maskUp";
     if (isCoverPhoto) camera = "zoomIn";
   }
 
-  if (options.withExit) {
+  if (options.withExit && !isFrameBar) {
     if (layer.kind === "badge" || isCutout) exit = "popScale";
     else if (!wideSpan && options.preset === "dinamico") exit = isLeftHalf ? "fadeLeft" : "fadeRight";
     else if (step === 0) exit = "fadeUp";
@@ -233,7 +195,7 @@ export function buildChoreographyPatches(
   }
 
   const ordered = sortByReadingOrder(eligible);
-  const steps = assignReadingSteps(ordered);
+  const steps = assignReadingSteps(ordered, options.canvasWidth, options.canvasHeight);
   return ordered.map((layer) => ({
     id: layer.id,
     patch: { motion: motionForLayer(layer, steps.get(layer.id) ?? 0, options) },
@@ -383,15 +345,16 @@ export function buildSelectionMotionPatches(
   return updates;
 }
 
-/** Esquema Zod de la operación de receta `{ op: "choreograph", preset, withExit?, layers?, speed? }`. */
+/** Esquema Zod de la operación de receta `{ op: "choreograph", preset, withExit?, autoHold?, layers?, speed? }`. */
 export function choreographChangeSchema<T extends z.ZodType>(layerRef: T) {
   return z.strictObject({
     op: z.literal("choreograph"),
     preset: z.enum(choreographyPresets).describe("Preset editorial de coreografía automática: editorial, dinamico, datos o limpiar."),
     withExit: z.boolean().optional().describe("true para añadir salidas coordinadas (exit) al cierre de la lámina."),
+    autoHold: z.boolean().optional().describe("true para ajustar automáticamente motion.holdSeconds según el texto visible y gráficas de la lámina."),
     layers: z.array(layerRef).min(1).max(200).optional().describe("Subconjunto opcional de capas; si se omite aplica a todas las capas visibles encima del fondo."),
     speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max).optional().describe("Velocidad opcional (0.5..2) aplicada a las capas coreografiadas."),
-  }).describe("Asigna automáticamente entrada, orden step, dataReveal, countUp y salida opcional a toda la lámina o a un grupo de capas.");
+  }).describe("Asigna automáticamente entrada, orden step, dataReveal, countUp, salida opcional y pausa de lectura sugerida.");
 }
 
 /** Normaliza alias, extracción desde `set` y coerción de tipos en `op: "choreograph"` antes de validar con Zod. */
@@ -400,7 +363,7 @@ export function normalizeChoreographChange(
   set?: Record<string, unknown>,
 ): void {
   if (set) {
-    for (const key of ["preset", "withExit", "conSalida", "salidas", "layers", "speed"] as const) {
+    for (const key of ["preset", "withExit", "conSalida", "salidas", "autoHold", "pausaAuto", "ajustarPausa", "layers", "speed"] as const) {
       if (change[key] === undefined && set[key] !== undefined) {
         change[key] = set[key];
         delete set[key];
@@ -423,8 +386,18 @@ export function normalizeChoreographChange(
     change.withExit = change.salidas;
     delete change.salidas;
   }
+  if (change.pausaAuto !== undefined && change.autoHold === undefined) {
+    change.autoHold = change.pausaAuto;
+    delete change.pausaAuto;
+  }
+  if (change.ajustarPausa !== undefined && change.autoHold === undefined) {
+    change.autoHold = change.ajustarPausa;
+    delete change.ajustarPausa;
+  }
   if (change.withExit === "true") change.withExit = true;
   if (change.withExit === "false") change.withExit = false;
+  if (change.autoHold === "true") change.autoHold = true;
+  if (change.autoHold === "false") change.autoHold = false;
   if (typeof change.speed === "string") {
     const parsed = Number(change.speed.trim().replace(/x$/i, ""));
     if (Number.isFinite(parsed)) change.speed = parsed;
@@ -433,8 +406,8 @@ export function normalizeChoreographChange(
 
 /** Aplica la operación `choreograph` mutando en sitio las capas elegibles del documento en composición. */
 export function applyChoreographChange<T extends LayerData, R = unknown>(
-  doc: { width: number; layers: T[] },
-  change: { preset: ChoreographyPreset; withExit?: boolean; layers?: readonly R[]; speed?: number },
+  doc: { width: number; height?: number; layers: T[]; motion?: DocumentMotion },
+  change: { preset: ChoreographyPreset; withExit?: boolean; autoHold?: boolean; layers?: readonly R[]; speed?: number },
   resolveLayer: (ref: R) => T,
 ): void {
   let onlyIds: Set<string> | undefined;
@@ -453,6 +426,7 @@ export function applyChoreographChange<T extends LayerData, R = unknown>(
     preset: change.preset,
     withExit: change.withExit,
     canvasWidth: doc.width,
+    canvasHeight: doc.height,
     speed: change.speed,
     onlyIds,
   });
@@ -460,6 +434,13 @@ export function applyChoreographChange<T extends LayerData, R = unknown>(
   for (const { id, patch } of updates) {
     const target = byId.get(id);
     if (target) Object.assign(target, patch);
+  }
+  // Si se pidió ajuste automático de lectura, calcula y fija `doc.motion.holdSeconds` sobre las capas actuales.
+  if (change.autoHold === true && change.preset !== "limpiar") {
+    const holdSeconds = estimateSlideReadingPace(doc).recommendedHoldSeconds;
+    const cleaned = cleanDocumentMotion({ ...doc.motion, holdSeconds });
+    if (cleaned) doc.motion = cleaned;
+    else delete doc.motion;
   }
 }
 

@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, Clock, RotateCcw, Sparkles } from "lucide-react";
 import { hasCompatibleAmbientBackgroundLayer } from "./ambientBackgroundMotion";
 import {
+  clampMotionHoldSeconds,
   motionAmbientBackgrounds,
   motionFeelMeta,
   motionFeels,
+  motionHoldLimits,
   resolveDocumentAmbientBackground,
   resolveDocumentFeel,
+  resolveDocumentHoldMs,
   type DocumentMotion,
   type MotionAmbientBackground,
   type MotionFeel,
@@ -18,6 +21,7 @@ import {
   planDocumentChoreography,
   type ChoreographyPreset,
 } from "./motionChoreography";
+import { estimateSlideReadingPace } from "./motionReadingPace";
 import "./MotionChoreographyFields.css";
 
 const applyPresets: readonly Exclude<ChoreographyPreset, "limpiar">[] = ["editorial", "dinamico", "datos"];
@@ -49,6 +53,11 @@ export function MotionChoreographyFields({
   const canAmbientBg = Boolean(onDocMotion) && hasCompatibleAmbientBackgroundLayer(doc.layers);
   const ambientBg = resolveDocumentAmbientBackground(doc.motion);
   const feel = resolveDocumentFeel(doc.motion);
+  const currentHoldSeconds = Math.round((resolveDocumentHoldMs(doc.motion) / 1000) * 10) / 10;
+  const readingPace = estimateSlideReadingPace(doc);
+  const showHoldSuggestion =
+    Boolean(onDocMotion) &&
+    Math.abs(currentHoldSeconds - readingPace.recommendedHoldSeconds) >= 0.2;
 
   /** Aplica el preset elegido sobre todas las capas visibles y desbloqueadas encima del fondo. */
   function applyPreset(preset: ChoreographyPreset) {
@@ -57,6 +66,7 @@ export function MotionChoreographyFields({
       preset,
       withExit,
       canvasWidth: doc.width,
+      canvasHeight: doc.height,
     });
     if (updates.length) patchLayers(updates);
   }
@@ -121,6 +131,37 @@ export function MotionChoreographyFields({
               ))}
             </select>
           </label>
+        )}
+        {onDocMotion && (
+          <div className="choreography-hold-block">
+            <label>
+              Pausa de lectura (s)
+              <input
+                type="number"
+                aria-label="Pausa de lectura en segundos"
+                min={motionHoldLimits.min}
+                max={motionHoldLimits.max}
+                step={motionHoldLimits.step}
+                value={currentHoldSeconds}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value);
+                  if (!Number.isFinite(parsed)) return;
+                  onDocMotion({ ...doc.motion, holdSeconds: clampMotionHoldSeconds(parsed) });
+                }}
+              />
+            </label>
+            {showHoldSuggestion && (
+              <button
+                type="button"
+                className="choreography-pace-btn"
+                title={`Estimado para ~${readingPace.visibleWords} palabras visibles${readingPace.dataLayers > 0 ? ` y ${readingPace.dataLayers} gráficas/tablas` : ""}.`}
+                onClick={() => onDocMotion({ ...doc.motion, holdSeconds: readingPace.recommendedHoldSeconds })}
+              >
+                <Clock size={13} aria-hidden="true" />
+                <span>Ajustar a lectura ({readingPace.recommendedHoldSeconds.toFixed(1)} s)</span>
+              </button>
+            )}
+          </div>
         )}
         {canAmbientBg && onDocMotion && (
           <label>

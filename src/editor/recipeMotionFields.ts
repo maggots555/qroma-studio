@@ -427,16 +427,12 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   const motion: Record<string, unknown> = rawMotion ? { ...rawMotion } : {};
   let touched = rawMotion !== null;
 
-  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel"]> = [
-    ["motionSpeed", "speed"],
-    ["velocidad", "speed"],
-    ["ritmo", "speed"],
-    ["holdSeconds", "holdSeconds"],
-    ["pausaFinal", "holdSeconds"],
-    ["ambientBackground", "ambientBackground"],
-    ["fondoVivo", "ambientBackground"],
-    ["motionFeel", "feel"],
-    ["caracter", "feel"],
+  const rootAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold"]> = [
+    ["motionSpeed", "speed"], ["velocidad", "speed"], ["ritmo", "speed"],
+    ["holdSeconds", "holdSeconds"], ["pausaFinal", "holdSeconds"],
+    ["autoHold", "autoHold"], ["pausaAuto", "autoHold"],
+    ["ambientBackground", "ambientBackground"], ["fondoVivo", "ambientBackground"],
+    ["motionFeel", "feel"], ["caracter", "feel"],
   ];
   for (const [alias, canonical] of rootAliases) {
     if (recipe[alias] !== undefined) {
@@ -447,21 +443,12 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
   }
   if (!touched) return;
 
-  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel"]> = [
-    ["velocidad", "speed"],
-    ["ritmo", "speed"],
-    ["rate", "speed"],
-    ["hold", "holdSeconds"],
-    ["pausa", "holdSeconds"],
-    ["pausaFinal", "holdSeconds"],
-    ["fondoVivo", "ambientBackground"],
-    ["ambient-background", "ambientBackground"],
-    ["ambient_background", "ambientBackground"],
-    ["backgroundMotion", "ambientBackground"],
-    ["caracter", "feel"],
-    ["estiloMovimiento", "feel"],
-    ["easing", "feel"],
-    ["curva", "feel"],
+  const nestedAliases: Array<[string, "speed" | "holdSeconds" | "ambientBackground" | "feel" | "autoHold"]> = [
+    ["velocidad", "speed"], ["ritmo", "speed"], ["rate", "speed"],
+    ["hold", "holdSeconds"], ["pausa", "holdSeconds"], ["pausaFinal", "holdSeconds"],
+    ["pausaAuto", "autoHold"], ["ajustarPausa", "autoHold"],
+    ["fondoVivo", "ambientBackground"], ["ambient-background", "ambientBackground"], ["ambient_background", "ambientBackground"], ["backgroundMotion", "ambientBackground"],
+    ["caracter", "feel"], ["estiloMovimiento", "feel"], ["easing", "feel"], ["curva", "feel"],
   ];
   for (const [alias, canonical] of nestedAliases) {
     if (motion[alias] !== undefined) {
@@ -469,8 +456,14 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
       delete motion[alias];
     }
   }
+  // Acepta `holdSeconds: "auto" | "lectura" | "sugerido"` traduciéndolo al booleano `autoHold: true`.
+  if (typeof motion.holdSeconds === "string" && /^(auto|automatico|lectura|sugerido)$/i.test(aliasKey(motion.holdSeconds))) {
+    if (motion.autoHold === undefined) motion.autoHold = true;
+    delete motion.holdSeconds;
+  }
   if (motion.speed !== undefined) motion.speed = normalizeMotionFloat(motion.speed);
   if (motion.holdSeconds !== undefined) motion.holdSeconds = normalizeMotionFloat(motion.holdSeconds);
+  if (motion.autoHold !== undefined) motion.autoHold = normalizeBoolean(motion.autoHold);
   if (motion.ambientBackground !== undefined) {
     motion.ambientBackground = normalizeAmbientBackgroundValue(motion.ambientBackground);
   }

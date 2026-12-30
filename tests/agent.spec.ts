@@ -10319,6 +10319,77 @@ test("Fase 8 Lote 2 por MCP: audioPreset offline genera MP4 con pista AAC-LC sin
     expect(openedF9.isError, JSON.stringify(openedF9.content)).not.toBe(true);
     const openedF9Data = toolData(openedF9) as { motion?: { feel?: string; holdSeconds?: number } };
     expect(openedF9Data.motion?.feel).toBe("elastico");
+
+    // Fase 10 por MCP: `qroma_medir` emite `MOTION_HOLD_TIGHT` + `recommendedHoldSeconds`,
+    // `choreograph` con `autoHold: true` ajusta la pausa sin `MOTION_NO_STAGGER`, y el MP4 sale con slug limpio.
+    const f10Measure = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        receta: {
+          name: "Fase 10 Lectura",
+          base: { type: "blank", width: 1080, height: 1080, color: "#0f172a" },
+          motion: { holdSeconds: 1.0 },
+          changes: [
+            { op: "add", kind: "text", name: "Titular", set: { x: 80, y: 90, width: 920, height: 140, ink: "#f8fafc", fontSize: 38, bold: true, text: "Cómo evoluciona el oficio humano frente a cada ola tecnológica documentada en dos siglos", motion: { entrance: "fadeUp", step: 1 } } },
+            { op: "add", kind: "text", name: "Cuerpo", set: { x: 80, y: 260, width: 920, height: 220, ink: "#cbd5e1", fontSize: 24, text: "La automatización desplaza tareas repetitivas pero multiplica la demanda cuando bajan los costos, abriendo ocupaciones nuevas que antes no existían en ningún censo histórico laboral.", motion: { entrance: "fade", step: 2 } } },
+          ],
+        },
+        soloAvisos: true,
+      },
+    });
+    expect(f10Measure.isError, JSON.stringify(f10Measure.content)).not.toBe(true);
+    const f10MData = toolData(f10Measure) as {
+      warnings?: Array<{ code?: string; recommendedHoldSeconds?: number }>;
+      motion?: { recommendedHoldSeconds?: number };
+    };
+    expect(f10MData.warnings?.some((w) => w.code === "MOTION_HOLD_TIGHT")).toBe(true);
+    expect(f10MData.motion?.recommendedHoldSeconds).toBeGreaterThanOrEqual(2.0);
+
+    const f10SeriesDir = await mkdtemp(join(tmpdir(), "qroma-f10-"));
+    try {
+      const f10Compose = await client.callTool({
+        name: "qroma_componer",
+        arguments: {
+          serie: {
+            name: "Serie Fase 10 · Animada",
+            base: { type: "blank", width: 400, height: 400, color: "#0f172a" },
+            motion: { feel: "suave" },
+            slides: [
+              {
+                name: "01 Portada",
+                changes: [
+                  { op: "add", kind: "text", name: "Eyebrow", set: { x: 32, y: 24, width: 320, height: 22, ink: "#94a3b8", fontSize: 13, text: "EDICIÓN 2026" } },
+                  { op: "add", kind: "text", name: "Título", set: { x: 32, y: 72, width: 336, height: 96, ink: "#f8fafc", fontSize: 32, bold: true, text: "Texto largo de lectura para probar pausa automática en serie animada" } },
+                  { op: "add", kind: "graphic", name: "Progreso", set: { style: "progressBar", x: 32, y: 364, width: 336, height: 10, color: "#38bdf8", design: { progress: 50 } } },
+                  { op: "choreograph", preset: "editorial", autoHold: true },
+                ],
+              },
+              {
+                name: "02 Cierre",
+                changes: [
+                  { op: "add", kind: "text", name: "Cierre", set: { x: 32, y: 120, width: 336, height: 96, ink: "#f8fafc", fontSize: 34, bold: true, text: "60 %" } },
+                  { op: "choreograph", preset: "datos", autoHold: true },
+                ],
+              },
+            ],
+          },
+          directorio: f10SeriesDir,
+          actualizar: true,
+          animacion: "mp4",
+          fps: 12,
+          ladoMaximoAnimacion: 400,
+          audioPreset: "editorial",
+        },
+      });
+      expect(f10Compose.isError, JSON.stringify(f10Compose.content)).not.toBe(true);
+      const f10Data = toolData(f10Compose) as { mp4?: string };
+      expect(f10Data.mp4?.endsWith("serie-fase-10-animada.mp4")).toBe(true);
+      const f10Bytes = await readFile(f10Data.mp4!);
+      expect(f10Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+      expect(f10Bytes.includes(Buffer.from("mp4a"))).toBe(true);
+    } finally {
+      await rm(f10SeriesDir, { recursive: true, force: true });
+    }
   } finally {
     await client.close();
     await rm(outDir, { recursive: true, force: true });

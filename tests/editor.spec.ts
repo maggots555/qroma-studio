@@ -6757,7 +6757,7 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
     page.waitForEvent("download"),
     motionDialog.getByRole("button", { name: "Descargar GIF" }).click(),
   ]);
-  expect(gifDownload.suggestedFilename()).toBe("Demo Animación.gif");
+  expect(gifDownload.suggestedFilename()).toBe("demo-animacion.gif");
   const gifPath = await gifDownload.path();
   const gifBytes = await readFile(gifPath!);
   expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
@@ -6771,7 +6771,7 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
     page.waitForEvent("download"),
     webmDialog.getByRole("button", { name: "Descargar WebM" }).click(),
   ]);
-  expect(webmDownload.suggestedFilename()).toBe("Demo Animación.webm");
+  expect(webmDownload.suggestedFilename()).toBe("demo-animacion.webm");
   const webmPath = await webmDownload.path();
   const webmBytes = await readFile(webmPath!);
   expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
@@ -6853,7 +6853,7 @@ test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas
     page.waitForEvent("download"),
     seriesDialog.getByRole("button", { name: "Descargar WebM" }).click(),
   ]);
-  expect(webmDownload.suggestedFilename()).toBe("Serie Animada F2.webm");
+  expect(webmDownload.suggestedFilename()).toBe("serie-animada-f2.webm");
   const webmBytes = await readFile((await webmDownload.path())!);
   expect([...webmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
 
@@ -6867,7 +6867,7 @@ test("Fase 2 · exporta serie completa a WebM y GIF con transiciones y gráficas
     page.waitForEvent("download"),
     gifDialog.getByRole("button", { name: "Descargar GIF" }).click(),
   ]);
-  expect(gifDownload.suggestedFilename()).toBe("Serie Animada F2.gif");
+  expect(gifDownload.suggestedFilename()).toBe("serie-animada-f2.gif");
   const gifBytes = await readFile((await gifDownload.path())!);
   expect(gifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
   expect(gifBytes[gifBytes.length - 1]).toBe(0x3b);
@@ -7147,7 +7147,7 @@ test("Fase 5 · countUp KPI, animaciones de salida, vista previa continua de ser
     page.waitForEvent("download"),
     exportDialog.getByRole("button", { name: "Descargar MP4" }).click(),
   ]);
-  expect(mp4Download.suggestedFilename()).toBe("Serie F5.mp4");
+  expect(mp4Download.suggestedFilename()).toBe("serie-f5.mp4");
   const mp4Bytes = await readFile((await mp4Download.path())!);
   expect(mp4Bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
   const moovIdx = mp4Bytes.indexOf(Buffer.from("moov"));
@@ -7771,6 +7771,68 @@ test("Fase 9: carácter del movimiento (feel) con Deshacer y aviso suave de 24 f
   await btn24.click();
   await expect(exportDialog.getByRole("button", { name: "24 fps", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(exportDialog.getByRole("button", { name: /Descargar (MP4|WebM)/i })).toBeEnabled();
+});
+
+test("Fase 10: control de pausa de lectura y botón «Ajustar a lectura» con Deshacer en Coreografía de animación", async ({ page }) => {
+  await page.goto("/editor/");
+  await page.getByRole("navigation").getByRole("button", { name: "Biblioteca" }).click();
+
+  // Inserta una lámina densa (texto extenso + tabla) con pausa inicial corta (`1.2 s`) en IndexedDB.
+  const denseSlide = {
+    schemaVersion: 1,
+    id: "f10-pace-slide",
+    type: "template",
+    name: "Lámina F10 Lectura",
+    width: 1920,
+    height: 1080,
+    revision: 1,
+    source: null,
+    createdAt: "2026-12-30T10:00:00.000Z",
+    motion: { holdSeconds: 1.2 },
+    layers: [
+      { id: "bg-f10", kind: "background", name: "Fondo", x: 0, y: 0, width: 1920, height: 1080, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#0f172a", ink: "#ffffff", text: "", font: "Arial", fontSize: 16, bold: false, align: "left", assetId: null, maskId: null, fit: "cover", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [] },
+      { id: "t1-f10", kind: "text", name: "Titular", x: 80, y: 90, width: 1500, height: 120, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#0f172a", ink: "#f8fafc", text: "Cada revolución tecnológica transforma los oficios existentes y exige formación continua para toda la fuerza laboral moderna.", font: "Inter Variable", fontSize: 38, bold: true, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], motion: { entrance: "fadeUp", step: 1 } },
+      { id: "t2-f10", kind: "text", name: "Cuerpo", x: 80, y: 260, width: 1500, height: 180, rotation: 0, visible: true, locked: false, opacity: 1, style: "plain", color: "#0f172a", ink: "#cbd5e1", text: "Los datos históricos de dos siglos muestran que el empleo migra del campo a la fábrica y después a los servicios, elevando la productividad mientras reduce las horas trabajadas por año en economías avanzadas.", font: "Inter Variable", fontSize: 26, bold: false, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], motion: { entrance: "fade", step: 2 } },
+      { id: "tbl-f10", kind: "graphic", name: "Tabla", x: 80, y: 480, width: 1600, height: 340, rotation: 0, visible: true, locked: false, opacity: 1, style: "table", color: "#1e293b", ink: "#f8fafc", text: "", font: "Inter Variable", fontSize: 18, bold: false, align: "left", assetId: null, maskId: null, fit: "contain", focusX: 0.5, focusY: 0.5, enhanced: false, reflection: false, editable: [], design: { tableData: { headers: ["Ola", "Oficio", "Impacto"], rows: [["Vapor", "Mecánicos", "Producción masiva"], ["Digital", "Analistas", "Software global"]] } }, motion: { entrance: "fade", dataReveal: true, step: 3 } },
+    ],
+  };
+
+  await page.evaluate(async (doc) => {
+    const req = indexedDB.open("qroma-studio", 4);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["documents"], "readwrite");
+      tx.objectStore("documents").put(doc);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, denseSlide);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Tarjetas" }).click();
+  await page.getByRole("button", { name: "Vista previa de Lámina F10 Lectura", exact: true }).click();
+  await page.getByRole("dialog", { name: "Lámina F10 Lectura", exact: true }).getByRole("button", { name: "Editar plantilla" }).click();
+
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+  await inspector.locator("details.choreography-section summary").click();
+
+  const holdInput = inspector.getByLabel("Pausa de lectura en segundos");
+  await expect(holdInput).toHaveValue("1.2");
+
+  // El botón «Ajustar a lectura» aparece y aplica la pausa sugerida; Deshacer restaura 1.2 s.
+  const paceBtn = inspector.getByRole("button", { name: /Ajustar a lectura/i });
+  await expect(paceBtn).toBeVisible();
+  await paceBtn.click();
+  const adjustedVal = Number(await holdInput.inputValue());
+  expect(adjustedVal).toBeGreaterThanOrEqual(2.8);
+  await expect(paceBtn).toBeHidden();
+
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("1.2");
 });
 
 

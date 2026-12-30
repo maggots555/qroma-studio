@@ -1,0 +1,205 @@
+import {
+  applyRecipeDocumentMotion,
+  clampMotionHoldSeconds,
+  motionHoldLimits,
+  recipeDocumentMotionSchema,
+  resolveDocumentHoldMs,
+  type RecipeDocumentMotion,
+} from "./documentMotion";
+import { summarizeDocumentMotion } from "./layerMotion";
+import type { LayerData, TemplateDocument } from "./model";
+import { isFrameProgressBar } from "./motionChoreographyRoles";
+import { acceptsDataReveal } from "./motionRules";
+
+export { recipeDocumentMotionSchema };
+
+/**
+ * Estimador puro de ritmo de lectura en pantalla para láminas animadas.
+ *
+ * Calcula cuántas palabras visibles y cuántas gráficas/tablas debe asimilar la persona
+ * para sugerir una pausa final (`doc.motion.holdSeconds`) cómoda dentro del rango v1 (`0.5..6 s`)
+ * y emitir el aviso informativo `MOTION_HOLD_TIGHT` cuando la pausa elegida queda demasiado justa.
+ */
+
+// Contadores breves de página tipo "01 / 12" que no requieren tiempo de lectura.
+const pageCounterPattern = /^\d{1,2}\s*\/\s*\d{1,2}$/;
+
+// Estilos de datos densos que exigen un poco más de exploración visual que una gráfica simple.
+const denseDataStyles = new Set([
+  "table",
+  "timeline",
+  "multiLine",
+  "stackedBar",
+  "groupedBar",
+  "waffleChart",
+  "pictogramChart",
+]);
+
+/** Ritmo de lectura silenciosa en pantalla (palabras/min) usado como base editorial. */
+export const screenReadingWordsPerMinute = 190;
+
+/** Resumen calculado de densidad textual/visual y pausa recomendada para una lámina. */
+export type SlideReadingPace = {
+  /** Palabras visibles reales en textos, distintivos, tablas e hitos de timeline. */
+  visibleWords: number;
+  /** Cantidad de gráficas, tablas o infografías visibles (excluyendo barras de progreso de marco). */
+  dataLayers: number;
+  /** Subconjunto de `dataLayers` con alta densidad visual (tablas, timelines, series múltiples). */
+  denseDataLayers: number;
+  /** Pausa final recomendada en segundos (`1.2..6.0`, redondeada a décimas). */
+  recommendedHoldSeconds: number;
+};
+
+/** Cuenta palabras reales dentro de un fragmento de texto ignorando espacios repetidos. */
+function countWords(text: string | undefined): number {
+  if (!text) return 0;
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/u).filter(Boolean).length;
+}
+
+/** Redondea a décimas de segundo para mostrar valores limpios en el Inspector y en avisos. */
+function roundToTenth(seconds: number): number {
+  return Math.round(seconds * 10) / 10;
+}
+
+/**
+ * Cuenta las palabras visibles que el espectador lee en una lámina:
+ * textos, distintivos, celdas de `tableData` e hitos de `timelineItems`.
+ * Omite capas ocultas, fondos, marcas de agua tenues (`opacity < 0.2`), contadores `01 / 12`
+ * y pies legales diminutos (`fontSize < 14`).
+ */
+export function countVisibleSlideWords(layers: readonly LayerData[]): number {
+  let words = 0;
+  for (const item of layers) {
+    if (item.visible === false || item.kind === "background") continue;
+    if ((item.opacity ?? 1) < 0.2) continue;
+
+    if (item.kind === "text" || item.kind === "badge") {
+      const trimmed = item.text.trim();
+      if (!trimmed || pageCounterPattern.test(trimmed)) continue;
+      if (item.kind === "text" && item.fontSize < 14) continue;
+      words += countWords(trimmed);
+      continue;
+    }
+
+    if (item.kind === "graphic" && item.style === "table" && item.design?.tableData) {
+      const { headers, rows } = item.design.tableData;
+      for (const header of headers) words += countWords(header);
+      for (const row of rows) {
+        for (const cell of row) words += countWords(cell);
+      }
+      continue;
+    }
+
+    if (item.kind === "graphic" && item.style === "timeline" && item.design?.timelineItems) {
+      for (const entry of item.design.timelineItems) {
+        words += countWords(entry.date) + countWords(entry.title) + countWords(entry.detail);
+      }
+    }
+  }
+  return words;
+}
+
+/** Cuenta gráficas, tablas e infografías visibles que aportan carga visual de lectura. */
+export function countVisualDataLayers(
+  layers: readonly LayerData[],
+  canvasWidth = 1080,
+): { dataLayers: number; denseDataLayers: number } {
+  let dataLayers = 0;
+  let denseDataLayers = 0;
+  for (const item of layers) {
+    if (item.visible === false || !acceptsDataReveal(item)) continue;
+    if (isFrameProgressBar(item, canvasWidth)) continue;
+    dataLayers += 1;
+    if (denseDataStyles.has(item.style)) denseDataLayers += 1;
+  }
+  return { dataLayers, denseDataLayers };
+}
+
+/**
+ * Estima la pausa final ideal (`holdSeconds`, de `1.2` a `6.0 s`) a partir de las palabras
+ * visibles y gráficas de la lámina, siempre dentro del contrato v1 (`motionHoldLimits`).
+ */
+export function estimateSlideReadingPace(
+  doc: Pick<TemplateDocument, "layers"> & { width?: number },
+): SlideReadingPace {
+  const visibleWords = countVisibleSlideWords(doc.layers);
+  const { dataLayers, denseDataLayers } = countVisualDataLayers(doc.layers, doc.width ?? 1080);
+
+  if (visibleWords === 0 && dataLayers === 0) {
+    return {
+      visibleWords: 0,
+      dataLayers: 0,
+      denseDataLayers: 0,
+      recommendedHoldSeconds: motionHoldLimits.defaultSeconds,
+    };
+  }
+
+  // Pondera al 65 % el tiempo de lectura pura porque la persona ya empieza a leer durante las entradas.
+  const readingSeconds = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.65;
+  const visualSeconds = denseDataLayers * 0.9 + (dataLayers - denseDataLayers) * 0.55;
+  const minFloor = visibleWords >= 15 || dataLayers >= 1 ? 1.8 : 1.5;
+  const rawSeconds = Math.max(minFloor, 0.9 + readingSeconds + visualSeconds);
+  const recommendedHoldSeconds = clampMotionHoldSeconds(
+    Math.max(1.2, roundToTenth(rawSeconds)),
+  );
+
+  return {
+    visibleWords,
+    dataLayers,
+    denseDataLayers,
+    recommendedHoldSeconds,
+  };
+}
+
+/**
+ * Evalúa si una lámina animada tiene una pausa final (`holdSeconds`) demasiado corta para
+ * la cantidad de texto o gráficas visibles y devuelve un aviso informativo `MOTION_HOLD_TIGHT`.
+ */
+export function readingHoldWarning(
+  doc: Pick<TemplateDocument, "layers" | "motion" | "series"> & { width?: number },
+): {
+  code: "MOTION_HOLD_TIGHT";
+  severity: "info";
+  visibleWords: number;
+  recommendedHoldSeconds: number;
+  message: string;
+} | undefined {
+  const summary = summarizeDocumentMotion(doc);
+  if (summary.animatedLayers === 0) return undefined;
+
+  const pace = estimateSlideReadingPace(doc);
+  if (pace.visibleWords < 18 && pace.dataLayers === 0) return undefined;
+
+  const currentHoldSeconds = roundToTenth(resolveDocumentHoldMs(doc.motion) / 1000);
+  // Si la lámina fija un avance automático más amplio que la duración recomendada, ya hay margen de lectura.
+  const explicitAdvanceMs = doc.series?.autoAdvanceSeconds ? doc.series.autoAdvanceSeconds * 1000 : 0;
+  const desiredTotalMs = summary.entranceEndMs + pace.recommendedHoldSeconds * 1000;
+  if (explicitAdvanceMs >= desiredTotalMs - 300) return undefined;
+
+  if (pace.recommendedHoldSeconds - currentHoldSeconds < 0.8) return undefined;
+
+  const dataDetail = pace.dataLayers > 0
+    ? ` y ${pace.dataLayers} ${pace.dataLayers === 1 ? "gráfica/tabla" : "gráficas/tablas"}`
+    : "";
+  return {
+    code: "MOTION_HOLD_TIGHT",
+    severity: "info",
+    visibleWords: pace.visibleWords,
+    recommendedHoldSeconds: pace.recommendedHoldSeconds,
+    message: `Pausa final corta (${currentHoldSeconds} s) para ~${pace.visibleWords} palabras visibles${dataDetail}. Sugerencia: motion.holdSeconds: ${pace.recommendedHoldSeconds} (o autoHold: true).`,
+  };
+}
+
+/**
+ * Aplica el bloque `motion` de una receta o serie al documento final ya compuesto,
+ * resolviendo `autoHold: true` con `estimateSlideReadingPace(doc)` para guardar siempre
+ * un número `holdSeconds` limpio en el contrato v1.
+ */
+export function finalizeRecipeDocumentMotion(
+  doc: Pick<TemplateDocument, "layers" | "motion" | "width">,
+  motion: RecipeDocumentMotion | null | undefined,
+): void {
+  applyRecipeDocumentMotion(doc, motion, () => estimateSlideReadingPace(doc).recommendedHoldSeconds);
+}

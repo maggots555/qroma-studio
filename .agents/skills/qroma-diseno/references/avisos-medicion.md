@@ -85,3 +85,10 @@
 | --- | --- | --- |
 | `PALETTE_COLOR` | `[info]` | Color fuera de `palette.colors` (acepta exactos, tintes pastel claros, sombras oscuras semánticas y tintes/sombras cercanos de la misma familia). |
 | `PALETTE_FONT` | `[info]` | Fuente fuera de `palette.fonts`. |
+
+### Animación y ritmo de lectura (3)
+| Código | Nivel | Qué detecta y qué devuelve |
+| --- | --- | --- |
+| `MOTION_HIDDEN_LAYER` | `[info]` | Capa oculta que conserva metadatos `motion` no visibles al exportar. |
+| `MOTION_NO_STAGGER` | `[info]` | 3+ capas entran simultáneamente en `step: 0` (`count`). |
+| `MOTION_HOLD_TIGHT` | `[info]` | Pausa final `holdSeconds` demasiado corta para el texto y gráficas visibles (`visibleWords`, `recommendedHoldSeconds`). |

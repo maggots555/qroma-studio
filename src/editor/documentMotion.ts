@@ -93,6 +93,18 @@ export const documentMotionSchema = z.strictObject({
 
 export type DocumentMotion = z.infer<typeof documentMotionSchema>;
 
+/**
+ * Esquema de `motion` en la raíz de recetas y series: extiende el contrato v1 con `autoHold`
+ * (booleano puro sin `anyOf` para Gemini), que se resuelve a `holdSeconds` numérico al componer.
+ */
+export const recipeDocumentMotionSchema = documentMotionSchema.extend({
+  autoHold: z.boolean()
+    .describe("Si es true, calcula automáticamente motion.holdSeconds (1.2..6 s) según el texto visible y las gráficas de la lámina.")
+    .optional(),
+});
+
+export type RecipeDocumentMotion = z.infer<typeof recipeDocumentMotionSchema>;
+
 /** Redondea a dos decimales para evitar ruido binario de punto flotante en el JSON del documento. */
 export function roundMotionNumber(value: number): number {
   return Math.round(value * 100) / 100;
@@ -200,6 +212,36 @@ export function rememberDocumentMotion(
 ): void {
   if (motion === undefined) return;
   const cleaned = motion === null ? undefined : cleanDocumentMotion(motion);
+  if (cleaned !== undefined) doc.motion = cleaned;
+  else delete doc.motion;
+}
+
+/**
+ * Resuelve y guarda `motion` de una receta o serie tras aplicar todas sus operaciones `changes`:
+ * - Si `motion` es `undefined`, conserva cualquier ajuste previo (p. ej. `choreograph` con `autoHold`).
+ * - Si `motion` es `null`, limpia todo `doc.motion`.
+ * - Si `motion.autoHold` es `true` (sin `holdSeconds` explícito), calcula `holdSeconds` con `resolveAutoHold`.
+ * - Si `motion` trae solo otros campos (como `feel` o `ambientBackground`), preserva un `holdSeconds` ya calculado por `choreograph`.
+ */
+export function applyRecipeDocumentMotion(
+  doc: { motion?: DocumentMotion },
+  motion: RecipeDocumentMotion | null | undefined,
+  resolveAutoHold?: () => number,
+): void {
+  if (motion === undefined) return;
+  if (motion === null) {
+    delete doc.motion;
+    return;
+  }
+  const { autoHold, ...explicit } = motion;
+  const next: DocumentMotion = {
+    ...(doc.motion ?? {}),
+    ...explicit,
+  };
+  if (autoHold === true && explicit.holdSeconds === undefined && resolveAutoHold) {
+    next.holdSeconds = resolveAutoHold();
+  }
+  const cleaned = cleanDocumentMotion(next);
   if (cleaned !== undefined) doc.motion = cleaned;
   else delete doc.motion;
 }

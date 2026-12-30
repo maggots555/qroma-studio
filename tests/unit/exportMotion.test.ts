@@ -263,8 +263,10 @@ test("planMotionExportDimensions y planMotionExportTimeline preparan dimensiones
   assert.equal(webmDims.height % 2, 0);
   assert.ok(webmDims.height <= 1080);
 
-  assert.equal(motionExportFileName("Mi carrusel / 01", "webm"), "Mi carrusel - 01.webm");
-  assert.equal(motionExportFileName("KPI", "gif"), "KPI.gif");
+  assert.equal(motionExportFileName("Mi carrusel / 01", "webm"), "mi-carrusel-01.webm");
+  assert.equal(motionExportFileName("Reescribir el oficio · Animado", "mp4"), "reescribir-el-oficio-animado.mp4");
+  assert.equal(motionExportFileName("KPI", "gif"), "kpi.gif");
+  assert.equal(motionExportFileName("   · · ·   ", "mp4"), "animacion.mp4");
   assert.ok(recommendedWebmBitrate(1080, 1350, 30) >= 1_200_000);
 
   const staticDoc = blank("Estático", 1080, 1350);

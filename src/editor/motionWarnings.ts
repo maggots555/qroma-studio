@@ -6,23 +6,29 @@ import {
   type DocumentMotionSummary,
 } from "./layerMotion";
 import type { TemplateDocument } from "./model";
+import { estimateSlideReadingPace, readingHoldWarning } from "./motionReadingPace";
 
 /** Aviso informativo de coreografía emitido por `qroma_medir` sin bloquear la exportación. */
 export type MotionMeasurementWarning = {
-  code: "MOTION_HIDDEN_LAYER" | "MOTION_NO_STAGGER";
+  code: "MOTION_HIDDEN_LAYER" | "MOTION_NO_STAGGER" | "MOTION_HOLD_TIGHT";
   severity: "info";
   layer?: string;
   index?: number;
   count?: number;
+  visibleWords?: number;
+  recommendedHoldSeconds?: number;
   message: string;
 };
 
 /**
  * Revisa la coreografía declarada en el documento y emite avisos informativos útiles
- * para pulir la animación (capas ocultas con `motion` o 3+ capas entrando al mismo tiempo).
+ * para pulir la animación (capas ocultas con `motion`, 3+ capas entrando al mismo tiempo
+ * o pausa final `holdSeconds` demasiado corta para leer el texto y gráficas visibles).
  * Nunca modifica la geometría medida: `qroma_medir` sigue evaluando el diseño en reposo.
  */
-export function motionWarnings(doc: Pick<TemplateDocument, "layers">): MotionMeasurementWarning[] {
+export function motionWarnings(
+  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "motion" | "series" | "width">>,
+): MotionMeasurementWarning[] {
   const warnings: MotionMeasurementWarning[] = [];
   let visibleStepZeroCount = 0;
 
@@ -58,19 +64,28 @@ export function motionWarnings(doc: Pick<TemplateDocument, "layers">): MotionMea
     });
   }
 
+  const tightHold = readingHoldWarning(doc);
+  if (tightHold) warnings.push(tightHold);
+
   return warnings;
 }
 
 /**
- * Devuelve el resumen de duración y capas animadas para incluirlo en `qroma_medir`
- * solo cuando el documento contiene al menos una capa con animación.
+ * Devuelve el resumen de duración, capas animadas y pausa recomendada de lectura para `qroma_medir`
+ * solo cuando el documento contiene al menos una capa con animación o fondo vivo.
  */
 export function measuredDocumentMotion(
-  doc: Pick<TemplateDocument, "layers" | "motion">,
-): DocumentMotionSummary | undefined {
+  doc: Pick<TemplateDocument, "layers" | "motion"> & Partial<Pick<TemplateDocument, "width">>,
+): (DocumentMotionSummary & { recommendedHoldSeconds?: number }) | undefined {
   const summary = summarizeDocumentMotion(doc);
   if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0 && summary.totalDurationMs === 0) {
     return undefined;
+  }
+  if (summary.animatedLayers > 0) {
+    return {
+      ...summary,
+      recommendedHoldSeconds: estimateSlideReadingPace(doc).recommendedHoldSeconds,
+    };
   }
   return summary;
 }

@@ -1,6 +1,6 @@
 import { z, ZodError } from "zod";
 import { pptxAutoAdvanceLimits, pptxTransitions } from "./deckSourcePlan";
-import { documentMotionSchema } from "./documentMotion";
+import { recipeDocumentMotionSchema } from "./documentMotion";
 import { buildSeriesSlug, type DocumentSeries } from "./documentSeries";
 import type { PaletteCheckAgreement } from "./paletteAgreement";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "./recipeErrorContext";
@@ -287,7 +287,7 @@ export function expandSeriesRecipe(input: unknown): ExpandedSlideRecipe[] {
       normalized = normalizeRecipe(combined) as Record<string, unknown>;
       // Valida temprano el ritmo global ya normalizado y con tokens resueltos para reportar fallos por lámina.
       if (normalized.motion !== undefined) {
-        documentMotionSchema.nullable().parse(normalized.motion);
+        recipeDocumentMotionSchema.nullable().parse(normalized.motion);
       }
     } catch (error) {
       errors.push(formatSeriesSlideError(index + 1, name, error, parsed.shared.length));

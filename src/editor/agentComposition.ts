@@ -38,7 +38,7 @@ import { changeLayerFont, italicFontNames } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { layerMotionSchema } from "./layerMotion";
 import { applyChoreographChange, choreographChangeSchema } from "./motionChoreography";
-import { documentMotionSchema, rememberDocumentMotion } from "./documentMotion";
+import { finalizeRecipeDocumentMotion, recipeDocumentMotionSchema } from "./motionReadingPace";
 import { resolveRecipeGradient } from "./recipeDesignFields";
 import { resolveRecipeMotion } from "./recipeMotionFields";
 import { formatChangeError } from "./recipeErrorContext";
@@ -119,7 +119,7 @@ const compositionSchema = z.strictObject({
   palette: paletteSchema.nullable().optional()
     .describe("Acuerdo de 2 a 8 colores y 1 a 4 fuentes. null lo quita. Si se omite, se conserva."),
   notes: speakerNotesSchema.nullable().optional(),
-  motion: documentMotionSchema.nullable().optional(),
+  motion: recipeDocumentMotionSchema.nullable().optional(),
 });
 
 type Change = z.infer<typeof compositionSchema>["changes"][number];
@@ -477,7 +477,6 @@ export async function compose(
   doc.name = name.trim();
   rememberPalette(doc, parsed.palette);
   rememberNotes(doc, parsed.notes);
-  rememberDocumentMotion(doc, parsed.motion);
   // El retoque y la revisión final comprueban las mismas claves para todas las imágenes disponibles.
   const imageIds = new Set<string>([
     ...archive?.embeddedIds ?? [],
@@ -490,6 +489,7 @@ export async function compose(
       throw Error(formatChangeError(index, change, error));
     }
   }
+  finalizeRecipeDocumentMotion(doc, parsed.motion);
   // Las máscaras se conservan al abrir el paquete o son generadas por el propio retoque.
   for (const item of doc.layers) { checkAsset(item.assetId, imageIds); checkAsset(item.design?.qrLogoAssetId ?? null, imageIds); }
   try {

@@ -203,14 +203,20 @@ export function planMotionExportSlides(
   };
 }
 
-/** Arma un nombre de archivo seguro para el video WebM o GIF descargado. */
+/**
+ * Arma un nombre de archivo slug limpio y seguro (ASCII en minúsculas separado por guiones)
+ * para el video MP4/WebM o GIF exportado desde el Editor, CLI o MCP, evitando espacios,
+ * acentos o signos como `·` que complican enlaces web y scripts.
+ */
 export function motionExportFileName(baseName: string, format: MotionExportFormat): string {
-  const cleaned = baseName
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, "-")
-    .replace(/\s+/g, " ")
-    .slice(0, 120) || "Animacion";
-  return `${cleaned}.${motionExportFormatMeta[format].extension}`;
+  const slug = baseName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 110) || "animacion";
+  return `${slug}.${motionExportFormatMeta[format].extension}`;
 }
 
 /**
