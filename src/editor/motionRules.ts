@@ -2,8 +2,9 @@ import { z } from "zod";
 import { documentHasAmbientBackground } from "./ambientBackgroundMotion";
 import { clampMotionSpeed, motionSpeedLimits, type DocumentMotion } from "./documentMotion";
 import { motionEmphases, type MotionEmphasis } from "./motionEmphasis";
+import { acceptsProgressSync, motionProgressSyncs, type MotionProgressSync } from "./motionProgressBar";
 
-export { motionEmphases, type MotionEmphasis };
+export { acceptsProgressSync, motionEmphases, motionProgressSyncs, type MotionEmphasis, type MotionProgressSync };
 
 /**
  * Reglas de compatibilidad, esquema Zod y limpieza de `layer.motion` en el documento v1.
@@ -125,6 +126,9 @@ export const layerMotionSchema = z.strictObject({
   emphasisStep: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
     .describe("Escalón opcional (0 a 20) en el que se dispara emphasis; si cae antes del cierre de la entrada, espera automáticamente a que termine de entrar la capa.")
     .optional(),
+  progressSync: z.enum(motionProgressSyncs)
+    .describe("Solo en progressBar: sincroniza el llenado de la barra con la duración real del video — none (fija), slide (llena la barra o el segmento activo durante esta lámina estilo historias) o series (progreso continuo del video completo).")
+    .optional(),
   exit: z.enum(motionExits)
     .describe("Salida editorial al cierre de la lámina: none, fade, fadeUp, fadeDown, fadeLeft, fadeRight, popScale, tiltOut, zoomOut o blurOut (desenfoque cinematográfico).")
     .optional(),
@@ -198,6 +202,7 @@ export function isActiveMotion(motion: LayerMotion | undefined): boolean {
     (motion.camera !== undefined && motion.camera !== "none") ||
     (motion.idle !== undefined && motion.idle !== "none") ||
     (motion.emphasis !== undefined && motion.emphasis !== "none") ||
+    (motion.progressSync !== undefined && motion.progressSync !== "none") ||
     (motion.exit !== undefined && motion.exit !== "none")
   );
 }
@@ -248,6 +253,7 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
       cleaned.emphasisStep = motion.emphasisStep;
     }
   }
+  if (motion.progressSync && motion.progressSync !== "none") cleaned.progressSync = motion.progressSync;
   if (motion.exit && motion.exit !== "none") cleaned.exit = motion.exit;
   const hasEffect =
     cleaned.entrance !== undefined ||
@@ -257,6 +263,7 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
     cleaned.camera !== undefined ||
     cleaned.idle !== undefined ||
     cleaned.emphasis !== undefined ||
+    cleaned.progressSync !== undefined ||
     cleaned.exit !== undefined;
   if (!hasEffect) return undefined;
   if (motion.step !== undefined && motion.step > 0) {
@@ -328,6 +335,10 @@ export function sanitizeInheritedMotion(
   }
   if (next.emphasisStep !== undefined && (!next.emphasis || next.emphasis === "none") && explicitMotion?.emphasisStep !== next.emphasisStep) {
     delete next.emphasisStep;
+    changed = true;
+  }
+  if (next.progressSync && next.progressSync !== "none" && !acceptsProgressSync(target) && explicitMotion?.progressSync !== next.progressSync) {
+    delete next.progressSync;
     changed = true;
   }
   return changed ? cleanLayerMotion(next) : current;
@@ -414,6 +425,13 @@ export function validateLayerMotion(
       code: "custom",
       path: ["layers", index, "motion", "emphasisStep"],
       message: "Activa emphasis (distinto de none) para fijar emphasisStep",
+    });
+  }
+  if (motion.progressSync && motion.progressSync !== "none" && !acceptsProgressSync(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "progressSync"],
+      message: "Usa progressSync solo en capas gráficas con estilo progressBar",
     });
   }
 }

@@ -100,6 +100,7 @@ export function buildMotionTimelineTracks(
 
     const hasIdle = Boolean(motion.idle && motion.idle !== "none");
     const hasCamera = Boolean(motion.camera && motion.camera !== "none" && acceptsCamera(layer));
+    const hasProgressSync = Boolean(motion.progressSync && motion.progressSync !== "none");
     const tags: string[] = [];
     if (motion.entrance && motion.entrance !== "none") tags.push(motion.entrance);
     if (motion.textReveal && motion.textReveal !== "none") tags.push(motion.textReveal);
@@ -107,6 +108,7 @@ export function buildMotionTimelineTracks(
     if (motion.countUp) tags.push("KPI");
     if (hasCamera) tags.push(motion.camera!);
     if (hasIdle) tags.push(motion.idle!);
+    if (hasProgressSync) tags.push(`⏱${motion.progressSync}`);
     if (motion.emphasis && motion.emphasis !== "none") {
       tags.push(motion.emphasisStep ? `✦${motion.emphasis}@${motion.emphasisStep}` : `✦${motion.emphasis}`);
     }
@@ -121,7 +123,7 @@ export function buildMotionTimelineTracks(
       entranceEndMs,
       exitStartMs,
       exitEndMs,
-      hasContinuous: hasIdle || hasCamera,
+      hasContinuous: hasIdle || hasCamera || hasProgressSync,
       tags,
       order,
     });

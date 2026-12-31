@@ -16,9 +16,9 @@ export type AnimatedSceneHandle = {
   /**
    * Re-dibuja el mismo escenario en el instante `timeMs` (en milisegundos, o `undefined` para estado final)
    * sin recargar imágenes ni fuentes, y devuelve el canvas rasterizado a `pixelRatio: 1`.
-   * Opcionalmente recibe `clipDurationMs` para sincronizar animaciones de salida `exit`.
+   * Opcionalmente recibe `clipDurationMs` (salidas `exit` y `progressSync: "slide"`) y `seriesProgress` (`0..1`).
    */
-  renderAt: (timeMs?: number, clipDurationMs?: number) => HTMLCanvasElement;
+  renderAt: (timeMs?: number, clipDurationMs?: number, seriesProgress?: number) => HTMLCanvasElement;
 };
 
 /** Escenario Konva persistente con limpieza explícita, usado por el reproductor continuo de series. */
@@ -38,6 +38,7 @@ export async function openAnimatedScene(
     renderViewport?: { width: number; height: number };
     initialTimeMs?: number;
     initialDurationMs?: number;
+    initialSeriesProgress?: number;
   } = {},
 ): Promise<OpenAnimatedSceneHandle> {
   const scale = options.scale ?? 1;
@@ -82,7 +83,7 @@ export async function openAnimatedScene(
   const ref = { current: null as Konva.Stage | null };
 
   /** Monta o actualiza el mismo `Scene` con `Konva.pixelRatio = 1` para obtener píxeles deterministas. */
-  const drawFrame = (timeMs?: number, clipDurationMs?: number): Konva.Stage => {
+  const drawFrame = (timeMs?: number, clipDurationMs?: number, seriesProgress?: number): Konva.Stage => {
     const originalRatio = Konva.pixelRatio;
     try {
       // Usa un píxel físico por unidad del lienzo aunque el equipo tenga una pantalla de alta densidad.
@@ -97,6 +98,7 @@ export async function openAnimatedScene(
             stageRef={ref}
             motionTimeMs={timeMs}
             motionDurationMs={clipDurationMs}
+            motionSeriesProgress={seriesProgress}
           />,
         ),
       );
@@ -110,11 +112,11 @@ export async function openAnimatedScene(
   };
 
   try {
-    const stage = drawFrame(options.initialTimeMs, options.initialDurationMs);
+    const stage = drawFrame(options.initialTimeMs, options.initialDurationMs, options.initialSeriesProgress);
     return {
       stage,
-      renderAt: (timeMs?: number, clipDurationMs?: number) => {
-        const currentStage = drawFrame(timeMs, clipDurationMs);
+      renderAt: (timeMs?: number, clipDurationMs?: number, seriesProgress?: number) => {
+        const currentStage = drawFrame(timeMs, clipDurationMs, seriesProgress);
         return currentStage.toCanvas({ pixelRatio: 1 });
       },
       dispose: () => root.unmount(),
@@ -137,6 +139,7 @@ export async function withAnimatedScene<T>(
     renderViewport?: { width: number; height: number };
     initialTimeMs?: number;
     initialDurationMs?: number;
+    initialSeriesProgress?: number;
   } = {},
 ): Promise<T> {
   const handle = await openAnimatedScene(doc, options);

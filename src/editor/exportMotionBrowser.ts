@@ -79,6 +79,7 @@ function drawScaledFrame(
 async function renderPlannedFrames(
   docs: readonly TemplateDocument[],
   frames: readonly MotionTimelineFrame[],
+  totalDurationMs: number,
   targetW: number,
   targetH: number,
   onFrame: (
@@ -127,7 +128,10 @@ async function renderPlannedFrames(
           if (options.signal?.aborted) {
             throw Error("Exportación cancelada.");
           }
-          const rawCanvas = renderAt(frame.slideTimeMs, frame.slideDurationMs);
+          const seriesProgress = docs.length > 1
+            ? (frame.timestampUs / 1000) / Math.max(1, totalDurationMs)
+            : undefined;
+          const rawCanvas = renderAt(frame.slideTimeMs, frame.slideDurationMs, seriesProgress);
           if (frame.transition && hasPrevSnapshot && prevEndCanvas && incomingCanvas && incomingCtx) {
             drawScaledFrame(rawCanvas, incomingCtx, targetW, targetH);
             compositeSlideTransition(ctx, prevEndCanvas, incomingCanvas, frame.transition, targetW, targetH);
@@ -151,7 +155,14 @@ async function renderPlannedFrames(
           hasPrevSnapshot = true;
         }
       },
-      { scale: renderScale, initialTimeMs: batch[0]?.slideTimeMs, initialDurationMs: batch[0]?.slideDurationMs },
+      {
+        scale: renderScale,
+        initialTimeMs: batch[0]?.slideTimeMs,
+        initialDurationMs: batch[0]?.slideDurationMs,
+        initialSeriesProgress: docs.length > 1 && batch[0]
+          ? (batch[0].timestampUs / 1000) / Math.max(1, totalDurationMs)
+          : undefined,
+      },
     );
   }
 }
@@ -185,6 +196,7 @@ export async function renderMotionExport(
     await renderPlannedFrames(
       effectiveDocs,
       plan.frames,
+      plan.totalDurationMs,
       plan.width,
       plan.height,
       (frame, _canvas, ctx) => {
@@ -230,6 +242,7 @@ export async function renderMotionExport(
     renderPlannedFrames(
       effectiveDocs,
       plan.frames,
+      plan.totalDurationMs,
       plan.width,
       plan.height,
       (frame, canvas) => onFrame(frame, canvas),

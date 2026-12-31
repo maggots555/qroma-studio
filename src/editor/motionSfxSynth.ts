@@ -221,9 +221,78 @@ function renderEmphasisSparkle(left: Float32Array, right: Float32Array, startFra
   }
 }
 
+/** Duración efectiva del cuerpo sonoro (en segundos) para cada familia de micro-SFX. */
+const sfxBodyDurationSec: Record<MotionSfxEventKind, number> = {
+  transition: 0.24,
+  pop: 0.085,
+  kpi: 0.16,
+  emphasis: 0.18,
+};
+
+/**
+ * Parámetros de atenuación automática (*sidechain ducking*) aplicada a la música de fondo
+ * cuando suena un micro-sonido, para que cada efecto se escuche nítido sin tapar la mezcla.
+ */
+const sfxDuckProfile: Record<Exclude<MotionSfxMode, "none">, { floor: number; attackSec: number; releaseSec: number }> = {
+  // En modo sutil baja la música ~5 dB (a 56 %) y regresa suavemente en 180 ms.
+  sutil: { floor: 0.56, attackSec: 0.018, releaseSec: 0.18 },
+  // En modo pop abre más espacio (~8.9 dB, a 36 %) con recuperación fluida de 220 ms.
+  pop: { floor: 0.36, attackSec: 0.02, releaseSec: 0.22 },
+};
+
+/**
+ * Calcula una envolvente determinista de atenuación (`0..1`) para la música de fondo durante
+ * cada evento de micro-SFX. Usa rampas cosenoidales suaves de ataque anticipado y recuperación
+ * (`Math.min` en solapes) para evitar clics o bombeos bruscos.
+ */
+export function computeSfxDuckEnvelope(
+  totalFrames: number,
+  sampleRate: number,
+  events: readonly MotionSfxEvent[],
+  mode: MotionSfxMode,
+): Float32Array {
+  const safeFrames = Math.max(0, Math.floor(totalFrames));
+  const envelope = new Float32Array(safeFrames);
+  envelope.fill(1);
+  if (mode === "none" || !events.length || safeFrames === 0) return envelope;
+
+  const { floor, attackSec, releaseSec } = sfxDuckProfile[mode];
+  const sr = Math.max(1, sampleRate);
+  const attackFrames = Math.max(1, Math.round(attackSec * sr));
+  const releaseFrames = Math.max(1, Math.round(releaseSec * sr));
+
+  for (const event of events) {
+    const startFrame = Math.round((event.timeMs / 1000) * sr);
+    const bodyFrames = Math.max(1, Math.round(sfxBodyDurationSec[event.kind] * sr));
+    const attackStart = startFrame - attackFrames;
+    const holdEnd = startFrame + bodyFrames;
+    const releaseEnd = holdEnd + releaseFrames;
+    const lo = Math.max(0, attackStart);
+    const hi = Math.min(safeFrames, releaseEnd);
+
+    for (let i = lo; i < hi; i += 1) {
+      let gain: number;
+      if (i < startFrame) {
+        const u = (i - attackStart) / attackFrames;
+        // Rampa cosenoidal suave de 1.0 hacia `floor` justo antes de que arranque el golpe sonoro.
+        gain = 1 - (1 - floor) * (0.5 - 0.5 * Math.cos(u * Math.PI));
+      } else if (i < holdEnd) {
+        gain = floor;
+      } else {
+        const u = (i - holdEnd) / releaseFrames;
+        // Recuperación suave de `floor` de vuelta a 1.0 para que la música respire sin salto.
+        gain = floor + (1 - floor) * (0.5 - 0.5 * Math.cos(u * Math.PI));
+      }
+      if (gain < envelope[i]!) envelope[i] = gain;
+    }
+  }
+  return envelope;
+}
+
 /**
  * Mezcla los micro-sonidos sincronizados sobre un buffer PCM estéreo existente (o sobre silencio
- * cuando el usuario pidió solo `audioSfx` sin música) aplicando limitación suave para cero distorsión.
+ * cuando el usuario pidió solo `audioSfx` sin música), atenuando automáticamente la música de fondo
+ * (*sidechain ducking*) durante cada efecto y aplicando limitación suave para cero distorsión.
  */
 export function mixMotionSfxIntoPcm(
   basePcm: PreparedAudioPcm,
@@ -235,6 +304,13 @@ export function mixMotionSfxIntoPcm(
   const left = new Float32Array(basePcm.channels[0]);
   const right = new Float32Array(basePcm.channels[1] ?? basePcm.channels[0]);
   const bright = mode === "pop";
+  // Aplica auto-ducking solo a la música de fondo antes de estampar los micro-SFX limpios encima.
+  const duckEnvelope = computeSfxDuckEnvelope(left.length, sr, events, mode);
+  for (let i = 0; i < left.length; i += 1) {
+    const g = duckEnvelope[i]!;
+    left[i] = left[i]! * g;
+    right[i] = right[i]! * g;
+  }
   // Niveles discretos (-18 dB en sutil, -12 dB en pop) para acompañar sin dominar la música ni la voz.
   const baseGain = bright ? 0.24 : 0.13;
 

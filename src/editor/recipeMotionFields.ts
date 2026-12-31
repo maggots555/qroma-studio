@@ -1,5 +1,6 @@
 import { normalizeMotionFeel, normalizeMotionReadingPace, type MotionAmbientBackground } from "./documentMotion";
 import { foldEmphasisAliases } from "./motionEmphasis";
+import { foldProgressSyncAliases } from "./motionProgressBar";
 import {
   patchLayerMotion,
   type LayerMotion,
@@ -334,6 +335,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   }
 
   if (foldEmphasisAliases(set, motion)) touched = true;
+  if (foldProgressSyncAliases(set, motion)) touched = true;
 
   // `order` y `step` solo se suben desde `set` si ya existe otro campo de animación o vienen dentro de `motion`.
   if (touched) {

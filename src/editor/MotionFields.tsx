@@ -8,6 +8,7 @@ import {
   subscribeMotionClipboard,
 } from "./motionClipboard";
 import { motionEmphasisLabels } from "./motionEmphasis";
+import { acceptsProgressSync, motionProgressSyncLabels, motionProgressSyncs, type MotionProgressSync } from "./motionProgressBar";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -140,11 +141,13 @@ export function MotionFields({
   const canCountUp = acceptsCountUp(item) && (hasCountableNumber(item.text) || Boolean(motion?.countUp));
   const canTextReveal = acceptsTextReveal(item);
   const canCamera = acceptsCamera(item);
+  const canProgressSync = acceptsProgressSync(item);
   const entrance: MotionEntrance = motion?.entrance ?? "none";
   const textReveal: MotionTextReveal = motion?.textReveal ?? "none";
   const camera: MotionCamera = motion?.camera ?? "none";
   const cameraIntensity: MotionCameraIntensity = motion?.cameraIntensity ?? "normal";
   const idle: MotionIdle = motion?.idle ?? "none";
+  const progressSync: MotionProgressSync = motion?.progressSync ?? "none";
   const emphasis: MotionEmphasis = motion?.emphasis ?? "none";
   const emphasisStep = motion?.emphasisStep ?? 0;
   const exit: MotionExit = motion?.exit ?? "none";
@@ -188,6 +191,21 @@ export function MotionFields({
             onChange={(event) => updateMotion({ dataReveal: event.target.checked })}
           />
           Revelar datos desde cero
+        </label>
+      )}
+
+      {canProgressSync && (
+        <label>
+          Progreso en tiempo real
+          <select
+            aria-label="Sincronizar barra con duración del video"
+            value={progressSync}
+            onChange={(event) => updateMotion({ progressSync: event.target.value as MotionProgressSync })}
+          >
+            {motionProgressSyncs.map((option) => (
+              <option key={option} value={option}>{motionProgressSyncLabels[option]}</option>
+            ))}
+          </select>
         </label>
       )}
 

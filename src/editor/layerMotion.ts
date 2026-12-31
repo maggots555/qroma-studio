@@ -403,7 +403,7 @@ export function summarizeDocumentMotion(
       entranceEndMs = Math.max(entranceEndMs, oneShotEndMs, emphasisWin?.endMs ?? 0);
       if (emphasisWin && (motion.emphasisStep ?? 0) > maxStep) maxStep = motion.emphasisStep ?? 0;
     }
-    if (motion.camera && motion.camera !== "none" && acceptsCamera(item)) {
+    if ((motion.camera && motion.camera !== "none" && acceptsCamera(item)) || (motion.progressSync && motion.progressSync !== "none")) {
       hasCamera = true;
     }
     if (exitDur > 0) {

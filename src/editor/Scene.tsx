@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import Konva from "konva";
 import { Stage, Layer, Group, Rect, Line, Transformer } from "react-konva";
 import { evaluateAmbientBackground } from "./ambientBackgroundMotion";
+import { applyLiveProgressBarMotion } from "./motionProgressBar";
 import { hasBrandArtwork, isGradientStyle, techDesignOf } from "./designs";
 import { diagonalDesignOf } from "./diagonals";
 import { BadgeArtwork, BrandArtwork, GradientArtwork, PatternArtwork } from "./DesignArtwork";
@@ -172,6 +173,8 @@ type SceneProps = {
   motionTimeMs?: number;
   /** Duración efectiva de la lámina en milisegundos para sincronizar salidas `exit` al cierre. */
   motionDurationMs?: number;
+  /** Avance global opcional `0..1` dentro de una serie exportada o reproducida en vivo (`progressSync: "series"`). */
+  motionSeriesProgress?: number;
 };
 /**
  * Dibuja las capas visibles en el orden del documento y limita el dibujo a los bordes del anuncio.
@@ -200,8 +203,7 @@ export function Scene({
   stageRef,
   images,
   fontsReady = true,
-  motionTimeMs,
-  motionDurationMs,
+  motionTimeMs, motionDurationMs, motionSeriesProgress,
 }: SceneProps) {
   const isAnimating = motionTimeMs !== undefined;
   const transformer = useRef<Konva.Transformer>(null);
@@ -330,9 +332,10 @@ export function Scene({
               const ambientBg = isAnimating && baseItem.kind === "background"
                 ? evaluateAmbientBackground(baseItem, doc.motion?.ambientBackground, motionTimeMs, doc.motion, motionDurationMs)
                 : { layer: baseItem, radialScale: 1 };
+              const liveLayer = isAnimating
+                ? applyLiveProgressBarMotion(ambientBg.layer, motionTimeMs, motionDurationMs, motionSeriesProgress) : ambientBg.layer;
               const activeItem = motionFrame.cameraMode !== "none"
-                ? applyPhotoCameraMotion(ambientBg.layer, motionFrame.cameraMode, motionFrame.cameraProgress, motionFrame.cameraIntensity)
-                : ambientBg.layer;
+                ? applyPhotoCameraMotion(liveLayer, motionFrame.cameraMode, motionFrame.cameraProgress, motionFrame.cameraIntensity) : liveLayer;
               const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
               const textRevealProp = motionFrame.textRevealMode !== "none"
                 ? { mode: motionFrame.textRevealMode, progress: motionFrame.textRevealProgress }
@@ -345,7 +348,7 @@ export function Scene({
                     image={images?.get(l.id)}
                     fontsReady={fontsReady}
                     onPhotoReady={onPhotoReady}
-                    dataReveal={motionFrame.dataRevealProgress}
+                    dataReveal={liveLayer !== ambientBg.layer ? 1 : motionFrame.dataRevealProgress}
                     strokeReveal={motionFrame.strokeRevealProgress}
                     countUp={motionFrame.countUpProgress}
                     textReveal={textRevealProp}
@@ -371,16 +374,11 @@ export function Scene({
                 key={l.id}
                 id={l.id}
                 listening={interactive && transformable}
-                x={groupTransform.x}
-                y={groupTransform.y}
-                offsetX={groupTransform.offsetX}
-                offsetY={groupTransform.offsetY}
-                scaleX={groupTransform.scaleX}
-                scaleY={groupTransform.scaleY}
-                width={l.width}
-                height={l.height}
-                rotation={groupTransform.rotation}
-                opacity={groupTransform.opacity}
+                x={groupTransform.x} y={groupTransform.y}
+                offsetX={groupTransform.offsetX} offsetY={groupTransform.offsetY}
+                scaleX={groupTransform.scaleX} scaleY={groupTransform.scaleY}
+                width={l.width} height={l.height}
+                rotation={groupTransform.rotation} opacity={groupTransform.opacity}
                 clipFunc={groupClipFunc}
                 {...(!hasGlass && layerBlendProps(l.blend))}
                 draggable={interactive && draggable}

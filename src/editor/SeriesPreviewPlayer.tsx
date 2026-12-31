@@ -137,7 +137,10 @@ export function SeriesPreviewPlayer({
     const paintFrame = (handle: OpenAnimatedSceneHandle, pos: typeof position) => {
       const ctx = targetCanvas.getContext("2d");
       if (!ctx) return;
-      const raw = handle.renderAt(pos.slideTimeMs, pos.slideDurationMs);
+      const seriesProgress = timeline.totalDurationMs > 0
+        ? Math.max(0, Math.min(1, playback.timeMs / timeline.totalDurationMs))
+        : undefined;
+      const raw = handle.renderAt(pos.slideTimeMs, pos.slideDurationMs, seriesProgress);
       const prevSnap = pos.transition ? prevSnapshotsRef.current.get(pos.slideIndex - 1) : undefined;
       if (pos.transition && prevSnap) {
         if (
@@ -176,7 +179,10 @@ export function SeriesPreviewPlayer({
         const snap = surface(previewSize.width, previewSize.height);
         const snapCtx = snap.getContext("2d");
         if (snapCtx) {
-          const endRaw = current.handle.renderAt(prevSegment.durationMs, prevSegment.durationMs);
+          const prevSeriesProgress = timeline.totalDurationMs > 0
+            ? Math.max(0, Math.min(1, (prevSegment.startMs + prevSegment.durationMs) / timeline.totalDurationMs))
+            : undefined;
+          const endRaw = current.handle.renderAt(prevSegment.durationMs, prevSegment.durationMs, prevSeriesProgress);
           snapCtx.globalAlpha = 1;
           snapCtx.fillStyle = "#ffffff";
           snapCtx.fillRect(0, 0, previewSize.width, previewSize.height);

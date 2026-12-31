@@ -5,6 +5,7 @@ import {
   acceptsDrawStroke,
   acceptsLayerMotion,
   acceptsMarqueeMotion,
+  acceptsProgressSync,
   acceptsTextReveal,
   cleanLayerMotion,
   type LayerMotion,
@@ -61,5 +62,6 @@ export function adaptMotionForLayer(
     delete next.cameraIntensity;
   }
   if (next.idle === "marquee" && !acceptsMarqueeMotion(target)) delete next.idle;
+  if (next.progressSync && next.progressSync !== "none" && !acceptsProgressSync(target)) delete next.progressSync;
   return cleanLayerMotion(next);
 }
