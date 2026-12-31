@@ -7,6 +7,7 @@ import {
   motionFeelMeta,
   motionFeels,
   motionHoldLimits,
+  motionHoldPresets,
   resolveDocumentAmbientBackground,
   resolveDocumentFeel,
   resolveDocumentHoldMs,
@@ -56,6 +57,7 @@ export function MotionChoreographyFields({
   const currentHoldSeconds = Math.round((resolveDocumentHoldMs(doc.motion) / 1000) * 10) / 10;
   const readingPace = estimateSlideReadingPace(doc, "normal");
   const relaxedPace = estimateSlideReadingPace(doc, "pausado");
+  const presentationPace = estimateSlideReadingPace(doc, "presentacion");
   const showHoldSuggestion =
     Boolean(onDocMotion) &&
     Math.abs(currentHoldSeconds - readingPace.recommendedHoldSeconds) >= 0.2;
@@ -63,6 +65,9 @@ export function MotionChoreographyFields({
     Boolean(onDocMotion) &&
     Math.abs(currentHoldSeconds - relaxedPace.recommendedHoldSeconds) >= 0.2 &&
     Math.abs(relaxedPace.recommendedHoldSeconds - readingPace.recommendedHoldSeconds) >= 0.3;
+  const showPresentationSuggestion =
+    Boolean(onDocMotion) &&
+    Math.abs(currentHoldSeconds - presentationPace.recommendedHoldSeconds) >= 0.2;
 
   /** Aplica el preset elegido sobre todas las capas visibles y desbloqueadas encima del fondo. */
   function applyPreset(preset: ChoreographyPreset) {
@@ -155,7 +160,24 @@ export function MotionChoreographyFields({
                 }}
               />
             </label>
-            {(showHoldSuggestion || showRelaxedSuggestion) && (
+            <div className="choreography-hold-presets" role="group" aria-label="Presets holgados de pausa">
+              {motionHoldPresets.map((seconds) => {
+                const active = Math.abs(currentHoldSeconds - seconds) < 0.05;
+                return (
+                  <button
+                    key={seconds}
+                    type="button"
+                    className={active ? "choreography-hold-chip is-active" : "choreography-hold-chip"}
+                    aria-pressed={active}
+                    title={`Fijar pausa final de ${seconds} s (ideal para presentaciones en MP4)`}
+                    onClick={() => onDocMotion({ ...doc.motion, holdSeconds: seconds })}
+                  >
+                    {seconds} s
+                  </button>
+                );
+              })}
+            </div>
+            {(showHoldSuggestion || showRelaxedSuggestion || showPresentationSuggestion) && (
               <div className="choreography-pace-actions">
                 {showHoldSuggestion && (
                   <button
@@ -177,6 +199,17 @@ export function MotionChoreographyFields({
                   >
                     <Clock size={13} aria-hidden="true" />
                     <span>Lectura pausada ({relaxedPace.recommendedHoldSeconds.toFixed(1)} s)</span>
+                  </button>
+                )}
+                {showPresentationSuggestion && (
+                  <button
+                    type="button"
+                    className="choreography-pace-btn is-relaxed"
+                    title="Pausa holgada (10–20 s) pensada para presentaciones narradas exportadas a MP4."
+                    onClick={() => onDocMotion({ ...doc.motion, holdSeconds: presentationPace.recommendedHoldSeconds })}
+                  >
+                    <Clock size={13} aria-hidden="true" />
+                    <span>Presentación ({presentationPace.recommendedHoldSeconds.toFixed(1)} s)</span>
                   </button>
                 )}
               </div>

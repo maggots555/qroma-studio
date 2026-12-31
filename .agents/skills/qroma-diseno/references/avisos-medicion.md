@@ -91,4 +91,4 @@
 | --- | --- | --- |
 | `MOTION_HIDDEN_LAYER` | `[info]` | Capa oculta que conserva metadatos `motion` no visibles al exportar. |
 | `MOTION_NO_STAGGER` | `[info]` | 3+ capas de contenido entran simultáneamente en `step: 0` (`count`); excluye capas comunes `shared` y marco editorial (`progressBar`, encabezados/pies discretos y líneas de borde). |
-| `MOTION_HOLD_TIGHT` | `[info]` | Pausa final `holdSeconds` demasiado corta para el texto y gráficas visibles (`visibleWords`, `recommendedHoldSeconds`, hasta `12 s`). |
+| `MOTION_HOLD_TIGHT` | `[info]` | Pausa final `holdSeconds` demasiado corta para el texto y gráficas visibles (`visibleWords`, `recommendedHoldSeconds`, hasta `20 s`). |

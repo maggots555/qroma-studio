@@ -339,7 +339,7 @@ async function main() {
       transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, MP4, WebM o GIF: ${transitionsText} (defecto none).`),
       fps: z.number().int().min(6).max(60).optional().describe("Solo con formato mp4, webm o gif: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato mp4, webm o gif: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
-      avanceAutomatico: z.number().min(0.5).max(15).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio."),
+      avanceAutomatico: z.number().min(0.5).max(30).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio (0.5 a 30 s)."),
       velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato mp4, webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
       audio: audioPathSchema,
       audioPreset: audioPresetSchema,

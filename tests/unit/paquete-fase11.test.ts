@@ -11,8 +11,10 @@ import {
   documentMotionSchema,
   mergeSeriesSlideMotion,
   motionHoldLimits,
+  motionHoldPresets,
   recipeDocumentMotionSchema,
 } from "../../src/editor/documentMotion";
+import { motionTiming, summarizeDocumentMotion } from "../../src/editor/layerMotion";
 import { blank, documentSchema, layer } from "../../src/editor/model";
 import { applyChoreographChange, normalizeChoreographChange } from "../../src/editor/motionChoreography";
 import { isFrameChromeLayer } from "../../src/editor/motionChoreographyRoles";
@@ -144,12 +146,14 @@ test("Fase 11 Lote 1: slides[i].motion se mezcla parcialmente sobre motion raíz
 });
 
 test("Fase 11 Lote 2: holdSeconds admite hasta 12 s y holdPace pausado amplía lectura en recetas, choreograph y contrato v1", () => {
-  // 1) Contrato v1 acepta pausas hasta 12 s y rechaza > 12 s; Gemini JSON Schema sigue sin números en enum.
-  assert.equal(motionHoldLimits.max, 12);
-  assert.equal(clampMotionHoldSeconds(9.5), 9.5);
-  assert.equal(clampMotionHoldSeconds(15), 12);
-  assert.equal(documentMotionSchema.safeParse({ holdSeconds: 10.5 }).success, true);
-  assert.equal(documentMotionSchema.safeParse({ holdSeconds: 12.1 }).success, false);
+  // 1) Contrato v1 acepta pausas hasta 20 s y rechaza > 20 s; Gemini JSON Schema sigue sin números en enum.
+  assert.equal(motionHoldLimits.max, 20);
+  assert.equal(clampMotionHoldSeconds(16), 16);
+  assert.equal(clampMotionHoldSeconds(20), 20);
+  assert.equal(clampMotionHoldSeconds(25), 20);
+  assert.equal(documentMotionSchema.safeParse({ holdSeconds: 16 }).success, true);
+  assert.equal(documentMotionSchema.safeParse({ holdSeconds: 20 }).success, true);
+  assert.equal(documentMotionSchema.safeParse({ holdSeconds: 20.1 }).success, false);
   const geminiJson = JSON.stringify(z.toJSONSchema(recipeDocumentMotionSchema));
   assert.equal(/"enum":\[[^\]]*\d/.test(geminiJson), false, "Nunca debe haber números dentro de enum para Gemini");
 
@@ -378,4 +382,46 @@ test("Fase 11 Lote 5: cutoutDarkOutline detecta contorno oscuro en recortes tran
   }
   const darkPhotoCard = applyDarkOutlineCardNote("dark", "Fondo oscuro.", { data: opaqueDarkData, width: 32, height: 32 });
   assert.equal(darkPhotoCard.darkOutline, undefined);
+});
+
+test("Fase 11.1: presets holgados (12/16/20 s), techo de 30 s por lámina y holdPace presentacion", () => {
+  // 1) Presets rápidos y techo de clip de 30 s para que 20 s de pausa + entradas/salidas nunca se recorten.
+  assert.deepEqual([...motionHoldPresets], [12, 16, 20]);
+  assert.equal(motionTiming.maxDurationMs, 30000);
+
+  const longSlide = blank("Presentación MP4", 1920, 1080);
+  longSlide.motion = { speed: 0.7, holdSeconds: 20 };
+  longSlide.layers.push(
+    layer("text", "Titular", { text: "Resumen ejecutivo", fontSize: 56, x: 80, y: 120, width: 1200, height: 100, motion: { entrance: "fadeUp", step: 1 } }),
+    layer("graphic", "Tabla", { style: "table", x: 80, y: 300, width: 1600, height: 420, motion: { entrance: "fade", dataReveal: true, step: 3 } }),
+  );
+  const summary = summarizeDocumentMotion(longSlide);
+  assert.equal(summary.holdMs, 20000, "La pausa de 20 s no debe recortarse por el antiguo tope de 15 s");
+  assert.ok(summary.totalDurationMs > 21000 && summary.totalDurationMs <= 30000);
+
+  // 2) Modo `presentacion` escala progresivamente entre 10 y 20 s sin saturar portadas ligeras.
+  const wordsOf = (n: number) => Array.from({ length: n }, (_, i) => `dato${i}`).join(" ");
+  const makeSlide = (words: number, withTable = false) => {
+    const base = blank("Deck", 1920, 1080);
+    base.layers.push(layer("text", "T", { text: wordsOf(words), fontSize: 28, x: 80, y: 120, width: 1400, height: 300 }));
+    if (withTable) base.layers.push(layer("graphic", "Tbl", { style: "table", x: 80, y: 460, width: 1400, height: 360 }));
+    return base;
+  };
+  const lightPres = estimateSlideReadingPace(makeSlide(24), "presentacion").recommendedHoldSeconds;
+  const midPres = estimateSlideReadingPace(makeSlide(60), "presentacion").recommendedHoldSeconds;
+  const densePres = estimateSlideReadingPace(makeSlide(95, true), "presentacion").recommendedHoldSeconds;
+  assert.ok(lightPres >= 10.0 && lightPres <= 12.0, `Portada presentación fuera de rango: ${lightPres}`);
+  assert.ok(midPres > lightPres && midPres < densePres, `Debe escalar progresivamente: ${lightPres} < ${midPres} < ${densePres}`);
+  assert.ok(densePres >= 18.0 && densePres <= 20.0, `Lámina densa presentación fuera de rango: ${densePres}`);
+
+  // 3) Alias `holdSeconds: "presentacion"` / `"narrado"` se normaliza y resuelve a número limpio en v1.
+  const rawPres: Record<string, unknown> = { motion: { feel: "suave", holdSeconds: "narrado" } };
+  foldDocumentMotion(rawPres);
+  assert.deepEqual(rawPres.motion, { feel: "suave", autoHold: true, holdPace: "presentacion" });
+
+  const finalized = makeSlide(95, true);
+  finalizeRecipeDocumentMotion(finalized, rawPres.motion as Parameters<typeof finalizeRecipeDocumentMotion>[1]);
+  assert.equal(finalized.motion?.holdSeconds, densePres);
+  assert.equal("holdPace" in (finalized.motion ?? {}), false);
+  assert.doesNotThrow(() => documentSchema.parse(finalized));
 });

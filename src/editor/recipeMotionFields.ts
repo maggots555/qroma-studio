@@ -458,7 +458,7 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
       delete motion[alias];
     }
   }
-  // Acepta `holdSeconds: "auto"` o `"pausado"/"educativo"` traduciéndolo a `autoHold: true` (+ `holdPace`).
+  // Acepta `holdSeconds: "auto"`, `"pausado"` o `"presentacion"/"narrado"` traduciéndolo a `autoHold` + `holdPace`.
   if (typeof motion.holdSeconds === "string") {
     const foldedHold = aliasKey(motion.holdSeconds);
     if (/^(auto|automatico|lectura|sugerido)$/i.test(foldedHold)) {
@@ -467,6 +467,10 @@ export function foldDocumentMotion(recipe: Record<string, unknown>): void {
     } else if (/^(pausado|pausada|lento|lenta|tranquilo|educativo|holgado)$/i.test(foldedHold)) {
       if (motion.autoHold === undefined) motion.autoHold = true;
       if (motion.holdPace === undefined) motion.holdPace = "pausado";
+      delete motion.holdSeconds;
+    } else if (/^(presentacion|presentation|narrado|narrada|ponencia|exposicion|conferencia|deck)$/i.test(foldedHold)) {
+      if (motion.autoHold === undefined) motion.autoHold = true;
+      if (motion.holdPace === undefined) motion.holdPace = "presentacion";
       delete motion.holdSeconds;
     }
   }

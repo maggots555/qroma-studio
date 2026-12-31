@@ -10453,10 +10453,17 @@ test("MCP Fase 11: merge parcial de slides[i].motion, holdSeconds hasta 12 s, MO
               ],
             },
             {
-              name: "02 Pausa 10s",
-              motion: { holdSeconds: 10 },
+              name: "02 Pausa 16s",
+              motion: { holdSeconds: 16 },
               changes: [
-                { op: "add", kind: "text", name: "Cierre", set: { x: 72, y: 240, width: 936, height: 140, fontSize: 56, bold: true, ink: "#f8f4ec", text: "Pausa larga válida de 10 segundos", motion: { entrance: "fadeUp", step: 1 } } },
+                { op: "add", kind: "text", name: "Cierre", set: { x: 72, y: 240, width: 936, height: 140, fontSize: 56, bold: true, ink: "#f8f4ec", text: "Pausa larga válida de 16 segundos", motion: { entrance: "fadeUp", step: 1 } } },
+              ],
+            },
+            {
+              name: "03 Presentacion 20s",
+              motion: { holdPace: "presentacion" },
+              changes: [
+                { op: "add", kind: "text", name: "Exposicion", set: { x: 72, y: 220, width: 936, height: 220, fontSize: 44, bold: true, ink: "#f8f4ec", text: "Lámina de presentación narrada con suficiente texto para que holdPace presentacion asigne pausa holgada", motion: { entrance: "fadeUp", step: 1 } } },
               ],
             },
           ],
@@ -10466,13 +10473,17 @@ test("MCP Fase 11: merge parcial de slides[i].motion, holdSeconds hasta 12 s, MO
     });
     expect(f11Series.isError, JSON.stringify(f11Series.content)).not.toBe(true);
     const f11SData = toolData(f11Series) as {
-      slides: Array<{ warnings: Array<{ code?: string }>; motion?: { speed?: number; holdMs?: number } }>;
+      slides: Array<{ warnings: Array<{ code?: string }>; motion?: { speed?: number; holdMs?: number; totalDurationMs?: number } }>;
     };
     expect(f11SData.slides.every((s) => !s.warnings.some((w) => w.code === "MOTION_NO_STAGGER"))).toBe(true);
     expect(f11SData.slides[0].motion?.speed).toBe(0.72);
     expect(f11SData.slides[0].motion?.holdMs ?? 0).toBeGreaterThanOrEqual(2600);
     expect(f11SData.slides[1].motion?.speed).toBe(0.72);
-    expect(f11SData.slides[1].motion?.holdMs).toBe(10000);
+    expect(f11SData.slides[1].motion?.holdMs).toBe(16000);
+    expect(f11SData.slides[1].motion?.totalDurationMs ?? 0).toBeGreaterThan(16500);
+    expect(f11SData.slides[2].motion?.speed).toBe(0.72);
+    expect(f11SData.slides[2].motion?.holdMs ?? 0).toBeGreaterThanOrEqual(10000);
+    expect(f11SData.slides[2].motion?.holdMs ?? 0).toBeLessThanOrEqual(20000);
   } finally {
     await client.close();
   }

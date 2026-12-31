@@ -100,8 +100,8 @@ export const motionTiming = {
   defaultHoldMs: 1800,
   /** Duración mínima de un clip animado cuando existe al menos una capa con animación. */
   minDurationMs: 2400,
-  /** Tope de duración para un clip de una lámina, evitando exportaciones desproporcionadas. */
-  maxDurationMs: 15000,
+  /** Tope de duración para un clip de una lámina (30 s, cubre entradas + pausa de presentación de hasta 20 s + salidas). */
+  maxDurationMs: 30000,
 } as const;
 
 /** Estado visual calculado para una capa en un instante `timeMs` dado. */

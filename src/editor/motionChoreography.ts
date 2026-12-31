@@ -366,7 +366,7 @@ export function choreographChangeSchema<T extends z.ZodType>(layerRef: T) {
     preset: z.enum(choreographyPresets).describe("Preset editorial de coreografía automática: editorial, dinamico, datos o limpiar."),
     withExit: z.boolean().optional().describe("true para añadir salidas coordinadas (exit) al cierre de la lámina."),
     autoHold: z.boolean().optional().describe("true para ajustar automáticamente motion.holdSeconds según el texto visible y gráficas de la lámina."),
-    holdPace: z.enum(motionReadingPaces).optional().describe("Ritmo de lectura al calcular la pausa automática: normal (defecto) o pausado (educativo, hasta 12 s)."),
+    holdPace: z.enum(motionReadingPaces).optional().describe("Ritmo de lectura al calcular la pausa automática: normal (defecto), pausado (educativo, hasta 12 s) o presentacion (exposición/narrado en MP4, 10..20 s)."),
     layers: z.array(layerRef).min(1).max(200).optional().describe("Subconjunto opcional de capas; si se omite aplica a todas las capas visibles encima del fondo."),
     speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max).optional().describe("Velocidad opcional (0.5..2) aplicada a las capas coreografiadas."),
   }).describe("Asigna automáticamente entrada, orden step, dataReveal, countUp, salida opcional y pausa de lectura sugerida.");

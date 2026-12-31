@@ -63,6 +63,31 @@
   gap: 6px;
 }
 
+.choreography-hold-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.choreography-hold-chip {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--control-border);
+  background: var(--field);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choreography-hold-chip:hover,
+.choreography-hold-chip.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--field));
+  color: #ffffff;
+}
+
 .choreography-pace-actions {
   display: flex;
   flex-direction: column;

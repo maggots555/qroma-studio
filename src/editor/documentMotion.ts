@@ -4,7 +4,7 @@ import { z } from "zod";
  * Contrato declarativo y utilidades puras para el ritmo global de animación del documento (`doc.motion`).
  *
  * Permite ajustar tanto la velocidad general de la coreografía (`speed`, de `0.5×` a `2×`)
- * como la pausa final de lectura (`holdSeconds`, de `0.5` a `12 s`), manteniendo 100 % de
+ * como la pausa final de lectura (`holdSeconds`, de `0.5` a `20 s`), manteniendo 100 % de
  * compatibilidad con `.qroma` v1 y esquemas válidos para Gemini (sin números dentro de `enum`).
  */
 
@@ -22,13 +22,16 @@ export const motionSpeedPresets = [0.75, 0.9, 1, 1.25, 1.5] as const;
 /** Rango y valor por defecto (en segundos) de la pausa final de lectura tras las entradas. */
 export const motionHoldLimits = {
   min: 0.5,
-  max: 12,
+  max: 20,
   step: 0.1,
   defaultSeconds: 1.8,
 } as const;
 
+/** Presets holgados de pausa fija (en segundos) mostrados en el Inspector para carruseles largos y presentaciones MP4. */
+export const motionHoldPresets = [12, 16, 20] as const;
+
 /** Ritmos de cálculo automático para `autoHold` / pausa de lectura en recetas e Inspector. */
-export const motionReadingPaces = ["normal", "pausado"] as const;
+export const motionReadingPaces = ["normal", "pausado", "presentacion"] as const;
 export type MotionReadingPace = (typeof motionReadingPaces)[number];
 
 const motionReadingPaceAliases: Record<string, MotionReadingPace> = {
@@ -47,9 +50,21 @@ const motionReadingPaceAliases: Record<string, MotionReadingPace> = {
   holgado: "pausado",
   slow: "pausado",
   relaxed: "pausado",
+  presentacion: "presentacion",
+  presentacionmp4: "presentacion",
+  presentation: "presentacion",
+  narrado: "presentacion",
+  narrada: "presentacion",
+  ponencia: "presentacion",
+  exposicion: "presentacion",
+  conferencia: "presentacion",
+  deck: "presentacion",
+  speech: "presentacion",
+  talk: "presentacion",
+  muypausado: "presentacion",
 };
 
-/** Traduce un texto o alias conocido al valor canónico de `holdPace` (`"normal"` o `"pausado"`). */
+/** Traduce un texto o alias conocido al valor canónico de `holdPace` (`"normal"`, `"pausado"` o `"presentacion"`). */
 export function normalizeMotionReadingPace(value: unknown): unknown {
   if (typeof value !== "string") return value;
   const key = value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_-]+/g, "");
@@ -110,7 +125,7 @@ export const documentMotionSchema = z.strictObject({
     .describe("Ritmo global de la lámina (0.5 = más pausado, 1 = normal, 2 = doble de ágil). Escala el escalonamiento, las entradas, los datos y las transiciones.")
     .optional(),
   holdSeconds: z.number().min(motionHoldLimits.min).max(motionHoldLimits.max)
-    .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 12 s, defecto 1.8 s).")
+    .describe("Pausa final de lectura en segundos tras terminar todas las entradas (0.5 a 20 s, defecto 1.8 s).")
     .optional(),
   ambientBackground: z.enum(motionAmbientBackgrounds)
     .describe("Movimiento ambiental sutil para fondos degradados o auroras (backgroundAurora, gradientLinear, gradientRadial, gradientTrio, backgroundHalo, spectrum): none (quieto), breathe (respiración lenta de difusión/radio), drift (órbita angular orgánica) o flow (rotación angular continua 0°→360°).")
@@ -129,10 +144,10 @@ export type DocumentMotion = z.infer<typeof documentMotionSchema>;
  */
 export const recipeDocumentMotionSchema = documentMotionSchema.extend({
   autoHold: z.boolean()
-    .describe("Si es true, calcula automáticamente motion.holdSeconds (1.2..12 s) según el texto visible y las gráficas de la lámina.")
+    .describe("Si es true, calcula automáticamente motion.holdSeconds (1.2..20 s) según el texto visible y las gráficas de la lámina.")
     .optional(),
   holdPace: z.enum(motionReadingPaces)
-    .describe("Ritmo de cálculo de la pausa de lectura automática: normal (editorial, defecto) o pausado (educativo/tranquilo, hasta 12 s). Si se indica sin holdSeconds fijo, activa el ajuste automático.")
+    .describe("Ritmo de cálculo de la pausa de lectura automática: normal (editorial, defecto), pausado (educativo, hasta 12 s) o presentacion (exposición/narrado en MP4, 10..20 s). Si se indica sin holdSeconds fijo, activa el ajuste automático.")
     .optional(),
 });
 
@@ -149,7 +164,7 @@ export function clampMotionSpeed(value: number | undefined): number {
   return roundMotionNumber(Math.max(motionSpeedLimits.min, Math.min(motionSpeedLimits.max, value)));
 }
 
-/** Acota la pausa final opcional al rango válido `[0.5, 12]` segundos con respaldo en `1.8 s`. */
+/** Acota la pausa final opcional al rango válido `[0.5, 20]` segundos con respaldo en `1.8 s`. */
 export function clampMotionHoldSeconds(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return motionHoldLimits.defaultSeconds;
   return roundMotionNumber(Math.max(motionHoldLimits.min, Math.min(motionHoldLimits.max, value)));
@@ -199,7 +214,7 @@ export function resolveDocumentSpeed(motion: DocumentMotion | undefined): number
   return clampMotionSpeed(motion?.speed);
 }
 
-/** Devuelve la pausa final efectiva del documento en milisegundos (`500..12000`, defecto `1800`). */
+/** Devuelve la pausa final efectiva del documento en milisegundos (`500..20000`, defecto `1800`). */
 export function resolveDocumentHoldMs(motion: DocumentMotion | undefined): number {
   return Math.round(clampMotionHoldSeconds(motion?.holdSeconds) * 1000);
 }
@@ -333,7 +348,7 @@ export function applyExportSpeedMultiplier<
   const next = documentWithMotion(doc, { ...doc.motion, speed: combinedSpeed });
   const inheritedAdvance = next.series?.autoAdvanceSeconds;
   if (inheritedAdvance !== undefined && Number.isFinite(inheritedAdvance)) {
-    const scaledAdvance = roundMotionNumber(Math.max(0.5, Math.min(15, inheritedAdvance / factor)));
+    const scaledAdvance = roundMotionNumber(Math.max(0.5, Math.min(30, inheritedAdvance / factor)));
     return {
       ...next,
       series: { ...next.series, autoAdvanceSeconds: scaledAdvance },

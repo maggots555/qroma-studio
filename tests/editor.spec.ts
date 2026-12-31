@@ -7835,14 +7835,37 @@ test("Fase 10: control de pausa de lectura y botón «Ajustar a lectura» con De
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(holdInput).toHaveValue("1.2");
 
-  // Fase 11: pausa de lectura hasta 12 s y botón «Lectura pausada» con Deshacer.
-  await expect(holdInput).toHaveAttribute("max", "12");
+  // Fase 11 / 11.1: pausa de lectura hasta 20 s, presets holgados (12 / 16 / 20 s) y modos «Lectura pausada» / «Presentación» con Deshacer.
+  await expect(holdInput).toHaveAttribute("max", "20");
   const relaxedBtn = inspector.getByRole("button", { name: /Lectura pausada/i });
   await expect(relaxedBtn).toBeVisible();
   await relaxedBtn.click();
   const relaxedVal = Number(await holdInput.inputValue());
   expect(relaxedVal).toBeGreaterThan(adjustedVal);
   expect(relaxedVal).toBeLessThanOrEqual(12);
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("1.2");
+
+  const preset16 = inspector.getByRole("button", { name: "16 s", exact: true });
+  const preset20 = inspector.getByRole("button", { name: "20 s", exact: true });
+  await expect(preset16).toBeVisible();
+  await preset16.click();
+  await expect(holdInput).toHaveValue("16");
+  await expect(preset16).toHaveAttribute("aria-pressed", "true");
+  await preset20.click();
+  await expect(holdInput).toHaveValue("20");
+  await expect(preset20).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("16");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(holdInput).toHaveValue("1.2");
+
+  const presBtn = inspector.getByRole("button", { name: /Presentación \(/i });
+  await expect(presBtn).toBeVisible();
+  await presBtn.click();
+  const presVal = Number(await holdInput.inputValue());
+  expect(presVal).toBeGreaterThanOrEqual(10);
+  expect(presVal).toBeLessThanOrEqual(20);
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(holdInput).toHaveValue("1.2");
 

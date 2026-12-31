@@ -18,9 +18,9 @@ export { recipeDocumentMotionSchema };
  * Estimador puro de ritmo de lectura en pantalla para láminas animadas.
  *
  * Calcula cuántas palabras visibles y cuántas gráficas/tablas debe asimilar la persona
- * para sugerir una pausa final (`doc.motion.holdSeconds`) cómoda dentro del rango v1 (`0.5..12 s`)
- * —en modo `"normal"` (editorial) o `"pausado"` (educativo)— y emitir el aviso informativo
- * `MOTION_HOLD_TIGHT` cuando la pausa elegida queda demasiado justa.
+ * para sugerir una pausa final (`doc.motion.holdSeconds`) cómoda dentro del rango v1 (`0.5..20 s`)
+ * —en modo `"normal"` (editorial), `"pausado"` (educativo, hasta `12 s`) o `"presentacion"`
+ * (exposición/narrado en MP4, `10..20 s`)— y emitir el aviso informativo `MOTION_HOLD_TIGHT`.
  */
 
 // Contadores breves de página tipo "01 / 12" que no requieren tiempo de lectura.
@@ -48,7 +48,7 @@ export type SlideReadingPace = {
   dataLayers: number;
   /** Subconjunto de `dataLayers` con alta densidad visual (tablas, timelines, series múltiples). */
   denseDataLayers: number;
-  /** Pausa final recomendada en segundos (`1.2..12.0`, redondeada a décimas). */
+  /** Pausa final recomendada en segundos (`1.2..20.0`, redondeada a décimas). */
   recommendedHoldSeconds: number;
 };
 
@@ -120,11 +120,12 @@ export function countVisualDataLayers(
 }
 
 /**
- * Estima la pausa final ideal (`holdSeconds`, de `1.2` a `12.0 s`) a partir de las palabras
+ * Estima la pausa final ideal (`holdSeconds`, de `1.2` a `20.0 s`) a partir de las palabras
  * visibles y gráficas de la lámina, siempre dentro del contrato v1 (`motionHoldLimits`).
  *
- * Con `paceMode: "normal"` (defecto) produce ritmo editorial ágil; con `"pausado"` otorga ~50 % más
- * de tiempo de lectura y exploración visual, ideal para carruseles educativos densos.
+ * - `"normal"` (defecto): ritmo editorial ágil para redes y carruseles rápidos.
+ * - `"pausado"`: lectura tranquila para carruseles educativos densos (acotado a `12 s`).
+ * - `"presentacion"`: exposición o narración en video MP4 (`8.5..20 s`, mínimo `10 s` con contenido).
  */
 export function estimateSlideReadingPace(
   doc: Pick<TemplateDocument, "layers"> & { width?: number },
@@ -134,27 +135,40 @@ export function estimateSlideReadingPace(
   const { dataLayers, denseDataLayers } = countVisualDataLayers(doc.layers, doc.width ?? 1080);
 
   if (visibleWords === 0 && dataLayers === 0) {
+    const emptyHold = paceMode === "presentacion"
+      ? 8.5
+      : paceMode === "pausado"
+        ? 2.6
+        : motionHoldLimits.defaultSeconds;
     return {
       visibleWords: 0,
       dataLayers: 0,
       denseDataLayers: 0,
-      recommendedHoldSeconds: paceMode === "pausado" ? 2.6 : motionHoldLimits.defaultSeconds,
+      recommendedHoldSeconds: emptyHold,
     };
   }
 
-  // Pondera al 20 % el tiempo de lectura pura en modo editorial normal y amplía el margen en modo pausado.
+  // Pondera al 20 % el tiempo de lectura pura en modo editorial y amplía progresivamente en pausado/presentación.
   const baseReading = ((visibleWords / screenReadingWordsPerMinute) * 60) * 0.2;
   const baseVisual = denseDataLayers * 0.85 + (dataLayers - denseDataLayers) * 0.5;
-  const isRelaxed = paceMode === "pausado";
-  const readingSeconds = isRelaxed ? baseReading * 1.5 : baseReading;
-  const visualSeconds = isRelaxed ? baseVisual * 1.4 : baseVisual;
-  const baseOffset = isRelaxed ? 1.8 : 1.2;
-  const minFloor = isRelaxed
-    ? (visibleWords >= 15 || dataLayers >= 1 ? 3.2 : 2.6)
-    : (visibleWords >= 15 || dataLayers >= 1 ? 1.8 : 1.5);
-  const rawSeconds = Math.max(minFloor, baseOffset + readingSeconds + visualSeconds);
+  const hasSubstantialContent = visibleWords >= 15 || dataLayers >= 1;
+
+  let rawSeconds: number;
+  let modeCeiling: number = motionHoldLimits.max;
+  if (paceMode === "presentacion") {
+    const minFloor = hasSubstantialContent ? 10.0 : 8.5;
+    rawSeconds = Math.max(minFloor, 8.0 + baseReading * 2.1 + baseVisual * 1.8);
+  } else if (paceMode === "pausado") {
+    const minFloor = hasSubstantialContent ? 3.2 : 2.6;
+    rawSeconds = Math.max(minFloor, 1.8 + baseReading * 1.5 + baseVisual * 1.4);
+    modeCeiling = 12;
+  } else {
+    const minFloor = hasSubstantialContent ? 1.8 : 1.5;
+    rawSeconds = Math.max(minFloor, 1.2 + baseReading + baseVisual);
+  }
+
   const recommendedHoldSeconds = clampMotionHoldSeconds(
-    Math.max(1.2, roundToTenth(rawSeconds)),
+    Math.min(modeCeiling, Math.max(1.2, roundToTenth(rawSeconds))),
   );
 
   return {
