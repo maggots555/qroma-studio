@@ -241,14 +241,14 @@ export async function compareQromaFiles(originalPath, revisedPath) {
 /** Ejecuta la misma receta que el renderizador y devuelve su informe en píxeles sin crear una carpeta de salida. */
 export async function readMeasurement(
   input,
-  { includePreview = false, archive, phrase, images, compact = false, warningsOnly = false, noPalette = false } = {},
+  { includePreview = false, includeMotionStoryboard = false, archive, phrase, images, compact = false, warningsOnly = false, noPalette = false } = {},
 ) {
   if (phrase) return measureTextPhrase(phrase);
   const opened = archive ?? await archiveForRecipe(input);
   return withRenderer((page, entry, { archiveUrl, imageSources }) => page.evaluate(
-    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette }) =>
-      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette),
-    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette },
+    async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette, includeMotionStoryboard }) =>
+      (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette, includeMotionStoryboard),
+    { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette, includeMotionStoryboard },
   ), { archive: opened, images });
 }
 
@@ -444,16 +444,16 @@ function assertValidSelectedSlides(input, onlySlides) {
  * es true, adjunta una sola hoja de contacto PNG (o la miniatura nítida si solo se mide una lámina).
  */
 export async function readSeriesMeasurement(
-  input, { includePreview = false, archive, images, compact = false, warningsOnly = false, slides, noPalette = false } = {},
+  input, { includePreview = false, includeMotionStoryboard = false, archive, images, compact = false, warningsOnly = false, slides, noPalette = false } = {},
 ) {
   assertValidSelectedSlides(input, slides);
   const { archivePaths, pathToIndex } = archive ? { archivePaths: [], pathToIndex: {} } : collectSeriesArchivePaths(input, slides);
   return withRenderer((page, entry, { archiveUrl, imageSources, archiveUrls }) => {
     const slideArchiveUrls = buildSeriesArchiveUrlMap(archiveUrls, pathToIndex);
     return page.evaluate(
-      async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls }) =>
-        (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls),
-      { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls },
+      async ({ entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls, includeMotionStoryboard }) =>
+        (await import(entry)).measureSeries(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls, includeMotionStoryboard),
+      { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, slides, noPalette, slideArchiveUrls, includeMotionStoryboard },
     );
   }, { archive, archivePaths, images });
 }

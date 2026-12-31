@@ -171,7 +171,7 @@ export function MotionTimelineDrawer({
           const exitEndMs = track.exitEndMs;
 
           const hasEntrance = entranceDurMs > 0;
-          const canDragStep = !disabled && !track.locked && Boolean(onStepChange) && (hasEntrance || track.hasContinuous);
+          const canDragStep = !disabled && !track.locked && !track.isGroup && Boolean(onStepChange) && (hasEntrance || track.hasContinuous);
           // Acota el inicio visual a `96 %` para que barras al borde derecho no queden recortadas por `overflow: hidden`.
           const startPct = Math.min(96, (delayMs / safeTotal) * 100);
           const entranceWidthPct = hasEntrance

@@ -11,6 +11,7 @@ import { estimateSeriesSpeakingTime, estimateSpeakingTime } from "./speakerNotes
 export { packSeriesDeck, renderArchiveDeckSlide } from "./deckPack";
 export { renderArchiveSeriesMotion } from "./seriesMotionPack";
 import { summarizeSeriesMotion } from "./motionWarnings";
+import { renderMotionStoryboard, renderSeriesMotionStoryboard } from "./motionStoryboard";
 import { measurePhrase, type PhraseMeasure } from "./textMeasure";
 import { openAgentArchive } from "./agentArchive";
 import { stageAgentImages, type AgentImageSource } from "./agentImages";
@@ -56,23 +57,19 @@ function formatMeasurementOutput(
   compact: boolean,
   warningsOnly: boolean,
   noPalette = false,
+  motionStoryboard?: string,
 ) {
   const visibleWarnings = noPalette ? filterPaletteWarnings(warnings) : warnings;
   const layoutGrid = formatLayoutGridSummary(layoutGridForDocument(report));
-  const full = orderMeasurementReport({ ...report, layoutGrid, warnings: visibleWarnings, ...(preview && { preview }) });
+  const full = orderMeasurementReport({ ...report, layoutGrid, warnings: visibleWarnings, ...(preview && { preview }), ...(motionStoryboard && { motionStoryboard }) });
   if (warningsOnly) return warningsOnlyMeasurementReport(full);
   return compact ? compactMeasurementReport(full) : full;
 }
 
 /** Aplica una receta con sus imágenes y devuelve las medidas junto con las claves que conserva el origen. */
 export async function measureComposition(
-  input: unknown,
-  archiveUrl?: string,
-  includePreview = false,
-  imageSources: readonly AgentImageSource[] = [],
-  compact = false,
-  warningsOnly = false,
-  noPalette = false,
+  input: unknown, archiveUrl?: string, includePreview = false, imageSources: readonly AgentImageSource[] = [],
+  compact = false, warningsOnly = false, noPalette = false, includeMotionStoryboard = false,
 ) {
   const archive = archiveUrl ? await openAgentArchive(archiveUrl, true) : undefined;
   // Se toman las claves antes de componer porque las capas nuevas reciben un id distinto por llamada.
@@ -82,7 +79,8 @@ export async function measureComposition(
   // Los avisos de receta nombran la capa ya compuesta. No impiden exportar: informan, como el texto recortado.
   const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
   const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette);
+  const motionStoryboard = includeMotionStoryboard ? await renderMotionStoryboard(doc) : undefined;
+  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette, motionStoryboard);
 }
 
 // Son las secciones consultables por Gemini y el MCP. Todas salen del catálogo del editor.
@@ -384,6 +382,7 @@ export function expandSeries(input: unknown, onlySlides?: readonly number[]) {
 export async function measureSeries(
   input: unknown, archiveUrl?: string, includePreview = false, imageSources: readonly AgentImageSource[] = [],
   compact = false, warningsOnly = false, onlySlides?: readonly number[], noPalette = false, slideArchiveUrls?: Record<string, string>,
+  includeMotionStoryboard = false,
 ) {
   const expanded = selectSeriesSlides(expandSeriesRecipe(input), onlySlides);
   // Calcula las uniones y extensiones de paleta desde la serie completa para que `laminas: [n]` las respete.
@@ -465,7 +464,10 @@ export async function measureSeries(
     });
   }
   const speakingTime = estimateSeriesSpeakingTime(composedDocs.map(({ doc }) => doc.notes));
-  const motion = summarizeSeriesMotion(composedDocs.map(({ doc }) => ({ layers: doc.layers, series: doc.series, motion: doc.motion })));
+  const motion = summarizeSeriesMotion(composedDocs.map(({ doc }) => ({ layers: doc.layers, groups: doc.groups, series: doc.series, motion: doc.motion })));
+  const motionStoryboard = includeMotionStoryboard
+    ? await renderSeriesMotionStoryboard(composedDocs.map(({ item, doc }) => ({ index: item.index + 1, doc })))
+    : undefined;
   // Cuando solo se mide una lámina (ej. laminas: [4]), entrega su vista previa nítida completa en vez de encogerla a una celda de hoja de contacto.
   const preview = includePreview
     ? sheetEntries.length === 1
@@ -484,5 +486,6 @@ export async function measureSeries(
     ...(motion ? { motion } : {}),
     slides,
     ...(preview ? { preview } : {}),
+    ...(motionStoryboard ? { motionStoryboard } : {}),
   };
 }

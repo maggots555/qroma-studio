@@ -12,6 +12,7 @@ import {
 import type { DocumentMotionSummary } from "./layerMotion";
 import type { MotionPlaybackState } from "./motionPlaybackPlan";
 import { MotionTimelineDrawer } from "./MotionTimelineDrawer";
+import type { GroupMotion } from "./groupMotion";
 import { buildMotionTimelineTracks, type TimelineLayerLike } from "./motionTimelinePlan";
 import "./MotionPreviewBar.css";
 
@@ -37,6 +38,7 @@ export function MotionPreviewBar({
   timeMs,
   docMotion,
   layers,
+  groups,
   selectedIds,
   seriesCount = 0,
   disabled = false,
@@ -54,6 +56,7 @@ export function MotionPreviewBar({
   timeMs: number;
   docMotion?: DocumentMotion;
   layers?: readonly TimelineLayerLike[];
+  groups?: readonly { id: string; name: string; layerIds: readonly string[]; motion?: GroupMotion }[];
   selectedIds?: readonly string[];
   seriesCount?: number;
   disabled?: boolean;
@@ -76,8 +79,8 @@ export function MotionPreviewBar({
   }, [currentHoldSeconds]);
 
   const tracks = useMemo(
-    () => (layers ? buildMotionTimelineTracks({ layers, motion: docMotion }, summary) : []),
-    [layers, docMotion, summary],
+    () => (layers ? buildMotionTimelineTracks({ layers, groups, motion: docMotion }, summary) : []),
+    [layers, groups, docMotion, summary],
   );
 
   if (summary.totalDurationMs <= 0) return null;

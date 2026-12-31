@@ -56,7 +56,10 @@ export function adaptMotionForLayer(
   if (next.dataReveal && !acceptsDataReveal(target)) delete next.dataReveal;
   if (next.countUp && !acceptsCountUp(target)) delete next.countUp;
   if (next.textReveal && next.textReveal !== "none" && !acceptsTextReveal(target)) delete next.textReveal;
-  if (next.camera && next.camera !== "none" && !acceptsCamera(target)) delete next.camera;
+  if (next.camera && next.camera !== "none" && !acceptsCamera(target)) {
+    delete next.camera;
+    delete next.cameraIntensity;
+  }
   if (next.idle === "marquee" && !acceptsMarqueeMotion(target)) delete next.idle;
   return cleanLayerMotion(next);
 }

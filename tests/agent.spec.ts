@@ -10489,6 +10489,116 @@ test("MCP Fase 11: merge parcial de slides[i].motion, holdSeconds hasta 12 s, MO
   }
 });
 
+test("Fase 12 MCP: decorative en gráfico, cameraIntensity + PHOTO_ZONE_CAMERA_CROP, group-motion y vistaAnimacion", async () => {
+  test.setTimeout(120000);
+  const client = await connectQroma();
+  try {
+    // 1. Gráfico decorativo sobre boleto (0 CUTOUT_CONTENT_OVERFLOW), cámara con keepZone y grupo animado con storyboard PNG.
+    const recetaBase = {
+      name: "Fase 12 MCP",
+      base: { type: "blank", width: 1080, height: 1350, color: "#fbf5ec" },
+      changes: [
+        {
+          op: "add",
+          kind: "photo",
+          name: "Foto borde",
+          set: {
+            x: 240, y: 140, width: 600, height: 600,
+            assetId: "studio-taza-cafe", fit: "cover", focusX: 0.5, focusY: 0.5,
+            design: { photoKeepZones: [{ label: "Borde superior", x: 0.3, y: 0.02, width: 0.4, height: 0.08 }] },
+            motion: { camera: "zoomIn", cameraIntensity: "strong" },
+          },
+        },
+        { op: "add", kind: "graphic", name: "Boleto F12", set: { style: "ticket", x: 96, y: 1040, width: 888, height: 136, color: "#f4e4d6" } },
+        {
+          op: "add", kind: "graphic", name: "Sello lacre",
+          set: { style: "waxSeal", x: 910, y: 1024, width: 84, height: 84, color: "#c8374b", design: { decorative: true } },
+        },
+        {
+          op: "add", kind: "graphic", name: "Corazón lacre",
+          set: { style: "heart", x: 934, y: 1048, width: 36, height: 34, color: "#fbf5ec", design: { decorative: true } },
+        },
+        { op: "group", name: "Sello completo", layers: ["Sello lacre", "Corazón lacre"], motion: { entrance: "bounceIn", step: 2, idle: "pulse" } },
+        { op: "group-motion", group: "Sello completo", motion: { entrance: "popScale", step: 3, idle: "pulse" } },
+      ],
+    };
+
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta: recetaBase, vistaAnimacion: true },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const data = toolData(measured) as {
+      warnings: Array<{ code?: string; cameraIntensity?: string; zoneLabel?: string }>;
+      groups?: Array<{ name: string; motion?: { entrance?: string; step?: number; idle?: string } }>;
+      motion?: { animatedGroups?: number; totalDurationMs?: number };
+    };
+    // El sello y corazón marcados con design.decorative: true no disparan CUTOUT_CONTENT_OVERFLOW.
+    expect(data.warnings.some((w) => w.code === "CUTOUT_CONTENT_OVERFLOW")).toBe(false);
+    // La cámara fuerte sobre photoKeepZones cerca del borde sí avisa PHOTO_ZONE_CAMERA_CROP.
+    const camWarn = data.warnings.find((w) => w.code === "PHOTO_ZONE_CAMERA_CROP");
+    expect(camWarn?.cameraIntensity).toBe("strong");
+    expect(camWarn?.zoneLabel).toBe("Borde superior");
+    // El grupo reporta su motion actualizado y contribuye al reloj del documento.
+    expect(data.groups?.[0]?.motion).toEqual({ entrance: "popScale", step: 3, idle: "pulse" });
+    expect(data.motion?.animatedGroups).toBe(1);
+    // vistaAnimacion: true adjunta una imagen PNG de storyboard sin pedir vistaPrevia.
+    const images = (measured.content as Array<{ type: string; mimeType?: string; data?: string }>)
+      .filter((item) => item.type === "image");
+    expect(images.length).toBe(1);
+    expect(images[0].mimeType).toBe("image/png");
+    expect((images[0].data ?? "").length).toBeGreaterThan(1000);
+
+    // 2. Bajar a cameraIntensity: "subtle" + focusY: 0.05 elimina PHOTO_ZONE_CAMERA_CROP, y en serie vistaAnimacion + soloAvisos devuelve storyboard.
+    const measuredSeries = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        serie: {
+          name: "Serie F12",
+          base: { type: "blank", width: 1080, height: 1350, color: "#fbf5ec" },
+          slides: [
+            {
+              name: "01 Sutil",
+              changes: [
+                {
+                  op: "add", kind: "photo", name: "Foto segura",
+                  set: {
+                    x: 240, y: 140, width: 600, height: 600,
+                    assetId: "studio-taza-cafe", fit: "cover", focusX: 0.5, focusY: 0.05,
+                    design: { photoKeepZones: [{ label: "Borde superior", x: 0.3, y: 0.02, width: 0.4, height: 0.08 }] },
+                    motion: { camera: "zoomIn", cameraIntensity: "subtle" },
+                  },
+                },
+              ],
+            },
+            {
+              name: "02 Grupo",
+              changes: [
+                { op: "add", kind: "graphic", name: "A", set: { style: "waxSeal", x: 420, y: 420, width: 160, height: 160, color: "#c8374b" } },
+                { op: "add", kind: "graphic", name: "B", set: { style: "heart", x: 470, y: 470, width: 60, height: 60, color: "#fbf5ec" } },
+                { op: "group", name: "Sello", layers: ["A", "B"], motion: { entrance: "tiltIn", step: 1 } },
+              ],
+            },
+          ],
+        },
+        soloAvisos: true,
+        vistaAnimacion: true,
+      },
+    });
+    expect(measuredSeries.isError, JSON.stringify(measuredSeries.content)).not.toBe(true);
+    const seriesData = toolData(measuredSeries) as {
+      slides: Array<{ warnings: Array<{ code?: string }> }>;
+    };
+    expect(seriesData.slides[0].warnings.some((w) => w.code === "PHOTO_ZONE_CAMERA_CROP")).toBe(false);
+    const seriesImages = (measuredSeries.content as Array<{ type: string; mimeType?: string; data?: string }>)
+      .filter((item) => item.type === "image");
+    expect(seriesImages.length).toBe(1);
+    expect(seriesImages[0].mimeType).toBe("image/png");
+  } finally {
+    await client.close();
+  }
+});
+
 
 
 

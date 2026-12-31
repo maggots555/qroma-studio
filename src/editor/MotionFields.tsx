@@ -18,6 +18,7 @@ import {
   isActiveMotion,
   layerMotionDelayMs,
   motionCameras,
+  motionCameraIntensities,
   motionEntrances,
   motionExits,
   motionIdles,
@@ -26,6 +27,7 @@ import {
   patchLayerMotion,
   type LayerMotion,
   type MotionCamera,
+  type MotionCameraIntensity,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
@@ -103,6 +105,12 @@ const cameraLabels: Record<MotionCamera, string> = {
   zoomPan: "Acercamiento + paneo",
 };
 
+/** Etiquetas en español para la intensidad del recorrido de cámara Ken Burns (`cameraIntensity`). */
+const cameraIntensityLabels: Record<MotionCameraIntensity, string> = {
+  subtle: "Sutil (bordes seguros)",
+  normal: "Normal",
+  strong: "Expresiva",
+};
 /**
  * Controles del Inspector para configurar `layer.motion` en cualquier capa encima del fondo.
  * Expone exactamente los mismos campos del documento v1 que usan las recetas, el chat BYOK y el MCP:
@@ -132,6 +140,7 @@ export function MotionFields({
   const entrance: MotionEntrance = motion?.entrance ?? "none";
   const textReveal: MotionTextReveal = motion?.textReveal ?? "none";
   const camera: MotionCamera = motion?.camera ?? "none";
+  const cameraIntensity: MotionCameraIntensity = motion?.cameraIntensity ?? "normal";
   const idle: MotionIdle = motion?.idle ?? "none";
   const exit: MotionExit = motion?.exit ?? "none";
   const step = motion?.step ?? 0;
@@ -203,18 +212,34 @@ export function MotionFields({
       )}
 
       {canCamera && (
-        <label>
-          Cámara en foto
-          <select
-            aria-label="Cámara en foto"
-            value={camera}
-            onChange={(event) => updateMotion({ camera: event.target.value as MotionCamera })}
-          >
-            {motionCameras.map((option) => (
-              <option key={option} value={option}>{cameraLabels[option]}</option>
-            ))}
-          </select>
-        </label>
+        <>
+          <label>
+            Cámara en foto
+            <select
+              aria-label="Cámara en foto"
+              value={camera}
+              onChange={(event) => updateMotion({ camera: event.target.value as MotionCamera })}
+            >
+              {motionCameras.map((option) => (
+                <option key={option} value={option}>{cameraLabels[option]}</option>
+              ))}
+            </select>
+          </label>
+          {camera !== "none" && (
+            <label>
+              Intensidad de cámara
+              <select
+                aria-label="Intensidad de cámara"
+                value={cameraIntensity}
+                onChange={(event) => updateMotion({ cameraIntensity: event.target.value as MotionCameraIntensity })}
+              >
+                {motionCameraIntensities.map((option) => (
+                  <option key={option} value={option}>{cameraIntensityLabels[option]}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
       )}
 
       <label>

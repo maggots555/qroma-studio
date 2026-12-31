@@ -18,6 +18,7 @@ import { cutoutContentOverflowWarnings, type CutoutContentOverflowWarning } from
 import { defaultLineHeight } from "./designs";
 import { photoVisibleBounds } from "./opaqueBounds";
 import { measurePhotoMetrics, photoMetricWarnings, type MeasuredPhoto, type PhotoMetricWarning } from "./photoMetrics";
+import { photoCameraKeepZoneWarnings, type PhotoCameraKeepZoneWarning } from "./photoCameraKeepZones";
 import { projectPhotoKeepZones } from "./photoKeepZones";
 import { logoCoverageWarnings, type LogoCoverageWarning } from "./logoCoverage";
 import { konvaLineBoxes, wordsOnTextNode } from "./textMeasure";
@@ -41,7 +42,7 @@ import { diagnoseTextShrink, textShrinkSubpixelTolerancePx, type TextShrinkDiagn
 import { textLineWarnings, type TextLineWarning } from "./textLineWarnings";
 import { isTextBalanced } from "./textBalance";
 import { spatialLayoutWarnings, type SpatialLayoutWarning } from "./layoutWarnings";
-import { isDecorativeText } from "./textDecorative";
+import { isDecorativeLayer } from "./textDecorative";
 import { isTextRing } from "./textRing";
 import { textExtrusionNodeName } from "./textExtrusion";
 import { chartInternalWarnings, type ChartInternalWarning } from "./chartWarnings";
@@ -58,7 +59,7 @@ type LayerReference = { layer: string; index: number };
 type MeasurementWarning =
   | LogoCoverageWarning | TextLineWarning | MissingGlyphWarning | EmptySpaceWarning | BubbleOverlapWarning | BubbleTextEdgeWarning
   | ConnectorCrossingWarning | ConnectorLabelTightWarning | PaletteWarning | ContrastWarning | WrongPaintFieldWarning | UnknownStyleWarning
-  | SpatialLayoutWarning | CutoutContentOverflowWarning | PhotoMetricWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning | MotionMeasurementWarning
+  | SpatialLayoutWarning | CutoutContentOverflowWarning | PhotoMetricWarning | PhotoCameraKeepZoneWarning | QrCodeWarning | ChartInternalWarning | TimelineTightWarning | TableTightWarning | MotionMeasurementWarning
   | (LayerReference & (
     | ({ code: "TEXT_SHRUNK"; reductionPx: number; recommendedBubble?: BubbleBoxRecommendation } & Partial<TextShrinkDiagnosis>)
     | { code: "TEXT_CLIPPED" }
@@ -89,7 +90,7 @@ type MeasuredLayer = {
   ruleLine?: MeasuredRuleLine;
   /** Ficha técnica y estado de escaneabilidad de un código QR vectorial (`style: "qrCode"`). */
   qr?: MeasuredQrCode;
-  /** true cuando la capa de texto está marcada como fondo decorativo (`design.decorative`). */
+  /** true cuando la capa de texto o gráfico está marcada como elemento decorativo (`design.decorative`). */
   decorative?: true;
   text?: ReturnType<typeof measureText> | ReturnType<typeof measureWordText> | ReturnType<typeof measureCurvedText>;
   connector?: {
@@ -315,7 +316,7 @@ export async function measureDocument(
       const photo = rawPhoto ? (keepZones.length ? { ...rawPhoto, keepZones } : rawPhoto) : null;
       const ruleLine = measuredRuleLine(item);
       const qrResult = measureQrCode(item, index);
-      const decorative = isDecorativeText(item);
+      const decorative = isDecorativeLayer(item);
       const layer: MeasuredLayer = {
         index, name: item.name, kind: item.kind, bounds,
         ...(contentBox && { contentBox: roundBox(contentBox) }),
@@ -330,6 +331,7 @@ export async function measureDocument(
       if (originalLayerIds?.has(item.id)) layer.id = item.id;
       layers.push(layer);
       if (photo) warnings.push(...photoMetricWarnings(item, index, photo));
+      if (photo && photoInfo) warnings.push(...photoCameraKeepZoneWarnings(item, index, photoInfo, keepZones));
       if (qrResult) warnings.push(...qrResult.warnings);
       const reference = { layer: item.name, index };
       // Los distintivos y logos pueden tener grupos internos antes de llegar al nodo de texto.
@@ -449,7 +451,7 @@ export async function measureDocument(
     }
     const groups = doc.groups?.map((group) => {
       const members = groupLayers(doc, group);
-      return { name: group.name, layers: members.map((item) => item.name), bounds: layerSelectionBounds(members, doc.layers) };
+      return { name: group.name, layers: members.map((item) => item.name), bounds: layerSelectionBounds(members, doc.layers), ...(group.motion && { motion: group.motion }) };
     });
     const motion = measuredDocumentMotion(doc);
     return { name, width, height, units: "px" as const, safeArea, layers, warnings, ...(motion && { motion }), ...(groups?.length && { groups }) };

@@ -48,7 +48,7 @@
 | `BUBBLE_TEXT_EDGE` | `[info]` | Texto manual en globo que rebasa su `contentBox` (`target`, `overflowPx`, `suggestedBox`, `recommendedFontSize`). |
 | `CONNECTOR_CROSSING` | `[info]` | Conector cruza una capa intermedia o roza su caja (`crossed`, `relation`: `"obstacle" \| "endpoint"`, `penetrationPx`, `suggested`). |
 | `CONNECTOR_LABEL_TIGHT` | `[info]` | Etiqueta de conector invadiendo extremo u obstáculo (`target`, `relation`, `overlapPx`, `hint`). |
-| `CUTOUT_CONTENT_OVERFLOW` | `[info]` | Contenido fuera del `contentBox`/`contentZones` de un recorte escribible o forma contenedor (`waxSeal`, `washiTape`, etc.; incluye `recommendedFontSize` en texto). |
+| `CUTOUT_CONTENT_OVERFLOW` | `[info]` | Contenido fuera del `contentBox`/`contentZones` de un recorte escribible o forma contenedor (`waxSeal`, `washiTape`, `ticket`, etc.; incluye `recommendedFontSize` en texto y se silencia con `design.decorative: true` en texto o gráficos sin imagen cuando el cruce es intencional). |
 | `CUTOUT_TEXT_PROXIMITY` | `[info]` | Recorte transparente muy pegado a texto. |
 | `DECORATION_OVERLAP` | `[info]` | Garabatos o adornos traslapados entre sí. |
 | `DECORATION_BEHIND_TEXT` | `[info]` | Recorte transparente o forma decorativa cruzando detrás de texto legible. |
@@ -59,6 +59,7 @@
 | `CLEAR_LIGHT_ON_DARK` | Accionable | Se usó `clear-light` en una foto con fondo `dark` (nombra la capa). |
 | `PHOTO_ZONE_CROPPED` | Accionable | Zona protegida (`photoKeepZones`) recortada por encuadre/marco. |
 | `PHOTO_ZONE_COVERED` | Accionable | Zona protegida tapada por capa superior (respeta máscaras curvas reales). |
+| `PHOTO_ZONE_CAMERA_CROP` | `[info]` | Movimiento de cámara Ken Burns (`camera`/`cameraIntensity`) recorta una zona protegida (`minVisiblePercent`, `worstProgress`; sugiere `cameraIntensity: "subtle"` o ajustar `focusX`/`focusY`). |
 | `PHOTO_HEAVY_CROP` | `[info]` | Recorte fuerte de la foto (`croppedPercent >= 45`). |
 | `PHOTO_LOW_RES` | `[info]` | Foto escalada por encima de su resolución natural (`scaleFactor > 1.5`). |
 | `PHOTO_TONE_OUTLIER` | `[info]` | Foto de una serie fuera de brillo, calidez o saturación (`dimension`, `recommendedFilter`). |

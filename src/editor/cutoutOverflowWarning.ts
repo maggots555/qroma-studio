@@ -137,6 +137,8 @@ export function cutoutContentOverflowWarnings(
 
       const candidateDoc = doc.layers[candidate.index];
       if (!candidateDoc || !candidateDoc.visible || candidateDoc.opacity <= 0) continue;
+      // Omite capas de texto o gráfico marcadas explícitamente como decorativas (cruce intencional).
+      if (candidateDoc.design?.decorative && !candidateDoc.assetId) continue;
       // Flechas, cintas adhesivas, destellos y manchas orgánicas suelen cruzar bordes a propósito.
       if (candidateDoc.kind === "graphic" && borderCrossingGraphicStyles.has(candidateDoc.style)) continue;
 

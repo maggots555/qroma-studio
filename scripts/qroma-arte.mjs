@@ -46,7 +46,7 @@ function parseSlideNumbers(raw) {
 function readArgs(args) {
   const positional = [];
   const options = {
-    vista: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
+    vista: false, vistaAnimacion: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
     formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined,
@@ -57,6 +57,7 @@ function readArgs(args) {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
+    else if (arg === "--vista-animacion") options.vistaAnimacion = true;
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
@@ -221,13 +222,13 @@ async function main(argv) {
     // Un archivo con arreglo `slides` se mide como serie usando el mismo motor que el MCP (con hoja de contacto si se pide --vista).
     if (isSeries) {
       await printResult(await readSeriesMeasurement(recipe, {
-        includePreview: options.vista, images, compact: options.compacto, warningsOnly: options.soloAvisos,
-        slides: options.laminas, noPalette: options.sinPaleta,
+        includePreview: options.vista, includeMotionStoryboard: options.vistaAnimacion, images,
+        compact: options.compacto, warningsOnly: options.soloAvisos, slides: options.laminas, noPalette: options.sinPaleta,
       }));
     } else {
       await printResult(await readMeasurement(recipe, {
-        includePreview: options.vista, images, compact: options.compacto, warningsOnly: options.soloAvisos,
-        noPalette: options.sinPaleta,
+        includePreview: options.vista, includeMotionStoryboard: options.vistaAnimacion, images,
+        compact: options.compacto, warningsOnly: options.soloAvisos, noPalette: options.sinPaleta,
       }));
     }
   } else if (command === "componer" && positional.length >= 1 && positional.length <= 2 && !options.vista && !options.recurso) {

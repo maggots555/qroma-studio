@@ -1,3 +1,4 @@
+import { cleanGroupMotion, type GroupMotion } from "./groupMotion";
 import { hasBrandArtwork } from "./designs";
 import { detachConnectorEnds, isConnector, remapConnector, scaledConnector } from "./connectors";
 import { detachClipTargets, remapClipTarget, updateClipReferences } from "./layerClip";
@@ -7,8 +8,8 @@ import { scaledLayerDesign } from "./layerResize";
 import { pivotPointOfBounds, rotatePointAroundPivot, type RotationPivot } from "./layerRotation";
 import { blank, groupNameSchema, kindNames, uid, type LayerData, type LayerGroup, type TemplateDocument } from "./model";
 
-/** Capas de una copia, ordenadas de atrás hacia delante y con sus recursos de imagen. */
-export type GroupBlock = { name: string; layers: LayerData[] };
+/** Capas de una copia, ordenadas de atrás hacia delante y con su animación rígida opcional. */
+export type GroupBlock = { name: string; layers: LayerData[]; motion?: GroupMotion };
 /** Posición de la esquina superior izquierda en píxeles, escala proporcional y giro relativo alrededor del pivote del grupo. */
 export type GroupPlacement = { x?: number; y?: number; scale?: number; angle?: number; pivot?: RotationPivot };
 
@@ -50,12 +51,19 @@ function uniqueName(name: string, used: ReadonlySet<string>) {
 }
 
 /** Crea un grupo sin mover sus capas ni cambiar el orden en que se dibujan. */
-export function createLayerGroup(doc: TemplateDocument, layerIds: readonly string[], name: string) {
+export function createLayerGroup(
+  doc: TemplateDocument,
+  layerIds: readonly string[],
+  name: string,
+  motion?: GroupMotion,
+) {
   if (!canGroupLayers(doc, layerIds)) throw Error("Selecciona al menos dos capas que todavía no estén agrupadas.");
   const groups = doc.groups ?? [];
+  const cleanedMotion = cleanGroupMotion(motion);
   const group: LayerGroup = {
     id: uid(), name: uniqueName(groupNameSchema.parse(name), new Set(groups.map((entry) => entry.name))),
     layerIds: [...layerIds],
+    ...(cleanedMotion && { motion: cleanedMotion }),
   };
   return { document: { ...doc, groups: [...groups, group] }, group };
 }
@@ -179,7 +187,11 @@ export function captureLayerGroup(doc: TemplateDocument, group: LayerGroup): Gro
   const frames = new Map(doc.layers.map((item) => [item.id, item]));
   const keep = new Set(group.layerIds);
   const layers = groupLayers(doc, group).map((item) => detachClipTargets(detachConnectorEnds(item, frames, keep), keep));
-  return { name: group.name, layers: structuredClone(layers) };
+  return {
+    name: group.name,
+    layers: structuredClone(layers),
+    ...(group.motion && { motion: structuredClone(group.motion) }),
+  };
 }
 
 /** Inserta un bloque con capas propias y recursos de imagen compartidos. */
@@ -200,7 +212,7 @@ export function insertGroupBlock(doc: TemplateDocument, block: GroupBlock, place
     names.add(name);
     return { ...remapClipTarget(remapConnector(structuredClone(item), ids), ids), id: ids.get(item.id)!, name };
   });
-  return createLayerGroup({ ...doc, layers: [...doc.layers, ...copies] }, copies.map(({ id }) => id), block.name);
+  return createLayerGroup({ ...doc, layers: [...doc.layers, ...copies] }, copies.map(({ id }) => id), block.name, block.motion);
 }
 
 /** Crea una plantilla transportable que contiene solo el grupo y que se comparte como .qroma. */

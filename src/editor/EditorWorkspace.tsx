@@ -196,6 +196,7 @@ export function EditorWorkspace({
         timeMs={motionPlayer.timeMs}
         docMotion={doc.motion}
         layers={doc.layers}
+        groups={doc.groups}
         selectedIds={scene.selection}
         seriesCount={seriesCount}
         disabled={aiWorking}

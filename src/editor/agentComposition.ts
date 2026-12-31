@@ -16,6 +16,8 @@ import { resolveFitContainerOperation } from "./containerGroupFit";
 import { loadAnchorOpaqueMap } from "./anchorOpaque";
 import { anchorLayerPatch, localMeasuredTextBounds } from "./textMeasure";
 import { captureLayerGroup, createLayerGroup, insertGroupBlock, removeLayerFromDocument, renameLayerGroup, transformLayerGroup, ungroupLayers, updateClipReferences } from "./layerGroups";
+import { groupMotionSchema, setLayerGroupMotion } from "./groupMotion";
+import { groupMotionChangeSchema } from "./recipeGroupMotion";
 import { transformLayerSelection } from "./selectionTransform";
 import { assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, type LayerData, type TemplateDocument } from "./model";
 import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
@@ -106,7 +108,11 @@ const compositionSchema = z.strictObject({
     connectChangeSchema(layerRef),
     fitContainerChangeSchema(layerRef), choreographChangeSchema(layerRef),
     z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
-    z.strictObject({ op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200) }),
+    z.strictObject({
+      op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200),
+      motion: groupMotionSchema.optional(),
+    }),
+    groupMotionChangeSchema(groupNameSchema),
     z.strictObject({ op: z.literal("rename-group"), group: groupNameSchema, name: groupNameSchema }),
     z.strictObject({ op: z.literal("ungroup"), group: groupNameSchema }),
     z.strictObject({ op: z.literal("transform-group"), group: groupNameSchema, ...placement }),
@@ -214,17 +220,18 @@ function findGroup(doc: TemplateDocument, name: string) {
 }
 
 /** Aplica las operaciones de grupo. Los recursos y la geometría se comparten con el editor. */
-function applyGroupChange(doc: TemplateDocument, change: Extract<Change, { op: "group" | "rename-group" | "ungroup" |
+function applyGroupChange(doc: TemplateDocument, change: Extract<Change, { op: "group" | "group-motion" | "rename-group" | "ungroup" |
   "transform-group" | "duplicate-group" | "insert-group" }>): TemplateDocument {
   // Los nombres explícitos deben distinguir un grupo nuevo de los que seguirán en la receta.
   if ("name" in change && change.op !== "rename-group" && doc.groups?.some(({ name }) => name === change.name)) {
     throw Error("Ya existe un grupo con ese nombre.");
   }
   if (change.op === "group") {
-    return createLayerGroup(doc, change.layers.map((name) => findLayer(doc.layers, name).id), change.name).document;
+    return createLayerGroup(doc, change.layers.map((name) => findLayer(doc.layers, name).id), change.name, change.motion).document;
   }
   const source = change.op === "insert-group" ? template(change.template) : doc;
   const group = findGroup(source, change.group);
+  if (change.op === "group-motion") return setLayerGroupMotion(doc, group, change.motion);
   if (change.op === "rename-group") return renameLayerGroup(doc, group, change.name);
   if (change.op === "ungroup") return ungroupLayers(doc, group);
   if (change.op === "transform-group") return transformLayerGroup(doc, group, change);
@@ -299,7 +306,7 @@ async function retouchLayer(
 /** Aplica un paso sobre la copia con las mismas capas y acciones de alineación que usa el editor. */
 async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: ReadonlySet<string> | undefined) {
   const { layers } = doc;
-  if (change.op === "group" || change.op === "rename-group" || change.op === "ungroup" ||
+  if (change.op === "group" || change.op === "group-motion" || change.op === "rename-group" || change.op === "ungroup" ||
       change.op === "transform-group" || change.op === "duplicate-group" || change.op === "insert-group") {
     Object.assign(doc, applyGroupChange(doc, change));
     return;

@@ -111,7 +111,7 @@ export const layerDesignSchema = z.strictObject({
   verticalAlign: z.enum(textVerticalAligns)
     .describe("Alineación vertical dentro de la caja de texto o distintivo: top, middle o bottom.").optional(),
   decorative: z.boolean()
-    .describe("Marca una capa de texto libre como fondo decorativo o marca de agua: omite avisos de contraste, cobertura y margen de seguridad en qroma_medir.").optional(),
+    .describe("Marca una capa de texto libre o gráfico vectorial sin imagen como elemento decorativo: en texto omite contraste, cobertura y margen de seguridad; en gráficos indica que un cruce sobre contenedores (CUTOUT_CONTENT_OVERFLOW) es intencional.").optional(),
   textBalance: z.boolean()
     .describe("Equilibra el ancho de los renglones en títulos o bajadas envueltos automáticamente (capas text o badge sin imagen), conservando el mismo número de líneas.").optional(),
   padding: number.min(containerPaddingLimits.min).max(containerPaddingLimits.max)

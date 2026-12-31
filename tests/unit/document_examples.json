@@ -3934,6 +3934,54 @@
       }
     },
     {
+      "name": "Acepta gráfico vectorial decorativo con design.decorative true",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "grafico-decorativo-valido",
+        "revision": 0,
+        "name": "Gráfico decorativo válido",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "g1",
+            "name": "Sello lacre",
+            "kind": "graphic",
+            "x": 860,
+            "y": 1000,
+            "width": 96,
+            "height": 96,
+            "rotation": 10,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#c8374b",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "waxSeal",
+            "design": {
+              "decorative": true
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "Acepta foto con sombra proyectada de silueta",
       "accept": true,
       "document": {
@@ -7367,6 +7415,274 @@
             "style": "plain",
             "motion": {
               "camera": "zoomIn"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Acepta foto con cameraIntensity subtle junto a camera zoomIn",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase12-camera-intensity-valida",
+        "revision": 0,
+        "name": "Cámara sutil válida",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "foto-1",
+            "name": "Retrato",
+            "kind": "photo",
+            "x": 120,
+            "y": 180,
+            "width": 540,
+            "height": 640,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "retrato-demo",
+            "maskId": null,
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.2,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "photoRounded",
+            "motion": {
+              "camera": "zoomIn",
+              "cameraIntensity": "subtle"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza cameraIntensity sin camera activa en la foto",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase12-camera-intensity-huerfana",
+        "revision": 0,
+        "name": "cameraIntensity sin cámara",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "foto-1",
+            "name": "Retrato",
+            "kind": "photo",
+            "x": 120,
+            "y": 180,
+            "width": 540,
+            "height": 640,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#ffffff",
+            "ink": "#0f172a",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": "retrato-demo",
+            "maskId": null,
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.2,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "photoRounded",
+            "motion": {
+              "entrance": "fade",
+              "cameraIntensity": "subtle"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Acepta grupo con animación rígida group.motion válida",
+      "accept": true,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase12-group-motion-valida",
+        "revision": 0,
+        "name": "Grupo animado válido",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "sello-1",
+            "name": "Sello lacre",
+            "kind": "graphic",
+            "x": 740,
+            "y": 980,
+            "width": 120,
+            "height": 120,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#c8374b",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "waxSeal"
+          },
+          {
+            "id": "corazon-1",
+            "name": "Corazón sello",
+            "kind": "graphic",
+            "x": 780,
+            "y": 1020,
+            "width": 40,
+            "height": 40,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fbf5ec",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "heart"
+          }
+        ],
+        "groups": [
+          {
+            "id": "grp-sello",
+            "name": "Sello completo",
+            "layerIds": ["sello-1", "corazon-1"],
+            "motion": {
+              "entrance": "bounceIn",
+              "step": 4,
+              "idle": "pulse"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rechaza grupo con animación rígida que incluye la capa de fondo",
+      "accept": false,
+      "document": {
+        "schemaVersion": 1,
+        "id": "fase12-group-motion-fondo-invalido",
+        "revision": 0,
+        "name": "Grupo animado con fondo",
+        "width": 1080,
+        "height": 1350,
+        "type": "template",
+        "source": null,
+        "layers": [
+          {
+            "id": "bg-1",
+            "name": "Fondo",
+            "kind": "background",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#fbf5ec",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "plain"
+          },
+          {
+            "id": "corazon-1",
+            "name": "Corazón",
+            "kind": "graphic",
+            "x": 400,
+            "y": 400,
+            "width": 80,
+            "height": 80,
+            "rotation": 0,
+            "visible": true,
+            "locked": false,
+            "opacity": 1,
+            "color": "#c8374b",
+            "ink": "#ffffff",
+            "text": "",
+            "fontSize": 40,
+            "font": "Arial",
+            "bold": false,
+            "align": "left",
+            "assetId": null,
+            "maskId": null,
+            "fit": "contain",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "enhanced": false,
+            "reflection": false,
+            "editable": [],
+            "style": "heart"
+          }
+        ],
+        "groups": [
+          {
+            "id": "grp-bg",
+            "name": "Grupo con fondo",
+            "layerIds": ["bg-1", "corazon-1"],
+            "motion": {
+              "entrance": "fadeUp"
             }
           }
         ]

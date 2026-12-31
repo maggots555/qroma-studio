@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { ClipboardPaste, Copy, Download, Group as GroupIcon, RotateCw, Ungroup } from "lucide-react";
+import type { DocumentMotion } from "./documentMotion";
+import type { GroupMotion } from "./groupMotion";
+import { GroupMotionFields } from "./GroupMotionFields";
 import { NumberField } from "./NumberField";
 import type { GroupPlacement } from "./layerGroups";
 import type { Bounds } from "./layerLayout";
@@ -35,13 +38,15 @@ export function GroupList({ groups, active, canCreate, clipboard, onCreate, onPa
   );
 }
 
-/** Edita el nombre y la geometría de un grupo (posición, escala y giro), y permite llevárselo con sus capas editables. */
-export function GroupInspector({ group, bounds, locked, onRename, onTransform, onCopy, onExport, onUngroup }: {
+/** Edita el nombre, geometría y animación rígida de un grupo, y permite llevárselo con sus capas editables. */
+export function GroupInspector({ group, bounds, locked, docMotion, onRename, onTransform, onMotion, onCopy, onExport, onUngroup }: {
   group: LayerGroup;
   bounds: Bounds;
   locked: boolean;
+  docMotion?: DocumentMotion;
   onRename: (name: string) => void;
   onTransform: (placement: GroupPlacement) => void;
+  onMotion?: (motion: Partial<GroupMotion> | null) => void;
   onCopy: () => void;
   onExport: () => void;
   onUngroup: () => void;
@@ -111,6 +116,14 @@ export function GroupInspector({ group, bounds, locked, onRename, onTransform, o
         </fieldset>
         {locked && <p className="layer-layout-hint">Desbloquea las capas del grupo para transformarlo.</p>}
       </section>
+      {onMotion && (
+        <section className="section" aria-labelledby="group-motion-heading">
+          <h3 id="group-motion-heading">Animación del grupo</h3>
+          <div className="section-body">
+            <GroupMotionFields motion={group.motion} docMotion={docMotion} disabled={locked} onChange={onMotion} />
+          </div>
+        </section>
+      )}
       <section className="section group-buttons" aria-label="Acciones del grupo">
         <button type="button" onClick={onCopy}><Copy /> Copiar grupo</button>
         <button type="button" onClick={onExport}><Download /> Exportar grupo</button>

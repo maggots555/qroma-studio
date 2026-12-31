@@ -57,6 +57,10 @@ export type MotionTextReveal = (typeof motionTextReveals)[number];
 export const motionCameras = ["none", "zoomIn", "zoomOut", "panLeft", "panRight", "panUp", "panDown", "zoomPan"] as const;
 export type MotionCamera = (typeof motionCameras)[number];
 
+/** Intensidad relativa del movimiento de cámara fotográfica (`subtle` = recorrido contenido, `normal` = defecto, `strong` = expresivo). */
+export const motionCameraIntensities = ["subtle", "normal", "strong"] as const;
+export type MotionCameraIntensity = (typeof motionCameraIntensities)[number];
+
 /** Rango permitido para el orden de secuencia `step` en la coreografía automática. */
 export const motionStepLimits = { min: 0, max: 20 } as const;
 
@@ -105,6 +109,9 @@ export const layerMotionSchema = z.strictObject({
     .optional(),
   camera: z.enum(motionCameras)
     .describe("Movimiento continuo de cámara fotográfica (Ken Burns) dentro del marco de una capa photo: none, zoomIn (+10 %), zoomOut, panLeft, panRight, panUp, panDown o zoomPan (acercamiento + paneo diagonal suave).")
+    .optional(),
+  cameraIntensity: z.enum(motionCameraIntensities)
+    .describe("Intensidad opcional del recorrido de cámara Ken Burns en capas photo: subtle (+5 % zoom / ±7 % paneo, ideal para fotos con rostros o letreros cerca del borde), normal (defecto, +10 % zoom / ±14 % paneo) o strong (+16 % zoom / ±20 % paneo).")
     .optional(),
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo después de aparecer: none, float (±3 px), pulse, sway (±2.5°), spinSlow (360°), shimmer (brillo sutil), nudge (guiño periódico con descanso) o marquee (cinta continua exclusiva de capas textMarquee).")
@@ -190,9 +197,20 @@ export function hasActiveLayerMotion(layer: Pick<MotionLayerLike, "kind" | "visi
   return layer.visible !== false && acceptsLayerMotion(layer) && isActiveMotion(layer.motion);
 }
 
-/** Indica si un documento tiene al menos una capa visible animada o un fondo vivo activo. */
-export function documentHasMotion(doc: { layers: readonly MotionLayerLike[]; motion?: DocumentMotion }): boolean {
-  return doc.layers.some((item) => hasActiveLayerMotion(item)) || documentHasAmbientBackground(doc);
+/** Indica si un documento tiene al menos una capa o grupo visible animado, o un fondo vivo activo. */
+export function documentHasMotion(doc: {
+  layers: readonly (MotionLayerLike & { id?: string })[];
+  groups?: readonly { layerIds?: readonly string[]; motion?: LayerMotion }[];
+  motion?: DocumentMotion;
+}): boolean {
+  if (doc.layers.some((item) => hasActiveLayerMotion(item)) || documentHasAmbientBackground(doc)) return true;
+  if (!doc.groups?.length) return false;
+  const visibleIds = new Set(doc.layers.filter((item) => item.visible !== false && item.id).map((item) => item.id!));
+  return doc.groups.some((group) => {
+    if (!isActiveMotion(group.motion)) return false;
+    if (!group.layerIds?.length || !visibleIds.size) return true;
+    return group.layerIds.some((id) => visibleIds.has(id));
+  });
 }
 
 /**
@@ -206,7 +224,13 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
   if (motion.dataReveal === true) cleaned.dataReveal = true;
   if (motion.countUp === true) cleaned.countUp = true;
   if (motion.textReveal && motion.textReveal !== "none") cleaned.textReveal = motion.textReveal;
-  if (motion.camera && motion.camera !== "none") cleaned.camera = motion.camera;
+  if (motion.camera && motion.camera !== "none") {
+    cleaned.camera = motion.camera;
+    // Conserva cameraIntensity solo cuando cambia respecto al valor por defecto ("normal").
+    if (motion.cameraIntensity && motion.cameraIntensity !== "normal") {
+      cleaned.cameraIntensity = motion.cameraIntensity;
+    }
+  }
   if (motion.idle && motion.idle !== "none") cleaned.idle = motion.idle;
   if (motion.exit && motion.exit !== "none") cleaned.exit = motion.exit;
   const hasEffect =
@@ -270,6 +294,11 @@ export function sanitizeInheritedMotion(
   }
   if (next.camera && next.camera !== "none" && !acceptsCamera(target) && explicitMotion?.camera !== next.camera) {
     delete next.camera;
+    delete next.cameraIntensity;
+    changed = true;
+  }
+  if (next.cameraIntensity && (!next.camera || next.camera === "none") && explicitMotion?.cameraIntensity !== next.cameraIntensity) {
+    delete next.cameraIntensity;
     changed = true;
   }
   if (next.entrance === "drawStroke" && !acceptsDrawStroke(target) && explicitMotion?.entrance !== "drawStroke") {
@@ -336,6 +365,21 @@ export function validateLayerMotion(
       path: ["layers", index, "motion", "camera"],
       message: "Usa camera (Ken Burns) solo en capas de foto",
     });
+  }
+  if (motion.cameraIntensity !== undefined) {
+    if (!acceptsCamera(item)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["layers", index, "motion", "cameraIntensity"],
+        message: "Usa cameraIntensity solo en capas de foto",
+      });
+    } else if (!motion.camera || motion.camera === "none") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["layers", index, "motion", "cameraIntensity"],
+        message: "Activa camera (distinto de none) para ajustar cameraIntensity",
+      });
+    }
   }
   if (motion.idle === "marquee" && !acceptsMarqueeMotion(item)) {
     ctx.addIssue({

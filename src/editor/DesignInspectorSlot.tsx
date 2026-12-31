@@ -1,4 +1,5 @@
 import { documentWithMotion, type DocumentMotion } from "./documentMotion";
+import { setLayerGroupMotion } from "./groupMotion";
 import { GroupInspector } from "./GroupPanels";
 import { Inspector } from "./Inspector";
 import type { LayerData, LayerGroup, TemplateDocument } from "./model";
@@ -49,8 +50,10 @@ export function DesignInspectorSlot({
         id: savedGroup.id,
         content: <GroupInspector key={savedGroup.id} group={savedGroup} bounds={groupBounds}
           locked={selectedLayers.some((item) => item.locked)}
+          docMotion={doc.motion}
           onRename={(name) => void groupAction({ kind: "rename", name })}
           onTransform={(placement) => void groupAction({ kind: "transform", placement })}
+          onMotion={(motion) => edit(setLayerGroupMotion(doc, savedGroup, motion))}
           onCopy={() => void groupAction({ kind: "copy" })}
           onExport={() => void groupAction({ kind: "export" })}
           onUngroup={() => void groupAction({ kind: "ungroup" })} />,

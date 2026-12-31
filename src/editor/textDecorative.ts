@@ -9,13 +9,14 @@ import { validateTextRing } from "./textRing";
 import { acceptsTextVerticalAlign } from "./textVerticalAlign";
 
 /**
- * Reglas puras para capas de texto decorativo o ambiental (`design.decorative`).
+ * Reglas puras para capas decorativas o ambientales (`design.decorative`).
  *
- * Una tipografía monumental de fondo o marca de agua busca intencionalmente contraste sutil,
- * quedar detrás de un producto o sangrar más allá del margen de seguridad. Marcarla con
- * `design.decorative: true` informa al motor de medición (`qroma_medir`) que omita `LOW_CONTRAST`,
- * `TEXT_COVERED` y `OUTSIDE_SAFE_AREA`, conservando las revisiones reales de `TEXT_SHRUNK`,
- * `TEXT_CLIPPED`, `WORD_BROKEN`, `MISSING_GLYPH` y acuerdo de paleta.
+ * - En capas `text` sin imagen (tipografía monumental de fondo o marca de agua), `design.decorative: true`
+ *   informa a `qroma_medir` que omita `LOW_CONTRAST`, `TEXT_COVERED` y `OUTSIDE_SAFE_AREA`, conservando
+ *   las revisiones reales de `TEXT_SHRUNK`, `TEXT_CLIPPED`, `WORD_BROKEN`, `MISSING_GLYPH` y paleta.
+ * - En capas `graphic` sin imagen (sellos de lacre, adornos o acentos que cruzan el borde de un boleto,
+ *   nota o tarjeta a propósito), `design.decorative: true` indica que el cruce es intencional y omite
+ *   `CUTOUT_CONTENT_OVERFLOW` sin alterar validaciones de estilo, paleta ni gráficas.
  */
 
 /** Indica si una capa admite el modo de texto decorativo (solo capas de texto libre sin imagen). */
@@ -23,9 +24,19 @@ export function acceptsDecorativeText(item: Pick<LayerData, "kind" | "assetId">)
   return item.kind === "text" && !item.assetId;
 }
 
+/** Indica si una capa admite `design.decorative` (texto libre o gráfico vectorial sin imagen). */
+export function acceptsDecorativeLayer(item: Pick<LayerData, "kind" | "assetId">): boolean {
+  return (item.kind === "text" || item.kind === "graphic") && !item.assetId;
+}
+
 /** Indica si una capa está marcada activamente como texto decorativo de fondo. */
 export function isDecorativeText(item: Pick<LayerData, "kind" | "assetId" | "design">): boolean {
   return acceptsDecorativeText(item) && Boolean(item.design?.decorative);
+}
+
+/** Indica si una capa de texto o gráfico sin imagen está marcada como elemento decorativo. */
+export function isDecorativeLayer(item: Pick<LayerData, "kind" | "assetId" | "design">): boolean {
+  return acceptsDecorativeLayer(item) && Boolean(item.design?.decorative);
 }
 
 /**
@@ -50,12 +61,12 @@ export function validateTextDesign(
   index: number,
   ctx: z.RefinementCtx,
 ) {
-  // El modo decorativo aplica únicamente a capas de texto libre sin imagen.
-  if (item.design?.decorative !== undefined && !acceptsDecorativeText(item)) {
+  // El modo decorativo aplica únicamente a capas de texto libre o gráficos vectoriales sin imagen.
+  if (item.design?.decorative !== undefined && !acceptsDecorativeLayer(item)) {
     ctx.addIssue({
       code: "custom",
       path: ["layers", index, "design", "decorative"],
-      message: "Usa decorative solo en una capa de texto sin imagen",
+      message: "Usa decorative solo en una capa de texto o gráfico sin imagen",
     });
   }
   // El resaltado por renglón solo aplica a capas de texto libre.

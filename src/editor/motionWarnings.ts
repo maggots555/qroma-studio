@@ -1,4 +1,5 @@
 import { resolveSlideDurationMs } from "./exportMotion";
+import { isActiveGroupMotion } from "./groupMotion";
 import {
   acceptsLayerMotion,
   isActiveMotion,
@@ -36,7 +37,7 @@ export type MotionMeasurementWarning = {
  * Nunca modifica la geometría medida: `qroma_medir` sigue evaluando el diseño en reposo.
  */
 export function motionWarnings(
-  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "motion" | "series" | "width" | "height">>,
+  doc: Pick<TemplateDocument, "layers"> & Partial<Pick<TemplateDocument, "groups" | "motion" | "series" | "width" | "height">>,
   options?: MotionWarningOptions,
 ): MotionMeasurementWarning[] {
   const warnings: MotionMeasurementWarning[] = [];
@@ -70,6 +71,27 @@ export function motionWarnings(
     }
   }
 
+  // Audita también los grupos con animación rígida (`group.motion`): ocultos o entrando a la vez en paso 0.
+  if (doc.groups?.length) {
+    const visibleIds = new Set(doc.layers.filter((item) => item.visible).map((item) => item.id));
+    for (const group of doc.groups) {
+      if (!isActiveGroupMotion(group.motion)) continue;
+      const hasVisible = group.layerIds.some((id) => visibleIds.has(id));
+      if (!hasVisible) {
+        warnings.push({
+          code: "MOTION_HIDDEN_LAYER",
+          severity: "info",
+          layer: group.name,
+          message: `El grupo oculto «${group.name}» conserva metadatos de animación que no se verán al exportar.`,
+        });
+        continue;
+      }
+      if (group.motion?.entrance && group.motion.entrance !== "none" && (group.motion.step ?? 0) === 0) {
+        visibleStepZeroCount += 1;
+      }
+    }
+  }
+
   if (visibleStepZeroCount >= 3) {
     warnings.push({
       code: "MOTION_NO_STAGGER",
@@ -90,13 +112,13 @@ export function motionWarnings(
  * solo cuando el documento contiene al menos una capa con animación o fondo vivo.
  */
 export function measuredDocumentMotion(
-  doc: Pick<TemplateDocument, "layers" | "motion"> & Partial<Pick<TemplateDocument, "width">>,
+  doc: Pick<TemplateDocument, "layers" | "motion"> & Partial<Pick<TemplateDocument, "groups" | "width">>,
 ): (DocumentMotionSummary & { recommendedHoldSeconds?: number }) | undefined {
   const summary = summarizeDocumentMotion(doc);
-  if (summary.animatedLayers === 0 && summary.hiddenAnimatedLayers === 0 && summary.totalDurationMs === 0) {
+  if (summary.animatedLayers === 0 && !summary.animatedGroups && summary.hiddenAnimatedLayers === 0 && summary.totalDurationMs === 0) {
     return undefined;
   }
-  if (summary.animatedLayers > 0) {
+  if (summary.animatedLayers > 0 || (summary.animatedGroups ?? 0) > 0) {
     return {
       ...summary,
       recommendedHoldSeconds: estimateSlideReadingPace(doc).recommendedHoldSeconds,
@@ -120,7 +142,7 @@ export type SeriesMotionSummary = {
  * Devuelve `undefined` si ninguna lámina tiene capas animadas, evitando ruido en series estáticas.
  */
 export function summarizeSeriesMotion(
-  docs: readonly Pick<TemplateDocument, "layers" | "series" | "motion">[],
+  docs: readonly (Pick<TemplateDocument, "layers" | "series" | "motion"> & Partial<Pick<TemplateDocument, "groups">>)[],
 ): SeriesMotionSummary | undefined {
   let animatedSlides = 0;
   let staticSlides = 0;

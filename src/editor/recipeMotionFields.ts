@@ -8,6 +8,7 @@ import {
   type MotionIdle,
   type MotionTextReveal,
 } from "./layerMotion";
+import { normalizeCameraIntensityValue } from "./photoCameraMotion";
 import { aliasKey, asRecord } from "./recipeValues";
 
 /**
@@ -311,34 +312,17 @@ export function foldMotionFields(set: Record<string, unknown>): void {
 
   // Absorbe campos sueltos frecuentes que el modelo puede mandar directamente en `set`.
   const rootAliases: Array<
-    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "idle" | "exit" | "speed"]
+    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "cameraIntensity" | "idle" | "exit" | "speed"]
   > = [
-    ["entrance", "entrance"],
-    ["motionEntrance", "entrance"],
-    ["entrada", "entrance"],
-    ["dataReveal", "dataReveal"],
-    ["data-reveal", "dataReveal"],
-    ["data_reveal", "dataReveal"],
-    ["countUp", "countUp"],
-    ["count-up", "countUp"],
-    ["count_up", "countUp"],
-    ["conteo", "countUp"],
-    ["textReveal", "textReveal"],
-    ["text-reveal", "textReveal"],
-    ["text_reveal", "textReveal"],
-    ["reveladoTexto", "textReveal"],
-    ["camera", "camera"],
-    ["camara", "camera"],
-    ["kenBurns", "camera"],
-    ["ken-burns", "camera"],
-    ["idle", "idle"],
-    ["motionIdle", "idle"],
-    ["exit", "exit"],
-    ["motionExit", "exit"],
-    ["salida", "exit"],
-    ["motionStep", "step"],
-    ["stagger", "step"],
-    ["motionSpeed", "speed"],
+    ["entrance", "entrance"], ["motionEntrance", "entrance"], ["entrada", "entrance"],
+    ["dataReveal", "dataReveal"], ["data-reveal", "dataReveal"], ["data_reveal", "dataReveal"],
+    ["countUp", "countUp"], ["count-up", "countUp"], ["count_up", "countUp"], ["conteo", "countUp"],
+    ["textReveal", "textReveal"], ["text-reveal", "textReveal"], ["text_reveal", "textReveal"], ["reveladoTexto", "textReveal"],
+    ["camera", "camera"], ["camara", "camera"], ["kenBurns", "camera"], ["ken-burns", "camera"],
+    ["cameraIntensity", "cameraIntensity"], ["camera-intensity", "cameraIntensity"], ["camera_intensity", "cameraIntensity"], ["intensidadCamara", "cameraIntensity"],
+    ["idle", "idle"], ["motionIdle", "idle"],
+    ["exit", "exit"], ["motionExit", "exit"], ["salida", "exit"],
+    ["motionStep", "step"], ["stagger", "step"], ["motionSpeed", "speed"],
   ];
   for (const [alias, canonical] of rootAliases) {
     if (set[alias] !== undefined) {
@@ -362,34 +346,18 @@ export function foldMotionFields(set: Record<string, unknown>): void {
 
   // Normaliza alias internos dentro del objeto `motion`.
   const nestedAliases: Array<
-    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "idle" | "exit" | "speed"]
+    [string, "entrance" | "step" | "dataReveal" | "countUp" | "textReveal" | "camera" | "cameraIntensity" | "idle" | "exit" | "speed"]
   > = [
-    ["entrada", "entrance"],
-    ["type", "entrance"],
-    ["order", "step"],
-    ["orden", "step"],
-    ["paso", "step"],
-    ["stagger", "step"],
-    ["data-reveal", "dataReveal"],
-    ["data_reveal", "dataReveal"],
-    ["reveal", "dataReveal"],
-    ["count-up", "countUp"],
-    ["count_up", "countUp"],
-    ["conteo", "countUp"],
-    ["contar", "countUp"],
-    ["text-reveal", "textReveal"],
-    ["text_reveal", "textReveal"],
-    ["reveladoTexto", "textReveal"],
-    ["camara", "camera"],
-    ["kenBurns", "camera"],
-    ["ken-burns", "camera"],
-    ["ambient", "idle"],
-    ["loop", "idle"],
-    ["salida", "exit"],
-    ["out", "exit"],
-    ["velocidad", "speed"],
-    ["ritmo", "speed"],
-    ["rate", "speed"],
+    ["entrada", "entrance"], ["type", "entrance"],
+    ["order", "step"], ["orden", "step"], ["paso", "step"], ["stagger", "step"],
+    ["data-reveal", "dataReveal"], ["data_reveal", "dataReveal"], ["reveal", "dataReveal"],
+    ["count-up", "countUp"], ["count_up", "countUp"], ["conteo", "countUp"], ["contar", "countUp"],
+    ["text-reveal", "textReveal"], ["text_reveal", "textReveal"], ["reveladoTexto", "textReveal"],
+    ["camara", "camera"], ["kenBurns", "camera"], ["ken-burns", "camera"],
+    ["camera-intensity", "cameraIntensity"], ["camera_intensity", "cameraIntensity"], ["intensidadCamara", "cameraIntensity"], ["intensidad-camara", "cameraIntensity"],
+    ["ambient", "idle"], ["loop", "idle"],
+    ["salida", "exit"], ["out", "exit"],
+    ["velocidad", "speed"], ["ritmo", "speed"], ["rate", "speed"],
   ];
   for (const [alias, canonical] of nestedAliases) {
     if (motion[alias] !== undefined) {
@@ -403,6 +371,7 @@ export function foldMotionFields(set: Record<string, unknown>): void {
   if (motion.idle !== undefined) motion.idle = normalizeIdleValue(motion.idle);
   if (motion.textReveal !== undefined) motion.textReveal = normalizeTextRevealValue(motion.textReveal);
   if (motion.camera !== undefined) motion.camera = normalizeCameraValue(motion.camera);
+  if (motion.cameraIntensity !== undefined) motion.cameraIntensity = normalizeCameraIntensityValue(motion.cameraIntensity);
   if (motion.dataReveal !== undefined) motion.dataReveal = normalizeBoolean(motion.dataReveal);
   if (motion.countUp !== undefined) motion.countUp = normalizeBoolean(motion.countUp);
   if (motion.step !== undefined) motion.step = normalizeStep(motion.step);

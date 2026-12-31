@@ -31,6 +31,7 @@ import { TextShadowOffsetFields } from "./TextShadowOffsetFields";
 import { TicketFields } from "./TicketFields";
 import { isTicketStyle } from "./ticketGeometry";
 import { acceptsShapeShadow, shadowStyleLabels, shadowStyles } from "./shapeShadow";
+import { decorativeTextPatch, isDecorativeLayer } from "./textDecorative";
 import { changeLayerFont } from "./typography";
 import { patchBadgeDesign } from "./gradientFill";
 import { stripReflectionDesign } from "./photoReflection";
@@ -340,6 +341,14 @@ function GraphicFields({ item, change, patchLayers, palette, layers, fontsReady 
       <DesignRange label="Ángulo" {...designLimits.angle} value={item.design?.angle ?? speedLinesDefaults.angle} unit="°"
         onChange={(angle) => change({ design: { ...item.design, angle } })} />
     </>}
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={isDecorativeLayer(item)}
+        onChange={(event) => change(decorativeTextPatch(item, event.target.checked))}
+      />
+      Elemento decorativo (ignora cruces en contenedores)
+    </label>
   </>;
 }
 

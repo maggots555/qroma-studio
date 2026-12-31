@@ -1,18 +1,20 @@
-import type { MotionCamera } from "./motionRules";
+import type { MotionCamera, MotionCameraIntensity } from "./motionRules";
+import { aliasKey } from "./recipeValues";
 
 /**
  * Matemática pura para movimiento de cámara fotográfica tipo Ken Burns (`layer.motion.camera`).
  *
- * Modula únicamente `photoZoom` y `focusX` de una copia virtual de la capa `photo`, de modo que
- * `PhotoArtwork` recorta automáticamente la imagen dentro de cualquier marco existente
- * (`photoRounded`, `photoPolaroid`, `photoFilm`, `photoArch`, `clipTo`, borde y sombra intactos).
+ * Modula únicamente `photoZoom`, `focusX` y `focusY` de una copia virtual de la capa `photo`,
+ * de modo que `PhotoArtwork` recorta automáticamente la imagen dentro de cualquier marco existente
+ * (`photoRounded`, `photoPolaroid`, `photoFilm`, `photoArch`, `photoStamp`, `clipTo`, borde y sombra).
+ * Soporta además `cameraIntensity` (`subtle` | `normal` | `strong`) para dosificar el recorrido.
  */
 
-/** Magnitudes editoriales sutiles para el movimiento de cámara fotográfica. */
+/** Magnitudes editoriales base (intensidad `"normal"`) para el movimiento de cámara fotográfica. */
 export const photoCameraAmplitudes = {
-  /** Factor de acercamiento/alejamiento relativo (+10 % suave). */
+  /** Factor de acercamiento/alejamiento relativo (+10 % suave en intensidad normal). */
   zoomRatio: 1.1,
-  /** Zoom mínimo garantizado al hacer paneo horizontal para no descubrir huecos en los bordes. */
+  /** Zoom mínimo garantizado al hacer paneo para no descubrir huecos en los bordes. */
   panMinZoom: 1.12,
   /** Recorrido relativo de `focusX`/`focusY` (±0.14 en coordenadas normalizadas `0..1`) durante paneos. */
   panFocusDelta: 0.14,
@@ -22,6 +24,51 @@ export const photoCameraAmplitudes = {
   /** Tope superior de `photoZoom` del contrato v1 (`model.ts`). */
   maxPhotoZoom: 8,
 } as const;
+
+/** Escalas deterministas de zoom y paneo para cada nivel de `cameraIntensity`. */
+export const photoCameraIntensityProfiles: Record<
+  MotionCameraIntensity,
+  { zoomDeltaScale: number; panScale: number; panMinZoom: number }
+> = {
+  // Recorrido contenido (+5 % zoom, ±7 % paneo): protege rostros o letreros cerca del borde.
+  subtle: { zoomDeltaScale: 0.5, panScale: 0.5, panMinZoom: 1.06 },
+  // Recorrido editorial estándar (+10 % zoom, ±14 % paneo): valor por defecto retrocompatible.
+  normal: { zoomDeltaScale: 1, panScale: 1, panMinZoom: photoCameraAmplitudes.panMinZoom },
+  // Recorrido expresivo (+16 % zoom, ±20.3 % paneo): para fotos holgadas con mucho aire alrededor.
+  strong: { zoomDeltaScale: 1.6, panScale: 1.45, panMinZoom: 1.18 },
+};
+
+const cameraIntensityAliases: Record<string, MotionCameraIntensity> = {
+  subtle: "subtle",
+  sutil: "subtle",
+  suave: "subtle",
+  baja: "subtle",
+  bajo: "subtle",
+  ligero: "subtle",
+  ligera: "subtle",
+  low: "subtle",
+  normal: "normal",
+  medio: "normal",
+  media: "normal",
+  medium: "normal",
+  estandar: "normal",
+  default: "normal",
+  strong: "strong",
+  fuerte: "strong",
+  intenso: "strong",
+  intensa: "strong",
+  expresivo: "strong",
+  expresiva: "strong",
+  alta: "strong",
+  alto: "strong",
+  high: "strong",
+};
+
+/** Traduce un alias en español o inglés hacia un valor canónico de `cameraIntensity`. */
+export function normalizeCameraIntensityValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return cameraIntensityAliases[aliasKey(value)] ?? value;
+}
 
 /** Campos mínimos de encuadre fotográfico requeridos por el motor de cámara. */
 export type CameraPhotoLike = {
@@ -54,12 +101,15 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   layer: T,
   mode: MotionCamera,
   progress: number,
+  intensity: MotionCameraIntensity = "normal",
 ): T {
   if (mode === "none" || layer.kind !== "photo") return layer;
 
+  const profile = photoCameraIntensityProfiles[intensity] ?? photoCameraIntensityProfiles.normal;
+  const zoomRatio = 1 + (photoCameraAmplitudes.zoomRatio - 1) * profile.zoomDeltaScale;
   const eased = easeCameraProgress(progress);
   const baseZoom = Math.max(1, Math.min(photoCameraAmplitudes.maxPhotoZoom, layer.photoZoom ?? 1));
-  const zoomed = Math.min(photoCameraAmplitudes.maxPhotoZoom, baseZoom * photoCameraAmplitudes.zoomRatio);
+  const zoomed = Math.min(photoCameraAmplitudes.maxPhotoZoom, baseZoom * zoomRatio);
   const effectiveMode: MotionCamera = layer.fit === "contain" && mode !== "zoomIn" && mode !== "zoomOut"
     ? "zoomIn"
     : mode;
@@ -76,16 +126,18 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   }
 
   if (effectiveMode === "zoomPan") {
-    // Ken Burns documental clásico: acercamiento suave (+10 %) combinado con paneo diagonal contenido.
-    const startZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, photoCameraAmplitudes.panMinZoom));
-    const endZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, startZoom * photoCameraAmplitudes.zoomRatio);
+    // Ken Burns documental: acercamiento suave combinado con paneo diagonal contenido.
+    const startZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, profile.panMinZoom));
+    const endZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, startZoom * zoomRatio);
     const nextZoom = startZoom + (endZoom - startZoom) * eased;
+    const deltaX = photoCameraAmplitudes.zoomPanDeltaX * profile.panScale;
+    const deltaY = photoCameraAmplitudes.zoomPanDeltaY * profile.panScale;
     const baseFocusX = clamp01(layer.focusX);
     const baseFocusY = clamp01(layer.focusY);
-    const startX = clamp01(baseFocusX - photoCameraAmplitudes.zoomPanDeltaX);
-    const endX = clamp01(baseFocusX + photoCameraAmplitudes.zoomPanDeltaX);
-    const startY = clamp01(baseFocusY + photoCameraAmplitudes.zoomPanDeltaY);
-    const endY = clamp01(baseFocusY - photoCameraAmplitudes.zoomPanDeltaY);
+    const startX = clamp01(baseFocusX - deltaX);
+    const endX = clamp01(baseFocusX + deltaX);
+    const startY = clamp01(baseFocusY + deltaY);
+    const endY = clamp01(baseFocusY - deltaY);
     return {
       ...layer,
       photoZoom: Math.round(nextZoom * 10000) / 10000,
@@ -95,8 +147,8 @@ export function applyPhotoCameraMotion<T extends CameraPhotoLike>(
   }
 
   // En `panLeft`/`panRight`/`panUp`/`panDown` garantiza margen de zoom suficiente para no descubrir bordes vacíos.
-  const panZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, photoCameraAmplitudes.panMinZoom));
-  const delta = photoCameraAmplitudes.panFocusDelta;
+  const panZoom = Math.min(photoCameraAmplitudes.maxPhotoZoom, Math.max(baseZoom, profile.panMinZoom));
+  const delta = photoCameraAmplitudes.panFocusDelta * profile.panScale;
 
   if (effectiveMode === "panUp" || effectiveMode === "panDown") {
     const baseFocusY = clamp01(layer.focusY);

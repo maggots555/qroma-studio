@@ -21,6 +21,7 @@ import {
   textRingShapeAliases,
   verticalAlignAliases,
 } from "./recipeDesignAliases";
+import { normalizeGroupMotionChange } from "./recipeGroupMotion";
 import { aliasKey, asRecord, fold } from "./recipeValues";
 import type { LayerData } from "./model";
 
@@ -326,6 +327,7 @@ const fitContainerAxisAliases: Record<string, "height" | "both"> = {
  * en una receta, subiendo propiedades que el modelo colocó dentro de `set` y traduciendo alias en español.
  */
 export function normalizeSpatialChange(hinted: string, next: Record<string, unknown>, set: Record<string, unknown>) {
+  if (normalizeGroupMotionChange(hinted, next, set)) return;
   if (hinted === "add" || hinted === "edit") {
     // Permite que `pivot` venga en la raíz del cambio o dentro de `set` (p. ej. "centro" o "topLeft").
     if (next.pivot === undefined && set.pivot !== undefined) {

@@ -37,10 +37,11 @@ function result(data) {
   return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
 }
 
-/** Adjunta la miniatura como imagen del MCP y conserva la información de la plantilla en JSON. */
-function resultWithPreview({ preview, ...data }) {
+/** Adjunta la miniatura y/o storyboard de animación como imágenes PNG del MCP conservando el JSON. */
+function resultWithPreview({ preview, motionStoryboard, ...data }) {
   const output = result(data);
   if (preview) output.content.push({ type: "image", mimeType: "image/png", data: preview });
+  if (motionStoryboard) output.content.push({ type: "image", mimeType: "image/png", data: motionStoryboard });
   return output;
 }
 
@@ -211,18 +212,20 @@ async function main() {
         leading: z.number().min(0.8).max(2.5).optional().describe("Multiplicador de interlineado (0.8 a 2.5)."),
       }).optional().describe("Mide una frase suelta sin diseño (sin vistaPrevia). No combinar con receta, serie, archivo ni imagenes."),
       vistaPrevia: z.boolean().optional().describe("Con receta adjunta miniatura PNG; con serie o solo imagenes adjunta una hoja de contacto PNG etiquetada. No escribe archivos."),
+      vistaAnimacion: z.boolean().optional().describe("Con receta, serie o archivo animado, adjunta un storyboard PNG de 4 cuadros clave (inicio, desarrollo, asentado y final/salida) para revisar la coreografía en segundos antes de exportar video. No escribe archivos."),
       compacto: z.boolean().optional().describe("Con receta, serie o archivo, omite text.words para reducir el JSON conservando avisos, renglones y cajas."),
       soloAvisos: z.boolean().optional().describe("Con receta, serie o archivo, devuelve solo warnings, dimensiones, safeArea y layerCount sin el listado de capas (recomendado en series con vistaPrevia: true)."),
       sinPaleta: z.boolean().optional().describe("Con receta, serie o archivo, oculta temporalmente PALETTE_COLOR y PALETTE_FONT conservando los demás avisos."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, compacto, soloAvisos, sinPaleta, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, vistaAnimacion, compacto, soloAvisos, sinPaleta, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo)) + Number(Boolean(frase));
     // Modo inspección previa de imágenes locales: sin receta, serie, archivo ni frase, solo `imagenes` (y `vistaPrevia` opcional).
     if (selectors === 0 && imagenes) {
       if (compacto) throw Error("Usa compacto solo con receta, serie o archivo.");
       if (soloAvisos) throw Error("Usa soloAvisos solo con receta, serie o archivo.");
       if (sinPaleta) throw Error("Usa sinPaleta solo con receta, serie o archivo.");
+      if (vistaAnimacion) throw Error("Usa vistaAnimacion solo con receta, serie o archivo.");
       if (laminas) throw Error("Usa laminas solo con una serie.");
       const images = await readLocalImages(imagenes);
       const data = await inspectLocalImages(images, { includePreview: Boolean(vistaPrevia) });
@@ -231,7 +234,7 @@ async function main() {
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie, archivo, frase o solo imagenes.");
     if (frase) {
       if (imagenes) throw Error("Usa imagenes junto con receta, serie o archivo.");
-      if (vistaPrevia) throw Error("La frase no tiene vista previa.");
+      if (vistaPrevia || vistaAnimacion) throw Error("La frase no tiene vista previa ni storyboard de animación.");
       if (compacto) throw Error("Usa compacto junto con receta, serie o archivo.");
       if (soloAvisos) throw Error("Usa soloAvisos junto con receta, serie o archivo.");
       if (sinPaleta) throw Error("Usa sinPaleta junto con receta, serie o archivo.");
@@ -243,18 +246,19 @@ async function main() {
     const payload = serie ?? loaded?.data ?? receta;
     if (laminas && !isSeries) throw Error("Usa laminas solo con una serie.");
     const images = await readLocalImages(imagenes);
+    const hasImages = Boolean(vistaPrevia) || Boolean(vistaAnimacion);
     if (isSeries) {
       const data = await readSeriesMeasurement(payload, {
-        includePreview: Boolean(vistaPrevia), images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
-        slides: laminas, noPalette: Boolean(sinPaleta),
+        includePreview: Boolean(vistaPrevia), includeMotionStoryboard: Boolean(vistaAnimacion), images,
+        compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos), slides: laminas, noPalette: Boolean(sinPaleta),
       });
-      return vistaPrevia ? resultWithPreview(data) : result(data);
+      return hasImages ? resultWithPreview(data) : result(data);
     }
     const data = await readMeasurement(payload, {
-      includePreview: vistaPrevia, images, compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos),
-      noPalette: Boolean(sinPaleta),
+      includePreview: vistaPrevia, includeMotionStoryboard: Boolean(vistaAnimacion), images,
+      compact: Boolean(compacto), warningsOnly: Boolean(soloAvisos), noPalette: Boolean(sinPaleta),
     });
-    return vistaPrevia ? resultWithPreview(data) : result(data);
+    return hasImages ? resultWithPreview(data) : result(data);
   });
 
   register("qroma_componer", {
@@ -336,7 +340,7 @@ async function main() {
       salida: nonEmptyPath.optional().describe("Opcional: carpeta existente donde guardar el archivo generado. Omítelo por defecto (con directorio guarda ahí mismo; con archivos crea una subcarpeta en Descargas con respaldo en temporal) y pásalo solo si el usuario pide otra ruta."),
       calidad: deckQuality.optional().describe(`Calidad JPEG en porcentaje (${qualityRangeText}) para PDF y PPTX en modo jpeg.`),
       imagenPptx: pptxImageFormat.optional().describe("Imagen incrustada en PowerPoint: jpeg (ligero, defecto) o png (sin pérdida)."),
-      transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, MP4, WebM o GIF: ${transitionsText} (defecto none).`),
+      transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, MP4, WebM o GIF: ${transitionsText}. Si se omite, respeta la transición guardada en cada .qroma (o corte directo none si no tienen).`),
       fps: z.number().int().min(6).max(60).optional().describe("Solo con formato mp4, webm o gif: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato mp4, webm o gif: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
       avanceAutomatico: z.number().min(0.5).max(30).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio (0.5 a 30 s)."),

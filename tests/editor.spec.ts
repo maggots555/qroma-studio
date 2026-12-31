@@ -7880,6 +7880,69 @@ test("Fase 10: control de pausa de lectura y botón «Ajustar a lectura» con De
   await expect(darkStickerBtn).toBeVisible();
 });
 
+test("Fase 12 Inspector: gráfico decorativo, intensidad de cámara y animación rígida de grupo", async ({ page }) => {
+  const doc = blank("Fase 12 UI", 1080, 1350, "#fbf5ec");
+  const photo = layer("photo", "Foto F12", {
+    x: 240, y: 140, width: 560, height: 560, assetId: "studio-taza-cafe", fit: "cover",
+  });
+  const seal = layer("graphic", "Sello F12", {
+    id: "seal-f12", style: "waxSeal", x: 360, y: 820, width: 140, height: 140, color: "#c8374b",
+  });
+  const heart = layer("graphic", "Corazón F12", {
+    id: "heart-f12", style: "heart", x: 405, y: 865, width: 50, height: 48, color: "#fbf5ec",
+  });
+  doc.layers.push(photo, seal, heart);
+  doc.groups = [{ id: "grp-f12", name: "Sello completo", layerIds: ["seal-f12", "heart-f12"] }];
+
+  const tazaBytes = await readFile(new URL("../public/assets/coleccion/taza-cafe.webp", import.meta.url));
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "fase12-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({ "studio-taza-cafe": "image/webp" })),
+      "assets/studio-taza-cafe": new Uint8Array(tazaBytes),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Fase 12 UI");
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. Gráfico: activar «Elemento decorativo (ignora cruces en contenedores)».
+  await page.getByRole("button", { name: "Sello F12", exact: true }).click();
+  const decoGraphic = inspector.getByRole("checkbox", { name: /Elemento decorativo/i });
+  await expect(decoGraphic).toBeVisible();
+  await decoGraphic.check();
+  await expect(decoGraphic).toBeChecked();
+
+  // 2. Foto: activar cámara «Acercamiento suave» y elegir intensidad «Sutil (bordes seguros)».
+  await page.getByRole("button", { name: "Foto F12", exact: true }).click();
+  await inspector.getByText("Animación", { exact: true }).click();
+  await inspector.getByLabel("Cámara en foto").selectOption("zoomIn");
+  const intensitySelect = inspector.getByLabel("Intensidad de cámara");
+  await expect(intensitySelect).toBeVisible();
+  await intensitySelect.selectOption("subtle");
+
+  // 3. Grupo: seleccionar «Sello completo» y configurar animación rígida de grupo.
+  await page.getByRole("button", { name: "Seleccionar grupo Sello completo" }).click();
+  await inspector.getByLabel("Entrada de animación del grupo").selectOption("bounceIn");
+  await inspector.getByLabel("Movimiento continuo del grupo").selectOption("pulse");
+
+  const pack = await readFile(await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  ));
+  const exported: TemplateDocument = JSON.parse(strFromU8(unzipSync(pack)["template.json"]));
+  const savedSeal = exported.layers.find((entry) => entry.name === "Sello F12")!;
+  const savedPhoto = exported.layers.find((entry) => entry.name === "Foto F12")!;
+  const savedGroup = exported.groups?.find((entry) => entry.name === "Sello completo");
+
+  expect(savedSeal.design?.decorative).toBe(true);
+  expect(savedPhoto.motion?.camera).toBe("zoomIn");
+  expect(savedPhoto.motion?.cameraIntensity).toBe("subtle");
+  expect(savedGroup?.motion).toEqual({ entrance: "bounceIn", idle: "pulse" });
+});
+
 
 
 

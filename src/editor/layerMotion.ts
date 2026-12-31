@@ -1,4 +1,5 @@
 import { ambientBackgroundTiming, documentHasAmbientBackground } from "./ambientBackgroundMotion";
+import { summarizeGroupMotionContributions, type GroupMotion } from "./groupMotion";
 import {
   effectiveLayerSpeed,
   resolveDocumentFeel,
@@ -28,6 +29,7 @@ import {
   motionStepLimits,
   type LayerMotion,
   type MotionCamera,
+  type MotionCameraIntensity,
   type MotionEntrance,
   type MotionExit,
   type MotionLayerLike,
@@ -52,6 +54,7 @@ export {
   isActiveMotion,
   layerMotionSchema,
   motionCameras,
+  motionCameraIntensities,
   motionEntrances,
   motionExits,
   motionIdles,
@@ -62,6 +65,7 @@ export {
   validateLayerMotion,
   type LayerMotion,
   type MotionCamera,
+  type MotionCameraIntensity,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
@@ -134,6 +138,8 @@ export type LayerMotionFrame = {
   textRevealProgress: number;
   /** Modo de cámara fotográfica Ken Burns activo en la capa (`"none"` si no aplica). */
   cameraMode: MotionCamera;
+  /** Intensidad del recorrido de cámara Ken Burns (`"subtle"`, `"normal"` o `"strong"`). */
+  cameraIntensity: MotionCameraIntensity;
   /** Progreso continuo `0..1` del movimiento de cámara a lo largo de la lámina. */
   cameraProgress: number;
 };
@@ -154,6 +160,7 @@ export const neutralLayerMotionFrame: Readonly<LayerMotionFrame> = Object.freeze
   textRevealMode: "none",
   textRevealProgress: 1,
   cameraMode: "none",
+  cameraIntensity: "normal",
   cameraProgress: 0,
 });
 
@@ -161,6 +168,8 @@ export const neutralLayerMotionFrame: Readonly<LayerMotionFrame> = Object.freeze
 export type DocumentMotionSummary = {
   /** Número de capas visibles con al menos un efecto activo (`entrance`, `dataReveal` o `idle`). */
   animatedLayers: number;
+  /** Número de grupos visibles con `group.motion` activo (presente solo cuando hay al menos uno). */
+  animatedGroups?: number;
   /** Número de capas ocultas que todavía conservan metadatos de animación. */
   hiddenAnimatedLayers: number;
   /** Índice `step` más alto presente en las capas visibles animadas (0 si no hay animación). */
@@ -239,6 +248,7 @@ export function evaluateLayerMotion(
   let textRevealMode: MotionTextReveal = "none";
   let textRevealProgress = 1;
   let cameraMode: MotionCamera = "none";
+  let cameraIntensity: MotionCameraIntensity = "normal";
   let cameraProgress = 0;
 
   const hasReveal = Boolean(motion.dataReveal && acceptsDataReveal(layer));
@@ -258,6 +268,7 @@ export function evaluateLayerMotion(
   // Cámara fotográfica Ken Burns continua a lo largo de la duración visible de la lámina.
   if (motion.camera && motion.camera !== "none" && acceptsCamera(layer)) {
     cameraMode = motion.camera;
+    cameraIntensity = motion.cameraIntensity ?? "normal";
     const totalWindowMs = clipDurationMs !== undefined && Number.isFinite(clipDurationMs) && clipDurationMs > delayMs
       ? clipDurationMs - delayMs
       : motionTiming.minDurationMs / layerRate;
@@ -315,6 +326,7 @@ export function evaluateLayerMotion(
     textRevealMode,
     textRevealProgress,
     cameraMode,
+    cameraIntensity,
     cameraProgress,
   };
 }
@@ -324,11 +336,16 @@ export function evaluateLayerMotion(
  * el exportador de video/GIF y el informe de `qroma_medir`.
  */
 export function summarizeDocumentMotion(
-  doc: { layers: readonly MotionLayerLike[]; motion?: DocumentMotion },
+  doc: {
+    layers: readonly (MotionLayerLike & { id?: string })[];
+    groups?: readonly { layerIds: readonly string[]; motion?: GroupMotion }[];
+    motion?: DocumentMotion;
+  },
 ): DocumentMotionSummary {
   const speed = resolveDocumentSpeed(doc.motion);
   const requestedHoldMs = resolveDocumentHoldMs(doc.motion);
   let animatedLayers = 0;
+  let animatedGroups = 0;
   let hiddenAnimatedLayers = 0;
   let maxStep = 0;
   let entranceEndMs = 0;
@@ -382,8 +399,19 @@ export function summarizeDocumentMotion(
     }
   }
 
+  // Suma los grupos con animación rígida propia (`group.motion`) al reloj y resumen del documento.
+  const groupContrib = summarizeGroupMotionContributions(doc);
+  animatedGroups = groupContrib.animatedGroups;
+  hiddenAnimatedLayers += groupContrib.hiddenAnimatedGroups;
+  maxStep = Math.max(maxStep, groupContrib.maxStep);
+  entranceEndMs = Math.max(entranceEndMs, groupContrib.entranceEndMs);
+  maxExitMs = Math.max(maxExitMs, groupContrib.maxExitMs);
+  maxIdleCycleMs = Math.max(maxIdleCycleMs, groupContrib.maxIdleCycleMs);
+  hasOneShot = hasOneShot || groupContrib.hasOneShot;
+  hasIdle = hasIdle || groupContrib.hasIdle;
+
   const hasAmbientBg = documentHasAmbientBackground(doc);
-  if (animatedLayers === 0 && !hasAmbientBg) {
+  if (animatedLayers === 0 && animatedGroups === 0 && !hasAmbientBg) {
     return {
       animatedLayers: 0,
       hiddenAnimatedLayers,
@@ -396,6 +424,7 @@ export function summarizeDocumentMotion(
     };
   }
 
+  const groupTag = animatedGroups > 0 ? { animatedGroups } : {};
   const loopable = (hasIdle || hasAmbientBg) && !hasOneShot && !hasCamera;
   // Si solo hay movimiento ambiental `idle` o fondo vivo, se usa un ciclo completo para cerrar sin brinco.
   if (loopable) {
@@ -410,6 +439,7 @@ export function summarizeDocumentMotion(
     const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(baseCycle)));
     return {
       animatedLayers,
+      ...groupTag,
       hiddenAnimatedLayers,
       maxStep,
       entranceEndMs: 0,
@@ -430,6 +460,7 @@ export function summarizeDocumentMotion(
 
   return {
     animatedLayers,
+    ...groupTag,
     hiddenAnimatedLayers,
     maxStep,
     entranceEndMs: roundedEntranceEndMs,

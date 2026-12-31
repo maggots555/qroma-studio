@@ -15,6 +15,7 @@ import { acceptsClipFrame, acceptsTextClipFrame } from "./layerClip";
 import { layerClipFunc } from "./layerClipDraw";
 import { evaluateLayerMotion } from "./layerMotion";
 import { buildTextBlurCacheKey, buildTextMaskMotionKey, composeLayerClipFunc, motionGroupTransform } from "./motionGeometry";
+import { buildGroupMotionMap, composeLayerMotionWithGroup } from "./groupMotion";
 import { applyPhotoCameraMotion } from "./photoCameraMotion";
 import { TextMaskedGroup } from "./TextMaskedGroup";
 import { renderPhoto, toBlob, type Bitmap } from "./photoRender";
@@ -281,6 +282,7 @@ export function Scene({
 
   const canEditPieceText = doc.type === "piece" && onEditText && fontsReady;
   const layerMap = new Map(doc.layers.map((entry) => [entry.id, entry]));
+  const groupMotionMap = isAnimating ? buildGroupMotionMap(doc, motionTimeMs, motionDurationMs) : null;
   const stage = (
     <Stage
       width={renderViewport?.width ?? Math.max(1, Math.round(doc.width * scale))}
@@ -322,12 +324,14 @@ export function Scene({
               const clipFunc = clipFrame && !isTextClip && acceptsClipFrame(clipFrame) ? layerClipFunc(clipFrame) : undefined;
               const hasGlass = backdropBlurRadius(l) > 0;
               const baseItem = l.id === photoCropTarget?.id && crop.preview ? { ...l, ...crop.preview } : l;
-              const motionFrame = evaluateLayerMotion(baseItem, motionTimeMs, doc.motion, motionDurationMs);
+              const rawMotionFrame = evaluateLayerMotion(baseItem, motionTimeMs, doc.motion, motionDurationMs);
+              const groupMotion = groupMotionMap?.get(l.id);
+              const motionFrame = groupMotion ? composeLayerMotionWithGroup(baseItem, rawMotionFrame, groupMotion) : rawMotionFrame;
               const ambientBg = isAnimating && baseItem.kind === "background"
                 ? evaluateAmbientBackground(baseItem, doc.motion?.ambientBackground, motionTimeMs, doc.motion)
                 : { layer: baseItem, radialScale: 1 };
               const activeItem = motionFrame.cameraMode !== "none"
-                ? applyPhotoCameraMotion(ambientBg.layer, motionFrame.cameraMode, motionFrame.cameraProgress)
+                ? applyPhotoCameraMotion(ambientBg.layer, motionFrame.cameraMode, motionFrame.cameraProgress, motionFrame.cameraIntensity)
                 : ambientBg.layer;
               const groupTransform = motionGroupTransform(activeItem, motionFrame, isAnimating, hasGlass);
               const textRevealProp = motionFrame.textRevealMode !== "none"

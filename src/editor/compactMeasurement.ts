@@ -45,7 +45,7 @@ const infoWarningCodes = new Set([
   "PALETTE_COLOR", "PALETTE_FONT", "CONTAINER_EMPTY_SPACE", "ORPHAN_WORD", "DETACHED_UNIT", "UNBALANCED_LINES",
   "LINE_GLYPH_COLLISION", "CUTOUT_CONTENT_OVERFLOW",
   "BUBBLE_OVERLAP", "BUBBLE_TEXT_EDGE", "CONNECTOR_CROSSING", "CONNECTOR_LABEL_TIGHT", "CUTOUT_TEXT_PROXIMITY", "DECORATION_OVERLAP", "DECORATION_BEHIND_TEXT",
-  "PHOTO_HEAVY_CROP", "PHOTO_LOW_RES", "PHOTO_TONE_OUTLIER", "SERIES_LAYOUT_REPEAT", "CHART_REF_LINE_VALUE_OVERLAP", "CHART_VALUE_LABEL_OVERLAP", "CHART_CALLOUT_OVERLAP", "WAFFLE_NORMALIZED", "TIMELINE_TIGHT", "TABLE_TIGHT", "QR_DEFAULT_TEXT", "MOTION_HIDDEN_LAYER", "MOTION_NO_STAGGER", "MOTION_HOLD_TIGHT",
+  "PHOTO_HEAVY_CROP", "PHOTO_LOW_RES", "PHOTO_TONE_OUTLIER", "PHOTO_ZONE_CAMERA_CROP", "SERIES_LAYOUT_REPEAT", "CHART_REF_LINE_VALUE_OVERLAP", "CHART_VALUE_LABEL_OVERLAP", "CHART_CALLOUT_OVERLAP", "WAFFLE_NORMALIZED", "TIMELINE_TIGHT", "TABLE_TIGHT", "QR_DEFAULT_TEXT", "MOTION_HIDDEN_LAYER", "MOTION_NO_STAGGER", "MOTION_HOLD_TIGHT",
 ]);
 
 // Códigos informativos exclusivos del acuerdo visual de paleta que pueden ocultarse con `sinPaleta: true`.
@@ -128,6 +128,7 @@ export function warningsOnlyMeasurementReport<
     warnings: TWarnings;
     motion?: unknown;
     preview?: string;
+    motionStoryboard?: string;
   },
 >(report: TReport) {
   return {
@@ -139,5 +140,6 @@ export function warningsOnlyMeasurementReport<
     layerCount: report.layers.length,
     ...(report.motion ? { motion: report.motion } : {}),
     ...(report.preview ? { preview: report.preview } : {}),
+    ...(report.motionStoryboard ? { motionStoryboard: report.motionStoryboard } : {}),
   };
 }

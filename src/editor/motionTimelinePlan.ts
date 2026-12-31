@@ -1,4 +1,5 @@
 import { effectiveLayerSpeed, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import { groupMotionDelayMs, isActiveGroupMotion, type GroupMotion } from "./groupMotion";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -44,6 +45,8 @@ export type MotionTimelineTrack = {
   hasContinuous: boolean;
   /** Etiquetas cortas descriptivas (p. ej. `blurIn`, `maskUp`, `nudge`, `blurOut`). */
   tags: string[];
+  /** true cuando la pista corresponde a un grupo animado (`group.motion`). */
+  isGroup?: boolean;
 };
 
 /** Calcula la duración de entrada base en milisegundos según el tipo de entrada. */
@@ -58,7 +61,11 @@ function entranceBaseMs(entrance: LayerMotion["entrance"]): number {
  * que `evaluateLayerMotion` y el exportador de video.
  */
 export function buildMotionTimelineTracks(
-  doc: { layers: readonly TimelineLayerLike[]; motion?: DocumentMotion },
+  doc: {
+    layers: readonly TimelineLayerLike[];
+    groups?: readonly { id: string; name: string; layerIds: readonly string[]; motion?: GroupMotion }[];
+    motion?: DocumentMotion;
+  },
   summary: Pick<DocumentMotionSummary, "totalDurationMs">,
 ): MotionTimelineTrack[] {
   const totalMs = Math.max(1, summary.totalDurationMs);
@@ -113,6 +120,50 @@ export function buildMotionTimelineTracks(
       order,
     });
   });
+
+  // Agrega pistas para grupos con animación rígida (`group.motion`) cuando tienen al menos una capa visible.
+  if (doc.groups?.length) {
+    const byId = new Map(doc.layers.map((item) => [item.id, item]));
+    doc.groups.forEach((group, groupIdx) => {
+      if (!isActiveGroupMotion(group.motion)) return;
+      const members = group.layerIds
+        .map((id) => byId.get(id))
+        .filter((item): item is TimelineLayerLike => Boolean(item && item.visible !== false));
+      if (!members.length) return;
+      const motion = group.motion!;
+      const step = motion.step ?? 0;
+      const delayMs = Math.min(totalMs, Math.round(groupMotionDelayMs(motion, doc.motion)));
+      const rate = effectiveLayerSpeed(doc.motion, motion.speed);
+      const entranceDur = entranceBaseMs(motion.entrance) / rate;
+      const entranceEndMs = Math.min(totalMs, Math.round(delayMs + entranceDur));
+      let exitStartMs: number | null = null;
+      let exitEndMs: number | null = null;
+      if (motion.exit && motion.exit !== "none") {
+        const exitDur = motionTiming.exitMs / rate;
+        exitStartMs = Math.min(totalMs, Math.round(Math.max(entranceEndMs, totalMs - exitDur)));
+        exitEndMs = totalMs;
+      }
+      const hasIdle = Boolean(motion.idle && motion.idle !== "none");
+      const tags: string[] = ["grupo"];
+      if (motion.entrance && motion.entrance !== "none") tags.push(motion.entrance);
+      if (hasIdle) tags.push(motion.idle!);
+      if (motion.exit && motion.exit !== "none") tags.push(`→${motion.exit}`);
+      tracks.push({
+        id: group.id,
+        name: group.name,
+        step,
+        locked: members.some((member) => member.locked),
+        delayMs,
+        entranceEndMs,
+        exitStartMs,
+        exitEndMs,
+        hasContinuous: hasIdle,
+        tags,
+        isGroup: true,
+        order: doc.layers.length + groupIdx,
+      });
+    });
+  }
 
   // Ordena por `step` ascendente para leer la coreografía de arriba a abajo; empates conservan orden de capas.
   tracks.sort((a, b) => (a.step !== b.step ? a.step - b.step : a.order - b.order));

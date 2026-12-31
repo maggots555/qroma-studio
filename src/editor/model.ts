@@ -33,6 +33,7 @@ import { validateQrDesign } from "./qrCodeGeometry";
 import { validateTableDesign } from "./tableGeometry";
 import { validateTimelineDesign } from "./timelineGeometry";
 import { validateHandDrawnDesign } from "./handDrawnBorder";
+import { groupMotionSchema, validateGroupMotions } from "./groupMotion";
 import { layerMotionSchema, validateLayerMotion } from "./layerMotion";
 import { documentMotionSchema } from "./documentMotion";
 import { documentSeriesSchema } from "./documentSeries";
@@ -177,11 +178,7 @@ export const paletteSchema = z.strictObject({
 });
 export type PaletteAgreement = z.infer<typeof paletteSchema>;
 
-const layerGroupSchema = z.strictObject({
-  id,
-  name: groupNameSchema,
-  layerIds: z.array(id).min(2).max(200),
-});
+const layerGroupSchema = z.strictObject({ id, name: groupNameSchema, layerIds: z.array(id).min(2).max(200), motion: groupMotionSchema.optional() });
 
 /** Valida el documento v1, incluida la marca de generación de las plantillas que la tienen. */
 export const documentSchema = z
@@ -328,6 +325,7 @@ export const documentSchema = z
         grouped.add(member);
       }
     }
+    validateGroupMotions(doc, ctx);
   });
 
 export type LayerData = z.infer<typeof layerSchema>;
