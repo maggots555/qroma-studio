@@ -30,6 +30,7 @@ const serverInstructions = [
   "3. Recetas largas en disco: guarda el `.json` de trabajo en la carpeta temporal del sistema (`/tmp` o `%TEMP%`), nunca dentro del repositorio, y pásalo en `archivo`.",
   "4. Exportación: llama `qroma_componer` omitiendo `directorio` para guardar en Descargas del sistema (con respaldo automático en temporal). Pasa `directorio` solo si el usuario pide otra carpeta o junto con `actualizar: true` sobre una carpeta existente.",
   "5. Revisión visual: revisa siempre la miniatura o el PNG final aunque haya cero avisos (legibilidad, contraste, ortografía y logos completos).",
+  "6. Entorno local: todo corre localmente sin APIs externas; solo `retouch` con `op: \"remove-bg\"` descarga una única vez el modelo ONNX a la caché local (`~/.cache/qroma-studio/models` o `QROMA_MODEL_CACHE_DIR`).",
 ].join("\n");
 
 /** Entrega los datos de una herramienta como JSON para clientes con y sin resultados estructurados. */
@@ -75,21 +76,26 @@ async function main() {
     compareQromaFiles, inspectQromaFile, measureTextPhrase, readCatalog,
     readMeasurement, readSeriesMeasurement, writeComposition,
   } = renderer;
+  // Metadatos del servidor visibles en clientes MCP y directorios (como M8VEN y OpenAI).
   const server = new McpServer(
-    { name: "qroma", version: serverVersion },
+    {
+      name: "qroma",
+      title: "Qroma Studio",
+      version: serverVersion,
+      description: "Diseña, mide y exporta piezas gráficas, carruseles, presentaciones y videos editables en formato .qroma, PNG, WebP, JPEG, PDF, PPTX, MP4, WebM y GIF.",
+    },
     { instructions: serverInstructions },
   );
   const pending = new Set();
 
-  // Validadores compartidos: rechazan rutas con solo espacios y evitan duplicar esquemas JSON recursivos.
+  // Validadores compartidos: rechazan rutas con solo espacios y evitan emitir `$defs`/`$ref` recursivos en JSON Schema.
   const nonEmptyPath = z.string().trim().min(1);
   const nonEmptyId = z.string().trim().min(1);
-  const jsonValue = z.json();
 
-  // Medir y componer reciben la misma receta, serie o ruta .json para iterar sin reenviar el JSON completo.
-  const receta = z.record(z.string(), jsonValue)
+  // Medir y componer reciben un objeto libre de receta o serie (validado internamente por el motor de Qroma) o ruta .json.
+  const receta = z.looseObject({})
     .describe("Receta de un diseño con name, base, changes y palette opcional según qroma_catalogo (parte: 'esquema').");
-  const serie = z.record(z.string(), jsonValue)
+  const serie = z.looseObject({})
     .describe("Serie de 2 a 12 láminas con base compartida (u opcional si cada lámina trae slides[i].base, p. ej. { type: 'qroma', path } para remasterizar en una sola llamada), slides ([{ name?, base?, theme?, tokens?, changes, palette?, motion? }]) y opcionales name, palette, tokens, shared, panoramic, motion y stripPreview.");
   const archivo = nonEmptyPath
     .describe("Ruta local (preferiblemente absoluta, ej. en /tmp) a un archivo .json con receta o serie (detecta serie automáticamente si contiene slides).");
@@ -120,15 +126,15 @@ async function main() {
   const audioSfxSchema = z.enum(localAudioSfxModes).optional()
     .describe(`Solo con video mp4 o webm: micro-sonidos generativos 100 % offline sincronizados con transiciones, golpes pop, KPIs y énfasis (${localAudioSfxModes.join(", ")}); combinable con audio, con audioPreset o solo.`);
   const audioVolumeSchema = z.number().min(0).max(1).optional()
-    .describe("Con audio: volumen de salida de 0 a 1 (defecto 0.85).");
+    .describe("Con audio o audioPreset: volumen de salida de 0 a 1 (defecto 0.85).");
   const audioStartSchema = z.number().min(0).max(600).optional()
-    .describe("Con audio: segundo desde donde empieza a sonar la pista (0 a 600, defecto 0).");
+    .describe("Con archivo local en audio: segundo desde donde empieza a sonar la pista (0 a 600, defecto 0).");
   const audioFadeInSchema = z.number().min(0).max(10).optional()
-    .describe("Con audio: duración del desvanecido inicial en segundos (0 a 10, defecto 0.25).");
+    .describe("Con audio o audioPreset: duración del desvanecido inicial en segundos (0 a 10, defecto 0.25).");
   const audioFadeOutSchema = z.number().min(0).max(10).optional()
-    .describe("Con audio: duración del desvanecido final en segundos (0 a 10, defecto 1.2).");
+    .describe("Con audio o audioPreset: duración del desvanecido final en segundos (0 a 10, defecto 1.2).");
   const audioLoopSchema = z.boolean().optional()
-    .describe("Con audio: true (defecto) repite la pista con crossfade suave de 0.35 s si es más corta que el video; false la deja terminar en silencio.");
+    .describe("Con archivo local en audio: true (defecto) repite la pista con crossfade suave de 0.35 s si es más corta que el video; false la deja terminar en silencio.");
   const videoQualitySchema = z.enum(["ligera", "estandar", "alta"]).optional()
     .describe("Solo con video mp4 o webm: perfil de compresión (ligera reduce el peso ~50 % ideal para WhatsApp y web; estandar es el equilibrio por defecto; alta da mayor nitidez en degradados y foto).");
 
@@ -143,6 +149,7 @@ async function main() {
   const catalogSection = z.enum(["plantillas", "fotos", "formas", "fuentes", "esquema"]);
   const photoCategory = z.enum(["tecnologia", "reparacion", "memes", "garabatos", "collage", "estilo-de-vida"]);
   register("qroma_catalogo", {
+    title: "Consultar catálogo de Qroma",
     description: "Consulta el catálogo instalado en Qroma (plantillas, fotos, recortes transparentes, logos, formas, fuentes y esquema de recetas). Elige exactamente un selector: id (plantilla), recurso (1 ficha), recursos (2 a 8 fichas con hoja de contacto opcional), parte (1 sección) o partes (2 a 5 secciones). Usa compacto: true en secciones para reducir tokens y vistaPrevia: true con recurso o recursos para ver miniaturas.",
     inputSchema: z.strictObject({
       id: nonEmptyId.optional()
@@ -183,6 +190,7 @@ async function main() {
   });
 
   register("qroma_abrir", {
+    title: "Abrir archivo .qroma",
     description: "Abre un archivo .qroma local y devuelve sus capas, grupos, márgenes de seguridad, notas, recursos incrustados y una base reutilizable para editar una copia en qroma_medir o qroma_componer. No escribe archivos.",
     inputSchema: z.strictObject({
       ruta: nonEmptyPath.describe("Ruta local del archivo .qroma (preferiblemente absoluta, o relativa al directorio de trabajo del MCP)."),
@@ -193,6 +201,7 @@ async function main() {
   }, async ({ ruta, vistaPrevia }) => resultWithPreview(await inspectQromaFile(ruta, { includePreview: vistaPrevia })));
 
   register("qroma_comparar", {
+    title: "Comparar dos archivos .qroma",
     description: "Compara dos archivos .qroma locales píxel por píxel. Devuelve changedPixels, la caja de cambios en píxeles y una miniatura PNG que marca las diferencias en rosa sobre la revisión. No escribe archivos.",
     inputSchema: z.strictObject({
       original: nonEmptyPath.describe("Ruta local del archivo .qroma original."),
@@ -203,6 +212,7 @@ async function main() {
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
+    title: "Medir diseño antes de exportar",
     description: "Evalúa un diseño antes de exportar sin escribir archivos. Elige exactamente un modo: receta (1 diseño), serie (2 a 12 láminas), archivo (.json local de receta o serie), frase (medir texto suelto) o solo imagenes (inspeccionar dimensiones, fondo, opaqueBounds y paleta de fotos locales). Devuelve cajas reales, renglones, safeArea y avisos de diseño (accionables primero e informativos [info] al final). Pide vistaPrevia: true para ver la miniatura o hoja de contacto (en series, combínalo con soloAvisos: true).",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
@@ -271,6 +281,7 @@ async function main() {
   });
 
   register("qroma_componer", {
+    title: "Componer y exportar diseño",
     description: "Renderiza y exporta archivos .png y .qroma editables (más .pdf/.pptx y .mp4/.webm/.gif opcionales). Elige exactamente uno: receta, serie o archivo (.json local). Omite directorio por defecto para guardar en Descargas del sistema (con respaldo automático en temporal) sin ensuciar el proyecto; pasa directorio solo si el usuario pide otra ruta o junto con actualizar: true para sobrescribir en sitio una carpeta existente.",
     inputSchema: recipeInput.extend({
       receta: receta.optional(),
@@ -348,6 +359,7 @@ async function main() {
   });
 
   register("qroma_presentar", {
+    title: "Exportar presentación o video desde .qroma",
     description: `Reúne archivos .qroma locales (desde una carpeta o una lista de hasta ${maxDeckSourceFiles} archivos) y los exporta en un solo PDF, PowerPoint (.pptx), video MP4, WebM o GIF animado sin pasar por el navegador; ideal para re-empaquetar o unir tandas de más de 12 láminas. Indica exactamente uno: directorio o archivos.`,
     inputSchema: z.strictObject({
       directorio: nonEmptyPath.optional().describe("Selector único: carpeta existente con los archivos .qroma a unir (ignora subcarpetas y temporales). No combinar con archivos."),

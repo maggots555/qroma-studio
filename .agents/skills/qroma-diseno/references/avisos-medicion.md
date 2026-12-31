@@ -1,6 +1,6 @@
-# Medición y los 45 códigos de aviso (`qroma_medir`)
+# Medición y los 49 códigos de aviso (`qroma_medir`)
 
-`qroma_medir` devuelve siempre los avisos primero, ordenando los **19 accionables** antes que los **26 informativos (`[info]`)**. En series, los `PALETTE_*` repetidos de capas `shared` se agrupan en `sharedWarnings`.
+`qroma_medir` devuelve siempre los avisos primero, ordenando los **19 accionables** antes que los **30 informativos (`[info]`)**. En series, los `PALETTE_*` repetidos de capas `shared` se agrupan en `sharedWarnings`.
 
 ---
 
@@ -15,7 +15,7 @@
 
 ---
 
-## 2. Los 45 códigos de aviso
+## 2. Los 49 códigos de aviso
 
 ### Texto y tipografía (9)
 | Código | Nivel | Qué detecta y qué devuelve |
@@ -53,10 +53,10 @@
 | `DECORATION_OVERLAP` | `[info]` | Garabatos o adornos traslapados entre sí. |
 | `DECORATION_BEHIND_TEXT` | `[info]` | Recorte transparente o forma decorativa cruzando detrás de texto legible. |
 
-### Fotos, retoque y ritmo de serie (7)
+### Fotos, retoque y ritmo de serie (8)
 | Código | Nivel | Qué detecta y qué devuelve |
 | --- | --- | --- |
-| `CLEAR_LIGHT_ON_DARK` | Accionable | Se usó `clear-light` en una foto con fondo `dark` (nombra la capa). |
+| `CLEAR_LIGHT_ON_DARK` | Accionable | Se usó `clear-light` en una foto con fondo `dark` (nombra la capa; para fondos oscuros o complejos usa `retouch` con `op: "remove-bg"`). |
 | `PHOTO_ZONE_CROPPED` | Accionable | Zona protegida (`photoKeepZones`) recortada por encuadre/marco. |
 | `PHOTO_ZONE_COVERED` | Accionable | Zona protegida tapada por capa superior (respeta máscaras curvas reales). |
 | `PHOTO_ZONE_CAMERA_CROP` | `[info]` | Movimiento de cámara Ken Burns (`camera`/`cameraIntensity`) recorta una zona protegida (`minVisiblePercent`, `worstProgress`; sugiere `cameraIntensity: "subtle"` o ajustar `focusX`/`focusY`). |

@@ -412,9 +412,14 @@ test("el MCP enumera recursos, acerca y retoca una foto y devuelve los archivos 
   const client = await connectQroma();
   let output: string | undefined;
   try {
+    // El servidor expone metadatos legibles y cada herramienta declara título, hints explícitos y esquema sin $ref recursivos.
+    expect(client.getServerVersion()).toMatchObject({ name: "qroma", title: "Qroma Studio", description: expect.any(String) });
     const { tools } = await client.listTools();
     expect(tools.map(({ name }) => name).sort()).toEqual(["qroma_abrir", "qroma_catalogo", "qroma_comparar", "qroma_componer", "qroma_medir", "qroma_presentar"]);
-    // Cada herramienta del MCP debe exponer explícitamente los 4 hints estándar para clientes y directorios.
+    for (const tool of tools) {
+      expect(typeof tool.title === "string" && tool.title.trim().length > 0).toBe(true);
+      expect(tool.inputSchema).not.toHaveProperty("$defs");
+    }
     const annotationsByTool = Object.fromEntries(tools.map(({ name, annotations }) => [name, annotations]));
     const readOnlyHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
