@@ -176,6 +176,10 @@ export const layerDesignSchema = z.strictObject({
   photoStickerWidth: number.min(photoStickerLimits.min).max(photoStickerLimits.max)
     .describe("Grosor del borde tipo sticker en píxeles del anuncio para una foto, de 0 (apagado) a 40.").optional(),
   photoStickerColor: hex.describe("Color hexadecimal del borde tipo sticker de una foto (defecto #ffffff).").optional(),
+  // Color interior opcional de la ventana en marcos decorativos (photoPolaroid / photoFilm) para contrastar recortes transparentes.
+  photoWindowColor: hex
+    .describe("Color hexadecimal del fondo interior de la ventana en marcos photoPolaroid y photoFilm (detrás de recortes transparentes), independiente de trackColor.")
+    .optional(),
   // La sombra de silueta proyecta el contorno real de una foto PNG recortada o enmarcada con color, difuminado y desplazamiento.
   photoShadowOpacity: number.min(photoShadowLimits.opacity.min).max(photoShadowLimits.opacity.max)
     .describe("Opacidad de la sombra proyectada de silueta en una foto, de 0 (apagada) a 1.").optional(),

@@ -12,6 +12,7 @@ import {
 } from "./exportMotion";
 import { buildGif, type GifFrameInput } from "./gifEncoder";
 import type { TemplateDocument } from "./model";
+import { collectMotionSfxEvents, type MotionSfxMode } from "./motionSfxSynth";
 import { compositeSlideTransition } from "./motionTransitions";
 import { surface } from "./photoRender";
 import { withAnimatedScene } from "./sceneMotion";
@@ -208,12 +209,18 @@ export async function renderMotionExport(
     };
   }
 
-  // Prepara y codifica la pista de audio con la duración exacta de los cuadros del video para cero desfases al cierre.
+  // Prepara y codifica la pista de audio (música, archivo local y/o micro-SFX) con la duración exacta del video.
   let audioTrack: EncodedAudioTrack | undefined;
-  if (options.audio) {
+  const hasEffectiveAudio = Boolean(
+    options.audio && (options.audio.preset || options.audio.data || (options.audio.sfx && options.audio.sfx !== "none")),
+  );
+  if (hasEffectiveAudio && options.audio) {
     const exactVideoDurationMs = Math.round((plan.frames.length / plan.fps) * 1000);
+    const sfxEvents = options.audio.sfx && options.audio.sfx !== "none"
+      ? collectMotionSfxEvents(effectiveDocs, plan)
+      : [];
     options.onProgress?.(0, plan.frames.length, "Preparando pista de audio");
-    const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs);
+    const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs, sfxEvents);
     if (options.signal?.aborted) throw Error("Exportación cancelada.");
     options.onProgress?.(0, plan.frames.length, "Codificando audio");
     audioTrack = await encodeAudioTrack(pcm, options.format, options.signal);
@@ -303,6 +310,7 @@ function motionBlobToBase64(blob: Blob): Promise<string> {
 export type MotionAudioSource = {
   url?: string;
   preset?: AmbientAudioPreset;
+  sfx?: MotionSfxMode;
   volume?: number;
   trimStartSeconds?: number;
   fadeInSeconds?: number;
@@ -310,28 +318,35 @@ export type MotionAudioSource = {
   loop?: boolean;
 };
 
-/** Carga una pista de audio servida por URL interna o prepara un ambiente integrado como `MotionAudioInput`. */
+/** Carga una pista de audio servida por URL interna o prepara un ambiente integrado / micro-SFX como `MotionAudioInput`. */
 async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<MotionAudioInput | undefined> {
   if (!source) return undefined;
   if (source.preset) {
     return {
       preset: source.preset,
+      sfx: source.sfx,
       volume: source.volume,
       fadeInSeconds: source.fadeInSeconds,
       fadeOutSeconds: source.fadeOutSeconds,
     };
   }
-  if (!source.url) return undefined;
-  const response = await fetch(source.url);
-  if (!response.ok) throw Error("No se pudo leer la pista de audio en el renderizador de Qroma.");
-  return {
-    data: await response.blob(),
-    volume: source.volume,
-    trimStartSeconds: source.trimStartSeconds,
-    fadeInSeconds: source.fadeInSeconds,
-    fadeOutSeconds: source.fadeOutSeconds,
-    loop: source.loop,
-  };
+  if (source.url) {
+    const response = await fetch(source.url);
+    if (!response.ok) throw Error("No se pudo leer la pista de audio en el renderizador de Qroma.");
+    return {
+      data: await response.blob(),
+      sfx: source.sfx,
+      volume: source.volume,
+      trimStartSeconds: source.trimStartSeconds,
+      fadeInSeconds: source.fadeInSeconds,
+      fadeOutSeconds: source.fadeOutSeconds,
+      loop: source.loop,
+    };
+  }
+  if (source.sfx && source.sfx !== "none") {
+    return { sfx: source.sfx };
+  }
+  return undefined;
 }
 
 /**

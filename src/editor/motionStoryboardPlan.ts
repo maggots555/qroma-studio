@@ -1,5 +1,5 @@
 import { summarizeDocumentMotion, type DocumentMotionSummary } from "./layerMotion";
-import type { DocumentMotion } from "./documentMotion";
+import { resolveDocumentFeel, type DocumentMotion, type MotionFeel } from "./documentMotion";
 import type { GroupMotion } from "./groupMotion";
 import type { MotionLayerLike } from "./motionRules";
 
@@ -28,17 +28,29 @@ export function formatStoryboardSecond(timeMs: number): string {
 }
 
 /**
+ * Calcula la fracción temporal `0..1` dentro de la ventana de salida `exit` donde la curva
+ * de aceleración alcanza visualmente ~50 % de salida (`easeExit(p) ≈ 0.5`), para que el 4.º
+ * cuadro del storyboard muestre claramente las capas a mitad de salida y no casi intactas.
+ */
+function exitVisualMidpointProgress(feel: MotionFeel): number {
+  // En `"agil"` la salida usa `easeInQuad` (`t^2 = 0.5 -> t ≈ 0.707`); en `"suave"`/`"elastico"` usa `easeInCubic` (`t^3 = 0.5 -> t ≈ 0.794`).
+  return feel === "agil" ? Math.SQRT1_2 : Math.cbrt(0.5);
+}
+
+/**
  * Calcula los 4 instantes clave representativos de un documento animado a partir de su resumen
  * (`summarizeDocumentMotion`). Devuelve un arreglo vacío cuando el documento es estático.
+ * Acepta opcionalmente `feel` para ubicar el cuadro de salida justo al ~50 % visual de su curva.
  */
 export function planMotionStoryboardTimes(
   summary: Pick<DocumentMotionSummary, "totalDurationMs" | "entranceEndMs" | "holdMs" | "loopable">,
+  feel: MotionFeel = "suave",
 ): StoryboardSample[] {
   const total = Math.round(summary.totalDurationMs);
   if (!(total > 0)) return [];
 
-  // En clips cíclicos puros (solo `idle` o `ambientBackground`), reparte 4 fases uniformes del ciclo.
-  if (summary.loopable || summary.entranceEndMs <= 0) {
+  // En clips cíclicos puros (solo `idle` o `ambientBackground`, sin entradas), reparte 4 fases uniformes del ciclo.
+  if (summary.entranceEndMs <= 0) {
     const fractions = [0, 0.25, 0.5, 0.75] as const;
     const names = ["Ciclo 0 %", "Ciclo 25 %", "Ciclo 50 %", "Ciclo 75 %"] as const;
     return fractions.map((fraction, idx) => {
@@ -62,9 +74,11 @@ export function planMotionStoryboardTimes(
   const t2 = Math.min(entranceEnd, Math.max(t1 + 40, Math.round(entranceEnd * 0.52)));
   // 3. Cierre de entradas (~92 % o justo al asentarse la coreografía).
   const t3 = Math.min(total, Math.max(t2 + 40, Math.round(entranceEnd * 0.94)));
-  // 4. Si hay salida `exit`, muestra la despedida a mitad de salida; si no, el cierre real (incluye fin de cámara Ken Burns).
+  // 4. Si hay salida `exit`, muestra la despedida al ~50 % visual de la curva de salida; si no, el cierre real (incluye fin de cámara Ken Burns).
+  const exitStart = total - exitSpanMs;
+  const exitMidpoint = Math.round(exitStart + exitSpanMs * exitVisualMidpointProgress(feel));
   const t4 = hasExit
-    ? Math.min(total, Math.max(t3 + 40, Math.round(total - exitSpanMs * 0.45)))
+    ? Math.min(total - 1, Math.max(t3 + 40, exitMidpoint))
     : total;
 
   const points: Array<{ timeMs: number; tag: string }> = [
@@ -88,5 +102,5 @@ export function planDocumentMotionStoryboard(doc: {
   motion?: DocumentMotion;
 }): { summary: DocumentMotionSummary; samples: StoryboardSample[] } {
   const summary = summarizeDocumentMotion(doc);
-  return { summary, samples: planMotionStoryboardTimes(summary) };
+  return { summary, samples: planMotionStoryboardTimes(summary, resolveDocumentFeel(doc.motion)) };
 }

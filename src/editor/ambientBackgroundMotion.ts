@@ -1,4 +1,5 @@
-import { resolveDocumentSpeed, type DocumentMotion, type MotionAmbientBackground } from "./documentMotion";
+import { resolveDocumentLoop, resolveDocumentSpeed, type DocumentMotion, type MotionAmbientBackground } from "./documentMotion";
+import { harmonicCycleMs } from "./motionLoop";
 
 /**
  * Motor matemático puro para fondos vivos sutiles (`doc.motion.ambientBackground`).
@@ -91,12 +92,14 @@ export type AmbientBackgroundResult<T extends AmbientBackgroundLayerLike> = {
 /**
  * Calcula la variación visual determinista de una capa de fondo en `timeMs` milisegundos.
  * Si el modo es `"none"`, el estilo no es compatible o `timeMs` es `undefined`, devuelve la capa intacta.
+ * Cuando `docMotion.loop` es `true` y llega `clipDurationMs`, ajusta el periodo para cerrar exactamente en fase.
  */
 export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
   layer: T,
   mode: MotionAmbientBackground | undefined,
   timeMs: number | undefined,
   docMotion?: DocumentMotion,
+  clipDurationMs?: number,
 ): AmbientBackgroundResult<T> {
   if (
     !mode ||
@@ -110,10 +113,11 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
   }
 
   const speed = resolveDocumentSpeed(docMotion);
+  const loopEnabled = resolveDocumentLoop(docMotion);
   const t = Math.max(0, timeMs);
 
   if (mode === "breathe") {
-    const cycleMs = ambientBackgroundTiming.breatheCycleMs / speed;
+    const cycleMs = harmonicCycleMs(ambientBackgroundTiming.breatheCycleMs / speed, clipDurationMs, loopEnabled);
     const wave = Math.sin((t / cycleMs) * Math.PI * 2);
     const defaultBalance = layer.style === "backgroundAurora" ? 55 : 50;
     const baseBalance = layer.design?.balance ?? defaultBalance;
@@ -130,7 +134,7 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
 
   if (mode === "flow") {
     // Rotación angular continua 0°→360° partiendo del ángulo real del degradado (evita brincos en t = 0).
-    const cycleMs = ambientBackgroundTiming.flowCycleMs / speed;
+    const cycleMs = harmonicCycleMs(ambientBackgroundTiming.flowCycleMs / speed, clipDurationMs, loopEnabled);
     const baseAngle = layer.design?.angle ?? defaultAmbientAngle(layer);
     const nextAngle = Math.round(((baseAngle + (t / cycleMs) * 360) % 360) * 100) / 100;
     const radialScale = 1 + Math.sin((t / cycleMs) * Math.PI * 2) * (ambientBackgroundTiming.radialPulseFactor * 0.65);
@@ -144,7 +148,7 @@ export function evaluateAmbientBackground<T extends AmbientBackgroundLayerLike>(
   }
 
   // Modo `drift`: órbita angular suave y continua + levísima variación de radio en halos radiales.
-  const cycleMs = ambientBackgroundTiming.driftCycleMs / speed;
+  const cycleMs = harmonicCycleMs(ambientBackgroundTiming.driftCycleMs / speed, clipDurationMs, loopEnabled);
   const wave = Math.sin((t / cycleMs) * Math.PI * 2);
   const baseAngle = layer.design?.angle ?? defaultAmbientAngle(layer);
   const nextAngle = Math.round((baseAngle + wave * ambientBackgroundTiming.driftAngleDeg) * 100) / 100;

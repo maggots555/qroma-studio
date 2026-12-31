@@ -8,6 +8,7 @@ import {
 } from "./deckSourcePlan";
 import { seriesDeckBaseName } from "./exportDeck";
 import type { MotionExportFormat } from "./exportMotion";
+import { slideClipFileName } from "./exportMotionClipsPlan";
 import { renderSeriesMotionBase64, type MotionAudioSource } from "./exportMotionBrowser";
 import type { TemplateDocument } from "./model";
 import { assets } from "./storage";
@@ -40,6 +41,7 @@ export async function renderArchiveSeriesMotion(
     autoAdvanceSeconds?: number;
     speedMultiplier?: number;
     audioSource?: MotionAudioSource;
+    perSlide?: boolean;
     selectedSlides?: readonly number[];
     totalSlides?: number;
   },
@@ -74,6 +76,50 @@ export async function renderArchiveSeriesMotion(
     );
     const finalTitle = resolveDeckOutputTitle(options.title, ordered, options.fallbackFolder);
     const baseName = seriesDeckBaseName(finalTitle, options.selectedSlides, options.totalSlides);
+    if (options.perSlide) {
+      // Renderiza cada lámina por separado en la misma sesión de Chromium para carruseles deslizables.
+      const clips = [];
+      for (let i = 0; i < ordered.length; i += 1) {
+        const entry = ordered[i];
+        const fileName = slideClipFileName(i, ordered.length, entry.name, options.format);
+        const clip = await renderSeriesMotionBase64([entry.doc], {
+          format: options.format,
+          title: fileName.replace(/\.[^.]+$/, ""),
+          fps: options.fps,
+          maxDimension: options.maxDimension,
+          transition: "none",
+          autoAdvanceSeconds: options.autoAdvanceSeconds,
+          speedMultiplier: options.speedMultiplier,
+          audioSource: options.audioSource,
+        });
+        clips.push({
+          index: i + 1,
+          name: entry.name,
+          file: entry.file,
+          fileName,
+          base64: clip.motionBase64,
+          durationMs: clip.motionDurationMs,
+          frameCount: clip.motionFrameCount,
+          width: clip.motionWidth,
+          height: clip.motionHeight,
+        });
+      }
+      return {
+        title: finalTitle,
+        orderBy,
+        perSlide: true as const,
+        slides: ordered.map((entry, idx) => ({
+          index: idx + 1,
+          name: entry.name,
+          width: entry.width,
+          height: entry.height,
+          file: entry.file,
+          ...(entry.series ? { series: entry.series } : {}),
+        })),
+        clips,
+      };
+    }
+
     const motion = await renderSeriesMotionBase64(
       ordered.map((entry) => entry.doc),
       {

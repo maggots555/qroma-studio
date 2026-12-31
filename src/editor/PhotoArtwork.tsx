@@ -10,7 +10,7 @@ import { decorativePhotoLayout, isDecorativePhotoFrame } from "./photoDecorative
 import { photoDuotoneProps, type PhotoDuotone } from "./photoDuotone";
 import { photoFadeProps } from "./photoFade";
 import { photoFrameBodyLayer, photoFrameClip } from "./photoFrame";
-import { photoFramePaperColor } from "./photoFramePaper";
+import { photoFramePaperColor, photoWindowColor } from "./photoFramePaper";
 import { reflectionDrawFrame, reflectionSettings, renderReflectionSurface } from "./photoReflection";
 import { renderFramedPhotoSurface, renderStickerSurface, type Bitmap } from "./photoRender";
 import { photoShadowKonvaProps, photoShadowNeedsFrameBuffer, photoShadowProps } from "./photoShadow";
@@ -52,6 +52,7 @@ export function PhotoArtwork({
     [l.kind, l.style, l.width, bodyHeight, l.design?.frameCut],
   );
   const framePaperColor = photoFramePaperColor(l);
+  const frameWindowColor = photoWindowColor(l);
   const decorativeFrame = l.kind === "photo" && isDecorativePhotoFrame(l.style) ? l.style : null;
   const reflection = reflectionSettings(l);
   const reflectionHeight = box ? Math.max(0, l.height - box.height) : 0;
@@ -162,10 +163,11 @@ export function PhotoArtwork({
       fade: photoFade,
       decorativeFrame,
       framePaperColor,
+      frameWindowColor,
       filmLabel: l.design?.filmLabel ?? null,
     });
   }, [
-    image, stickerSurface, usesFramedBuffer, decorativeFrame, framePaperColor, l.design?.filmLabel, l.width, l.fit,
+    image, stickerSurface, usesFramedBuffer, decorativeFrame, framePaperColor, frameWindowColor, l.design?.filmLabel, l.width, l.fit,
     box?.height, box?.x, box?.y, box?.width, box?.imageHeight,
     windowBox?.x, windowBox?.y, windowBox?.width, windowBox?.imageHeight,
     cutoutBox?.x, cutoutBox?.y, cutoutBox?.width, cutoutBox?.imageHeight,

@@ -17,6 +17,7 @@ import {
   type MotionExportQuickPreset,
 } from "./exportMotion";
 import { downloadMotionExport, hasWebCodecsSupport, probeMp4Support } from "./exportMotionBrowser";
+import { downloadSeriesMotionClipsZip, planPerSlideMotionSummary } from "./exportMotionClips";
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
 import { documentHasMotion, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -46,6 +47,7 @@ export function ExportMotionDialog({
   const webmSupported = hasWebCodecsSupport();
   const [mp4Supported, setMp4Supported] = useState<boolean>(webmSupported);
   const [scope, setScope] = useState<MotionExportScope>(isSeries ? "series" : "single");
+  const [perSlide, setPerSlide] = useState(false);
   const [title, setTitle] = useState((initialTitle ?? doc.series?.name ?? doc.name).trim() || "Animacion");
   const [format, setFormat] = useState<MotionExportFormat>(webmSupported ? "mp4" : "gif");
   const [fps, setFps] = useState<number>(motionExportFormatMeta[webmSupported ? "mp4" : "gif"].defaultFps);
@@ -112,25 +114,29 @@ export function ExportMotionDialog({
 
   // Calcula el plan exacto en vivo para mostrar duración, cuadros y detectar a tiempo el tope de GIF.
   const planPreview = useMemo(() => {
-    if (parsedAutoAdvance.error) return { plan: null, error: parsedAutoAdvance.error };
+    if (parsedAutoAdvance.error) return { plan: null, perSlideSummary: null, error: parsedAutoAdvance.error };
+    const exportingSeries = isSeries && scope === "series";
     try {
+      if (exportingSeries && perSlide) {
+        const perSlideSummary = planPerSlideMotionSummary(activeDocs, {
+          format, fps, maxDimension,
+          autoAdvanceSeconds: parsedAutoAdvance.value, slideOverrides,
+          speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
+        });
+        return { plan: perSlideSummary.clipPlans[0] ?? null, perSlideSummary, error: "" };
+      }
       const plan = planMotionExportTimeline(activeDocs, {
-        format,
-        fps,
-        maxDimension,
-        transition: isSeries && scope === "series" ? transition : "none",
-        autoAdvanceSeconds: isSeries && scope === "series" ? parsedAutoAdvance.value : undefined,
-        slideOverrides: isSeries && scope === "series" ? slideOverrides : undefined,
+        format, fps, maxDimension,
+        transition: exportingSeries ? transition : "none",
+        autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
+        slideOverrides: exportingSeries ? slideOverrides : undefined,
         speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
       });
-      return { plan, error: "" };
+      return { plan, perSlideSummary: null, error: "" };
     } catch (err) {
-      return {
-        plan: null,
-        error: err instanceof Error ? err.message : "No se puede planificar la animación.",
-      };
+      return { plan: null, perSlideSummary: null, error: err instanceof Error ? err.message : "No se puede planificar la animación." };
     }
-  }, [activeDocs, format, fps, maxDimension, speedMultiplier, isSeries, scope, transition, parsedAutoAdvance, slideOverrides]);
+  }, [activeDocs, format, fps, maxDimension, speedMultiplier, isSeries, scope, perSlide, transition, parsedAutoAdvance, slideOverrides]);
 
   const meta = motionExportFormatMeta[format];
   const animatedSlideCount = useMemo(
@@ -196,20 +202,20 @@ export function ExportMotionDialog({
     setProgress({ done: 0, total: planPreview.plan.frames.length, stage: "Preparando lienzo" });
     try {
       const exportingSeries = isSeries && scope === "series";
-      await downloadMotionExport(activeDocs, {
+      const exportOpts = {
         format,
         title: exportingSeries ? (title.trim() || initialTitle || "Serie") : doc.name,
-        fps,
-        maxDimension,
+        fps, maxDimension,
         transition: exportingSeries ? transition : "none",
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
         speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
-        // Si el formato elegido carece de codificador de audio en este navegador, respeta el aviso y exporta sin sonido.
         audio: format !== "gif" && audio && audioEncodingSupported ? audio : undefined,
         signal: controller.signal,
-        onProgress: (done, total, stage) => setProgress({ done, total, stage }),
-      });
+        onProgress: (done: number, total: number, stage: string) => setProgress({ done, total, stage }),
+      };
+      if (exportingSeries && perSlide) await downloadSeriesMotionClipsZip(activeDocs, exportOpts);
+      else await downloadMotionExport(activeDocs, exportOpts);
       onClose();
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -245,6 +251,7 @@ export function ExportMotionDialog({
         {isSeries && (
           <ExportMotionSlides
             scope={scope}
+            perSlide={perSlide}
             currentHasMotion={currentHasMotion}
             title={title}
             transition={transition}
@@ -254,6 +261,7 @@ export function ExportMotionDialog({
             slideOverrides={slideOverrides}
             busy={busy}
             onScopeChange={(next) => { setScope(next); setError(""); }}
+            onPerSlideChange={(next) => { setPerSlide(next); setError(""); }}
             onTitleChange={setTitle}
             onTransitionChange={setTransition}
             onAutoAdvanceChange={setAutoAdvanceInput}
@@ -370,12 +378,15 @@ export function ExportMotionDialog({
             <>
               <p className="export-motion-summary">
                 Salida: <strong>{planPreview.plan.width} × {planPreview.plan.height} px</strong> ·{" "}
-                <strong>{(planPreview.plan.totalDurationMs / 1000).toFixed(1)} s</strong> ({planPreview.plan.frames.length} cuadros) ·{" "}
-                {planPreview.plan.slideCount > 1
-                  ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
-                  : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
-                    ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
-                    : "fondo vivo."}
+                <strong>{((planPreview.perSlideSummary?.totalDurationMs ?? planPreview.plan.totalDurationMs) / 1000).toFixed(1)} s</strong>{" "}
+                ({planPreview.perSlideSummary?.totalFrames ?? planPreview.plan.frames.length} cuadros) ·{" "}
+                {planPreview.perSlideSummary
+                  ? `${planPreview.perSlideSummary.clipCount} clips independientes en ZIP.`
+                  : planPreview.plan.slideCount > 1
+                    ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
+                    : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
+                      ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
+                      : "fondo vivo."}
               </p>
               {weight.isLongClip && (
                 <div className="export-motion-advisory" role="status">
@@ -449,7 +460,11 @@ export function ExportMotionDialog({
             onClick={() => void handleExport()}
           >
             <Download size={15} />
-            {busy ? `Generando ${meta.label}…` : `Descargar ${meta.label}`}
+            {busy
+              ? `Generando ${isSeries && scope === "series" && perSlide ? "clips ZIP" : meta.label}…`
+              : isSeries && scope === "series" && perSlide
+                ? `Descargar clips ${meta.label} (.zip)`
+                : `Descargar ${meta.label}`}
           </button>
         </div>
       </div>

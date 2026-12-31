@@ -9,6 +9,7 @@ import {
 } from "./ambientAudioSynth";
 import { probeAudioEncodingInfo, type MotionAudioSupport } from "./audioEncoder";
 import { maxMotionAudioBytes, type MotionAudioInput } from "./audioTrack";
+import { motionSfxMeta, motionSfxModes, type MotionSfxMode } from "./motionSfxSynth";
 import "./ExportAudioControls.css";
 
 /**
@@ -79,6 +80,7 @@ export function ExportAudioControls({
     onChange({
       data: file,
       name: file.name,
+      sfx: value?.sfx,
       volume: value?.volume ?? 0.85,
       trimStartSeconds: value?.trimStartSeconds ?? 0,
       fadeInSeconds: value?.fadeInSeconds ?? 0.25,
@@ -92,16 +94,29 @@ export function ExportAudioControls({
     stopPreview();
     setLocalError("");
     if (!nextPreset) {
-      if (value?.preset) onChange(null);
+      if (value?.sfx && value.sfx !== "none") onChange({ sfx: value.sfx });
+      else if (value?.preset) onChange(null);
       return;
     }
     onChange({
       preset: nextPreset,
       name: ambientAudioPresetMeta[nextPreset].label,
+      sfx: value?.sfx,
       volume: value?.volume ?? 0.78,
       fadeInSeconds: value?.fadeInSeconds ?? 0.4,
       fadeOutSeconds: value?.fadeOutSeconds ?? 1.4,
     });
+  }
+
+  /** Cambia el modo de micro-sonidos sincronizados (`none`, `sutil` o `pop`) con o sin música. */
+  function handlePickSfx(nextSfx: MotionSfxMode) {
+    setLocalError("");
+    if (nextSfx === "none") {
+      if (!value?.preset && !value?.data) onChange(null);
+      else onChange({ ...value, sfx: undefined });
+      return;
+    }
+    onChange({ ...(value ?? {}), sfx: nextSfx });
   }
 
   /** Reproduce una muestra rápida de 4 segundos del ambiente integrado elegido. */
@@ -135,6 +150,8 @@ export function ExportAudioControls({
 
   const audioUnsupported = support === null;
   const isPreset = Boolean(value?.preset);
+  const hasMusic = Boolean(value?.preset || value?.data);
+  const sfxMode: MotionSfxMode = value?.sfx ?? "none";
   const volumePct = Math.round((value?.volume ?? 0.85) * 100);
   const codecLabel = support && support !== "checking"
     ? support.codec === "aac"
@@ -162,7 +179,7 @@ export function ExportAudioControls({
             event.target.value = "";
           }}
         />
-        {!value ? (
+        {!hasMusic ? (
           <div className="export-audio-numbers">
             <select
               aria-label="Música integrada sin copyright"
@@ -188,8 +205,8 @@ export function ExportAudioControls({
         ) : (
           <div className="export-audio-pill">
             <Music size={13} aria-hidden="true" />
-            <span className="export-audio-name" title={value.name ?? "Audio seleccionado"}>
-              {value.name ?? "Audio seleccionado"}
+            <span className="export-audio-name" title={value?.name ?? "Audio seleccionado"}>
+              {value?.name ?? "Audio seleccionado"}
             </span>
             {isPreset && (
               <button
@@ -212,7 +229,7 @@ export function ExportAudioControls({
               onClick={() => {
                 stopPreview();
                 setLocalError("");
-                onChange(null);
+                onChange(sfxMode !== "none" ? { sfx: sfxMode } : null);
               }}
             >
               <Trash2 size={13} aria-hidden="true" />
@@ -221,7 +238,7 @@ export function ExportAudioControls({
         )}
       </div>
 
-      {value && (
+      {hasMusic && value && (
         <div className="export-audio-fields">
           <label className="export-audio-range">
             <span>Volumen ({volumePct} %)</span>
@@ -297,6 +314,25 @@ export function ExportAudioControls({
               a 48 kHz estéreo.
             </p>
           )}
+        </div>
+      )}
+
+      {!audioUnsupported && (
+        <div className="export-audio-numbers" style={{ marginTop: "6px" }}>
+          <label>
+            <span>Micro-sonidos sincronizados (SFX)</span>
+            <select
+              aria-label="Micro-sonidos sincronizados"
+              disabled={disabled}
+              value={sfxMode}
+              title={motionSfxMeta[sfxMode].hint}
+              onChange={(event) => handlePickSfx(event.target.value as MotionSfxMode)}
+            >
+              {motionSfxModes.map((mode) => (
+                <option key={mode} value={mode}>{motionSfxMeta[mode].label}</option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
 

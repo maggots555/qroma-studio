@@ -133,6 +133,9 @@ export const documentMotionSchema = z.strictObject({
   feel: z.enum(motionFeels)
     .describe("Carácter global de las curvas de animación: suave (editorial clásico, defecto), agil (preciso y seco sin rebote) o elastico (resorte expresivo para redes).")
     .optional(),
+  loop: z.boolean()
+    .describe("Si es true, ajusta la duración del clip y sincroniza las ondas continuas (idle, fondo vivo y textMarquee) para cerrar exactamente en fase al terminar, ideal para GIF y bucles en redes.")
+    .optional(),
 });
 
 export type DocumentMotion = z.infer<typeof documentMotionSchema>;
@@ -191,12 +194,21 @@ export function cleanDocumentMotion(motion: DocumentMotion | undefined): Documen
   if (motion.feel && motion.feel !== "suave") {
     cleaned.feel = motion.feel;
   }
+  if (motion.loop === true) {
+    cleaned.loop = true;
+  }
   return cleaned.speed !== undefined
     || cleaned.holdSeconds !== undefined
     || cleaned.ambientBackground !== undefined
     || cleaned.feel !== undefined
+    || cleaned.loop === true
     ? cleaned
     : undefined;
+}
+
+/** Devuelve true cuando el documento tiene activado el modo bucle perfecto (`doc.motion.loop`). */
+export function resolveDocumentLoop(motion: DocumentMotion | undefined): boolean {
+  return motion?.loop === true;
 }
 
 /** Devuelve el carácter global de curvas efectivo del documento (`"suave"` por defecto). */

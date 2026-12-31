@@ -55,7 +55,7 @@ Referencia de propiedades en `design`, estilos especiales y catálogos de formas
   - `photoBrightness` / `photoContrast` / `photoSaturation` (`-100..100`, `0` neutro).
 - **Marcos fotográficos y papelería táctil**:
   - Estilos: `plain`, `photoRounded`, `photoRound`, `photoOval`, `photoArch`, `photoChamfer`, `photoStamp` (estampilla postal), `photoTorn` (papel rasgado), `photoBlob` (mancha orgánica), `photoPolaroid` (tarjeta instantánea con barbilla inferior, sombra interior y `contentZones` `window`/`caption`), `photoFilm` (celuloide 35 mm con perforaciones transparentes reales, sombra interior y etiqueta opcional `design.filmLabel` de hasta 16 caracteres, ej. `"05A"`).
-  - `design.trackColor` (hex): color de papel/soporte en cualquier marco recortado o decorativo (`photoPolaroid` y `photoFilm` generan degradado táctil y contrastes automáticos).
+  - `design.trackColor` (hex): color de papel/soporte en cualquier marco recortado o decorativo (`photoPolaroid` y `photoFilm` generan degradado táctil y contrastes automáticos). En `photoPolaroid` y `photoFilm`, añade opcionalmente `design.photoWindowColor` (hex) para pintar el fondo interior de la ventana detrás de recortes transparentes sin alterar el marco.
   - Borde y sombra directos en `photo`: `badgeBorderWidth`/`Color`/`Dash` + `shapeShadow`/`shapeShadowColor`/`shadowStyle`.
 - **Integración con el fondo y siluetas**:
   - `photoFadeSide` (`none`, `bottom`, `top`, `left`, `right`, `radial`) + `photoFadeAmount` (`0..100 %`, defecto `45`): desvanecimiento alfa real sin rectángulos parche.

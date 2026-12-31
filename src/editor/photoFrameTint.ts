@@ -50,10 +50,12 @@ export function frameColorLuminance(hex: string): number {
  * Calcula las paradas de degradado tonal y los colores de borde/respaldo para un marco decorativo
  * tintado con `frameColor`. Cuando `frameColor` no se especifica, devuelve los tonos clásicos
  * de cartulina crema (`photoPolaroid`) o celuloide negro grafito (`photoFilm`).
+ * Si se indica `windowColor` (hex válido), reemplaza el respaldo interior de la ventana sin alterar el marco.
  */
 export function decorativeFramePalette(
   style: "photoPolaroid" | "photoFilm",
   frameColor?: string | null,
+  windowColor?: string | null,
 ): {
   start: string;
   mid: string;
@@ -64,13 +66,14 @@ export function decorativeFramePalette(
   filmGuide: string;
   isDark: boolean;
 } {
+  const customWindow = windowColor && hexToRgb(windowColor) ? windowColor : null;
   if (!frameColor || !hexToRgb(frameColor)) {
     if (style === "photoPolaroid") {
       return {
         start: "#fcfaf5",
         mid: "#f7f3ea",
         end: "#f2ede2",
-        windowBackdrop: "#e8e3d8",
+        windowBackdrop: customWindow ?? "#e8e3d8",
         innerEdge: "rgba(30, 41, 59, 0.14)",
         outerEdge: "rgba(15, 23, 42, 0.09)",
         filmGuide: "rgba(244, 185, 88, 0.36)",
@@ -81,7 +84,7 @@ export function decorativeFramePalette(
       start: "#1c1c21",
       mid: "#141418",
       end: "#1a1a1f",
-      windowBackdrop: "#0b0b0e",
+      windowBackdrop: customWindow ?? "#0b0b0e",
       innerEdge: "rgba(255, 255, 255, 0.14)",
       outerEdge: "rgba(255, 255, 255, 0.08)",
       filmGuide: "rgba(244, 185, 88, 0.36)",
@@ -98,7 +101,7 @@ export function decorativeFramePalette(
   const start = rgbToHex(mixRgb(base, white, isDark ? 0.08 : 0.14));
   const mid = rgbToHex(base);
   const end = rgbToHex(mixRgb(base, black, isDark ? 0.22 : 0.07));
-  const windowBackdrop = rgbToHex(mixRgb(base, black, isDark ? 0.42 : 0.1));
+  const windowBackdrop = customWindow ?? rgbToHex(mixRgb(base, black, isDark ? 0.42 : 0.1));
 
   return {
     start,

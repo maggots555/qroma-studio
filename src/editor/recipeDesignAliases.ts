@@ -90,7 +90,7 @@ export const photoFilterAliases: Record<string, string> = {
 /** Claves válidas de `layer.design` que el normalizador mueve desde `set` hacia `set.design`. */
 export const designKeys = new Set([
   "endColor", "gradientFill", "badgeBorderWidth", "badgeBorderColor", "badgeBorderEndColor", "badgeBorderDash", "lineDash",
-  "progress", "segments", "trackColor", "tapePattern", "filmLabel", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
+  "progress", "segments", "trackColor", "photoWindowColor", "tapePattern", "filmLabel", "qrDotStyle", "qrLogoAssetId", "qrLogoSize", "qrLogoShape", "qrLogoFit", "middleColor", "symbolColor", "textOutlineColor",
   "angle", "density", "stroke", "balance", "tracking", "leading", "textCurve", "textRingUprightBottom", "textRingShape", "textRingRepeat", "verticalAlign", "decorative", "textBalance", "padding",
   "textOutlineWidth", "textHollow", "textHighlightColor", "textHighlightOpacity",
   "textShadowOpacity", "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textExtrude", "shapeShadowColor", "shadowStyle", "frameCut", "cornerRadius", "reflectionOpacity", "reflectionHeight",

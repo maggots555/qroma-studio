@@ -1,4 +1,5 @@
 import { synthesizeAmbientAudioPcm, type AmbientAudioPreset } from "./ambientAudioSynth";
+import { mixMotionSfxIntoPcm, type MotionSfxEvent, type MotionSfxMode } from "./motionSfxSynth";
 
 /**
  * Decodificación, recorte, bucle con crossfade, síntesis offline y envolventes suaves (`fadeIn` / `fadeOut`)
@@ -36,6 +37,8 @@ export type MotionAudioInput = {
   fadeOutSeconds?: number;
   /** Repite la pista en bucle si es más corta que el video (defecto `true`). */
   loop?: boolean;
+  /** Micro-sonidos generativos sincronizados opcionales (`none`, `sutil` o `pop`), combinables con música o solos. */
+  sfx?: MotionSfxMode;
 };
 
 /** PCM estéreo planar a 48 kHz ya recortado, nivelado y listo para codificarse con WebCodecs. */
@@ -181,21 +184,36 @@ async function readAudioArrayBuffer(data: NonNullable<MotionAudioInput["data"]>)
 
 /**
  * Decodifica un archivo de audio en el navegador, lo re-muestrea a 48 kHz estéreo mediante
- * `OfflineAudioContext`, ajusta recorte/bucle a la duración exacta del video y aplica `fadeIn`/`fadeOut`.
+ * `OfflineAudioContext`, ajusta recorte/bucle a la duración exacta del video, aplica `fadeIn`/`fadeOut`
+ * y mezcla opcionalmente micro-sonidos sincronizados (`audio.sfx`) —incluso sin música de fondo.
  */
 export async function prepareAudioTrackPcm(
   audio: MotionAudioInput,
   targetDurationMs: number,
+  sfxEvents: readonly MotionSfxEvent[] = [],
 ): Promise<PreparedAudioPcm> {
+  const sfxMode: MotionSfxMode = audio.sfx ?? "none";
   if (audio.preset) {
-    return synthesizeAmbientAudioPcm(audio.preset, targetDurationMs, {
+    const base = synthesizeAmbientAudioPcm(audio.preset, targetDurationMs, {
       volume: audio.volume,
       fadeInSeconds: audio.fadeInSeconds,
       fadeOutSeconds: audio.fadeOutSeconds,
     });
+    return mixMotionSfxIntoPcm(base, sfxEvents, sfxMode);
   }
   if (!audio.data) {
-    throw Error("Indica un archivo de audio o un ambiente musical integrado.");
+    if (sfxMode !== "none") {
+      // Modo solo micro-sonidos sin música de fondo: parte de un lienzo estéreo silencioso.
+      const totalFrames = Math.max(1, Math.round(Math.max(0.1, targetDurationMs / 1000) * motionAudioSampleRate));
+      const silent: PreparedAudioPcm = {
+        sampleRate: motionAudioSampleRate,
+        numberOfChannels: motionAudioChannels,
+        totalFrames,
+        channels: [new Float32Array(totalFrames), new Float32Array(totalFrames)],
+      };
+      return mixMotionSfxIntoPcm(silent, sfxEvents, sfxMode);
+    }
+    throw Error("Indica un archivo de audio, un ambiente musical integrado o micro-sonidos sfx.");
   }
   if (typeof OfflineAudioContext !== "function") {
     throw Error("Este navegador no soporta OfflineAudioContext para mezclar pistas de audio.");
@@ -258,10 +276,11 @@ export async function prepareAudioTrackPcm(
   const left = applyAudioEnvelope(rawLeft, motionAudioSampleRate, envelopeOpts, audibleFrames);
   const right = applyAudioEnvelope(rawRight, motionAudioSampleRate, envelopeOpts, audibleFrames);
 
-  return {
+  const prepared: PreparedAudioPcm = {
     sampleRate: motionAudioSampleRate,
     numberOfChannels: motionAudioChannels,
     totalFrames,
     channels: [left, right],
   };
+  return mixMotionSfxIntoPcm(prepared, sfxEvents, sfxMode);
 }

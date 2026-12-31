@@ -93,8 +93,8 @@ Asigna entradas, escalonamiento (`step`), `dataReveal`, `countUp`, `idle` y sali
 
 ### Grupos y retoque
 - **Grupos**:
-  - `group`: agrupa `layers` bajo `name` (opcional `motion` para animar el grupo como una pieza rígida).
-  - `group-motion`: asigna o quita (`motion: null`) animación rígida (`entrance` sin `drawStroke`, `step`, `idle` sin `marquee`, `exit`, `speed`) sobre un grupo existente (`group`).
+  - `group`: agrupa `layers` bajo `name` (opcional `motion` para animar el grupo como pieza rígida o en cascada con `stagger: "none" | "agil" | "suave"`).
+  - `group-motion`: asigna o quita (`motion: null`) animación de grupo (`entrance` sin `drawStroke`, `step`, `stagger?: "none" | "agil" | "suave"`, `idle` sin `marquee`, `exit`, `speed`) sobre un grupo existente (`group`).
   - `rename-group`: renombra `group` a `name`.
   - `ungroup`: disuelve `group`.
   - `transform-group`: mueve (`x`, `y`), escala (`scale`) o gira rígidamente (`angle` sobre `pivot`, defecto `center`) sin desalinear capas.

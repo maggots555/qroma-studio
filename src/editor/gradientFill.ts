@@ -12,7 +12,7 @@ import { acceptsChartFootnote } from "./chartFootnote";
 import { isChartStyle } from "./chartGeometry";
 import { acceptsLayerFlip } from "./layerFlip";
 import type { LayerData } from "./model";
-import { acceptsPhotoFramePaper } from "./photoFramePaper";
+import { acceptsPhotoFramePaper, acceptsPhotoWindowColor } from "./photoFramePaper";
 import { isQrCodeStyle } from "./qrCodeGeometry";
 import { isTableStyle } from "./tableGeometry";
 import { isPlainGraphicRect } from "./rectDesign";
@@ -201,7 +201,12 @@ export function patchBadgeDesign(item: LayerData, patch: Partial<LayerData>) {
     design = rest;
   }
   if (item.design?.filmLabel !== undefined && patch.design?.filmLabel === undefined && target.style !== "photoFilm") {
-    const { filmLabel: _fl, ...rest } = { ...item.design, ...design };
+    const { filmLabel: _fl, ...rest } = { ...(design ?? item.design) };
+    design = rest;
+  }
+  // Limpia photoWindowColor al salir de photoPolaroid o photoFilm para conservar documentos válidos.
+  if (item.design?.photoWindowColor !== undefined && patch.design?.photoWindowColor === undefined && !acceptsPhotoWindowColor(target)) {
+    const { photoWindowColor: _pw, ...rest } = { ...(design ?? item.design) };
     design = rest;
   }
   if (item.design?.chartFootnote !== undefined && patch.design?.chartFootnote === undefined && !acceptsChartFootnote(target)) {

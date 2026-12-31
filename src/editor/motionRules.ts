@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { documentHasAmbientBackground } from "./ambientBackgroundMotion";
 import { clampMotionSpeed, motionSpeedLimits, type DocumentMotion } from "./documentMotion";
+import { motionEmphases, type MotionEmphasis } from "./motionEmphasis";
+
+export { motionEmphases, type MotionEmphasis };
 
 /**
  * Reglas de compatibilidad, esquema Zod y limpieza de `layer.motion` en el documento v1.
@@ -116,6 +119,12 @@ export const layerMotionSchema = z.strictObject({
   idle: z.enum(motionIdles)
     .describe("Movimiento ambiental continuo después de aparecer: none, float (±3 px), pulse, sway (±2.5°), spinSlow (360°), shimmer (brillo sutil), nudge (guiño periódico con descanso) o marquee (cinta continua exclusiva de capas textMarquee).")
     .optional(),
+  emphasis: z.enum(motionEmphases)
+    .describe("Gesto único de atención después de entrar (sin bucle continuo): none, pulse (latido único +6 %), pop (golpe ágil +10 %), nudge (guiño único con leve vaivén) o shimmer (destello único).")
+    .optional(),
+  emphasisStep: z.number().int().min(motionStepLimits.min).max(motionStepLimits.max)
+    .describe("Escalón opcional (0 a 20) en el que se dispara emphasis; si cae antes del cierre de la entrada, espera automáticamente a que termine de entrar la capa.")
+    .optional(),
   exit: z.enum(motionExits)
     .describe("Salida editorial al cierre de la lámina: none, fade, fadeUp, fadeDown, fadeLeft, fadeRight, popScale, tiltOut, zoomOut o blurOut (desenfoque cinematográfico).")
     .optional(),
@@ -188,6 +197,7 @@ export function isActiveMotion(motion: LayerMotion | undefined): boolean {
     (motion.textReveal !== undefined && motion.textReveal !== "none") ||
     (motion.camera !== undefined && motion.camera !== "none") ||
     (motion.idle !== undefined && motion.idle !== "none") ||
+    (motion.emphasis !== undefined && motion.emphasis !== "none") ||
     (motion.exit !== undefined && motion.exit !== "none")
   );
 }
@@ -232,6 +242,12 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
     }
   }
   if (motion.idle && motion.idle !== "none") cleaned.idle = motion.idle;
+  if (motion.emphasis && motion.emphasis !== "none") {
+    cleaned.emphasis = motion.emphasis;
+    if (motion.emphasisStep !== undefined && motion.emphasisStep > 0) {
+      cleaned.emphasisStep = motion.emphasisStep;
+    }
+  }
   if (motion.exit && motion.exit !== "none") cleaned.exit = motion.exit;
   const hasEffect =
     cleaned.entrance !== undefined ||
@@ -240,6 +256,7 @@ export function cleanLayerMotion(motion: LayerMotion | undefined): LayerMotion |
     cleaned.textReveal !== undefined ||
     cleaned.camera !== undefined ||
     cleaned.idle !== undefined ||
+    cleaned.emphasis !== undefined ||
     cleaned.exit !== undefined;
   if (!hasEffect) return undefined;
   if (motion.step !== undefined && motion.step > 0) {
@@ -307,6 +324,10 @@ export function sanitizeInheritedMotion(
   }
   if (next.idle === "marquee" && !acceptsMarqueeMotion(target) && explicitMotion?.idle !== "marquee") {
     delete next.idle;
+    changed = true;
+  }
+  if (next.emphasisStep !== undefined && (!next.emphasis || next.emphasis === "none") && explicitMotion?.emphasisStep !== next.emphasisStep) {
+    delete next.emphasisStep;
     changed = true;
   }
   return changed ? cleanLayerMotion(next) : current;
@@ -386,6 +407,13 @@ export function validateLayerMotion(
       code: "custom",
       path: ["layers", index, "motion", "idle"],
       message: "Usa idle: marquee solo en capas de texto con estilo textMarquee",
+    });
+  }
+  if (motion.emphasisStep !== undefined && (!motion.emphasis || motion.emphasis === "none")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "motion", "emphasisStep"],
+      message: "Activa emphasis (distinto de none) para fijar emphasisStep",
     });
   }
 }

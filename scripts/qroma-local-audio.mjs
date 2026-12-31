@@ -52,6 +52,9 @@ function validateAudioRange(value, min, max, label) {
 /** Ambientes musicales integrados 100 % offline admitidos en CLI y MCP (espejo de `ambientAudioPresets`). */
 export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico", "romantico", "curioso", "rewind"];
 
+/** Modos de micro-sonidos sincronizados 100 % offline admitidos en CLI y MCP (espejo de `motionSfxModes`). */
+export const localAudioSfxModes = ["none", "sutil", "pop"];
+
 /**
  * Claves canónicas de las opciones de audio que viajan entre MCP, CLI, `qroma-deck`,
  * `qroma-motion-series` y `qroma-render`. Mantener una lista única evita olvidar campos al reenviar.
@@ -59,6 +62,7 @@ export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"
 export const motionAudioOptionKeys = [
   "audioPath",
   "audioPreset",
+  "audioSfx",
   "audioVolume",
   "audioStart",
   "audioFadeIn",
@@ -70,7 +74,7 @@ const motionAudioOptionKeySet = new Set(motionAudioOptionKeys);
 
 /** Mensaje compartido cuando se pasan opciones de audio con un formato que no admite pista sonora. */
 export const motionAudioFormatError =
-  "Usa audio, audioPreset, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.";
+  "Usa audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio y bucleAudio solo al exportar video mp4 o webm.";
 
 /**
  * Extrae las opciones canónicas de audio presentes en `source` en un nuevo objeto.
@@ -120,7 +124,9 @@ export function hasMotionAudioOptions(source = {}) {
  */
 export function buildMotionAudioSource(audioUrl, resolvedAudio) {
   if (audioUrl) return { url: audioUrl, ...resolvedAudio?.options };
-  if (resolvedAudio?.options?.preset) return { ...resolvedAudio.options };
+  if (resolvedAudio?.options?.preset || (resolvedAudio?.options?.sfx && resolvedAudio.options.sfx !== "none")) {
+    return { ...resolvedAudio.options };
+  }
   return undefined;
 }
 
@@ -133,6 +139,7 @@ export async function resolveMotionAudioInput(input = {}) {
   const {
     audioPath,
     audioPreset,
+    audioSfx,
     audioVolume,
     audioStart,
     audioFadeIn,
@@ -148,6 +155,10 @@ export async function resolveMotionAudioInput(input = {}) {
   if (audioPath && audioPreset) {
     throw Error("Elige o un archivo local en audio o un ambiente integrado en audioPreset, no ambos a la vez.");
   }
+  if (audioSfx !== undefined && (typeof audioSfx !== "string" || !localAudioSfxModes.includes(audioSfx))) {
+    throw Error(`Modo de micro-sonidos inválido en audioSfx. Usa ${localAudioSfxModes.join(", ")}.`);
+  }
+  const activeSfx = audioSfx && audioSfx !== "none" ? audioSfx : undefined;
 
   const volume = validateAudioRange(audioVolume, 0, 1, "volumenAudio");
   const trimStartSeconds = validateAudioRange(audioStart, 0, 600, "inicioAudio");
@@ -165,6 +176,7 @@ export async function resolveMotionAudioInput(input = {}) {
       file: undefined,
       options: {
         preset: audioPreset,
+        ...(activeSfx ? { sfx: activeSfx } : {}),
         ...(volume !== undefined ? { volume } : {}),
         ...(fadeInSeconds !== undefined ? { fadeInSeconds } : {}),
         ...(fadeOutSeconds !== undefined ? { fadeOutSeconds } : {}),
@@ -173,7 +185,13 @@ export async function resolveMotionAudioInput(input = {}) {
   }
 
   if (!audioPath || typeof audioPath !== "string" || !audioPath.trim()) {
-    throw Error("Indica la ruta del archivo en audio o un ambiente en audioPreset para usar ajustes de audio.");
+    if (activeSfx) {
+      return { file: undefined, options: { sfx: activeSfx } };
+    }
+    if (audioSfx === "none" && volume === undefined && trimStartSeconds === undefined && fadeInSeconds === undefined && fadeOutSeconds === undefined && audioLoop === undefined) {
+      return undefined;
+    }
+    throw Error("Indica la ruta del archivo en audio, un ambiente en audioPreset o audioSfx para usar ajustes de audio.");
   }
   const trimmed = audioPath.trim();
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
@@ -203,6 +221,7 @@ export async function resolveMotionAudioInput(input = {}) {
   return {
     file: loaded,
     options: {
+      ...(activeSfx ? { sfx: activeSfx } : {}),
       ...(volume !== undefined ? { volume } : {}),
       ...(trimStartSeconds !== undefined ? { trimStartSeconds } : {}),
       ...(fadeInSeconds !== undefined ? { fadeInSeconds } : {}),

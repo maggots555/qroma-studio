@@ -1,5 +1,6 @@
 import { effectiveLayerSpeed, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
-import { groupMotionDelayMs, isActiveGroupMotion, type GroupMotion } from "./groupMotion";
+import { groupMotionDelayMs, groupStaggerStepMs, isActiveGroupMotion, type GroupMotion } from "./groupMotion";
+import { resolveEmphasisWindowMs } from "./motionEmphasis";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -85,7 +86,9 @@ export function buildMotionTimelineTracks(
       ? motionTiming.textRevealMs / rate
       : 0;
     const oneShotDur = Math.max(entranceDur, dataDur, countDur, textDur);
-    const entranceEndMs = Math.min(totalMs, Math.round(delayMs + oneShotDur));
+    const oneShotEnd = oneShotDur > 0 ? delayMs + oneShotDur : 0;
+    const emphasisWin = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEnd, motion.speed, doc.motion);
+    const entranceEndMs = Math.min(totalMs, Math.round(Math.max(delayMs + oneShotDur, emphasisWin?.endMs ?? 0)));
 
     let exitStartMs: number | null = null;
     let exitEndMs: number | null = null;
@@ -104,6 +107,9 @@ export function buildMotionTimelineTracks(
     if (motion.countUp) tags.push("KPI");
     if (hasCamera) tags.push(motion.camera!);
     if (hasIdle) tags.push(motion.idle!);
+    if (motion.emphasis && motion.emphasis !== "none") {
+      tags.push(motion.emphasisStep ? `✦${motion.emphasis}@${motion.emphasisStep}` : `✦${motion.emphasis}`);
+    }
     if (motion.exit && motion.exit !== "none") tags.push(`→${motion.exit}`);
 
     tracks.push({
@@ -135,7 +141,10 @@ export function buildMotionTimelineTracks(
       const delayMs = Math.min(totalMs, Math.round(groupMotionDelayMs(motion, doc.motion)));
       const rate = effectiveLayerSpeed(doc.motion, motion.speed);
       const entranceDur = entranceBaseMs(motion.entrance) / rate;
-      const entranceEndMs = Math.min(totalMs, Math.round(delayMs + entranceDur));
+      const cascadeSpanMs = entranceDur > 0 && members.length > 1
+        ? (members.length - 1) * groupStaggerStepMs(motion.stagger, doc.motion)
+        : 0;
+      const entranceEndMs = Math.min(totalMs, Math.round(delayMs + cascadeSpanMs + entranceDur));
       let exitStartMs: number | null = null;
       let exitEndMs: number | null = null;
       if (motion.exit && motion.exit !== "none") {
@@ -146,6 +155,7 @@ export function buildMotionTimelineTracks(
       const hasIdle = Boolean(motion.idle && motion.idle !== "none");
       const tags: string[] = ["grupo"];
       if (motion.entrance && motion.entrance !== "none") tags.push(motion.entrance);
+      if (motion.stagger && motion.stagger !== "none") tags.push(`cascada:${motion.stagger}`);
       if (hasIdle) tags.push(motion.idle!);
       if (motion.exit && motion.exit !== "none") tags.push(`→${motion.exit}`);
       tracks.push({

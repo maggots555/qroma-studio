@@ -57,6 +57,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
     transition,
     autoAdvanceSeconds,
     speedMultiplier,
+    perSlide = false,
     order = "auto",
     selectedSlides,
     totalSlides,
@@ -104,7 +105,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
       : await inPhase("crear carpeta de salida", () => freshOutputDirectory(undefined, "qroma-animacion-"));
 
   const tempToken = randomBytes(6).toString("hex");
-  let tmpPath;
+  const tempPaths = [];
   try {
     return await withRenderer(async (page, entry, { archiveUrls, audioUrl }) => {
       const sources = archivePaths.map((filePath, index) => ({
@@ -134,6 +135,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
               autoAdvanceSeconds: resolvedAutoAdvance,
               speedMultiplier: resolvedSpeedMultiplier,
               audioSource,
+              perSlide: Boolean(perSlide),
               selectedSlides,
               totalSlides,
             },
@@ -141,13 +143,56 @@ export async function exportMotionFromQromaFiles(options = {}) {
         ),
       );
 
+      if (rendered.perSlide && Array.isArray(rendered.clips)) {
+        const pendingRenames = [];
+        const savedClips = [];
+        await inPhase(`guardar ${rendered.clips.length} clips ${format.toUpperCase()}`, async () => {
+          for (const clip of rendered.clips) {
+            const outPath = join(targetDir, clip.fileName);
+            const clipTmp = join(targetDir, `.qroma-tmp-${tempToken}-${clip.fileName}`);
+            const bytes = Buffer.from(clip.base64, "base64");
+            tempPaths.push(clipTmp);
+            await writeFile(clipTmp, bytes);
+            pendingRenames.push({ from: clipTmp, to: outPath });
+            savedClips.push({
+              index: clip.index,
+              name: clip.name,
+              [format]: outPath,
+              durationMs: clip.durationMs,
+              frameCount: clip.frameCount,
+              width: clip.width,
+              height: clip.height,
+              bytes: bytes.length,
+            });
+          }
+          await Promise.all(pendingRenames.map(({ from, to }) => rename(from, to)));
+          tempPaths.length = 0;
+        });
+
+        return {
+          directory: targetDir,
+          title: rendered.title,
+          count: rendered.slides.length,
+          orderBy: rendered.orderBy,
+          perSlide: true,
+          slides: rendered.slides,
+          clips: savedClips,
+          motionDurationMs: savedClips.reduce((sum, item) => sum + item.durationMs, 0),
+          motionFrameCount: savedClips.reduce((sum, item) => sum + item.frameCount, 0),
+          motionWidth: savedClips[0]?.width ?? 0,
+          motionHeight: savedClips[0]?.height ?? 0,
+          motionBytes: savedClips.reduce((sum, item) => sum + item.bytes, 0),
+        };
+      }
+
       const outPath = join(targetDir, rendered.motionFileName);
-      tmpPath = join(targetDir, `.qroma-tmp-${tempToken}-${rendered.motionFileName}`);
+      const singleTmp = join(targetDir, `.qroma-tmp-${tempToken}-${rendered.motionFileName}`);
+      tempPaths.push(singleTmp);
       const bytes = Buffer.from(rendered.motionBase64, "base64");
       await inPhase(`guardar ${format.toUpperCase()}`, async () => {
-        await writeFile(tmpPath, bytes);
-        await rename(tmpPath, outPath);
-        tmpPath = undefined;
+        await writeFile(singleTmp, bytes);
+        await rename(singleTmp, outPath);
+        tempPaths.length = 0;
       });
 
       return {
@@ -167,8 +212,8 @@ export async function exportMotionFromQromaFiles(options = {}) {
   } catch (error) {
     if (ownedDir) {
       await rm(targetDir, { recursive: true, force: true });
-    } else if (tmpPath) {
-      await rm(tmpPath, { force: true });
+    } else if (tempPaths.length) {
+      await Promise.all(tempPaths.map((file) => rm(file, { force: true })));
     }
     throw error;
   }

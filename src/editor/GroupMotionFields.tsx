@@ -4,12 +4,15 @@ import {
   groupMotionDelayMs,
   groupMotionEntrances,
   groupMotionIdles,
+  groupMotionStaggers,
   isActiveGroupMotion,
   patchGroupMotion,
   type GroupMotion,
   type GroupMotionEntrance,
   type GroupMotionIdle,
+  type GroupMotionStagger,
 } from "./groupMotion";
+import { groupMotionStaggerLabels } from "./groupMotionStagger";
 import { motionExits, motionStepLimits, type MotionExit } from "./motionRules";
 import "./MotionFields.css";
 
@@ -74,6 +77,7 @@ export function GroupMotionFields({
 }) {
   const active = isActiveGroupMotion(motion);
   const entrance: GroupMotionEntrance = motion?.entrance ?? "none";
+  const stagger: GroupMotionStagger = motion?.stagger ?? "none";
   const idle: GroupMotionIdle = motion?.idle ?? "none";
   const exit: MotionExit = motion?.exit ?? "none";
   const step = motion?.step ?? 0;
@@ -100,6 +104,21 @@ export function GroupMotionFields({
           ))}
         </select>
       </label>
+
+      {entrance !== "none" && (
+        <label>
+          Cascada de capas
+          <select
+            aria-label="Cascada de capas del grupo"
+            value={stagger}
+            onChange={(event) => update({ stagger: event.target.value as GroupMotionStagger })}
+          >
+            {groupMotionStaggers.map((option) => (
+              <option key={option} value={option}>{groupMotionStaggerLabels[option]}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <label>
         Movimiento continuo

@@ -7,6 +7,7 @@ import {
   readCopiedLayerMotion,
   subscribeMotionClipboard,
 } from "./motionClipboard";
+import { motionEmphasisLabels } from "./motionEmphasis";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -19,6 +20,7 @@ import {
   layerMotionDelayMs,
   motionCameras,
   motionCameraIntensities,
+  motionEmphases,
   motionEntrances,
   motionExits,
   motionIdles,
@@ -28,6 +30,7 @@ import {
   type LayerMotion,
   type MotionCamera,
   type MotionCameraIntensity,
+  type MotionEmphasis,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
@@ -142,9 +145,12 @@ export function MotionFields({
   const camera: MotionCamera = motion?.camera ?? "none";
   const cameraIntensity: MotionCameraIntensity = motion?.cameraIntensity ?? "normal";
   const idle: MotionIdle = motion?.idle ?? "none";
+  const emphasis: MotionEmphasis = motion?.emphasis ?? "none";
+  const emphasisStep = motion?.emphasisStep ?? 0;
   const exit: MotionExit = motion?.exit ?? "none";
   const step = motion?.step ?? 0;
   const delayMs = Math.round(layerMotionDelayMs(motion, docMotion));
+  const emphasisDelayMs = Math.round(layerMotionDelayMs({ step: emphasisStep }, docMotion));
   const layerSpeed = resolveLayerSpeed(motion?.speed);
 
   /** Aplica un ajuste parcial sobre `layer.motion` limpiando valores neutros antes de guardar. */
@@ -254,6 +260,37 @@ export function MotionFields({
           ))}
         </select>
       </label>
+
+      <label>
+        Énfasis puntual
+        <select
+          aria-label="Énfasis puntual"
+          value={emphasis}
+          onChange={(event) => updateMotion({ emphasis: event.target.value as MotionEmphasis })}
+        >
+          {motionEmphases.map((option) => (
+            <option key={option} value={option}>{motionEmphasisLabels[option]}</option>
+          ))}
+        </select>
+      </label>
+
+      {emphasis !== "none" && (
+        <>
+          <div className="range-title">
+            <span>Paso de énfasis</span>
+            <span>Paso {emphasisStep} ({emphasisDelayMs === 0 ? "tras entrar" : `+${emphasisDelayMs} ms`})</span>
+          </div>
+          <input
+            aria-label="Paso de énfasis"
+            type="range"
+            min={motionStepLimits.min}
+            max={motionStepLimits.max}
+            step={1}
+            value={emphasisStep}
+            onChange={(event) => updateMotion({ emphasisStep: Number(event.target.value) })}
+          />
+        </>
+      )}
 
       <label>
         Salida

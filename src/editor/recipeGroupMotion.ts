@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { groupMotionSchema } from "./groupMotion";
+import { normalizeGroupStaggerValue } from "./groupMotionStagger";
 import { foldMotionFields } from "./recipeMotionFields";
 import { asRecord } from "./recipeValues";
 
@@ -18,6 +19,23 @@ export function groupMotionChangeSchema(groupNameSchema: z.ZodType<string>) {
     group: groupNameSchema,
     motion: groupMotionSchema.nullable(),
   }).describe("Asigna o quita (`motion: null`) una animación rígida compartida a todas las capas de un grupo.");
+}
+
+/**
+ * Extrae y normaliza `stagger`/`cascada` en objetos de animación de grupo antes de delegar
+ * el resto a `foldMotionFields` (donde `stagger` en capas sueltas es alias de `step`).
+ */
+function extractGroupStagger(sources: Record<string, unknown>[]): unknown {
+  let found: unknown;
+  for (const src of sources) {
+    for (const key of ["stagger", "cascada", "cascade", "staggerChildren"] as const) {
+      if (src[key] !== undefined) {
+        if (found === undefined) found = src[key];
+        delete src[key];
+      }
+    }
+  }
+  return found !== undefined ? normalizeGroupStaggerValue(found) : undefined;
 }
 
 /**
@@ -46,9 +64,13 @@ export function normalizeGroupMotionChange(
       for (const key of Object.keys(set)) delete set[key];
       return true;
     }
+    // Captura `stagger`/`cascada` antes de `foldMotionFields` para no confundirlo con `step`.
+    const motionRec = asRecord(next.motion) ? { ...(next.motion as Record<string, unknown>) } : null;
+    const staggerVal = extractGroupStagger([next, set, ...(motionRec ? [motionRec] : [])]);
     // Reutiliza `foldMotionFields` absorbiendo campos en raíz de `next` o dentro de `set`.
     const scratch: Record<string, unknown> = { ...set };
-    if (next.motion !== undefined) scratch.motion = next.motion;
+    if (motionRec) scratch.motion = motionRec;
+    else if (next.motion !== undefined) scratch.motion = next.motion;
     if (next.animation !== undefined) {
       scratch.animation = next.animation;
       delete next.animation;
@@ -60,7 +82,11 @@ export function normalizeGroupMotionChange(
       }
     }
     foldMotionFields(scratch);
-    if (scratch.motion !== undefined) next.motion = scratch.motion;
+    if (scratch.motion !== undefined || staggerVal !== undefined) {
+      const merged = asRecord(scratch.motion) ? { ...(scratch.motion as Record<string, unknown>) } : {};
+      if (staggerVal !== undefined) merged.stagger = staggerVal;
+      next.motion = merged;
+    }
     for (const key of Object.keys(set)) delete set[key];
     return true;
   }
@@ -76,9 +102,13 @@ export function normalizeGroupMotionChange(
   }
   const motionObj = asRecord(rawMotion);
   if (motionObj) {
-    const scratch: Record<string, unknown> = { motion: motionObj };
+    const cloned = { ...motionObj };
+    const staggerVal = extractGroupStagger([cloned]);
+    const scratch: Record<string, unknown> = { motion: cloned };
     foldMotionFields(scratch);
-    next.motion = scratch.motion;
+    const merged = asRecord(scratch.motion) ? { ...(scratch.motion as Record<string, unknown>) } : {};
+    if (staggerVal !== undefined) merged.stagger = staggerVal;
+    next.motion = merged;
   } else {
     next.motion = rawMotion;
   }

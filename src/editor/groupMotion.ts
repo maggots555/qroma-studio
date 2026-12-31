@@ -4,9 +4,11 @@ import {
   effectiveLayerSpeed,
   motionSpeedLimits,
   resolveDocumentFeel,
+  resolveDocumentLoop,
   resolveDocumentSpeed,
   type DocumentMotion,
 } from "./documentMotion";
+import { harmonicCycleMs } from "./motionLoop";
 import { layerSelectionBounds, type Bounds } from "./layerLayout";
 import {
   applyExitPose,
@@ -18,6 +20,13 @@ import {
   type LayerClipReveal,
 } from "./layerMotionMath";
 import { motionExits, motionStepLimits, type MotionExit } from "./motionRules";
+import {
+  groupMotionStaggers,
+  groupStaggerStepMs,
+  type GroupMotionStagger,
+} from "./groupMotionStagger";
+
+export { groupMotionStaggers, groupStaggerStepMs, type GroupMotionStagger };
 
 /**
  * Motor puro y determinista de animación rígida a nivel de grupo (`group.motion`).
@@ -81,6 +90,9 @@ export const groupMotionSchema = z.strictObject({
   speed: z.number().min(motionSpeedLimits.min).max(motionSpeedLimits.max)
     .describe("Velocidad propia del grupo (0.5 = más pausado, 1 = normal, 2 = doble de ágil).")
     .optional(),
+  stagger: z.enum(groupMotionStaggers)
+    .describe("Cascada automática entre los hijos del grupo: none (bloque rígido, defecto), agil (65 ms entre capas) o suave (115 ms entre capas en orden de dibujo).")
+    .optional(),
 });
 
 export type GroupMotion = z.infer<typeof groupMotionSchema>;
@@ -127,6 +139,10 @@ export function cleanGroupMotion(motion: GroupMotion | undefined): GroupMotion |
   if (motion.speed !== undefined && Number.isFinite(motion.speed)) {
     const speed = clampMotionSpeed(motion.speed);
     if (Math.abs(speed - motionSpeedLimits.default) >= 1e-4) cleaned.speed = speed;
+  }
+  // Conserva `stagger` solo cuando el grupo tiene entrada activa y el modo no es el defecto `"none"`.
+  if (cleaned.entrance && motion.stagger && motion.stagger !== "none") {
+    cleaned.stagger = motion.stagger;
   }
   return cleaned;
 }
@@ -195,19 +211,25 @@ export function groupMotionDelayMs(motion: GroupMotion | undefined, docMotion?: 
     / resolveDocumentSpeed(docMotion);
 }
 
-/** Evalúa la pose rígida determinista de un grupo en el instante `timeMs` (en ms). */
+/**
+ * Evalúa la pose determinista de un grupo (o de un miembro concreto en cascada con `memberOffsetMs`)
+ * en el instante `timeMs` (en ms). Cuando `memberOffsetMs > 0`, escalona la entrada del miembro
+ * pero mantiene sincronizada la fase del movimiento continuo `idle` con el reloj del grupo.
+ */
 export function evaluateGroupMotion(
   motion: GroupMotion | undefined,
   timeMs: number | undefined,
   docMotion?: DocumentMotion,
   clipDurationMs?: number,
+  memberOffsetMs = 0,
 ): GroupMotionPose | null {
   if (timeMs === undefined || !Number.isFinite(timeMs) || !isActiveGroupMotion(motion)) return null;
   const active = motion!;
   const t = Math.max(0, timeMs);
   const feel = resolveDocumentFeel(docMotion);
   const feelProfile = motionFeelProfile(feel);
-  const delayMs = groupMotionDelayMs(active, docMotion);
+  const baseDelayMs = groupMotionDelayMs(active, docMotion);
+  const delayMs = baseDelayMs + Math.max(0, memberOffsetMs);
   const elapsed = t - delayMs;
   const rate = effectiveLayerSpeed(docMotion, active.speed);
   const entrance = active.entrance ?? "none";
@@ -233,9 +255,22 @@ export function evaluateGroupMotion(
   if (idle !== "none") {
     const idleStart = delayMs + entranceDur;
     if (t > idleStart) {
-      const idleElapsed = t - idleStart;
-      const ramp = entranceDur > 0 ? clamp01(idleElapsed / idleRampDur) : 1;
-      applyIdlePose(pose, idle, idleElapsed, idleCycleDur, spinCycleDur, ramp, 1 - easedExit);
+      const localElapsed = t - idleStart;
+      const phaseElapsed = Math.max(0, t - (baseDelayMs + entranceDur));
+      const loopEnabled = resolveDocumentLoop(docMotion);
+      const loopSpan = entranceDur > 0 && clipDurationMs
+        ? Math.max(1, clipDurationMs - (baseDelayMs + entranceDur))
+        : clipDurationMs;
+      const ramp = entranceDur > 0 ? clamp01(localElapsed / idleRampDur) : 1;
+      applyIdlePose(
+        pose,
+        idle,
+        phaseElapsed,
+        harmonicCycleMs(idleCycleDur, loopSpan, loopEnabled),
+        harmonicCycleMs(spinCycleDur, loopSpan, loopEnabled),
+        ramp,
+        1 - easedExit,
+      );
     }
   }
 
@@ -276,22 +311,36 @@ export function buildGroupMotionMap(
   clipDurationMs?: number,
 ): Map<string, ActiveGroupMotion> | null {
   if (timeMs === undefined || !doc.groups?.length) return null;
-  const byId = new Map(doc.layers.map((item) => [item.id, item]));
+  const byId = new Map(doc.layers.map((item, idx) => [item.id, { item, idx }]));
   let map: Map<string, ActiveGroupMotion> | null = null;
 
   for (const group of doc.groups) {
     if (!isActiveGroupMotion(group.motion)) continue;
-    const visibleMembers = group.layerIds
+    const visibleWithOrder = group.layerIds
       .map((id) => byId.get(id))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item && item.visible !== false && item.kind !== "background"));
-    if (!visibleMembers.length) continue;
-    const pose = evaluateGroupMotion(group.motion, timeMs, doc.motion, clipDurationMs);
-    if (!pose) continue;
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry && entry.item.visible !== false && entry.item.kind !== "background"));
+    if (!visibleWithOrder.length) continue;
+    const visibleMembers = visibleWithOrder.map((entry) => entry.item);
     const bounds = layerSelectionBounds(visibleMembers as never, doc.layers as never);
     if (!bounds) continue;
+    const staggerStep = groupStaggerStepMs(group.motion!.stagger, doc.motion);
+
+    if (staggerStep <= 0) {
+      const pose = evaluateGroupMotion(group.motion, timeMs, doc.motion, clipDurationMs);
+      if (!pose) continue;
+      if (!map) map = new Map();
+      const entry: ActiveGroupMotion = { pose, bounds };
+      for (const member of visibleMembers) map.set(member.id, entry);
+      continue;
+    }
+
+    // En modo cascada, ordena de atrás hacia delante según `doc.layers` (tarjeta → etiqueta → texto).
+    const ordered = [...visibleWithOrder].sort((a, b) => a.idx - b.idx);
     if (!map) map = new Map();
-    const entry: ActiveGroupMotion = { pose, bounds };
-    for (const member of visibleMembers) map.set(member.id, entry);
+    ordered.forEach(({ item: member }, cascadeIdx) => {
+      const pose = evaluateGroupMotion(group.motion, timeMs, doc.motion, clipDurationMs, cascadeIdx * staggerStep);
+      if (pose) map!.set(member.id, { pose, bounds });
+    });
   }
   return map;
 }
@@ -394,8 +443,10 @@ export function summarizeGroupMotionContributions(
   );
   for (const group of doc.groups) {
     if (!isActiveGroupMotion(group.motion)) continue;
-    const hasVisibleMember = visibleById.size === 0 || group.layerIds.some((id) => visibleById.get(id));
-    if (!hasVisibleMember) {
+    const visibleCount = visibleById.size === 0
+      ? group.layerIds.length
+      : group.layerIds.filter((id) => visibleById.get(id)).length;
+    if (visibleCount === 0) {
       result.hiddenAnimatedGroups += 1;
       continue;
     }
@@ -406,10 +457,13 @@ export function summarizeGroupMotionContributions(
     const delayMs = groupMotionDelayMs(motion, doc.motion);
     const rate = effectiveLayerSpeed(doc.motion, motion.speed);
     const entranceDur = motion.entrance && motion.entrance !== "none" ? groupMotionTiming.entranceMs / rate : 0;
+    const cascadeSpanMs = entranceDur > 0 && visibleCount > 1
+      ? (visibleCount - 1) * groupStaggerStepMs(motion.stagger, doc.motion)
+      : 0;
     const exitDur = motion.exit && motion.exit !== "none" ? groupMotionTiming.exitMs / rate : 0;
     if (entranceDur > 0) {
       result.hasOneShot = true;
-      result.entranceEndMs = Math.max(result.entranceEndMs, delayMs + entranceDur);
+      result.entranceEndMs = Math.max(result.entranceEndMs, delayMs + cascadeSpanMs + entranceDur);
     }
     if (exitDur > 0) {
       result.hasOneShot = true;

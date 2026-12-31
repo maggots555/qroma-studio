@@ -4,9 +4,11 @@ import {
   effectiveLayerSpeed,
   resolveDocumentFeel,
   resolveDocumentHoldMs,
+  resolveDocumentLoop,
   resolveDocumentSpeed,
   type DocumentMotion,
 } from "./documentMotion";
+import { harmonicCycleMs, resolveSeamlessLoopDurationMs } from "./motionLoop";
 import {
   applyExitPose,
   applyIdlePose,
@@ -17,6 +19,7 @@ import {
   motionFeelProfile,
   type LayerClipReveal,
 } from "./layerMotionMath";
+import { applyEmphasisPose, resolveEmphasisWindowMs } from "./motionEmphasis";
 import {
   acceptsCamera,
   acceptsCountUp,
@@ -55,6 +58,7 @@ export {
   layerMotionSchema,
   motionCameras,
   motionCameraIntensities,
+  motionEmphases,
   motionEntrances,
   motionExits,
   motionIdles,
@@ -66,6 +70,7 @@ export {
   type LayerMotion,
   type MotionCamera,
   type MotionCameraIntensity,
+  type MotionEmphasis,
   type MotionEntrance,
   type MotionExit,
   type MotionIdle,
@@ -275,15 +280,18 @@ export function evaluateLayerMotion(
     cameraProgress = elapsed <= 0 ? 0 : clamp01(elapsed / Math.max(1, totalWindowMs));
   }
 
-  // Calcula con antelación la salida opcional `exit` para amortiguar también el bucle `idle` sin cortes.
+  // Calcula con antelación el cierre de la entrada y la ventana de énfasis puntual para coordinarlos con `exit`.
+  const oneShotEnd = delayMs + Math.max(
+    entranceDur,
+    hasReveal || hasCountUp ? dataRevealDur : 0,
+    hasTextReveal ? textRevealDur : 0,
+  );
+  const emphasisWindow = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEnd, motion.speed, docMotion);
+  const activeOneShotEnd = Math.max(oneShotEnd, emphasisWindow?.endMs ?? 0);
+
   let easedExit = 0;
   if (exit !== "none" && clipDurationMs !== undefined && Number.isFinite(clipDurationMs) && clipDurationMs > 0 && exitDur > 0) {
-    const oneShotEnd = delayMs + Math.max(
-      entranceDur,
-      hasReveal || hasCountUp ? dataRevealDur : 0,
-      hasTextReveal ? textRevealDur : 0,
-    );
-    const exitStart = Math.max(oneShotEnd, clipDurationMs - exitDur);
+    const exitStart = Math.max(activeOneShotEnd, clipDurationMs - exitDur);
     if (t > exitStart) {
       const span = Math.max(1, clipDurationMs - exitStart);
       easedExit = feelProfile.easeExit((t - exitStart) / span);
@@ -297,16 +305,29 @@ export function evaluateLayerMotion(
     const idleStart = delayMs + entranceDur;
     if (t > idleStart) {
       const idleElapsed = t - idleStart;
-      // Si la capa no tenía entrada, entra en bucle desde t = 0 sin amortiguación artificial para permitir ciclos limpios.
+      // En modo bucle perfecto sincroniza el periodo del idle con el tramo activo para cerrar sin salto.
+      const loopEnabled = resolveDocumentLoop(docMotion);
+      const loopSpan = entranceDur > 0 && clipDurationMs ? Math.max(1, clipDurationMs - idleStart) : clipDurationMs;
       const ramp = entranceDur > 0 ? clamp01(idleElapsed / idleRampDur) : 1;
       if (idle === "marquee" && acceptsMarqueeMotion(layer)) {
-        const marqueeCycleDur = motionAmplitudes.marqueeCycleMs / layerRate;
+        const marqueeCycleDur = harmonicCycleMs(motionAmplitudes.marqueeCycleMs / layerRate, loopSpan, loopEnabled);
         marqueeProgress = ((idleElapsed / Math.max(1, marqueeCycleDur)) % 1 + 1) % 1;
       } else {
-        applyIdlePose(pose, idle, idleElapsed, idleCycleDur, spinCycleDur, ramp, 1 - easedExit);
+        applyIdlePose(
+          pose,
+          idle,
+          idleElapsed,
+          harmonicCycleMs(idleCycleDur, loopSpan, loopEnabled),
+          harmonicCycleMs(spinCycleDur, loopSpan, loopEnabled),
+          ramp,
+          1 - easedExit,
+        );
       }
     }
   }
+
+  // Fase 3b: gesto puntual de énfasis (`emphasis`) una sola vez en su escalón `emphasisStep`.
+  applyEmphasisPose(pose, motion.emphasis, t, emphasisWindow, 1 - easedExit);
 
   // Fase 4: animación de salida al cierre de la lámina (`exit`).
   applyExitPose(pose, exit, easedExit);
@@ -375,9 +396,12 @@ export function summarizeDocumentMotion(
       : 0;
     const exitDur = exitDurationMs(motion.exit) / layerRate;
     const oneShotDur = Math.max(entranceDur, revealDur, countUpDur, textRevealDur);
-    if (oneShotDur > 0) {
+    const oneShotEndMs = oneShotDur > 0 ? delayMs + oneShotDur : 0;
+    const emphasisWin = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEndMs, motion.speed, doc.motion);
+    if (oneShotDur > 0 || emphasisWin) {
       hasOneShot = true;
-      entranceEndMs = Math.max(entranceEndMs, delayMs + oneShotDur);
+      entranceEndMs = Math.max(entranceEndMs, oneShotEndMs, emphasisWin?.endMs ?? 0);
+      if (emphasisWin && (motion.emphasisStep ?? 0) > maxStep) maxStep = motion.emphasisStep ?? 0;
     }
     if (motion.camera && motion.camera !== "none" && acceptsCamera(item)) {
       hasCamera = true;
@@ -453,9 +477,12 @@ export function summarizeDocumentMotion(
   const roundedEntranceEndMs = Math.round(entranceEndMs);
   const roundedExitMs = Math.round(maxExitMs);
   const rawTotal = roundedEntranceEndMs + requestedHoldMs + roundedExitMs;
-  // Si la lámina fija `holdSeconds` explícito, respeta esa pausa en lugar de inflarla a `minDurationMs`.
   const minClipMs = doc.motion?.holdSeconds !== undefined ? 500 : motionTiming.minDurationMs;
-  const totalDurationMs = Math.min(motionTiming.maxDurationMs, Math.max(minClipMs, rawTotal));
+  const seamlessRequested = resolveDocumentLoop(doc.motion) && (hasIdle || hasAmbientBg);
+  const dominantCycleMs = Math.max(maxIdleCycleMs, hasAmbientBg ? ambientBackgroundTiming.breatheCycleMs / speed : 0);
+  const totalDurationMs = seamlessRequested
+    ? resolveSeamlessLoopDurationMs(rawTotal, dominantCycleMs, minClipMs, motionTiming.maxDurationMs)
+    : Math.min(motionTiming.maxDurationMs, Math.max(minClipMs, rawTotal));
   const holdMs = Math.max(0, totalDurationMs - roundedEntranceEndMs - roundedExitMs);
 
   return {
@@ -467,6 +494,6 @@ export function summarizeDocumentMotion(
     holdMs,
     totalDurationMs,
     speed,
-    loopable: false,
+    loopable: seamlessRequested,
   };
 }

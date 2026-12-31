@@ -14,6 +14,7 @@ export type MotionExportScope = "single" | "series";
  */
 export function ExportMotionSlides({
   scope,
+  perSlide,
   currentHasMotion,
   title,
   transition,
@@ -23,6 +24,7 @@ export function ExportMotionSlides({
   slideOverrides,
   busy,
   onScopeChange,
+  onPerSlideChange,
   onTitleChange,
   onTransitionChange,
   onAutoAdvanceChange,
@@ -31,6 +33,7 @@ export function ExportMotionSlides({
   onSlideOverrideChange,
 }: {
   scope: MotionExportScope;
+  perSlide: boolean;
   currentHasMotion: boolean;
   title: string;
   transition: PptxTransition;
@@ -40,6 +43,7 @@ export function ExportMotionSlides({
   slideOverrides: Readonly<Record<string, SlidePptxTimingOverride>>;
   busy: boolean;
   onScopeChange: (next: MotionExportScope) => void;
+  onPerSlideChange: (next: boolean) => void;
   onTitleChange: (next: string) => void;
   onTransitionChange: (next: PptxTransition) => void;
   onAutoAdvanceChange: (next: string) => void;
@@ -74,6 +78,29 @@ export function ExportMotionSlides({
 
       {scope === "series" && (
         <>
+          <div className="export-motion-row">
+            <span className="export-motion-label">Entrega</span>
+            <div className="segments" role="group" aria-label="Modo de entrega de la serie animada">
+              <button
+                type="button"
+                aria-pressed={!perSlide}
+                disabled={busy}
+                onClick={() => onPerSlideChange(false)}
+              >
+                Un solo video
+              </button>
+              <button
+                type="button"
+                aria-pressed={perSlide}
+                disabled={busy}
+                title="Exporta un clip independiente por cada lámina dentro de un ZIP listo para carruseles"
+                onClick={() => onPerSlideChange(true)}
+              >
+                Un clip por lámina (.zip)
+              </button>
+            </div>
+          </div>
+
           <label className="export-motion-field">
             <span>Nombre del archivo</span>
             <input
@@ -87,25 +114,27 @@ export function ExportMotionSlides({
           </label>
 
           <div className="export-motion-series-controls">
-            <label className="export-motion-field">
-              <span>Transición entre láminas</span>
-              <select
-                aria-label="Transición entre láminas del video"
-                disabled={busy}
-                value={transition}
-                onChange={(event) => onTransitionChange(event.target.value as PptxTransition)}
-              >
-                <option value="none">Ninguna (corte directo)</option>
-                <option value="fade">Fundido (fade)</option>
-                <option value="push">Empuje carrusel (push)</option>
-                <option value="wipe">Barrido (wipe)</option>
-                <option value="slideUp">Subir estilo Reels (slideUp)</option>
-                <option value="slideDown">Bajar (slideDown)</option>
-                <option value="zoom">Zoom suave (zoom)</option>
-                <option value="zoomOut">Alejar (zoomOut)</option>
-                <option value="fadeBlack">Fundido a negro (fadeBlack)</option>
-              </select>
-            </label>
+            {!perSlide && (
+              <label className="export-motion-field">
+                <span>Transición entre láminas</span>
+                <select
+                  aria-label="Transición entre láminas del video"
+                  disabled={busy}
+                  value={transition}
+                  onChange={(event) => onTransitionChange(event.target.value as PptxTransition)}
+                >
+                  <option value="none">Ninguna (corte directo)</option>
+                  <option value="fade">Fundido (fade)</option>
+                  <option value="push">Empuje carrusel (push)</option>
+                  <option value="wipe">Barrido (wipe)</option>
+                  <option value="slideUp">Subir estilo Reels (slideUp)</option>
+                  <option value="slideDown">Bajar (slideDown)</option>
+                  <option value="zoom">Zoom suave (zoom)</option>
+                  <option value="zoomOut">Alejar (zoomOut)</option>
+                  <option value="fadeBlack">Fundido a negro (fadeBlack)</option>
+                </select>
+              </label>
+            )}
             <label className="export-motion-field">
               <span>Pausa por lámina (s, opcional)</span>
               <input

@@ -328,7 +328,7 @@ export function Scene({
               const groupMotion = groupMotionMap?.get(l.id);
               const motionFrame = groupMotion ? composeLayerMotionWithGroup(baseItem, rawMotionFrame, groupMotion) : rawMotionFrame;
               const ambientBg = isAnimating && baseItem.kind === "background"
-                ? evaluateAmbientBackground(baseItem, doc.motion?.ambientBackground, motionTimeMs, doc.motion)
+                ? evaluateAmbientBackground(baseItem, doc.motion?.ambientBackground, motionTimeMs, doc.motion, motionDurationMs)
                 : { layer: baseItem, radialScale: 1 };
               const activeItem = motionFrame.cameraMode !== "none"
                 ? applyPhotoCameraMotion(ambientBg.layer, motionFrame.cameraMode, motionFrame.cameraProgress, motionFrame.cameraIntensity)

@@ -197,7 +197,8 @@ function drawWindowInnerShadow(ctx: CanvasRenderingContext2D, win: RoundedBox) {
 /**
  * Dibuja un marco decorativo (`photoPolaroid` o `photoFilm`) sobre el contexto 2D del lienzo auxiliar,
  * invocando `drawPhotoInWindow` ya trasladado y recortado a la ventana interior de la fotografía.
- * Acepta opcionalmente `frameColor` (`design.trackColor`) para teñir el papel o celuloide con degradado táctil.
+ * Acepta opcionalmente `frameColor` (`design.trackColor`) para teñir el papel o celuloide con degradado táctil,
+ * `filmLabel` para la marca de negativo y `windowColor` (`design.photoWindowColor`) para el fondo detrás de recortes transparentes.
  */
 export function drawDecorativePhotoFrame(
   ctx: CanvasRenderingContext2D,
@@ -208,10 +209,11 @@ export function drawDecorativePhotoFrame(
   vignette: PhotoVignetteConfig | null,
   frameColor?: string | null,
   filmLabel?: string | null,
+  windowColor?: string | null,
 ) {
   const layout = decorativePhotoLayout(style, width, height);
   const { window: win, outerRadius } = layout;
-  const palette = decorativeFramePalette(style, frameColor);
+  const palette = decorativeFramePalette(style, frameColor, windowColor);
 
   // 1. Pinta el soporte físico exterior (papel instantáneo o celuloide 35 mm, tintado si llega frameColor).
   ctx.save();

@@ -11,6 +11,7 @@ import {
   resolveDocumentAmbientBackground,
   resolveDocumentFeel,
   resolveDocumentHoldMs,
+  resolveDocumentLoop,
   type DocumentMotion,
   type MotionAmbientBackground,
   type MotionFeel,
@@ -54,6 +55,7 @@ export function MotionChoreographyFields({
   const canAmbientBg = Boolean(onDocMotion) && hasCompatibleAmbientBackgroundLayer(doc.layers);
   const ambientBg = resolveDocumentAmbientBackground(doc.motion);
   const feel = resolveDocumentFeel(doc.motion);
+  const seamlessLoop = resolveDocumentLoop(doc.motion);
   const currentHoldSeconds = Math.round((resolveDocumentHoldMs(doc.motion) / 1000) * 10) / 10;
   const readingPace = estimateSlideReadingPace(doc, "normal");
   const relaxedPace = estimateSlideReadingPace(doc, "pausado");
@@ -231,6 +233,19 @@ export function MotionChoreographyFields({
                 <option key={option} value={option}>{ambientBackgroundLabels[option]}</option>
               ))}
             </select>
+          </label>
+        )}
+        {onDocMotion && (
+          <label
+            className="check"
+            title="Sincroniza las ondas continuas (idle, fondo vivo y textMarquee) para cerrar exactamente en fase al repetirse en GIF o redes."
+          >
+            <input
+              type="checkbox"
+              checked={seamlessLoop}
+              onChange={(event) => onDocMotion({ ...doc.motion, loop: event.target.checked })}
+            />
+            Bucle perfecto (cierra en fase)
           </label>
         )}
       </div>

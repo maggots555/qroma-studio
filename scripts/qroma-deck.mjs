@@ -49,6 +49,7 @@ export async function exportDeckFromQromaFiles(options = {}) {
     speedMultiplier,
     fps,
     maxDimension,
+    perSlide = false,
     order = "auto",
   } = rest;
   if (format === "webm" || format === "gif" || format === "mp4") {
@@ -67,12 +68,13 @@ export async function exportDeckFromQromaFiles(options = {}) {
       transition,
       autoAdvanceSeconds,
       speedMultiplier,
+      perSlide,
       ...audioOptions,
       order,
     });
   }
-  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined) {
-    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico y velocidad solo con formato mp4, webm o gif.");
+  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined || perSlide) {
+    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico, velocidad y porLamina solo con formato mp4, webm o gif.");
   }
   if (hasMotionAudioOptions(audioOptions)) {
     throw Error(motionAudioFormatError);
@@ -236,6 +238,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
     motionFormat,
     motionFps,
     motionMaxDimension,
+    motionPerSlide = false,
     ...seriesOptions
   } = rest;
   if (motionFormat !== undefined && motionFormat !== "mp4" && motionFormat !== "webm" && motionFormat !== "gif") {
@@ -335,6 +338,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
             fps: motionFps,
             maxDimension: motionMaxDimension,
             transition: seriesOptions.transition,
+            perSlide: motionPerSlide,
             ...audioOptions,
             order: "auto",
           }
@@ -346,6 +350,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
             fps: motionFps,
             maxDimension: motionMaxDimension,
             transition: seriesOptions.transition,
+            perSlide: motionPerSlide,
             ...audioOptions,
             order: "explicito",
             selectedSlides: seriesOptions.slides,
@@ -361,7 +366,9 @@ export async function composeSeriesWithDeck(input, options = {}) {
 
   return {
     ...composed,
-    [motionFormat]: motionOut[motionFormat],
+    ...(motionOut.perSlide
+      ? { perSlide: true, clips: motionOut.clips }
+      : { [motionFormat]: motionOut[motionFormat] }),
     motionDurationMs: motionOut.motionDurationMs,
     motionFrameCount: motionOut.motionFrameCount,
     motionWidth: motionOut.motionWidth,

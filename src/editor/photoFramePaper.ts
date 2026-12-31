@@ -34,15 +34,37 @@ export function photoFramePaperColor(item: Pick<LayerData, "kind" | "style" | "d
   return item.design?.trackColor ?? null;
 }
 
+/** Color de fondo de ventana sugerido para contrastar recortes transparentes dentro de `photoPolaroid` o `photoFilm`. */
+export const defaultPhotoWindowColor = "#f6f1e7";
+
+/** Comprueba si una capa fotográfica admite color independiente para la ventana interior (`design.photoWindowColor`). */
+export function acceptsPhotoWindowColor(item: Pick<LayerData, "kind" | "style">): boolean {
+  return item.kind === "photo" && isDecorativePhotoFrame(item.style);
+}
+
+/** Devuelve el color hex de ventana interior configurado en `photoPolaroid`/`photoFilm`, o `null`. */
+export function photoWindowColor(item: Pick<LayerData, "kind" | "style" | "design">): string | null {
+  if (!acceptsPhotoWindowColor(item)) return null;
+  return item.design?.photoWindowColor ?? null;
+}
+
 /**
  * Valida dentro de `documentSchema` que `design.trackColor` en una capa `photo` solo se guarde
- * sobre un marco recortado o decorativo compatible (excluye `plain`).
+ * sobre un marco recortado o decorativo compatible (excluye `plain`), y que `design.photoWindowColor`
+ * solo se use en marcos decorativos con ventana interior (`photoPolaroid` o `photoFilm`).
  */
 export function validatePhotoFramePaper(
   item: LayerData,
   index: number,
   ctx: z.RefinementCtx,
 ) {
+  if (item.design?.photoWindowColor !== undefined && !acceptsPhotoWindowColor(item)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["layers", index, "design", "photoWindowColor"],
+      message: "Usa photoWindowColor solo en fotos con marco photoPolaroid o photoFilm",
+    });
+  }
   if (item.kind !== "photo" || item.design?.trackColor === undefined) return;
   if (!acceptsPhotoFramePaper(item)) {
     ctx.addIssue({

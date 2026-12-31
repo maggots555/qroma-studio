@@ -21,6 +21,7 @@ function cliAudioOptions(options) {
   return {
     audioPath: options.audio,
     audioPreset: options.audioPreset,
+    audioSfx: options.sfx,
     audioVolume: options.volumenAudio,
     audioStart: options.inicioAudio,
     audioFadeIn: options.entradaAudio,
@@ -49,8 +50,8 @@ function readArgs(args) {
     vista: false, vistaAnimacion: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
-    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined,
-    audio: undefined, audioPreset: undefined, volumenAudio: undefined, inicioAudio: undefined, entradaAudio: undefined, desvanecidoAudio: undefined, bucleAudio: undefined,
+    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined, porLamina: false,
+    audio: undefined, audioPreset: undefined, sfx: undefined, volumenAudio: undefined, inicioAudio: undefined, entradaAudio: undefined, desvanecidoAudio: undefined, bucleAudio: undefined,
     titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
   };
@@ -58,12 +59,13 @@ function readArgs(args) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
     else if (arg === "--vista-animacion") options.vistaAnimacion = true;
+    else if (arg === "--por-lamina") options.porLamina = true;
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
     else if (arg === "--sin-bucle-audio") options.bucleAudio = false;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--audio-preset" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--audio-preset" || arg === "--sfx" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -118,6 +120,8 @@ function readArgs(args) {
         options.audio = value.trim();
       } else if (arg === "--audio-preset") {
         options.audioPreset = value.trim().toLowerCase();
+      } else if (arg === "--sfx") {
+        options.sfx = value.trim().toLowerCase();
       } else if (arg === "--volumen-audio") {
         const num = Number(value.trim());
         if (!Number.isFinite(num) || num < 0 || num > 1) {
@@ -273,6 +277,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          motionPerSlide: options.porLamina,
           ...audioOptions,
         })
       : await writeComposition(recipe, {
@@ -284,6 +289,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          motionPerSlide: options.porLamina,
           ...audioOptions,
         });
     console.log(JSON.stringify(composed, null, 2));
@@ -300,6 +306,7 @@ async function main(argv) {
       maxDimension: options.ladoMaximo,
       autoAdvanceSeconds: options.avanceAutomatico,
       speedMultiplier: options.velocidad,
+      perSlide: options.porLamina,
       ...audioOptions,
       order: options.orden ?? "auto",
     };
