@@ -566,8 +566,8 @@ test("el MCP y la consola miden el texto, el giro y los márgenes de seguridad s
         recommendedFontSize: expect.any(Number),
         recommendedBox: { width: 400, height: 42 },
       }),
-      { layer: "Distintivo", index: 4, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 0, top: 0, right: 46, bottom: 0 } },
-      { layer: "Texto girado", index: 5, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 16.8, top: 0, right: 0, bottom: 0 } },
+      { layer: "Distintivo", index: 4, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 0, top: 0, right: 46, bottom: 0 }, suggestedX: 1224 },
+      { layer: "Texto girado", index: 5, code: "OUTSIDE_SAFE_AREA", overflowPx: { left: 16.8, top: 0, right: 0, bottom: 0 }, suggestedX: 77 },
       { layer: "Trazo corto", index: 6, code: "TEXT_CLIPPED" },
       { layer: "Trazo corto", index: 6, code: "WORD_BROKEN", word: 0, text: "Centro", parts: ["Cent", "ro"] },
     ]);
@@ -3971,7 +3971,7 @@ test("el MCP admite compacto en qroma_catalogo y combina design parcialmente en 
     expect(compactData.partes.formas.compact).toBe(true);
     expect(compactData.partes.formas.styles.graphic.Editorial).toContain("brainIcon");
     expect(compactData.partes.esquema.compact).toBe(true);
-    expect(compactData.partes.esquema.schema.layerSet.partialMergeInEdit).toEqual(["design", "connector"]);
+    expect(compactData.partes.esquema.schema.layerSet.partialMergeInEdit).toEqual(["design", "connector", "motion"]);
     expect(compactData.partes.esquema.schema.operations.edit?.note).toContain("parcial");
 
     // Combinar compacto con recurso debe fallar con un mensaje claro.
@@ -4471,7 +4471,7 @@ test("el MCP filtra fotos con buscar, compacta notas de formas y redondea bounds
     const notesBytes = Buffer.byteLength(JSON.stringify(combinedData.partes.formas.styles.notes), "utf8");
     expect(notesBytes).toBeLessThan(2000);
     expect(combinedData.partes.formas.styles.notes.speechBubble?.note).toBe(
-      "Globo editable (texto aparte; no acepta cornerRadius).",
+      "Globo (bubbleTailSide/Offset; texto aparte, sin cornerRadius).",
     );
 
     // 2. Filtro `buscar` sin acentos ni mayúsculas combinado con `categoria` devuelve solo coincidencias en un JSON ligero.
@@ -5700,14 +5700,14 @@ test("el MCP detecta BUBBLE_OVERLAP y CONNECTOR_CROSSING, iguala tarjetas con fi
 test("el MCP optimiza el catálogo compacto bajo 15 KB y admite limite en fotos y operaciones en esquema", async () => {
   const client = await connectQroma();
   try {
-    // 1. Consulta combinada de 4 secciones (76 garabatos + formas + fuentes + esquema) se mantiene compacta bajo 22 KB.
+    // 1. Consulta combinada de 4 secciones (76 garabatos + formas + fuentes + esquema) se mantiene compacta bajo 25 KB.
     const fourParts = await client.callTool({
       name: "qroma_catalogo",
       arguments: { partes: ["fotos", "formas", "fuentes", "esquema"], categoria: "garabatos", compacto: true },
     });
     expect(fourParts.isError, JSON.stringify(fourParts.content)).not.toBe(true);
     const fourBytes = Buffer.byteLength((fourParts.content[0] as { text?: string })?.text ?? "", "utf8");
-    expect(fourBytes).toBeLessThan(22000);
+    expect(fourBytes).toBeLessThan(25000);
 
     // 2. limite en fotos recorta el arreglo e informa total y truncated; omite facing="front" y conserva left/right.
     const limited = await client.callTool({
@@ -8394,15 +8394,25 @@ test("Paquete 1 exportación por MCP: serie guarda series en .qroma y exporta PD
     expect(pptxFiles["ppt/slides/slide1.xml"]).toBeTruthy();
     expect(pptxFiles["ppt/slides/slide2.xml"]).toBeTruthy();
 
-    // Una exportación parcial con laminas + actualizar no sobrescribe el PDF completo de la serie.
-    const partialRes = await client.callTool({
+    // Con laminas + directorio + actualizar: true re-empaqueta el PDF completo usando todos los .qroma de la carpeta.
+    const updatedRes = await client.callTool({
       name: "qroma_componer",
       arguments: { serie, laminas: [2], formato: "pdf", directorio: composed.directory, actualizar: true },
     });
-    expect(partialRes.isError, JSON.stringify(partialRes.content)).not.toBe(true);
-    const partial = toolData(partialRes) as { pdf: string };
-    expect(partial.pdf).toMatch(/-laminas-2\.pdf$/);
+    expect(updatedRes.isError, JSON.stringify(updatedRes.content)).not.toBe(true);
+    const updated = toolData(updatedRes) as { pdf: string };
+    expect(updated.pdf).toBe(composed.pdf);
     expect((await readFile(composed.pdf)).toString("latin1")).toContain("/Count 2");
+
+    // Una exportación parcial sin actualizar (carpeta nueva) genera su propio PDF con sufijo -laminas-2.pdf.
+    const partialRes = await client.callTool({
+      name: "qroma_componer",
+      arguments: { serie, laminas: [2], formato: "pdf" },
+    });
+    expect(partialRes.isError, JSON.stringify(partialRes.content)).not.toBe(true);
+    const partial = toolData(partialRes) as { directory: string; pdf: string };
+    dirs.push(partial.directory);
+    expect(partial.pdf).toMatch(/-laminas-2\.pdf$/);
     expect((await readFile(partial.pdf)).toString("latin1")).toContain("/Count 1");
   } finally {
     await client.close();

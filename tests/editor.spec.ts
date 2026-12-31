@@ -162,6 +162,7 @@ test("agrupa Plantillas por dimensiones, respeta la búsqueda y ubica un tamaño
     "Meme del cable",
     "Meme expectativa vs realidad",
     "Promoción · Laptop",
+    "Reporte KPI Vivo",
   ]);
   await page.screenshot({ path: info.outputPath("plantillas-por-tamano.png") });
 
@@ -241,7 +242,7 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   const left = square.getByRole("button", { name: "Retroceder en 1080 × 1080 px" });
   await expect(imported).toBeVisible();
   const names = await square.getByRole("heading", { level: 3 }).allTextContents();
-  expect(names).toHaveLength(11);
+  expect(names).toHaveLength(12);
   // Las muestras pueden quedar fechadas en milisegundos distintos. Las flechas siguen el orden visible.
   const [firstName, secondName] = names;
   const firstButton = square.getByRole("button", { name: "Vista previa de " + firstName, exact: true });
@@ -252,7 +253,7 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   await page.screenshot({ path: info.outputPath("galeria-escritorio.png"), animations: "disabled" });
 
   await expect(left).toBeDisabled();
-  // Espera a que termine cada desplazamiento suave antes de pulsar otra vez para recorrer las 11 tarjetas de punta a punta.
+  // Espera a que termine cada desplazamiento suave antes de pulsar otra vez para recorrer las 12 tarjetas de punta a punta.
   const waitScrollSettle = async () => {
     let last = -1;
     await expect.poll(async () => {
@@ -283,10 +284,10 @@ test("recorre la galería de plantillas y abre el detalle del mismo tamaño", as
   let detail = page.getByRole("dialog", { name: firstName });
   await expect(detail.locator(".preview-art canvas")).toBeVisible();
   await page.screenshot({ path: info.outputPath("galeria-detalle.png"), animations: "disabled" });
-  await expect(detail.getByRole("status")).toHaveText(firstName + ", 1 de 11");
+  await expect(detail.getByRole("status")).toHaveText(firstName + ", 1 de 12");
   await detail.getByRole("button", { name: "Plantilla siguiente" }).click();
   detail = page.getByRole("dialog", { name: secondName });
-  await expect(detail.getByRole("status")).toHaveText(secondName + ", 2 de 11");
+  await expect(detail.getByRole("status")).toHaveText(secondName + ", 2 de 12");
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("dialog", { name: firstName })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -390,6 +391,7 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
   const names = square.getByRole("heading", { level: 3 });
   const studioName = "Frecuencia Studio";
   const promoName = "Promoción · Laptop";
+  const kpiName = "Reporte KPI Vivo";
   const memes = [
     "Meme antes y después",
     "Meme cara a cara",
@@ -397,21 +399,21 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
     "Meme del cable",
     "Meme expectativa vs realidad",
   ];
-  await expect(names).toHaveText([laptop, monitor, ssd, studioName, ...memes, promoName]);
+  await expect(names).toHaveText([laptop, monitor, ssd, studioName, ...memes, promoName, kpiName]);
   await order.click();
   await expect(order).toHaveAttribute("aria-pressed", "true");
   const moving = square.getByRole("article").filter({ has: page.getByRole("heading", { name: promoName, exact: true }) });
   const destination = square.getByRole("article").filter({ has: page.getByRole("heading", { name: monitor, exact: true }) });
 
   // La tarjeta llega a la posición de destino cuando ambas están en el mismo tamaño.
-  // Amplía el alto para mantener ambos grupos y las 10 tarjetas visibles sin desplazamiento automático durante el arrastre.
+  // Amplía el alto para mantener ambos grupos y las 11 tarjetas visibles sin desplazamiento automático durante el arrastre.
   await page.setViewportSize({ width: 1440, height: 2400 });
   const handle = moving.getByTitle("Arrastrar para mover");
   await handle.dragTo(destination);
-  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes]);
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes, kpiName]);
   await expect(page.getByText("Orden guardado en este navegador.", { exact: false })).toBeVisible();
   await handle.dragTo(compact.getByRole("article").first());
-  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes]);
+  await expect(names).toHaveText([laptop, promoName, monitor, ssd, studioName, ...memes, kpiName]);
   await expect(compact.getByRole("heading", { level: 3 })).toHaveText(["Venta de equipos"]);
   await expect(page.getByText(`Se movió «${promoName}». Orden guardado en este navegador.`, { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 920 });
@@ -426,15 +428,15 @@ test("ordena tarjetas de un mismo tamaño y conserva el orden al recargar", asyn
   await square.getByRole("button", { name: "Adelantar " + ssd, exact: true }).press("Enter");
   await expect(names).toHaveText([laptop, ssd, monitor]);
   await search.clear();
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes, kpiName]);
 
   await page.reload();
   await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Galería", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes, kpiName]);
   await cards.click();
   await expect(order).toHaveAttribute("aria-pressed", "false");
-  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes]);
+  await expect(names).toHaveText([laptop, promoName, ssd, monitor, studioName, ...memes, kpiName]);
 });
 
 test("inserta gráficos y pinceladas, conserva el hueco del marco y comparte la composición", async ({ page, browser, baseURL }) => {
@@ -6728,12 +6730,12 @@ test("Animaciones en el editor: Inspector, vista previa interactiva y exportaci�
 
   // Configura `fadeUp` en la tarjeta desde la sección Animación del Inspector.
   await page.getByRole("button", { name: "Tarjeta", exact: true }).click();
-  await page.locator("summary", { hasText: "Animación" }).click();
+  await page.locator("summary", { hasText: /^Animación$/ }).click();
   await page.getByLabel("Entrada de animación").selectOption("fadeUp");
 
   // Configura `popScale` + `dataReveal` + paso 2 en `progressRing`.
   await page.getByRole("button", { name: "Anillo KPI", exact: true }).click();
-  await page.locator("summary", { hasText: "Animación" }).click();
+  await page.locator("summary", { hasText: /^Animación$/ }).click();
   await page.getByLabel("Entrada de animación").selectOption("popScale");
   await page.getByLabel("Revelar datos desde cero").check();
   await page.getByLabel("Orden en secuencia").fill("2");
