@@ -1,9 +1,3 @@
-# pnpm espera unos días antes de instalar un paquete recién publicado.
-# Estas dos versiones ya están elegidas a propósito, así que se permiten antes.
-minimumReleaseAgeExclude:
-  - konva@10.10.0
-  - lucide-react@1.77.0
-
 # Qroma solo usa el perfil libre AAC-LC (MIT + LGPL de FFmpeg WASM) dentro de @audio/encode-aac.
 # Se omite @audio/encode-aac-fdk porque trae la licencia restrictiva Fraunhofer FDK-AAC para HE-AAC.
 ignoredOptionalDependencies:
