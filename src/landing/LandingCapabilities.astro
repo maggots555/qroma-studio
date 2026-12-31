@@ -1,0 +1,160 @@
+---
+/**
+ * Sección «Capacidades del motor» (`#funciones`) de la portada de Qroma Studio.
+ *
+ * Presenta las capacidades de producción del estudio en un Bento Grid asimétrico
+ * (dos tarjetas destacadas de animación y gráficas vivas arriba, tres tarjetas de
+ * retoque, tipografía y catálogo en el centro, y una banda panorámica de auditoría
+ * y entregas al pie). Todo el contenido corresponde a funciones reales del motor.
+ */
+import "./LandingCapabilities.css";
+---
+
+<section id="funciones" class="landing-section caps">
+  <div class="caps-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="landing-section-head caps-head">
+      <span class="caps-eyebrow">
+        <span class="caps-eyebrow-dot" aria-hidden="true"></span>
+        Motor completo · 100 % nativo
+      </span>
+      <h2>Pensado para publicar <span class="caps-gradient-text">sin sorpresas</span></h2>
+      <p>
+        Desde la animación con música hasta el contraste de cada letra: todo corre en el mismo motor para que el archivo exportado coincida píxel a píxel con lo que ves en pantalla.
+      </p>
+    </div>
+
+    <div class="caps-bento">
+      {/* Fila 1 · Destacada 1: Animación, cámara y audio */}
+      <article class="caps-card caps-card-wide" data-tone="violet">
+        <div class="caps-card-top">
+          <span class="caps-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+          </span>
+          <span class="caps-tag">Nuevo · Video y audio offline</span>
+        </div>
+        <h3>Animación declarativa, cámara Ken Burns y música</h3>
+        <p>
+          Asigna entrada, bucle y salida sin pelear con milisegundos. Agrega 7 movimientos de cámara sobre fotos con zonas protegidas, storyboard automático, 7 pistas sin copyright y micro-SFX para exportar a MP4, WebM o GIF.
+        </p>
+        <ul class="caps-pills" aria-label="Destacados de animación">
+          <li>15 entradas · 7 bucles · 10 cierres</li>
+          <li>Cámara Ken Burns</li>
+          <li>7 músicas offline</li>
+          <li>MP4 · WebM · GIF</li>
+        </ul>
+      </article>
+
+      {/* Fila 1 · Destacada 2: Gráficas, tablas y QR vivos */}
+      <article class="caps-card caps-card-wide" data-tone="emerald">
+        <div class="caps-card-top">
+          <span class="caps-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" /><rect x="12" y="8" width="3" height="10" /><rect x="17" y="5" width="3" height="13" /></svg>
+          </span>
+          <span class="caps-tag">Datos editables</span>
+        </div>
+        <h3>Gráficas, tablas nativas y QR que se dibujan solos</h3>
+        <p>
+          Barras, donas exactas al 100 %, embudos, multilíneas, matrices waffle 10×10, anillos KPI, tablas fila por fila y códigos QR escaneables (ISO/IEC 18004). Cambias los datos y un interruptor (<code>dataReveal</code>) los anima.
+        </p>
+        <ul class="caps-pills" aria-label="Destacados de visualización de datos">
+          <li>dataReveal y countUp</li>
+          <li>Embudo y Waffle 10×10</li>
+          <li>Tablas editables</li>
+          <li>QR vectoriales</li>
+        </ul>
+      </article>
+
+      {/* Fila 2 · Tarjeta 3: Recorte IA local y retoque */}
+      <article class="caps-card caps-card-third" data-tone="pink">
+        <div class="caps-card-top">
+          <span class="caps-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" /></svg>
+          </span>
+          <span class="caps-tag">ONNX local</span>
+        </div>
+        <h3>Quita fondos con IA local y retoca sin destruir</h3>
+        <p>
+          Recorta fondos oscuros o complejos directo en tu navegador con ONNX (sin subir fotos), afina con pincel de máscara reversible, elige entre 11 marcos (Polaroid, 35 mm, rasgado) y agrega borde sticker.
+        </p>
+        <ul class="caps-pills" aria-label="Destacados de retoque">
+          <li>Recorte IA offline</li>
+          <li>11 marcos</li>
+          <li>Pincel reversible</li>
+        </ul>
+      </article>
+
+      {/* Fila 2 · Tarjeta 4: Tipografía y efectos */}
+      <article class="caps-card caps-card-third" data-tone="blue">
+        <div class="caps-card-top">
+          <span class="caps-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3" /><path d="M9 20h6" /><path d="M12 4v16" /></svg>
+          </span>
+          <span class="caps-tag">15 WOFF2</span>
+        </div>
+        <h3>Tipografía empaquetada y efectos cinéticos</h3>
+        <p>
+          De Anton y Bangers a Fraunces y Caveat, con negrita y cursivas reales. Aplica estilo por palabra, texto en arco, sello circular, extrusión 3D, hueco y 5 revelados animados (palabras, resaltado y máquina de escribir).
+        </p>
+        <ul class="caps-pills" aria-label="Destacados de tipografía">
+          <li>style-word</li>
+          <li>textCurve y 3D</li>
+          <li>5 revelados</li>
+        </ul>
+      </article>
+
+      {/* Fila 2 · Tarjeta 5: Catálogo, estilos y conectores */}
+      <article class="caps-card caps-card-third" data-tone="amber">
+        <div class="caps-card-top">
+          <span class="caps-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="3" /><circle cx="18" cy="6" r="3" /><path d="M8.5 15.5 15.5 8.5" /></svg>
+          </span>
+          <span class="caps-tag">Listos para usar</span>
+        </div>
+        <h3>198 recursos, 148 estilos y conectores vivos</h3>
+        <p>
+          Garabatos, collage, memes y tecnología incluidos, más conectores anclados que siguen el giro de las capas, cotas con medida, globos de cómic, boletos perforados y vidrio esmerilado (<code>backdropBlur</code>).
+        </p>
+        <ul class="caps-pills" aria-label="Destacados de recursos">
+          <li>76 garabatos</li>
+          <li>Conectores anclados</li>
+          <li>Vidrio esmerilado</li>
+        </ul>
+      </article>
+
+      {/* Fila 3 · Banda panorámica: Auditoría automática y entregas */}
+      <article class="caps-card caps-card-full" data-tone="cyan">
+        <div class="caps-full-copy">
+          <div class="caps-card-top">
+            <span class="caps-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="m9 12 2 2 4-4" /></svg>
+            </span>
+            <span class="caps-tag">Calidad verificada · qroma_medir</span>
+          </div>
+          <h3>Auditoría automática antes de exportar y entregas multipropósito</h3>
+          <p>
+            El motor revisa márgenes de seguridad, contraste WCAG, texto encogido o recortado, logos cubiertos, encuadre de fotos y ritmo de lectura. Exporta imágenes PNG 1:1, presentaciones PDF y PowerPoint (<code>.pptx</code>) con notas y transiciones, videos MP4/WebM/GIF y paquetes <code>.qroma</code> desde el editor, CLI o MCP.
+          </p>
+        </div>
+        <dl class="caps-metrics" aria-label="Cifras clave de producción">
+          <div>
+            <dt>Formatos estándar</dt>
+            <dd>18</dd>
+          </div>
+          <div>
+            <dt>Avisos de auditoría</dt>
+            <dd>45+</dd>
+          </div>
+          <div>
+            <dt>Herramientas MCP</dt>
+            <dd>6</dd>
+          </div>
+          <div>
+            <dt>Servidores propios</dt>
+            <dd>0</dd>
+          </div>
+        </dl>
+      </article>
+    </div>
+  </div>
+</section>

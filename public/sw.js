@@ -6,7 +6,7 @@
  * self.registration.scope para funcionar tanto en "/" como en "/qroma-studio/".
  */
 
-const CACHE_VERSION = "qroma-studio-v2";
+const CACHE_VERSION = "qroma-studio-v3";
 
 /**
  * Devuelve la URL absoluta dentro del alcance actual del Service Worker.
@@ -67,6 +67,8 @@ function isCacheableAsset(url) {
   const rel = url.pathname.startsWith(scopePath)
     ? url.pathname.slice(scopePath.length)
     : "";
+  // Los videos de demostración se entregan por streaming parcial y no entran en la caché offline.
+  if (rel.endsWith(".mp4") || rel.endsWith(".webm")) return false;
   return (
     rel.startsWith("_astro/") ||
     rel.startsWith("assets/") ||
@@ -79,8 +81,8 @@ function isCacheableAsset(url) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  // Nunca intercepta envíos (POST/PUT/etc.) ni llamadas a APIs externas BYOK (Gemini, OpenAI, Ollama).
-  if (request.method !== "GET") return;
+  // Nunca intercepta envíos (POST/PUT/etc.), peticiones parciales (Range) ni llamadas a APIs externas BYOK.
+  if (request.method !== "GET" || request.headers.has("range")) return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
@@ -118,7 +120,8 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(request);
         const networkPromise = fetch(request)
           .then((response) => {
-            if (response.ok) void cache.put(request, response.clone());
+            // Cache API solo acepta respuestas completas (200); nunca intenta guardar respuestas parciales (206).
+            if (response.status === 200) void cache.put(request, response.clone());
             return response;
           })
           .catch((error) => {

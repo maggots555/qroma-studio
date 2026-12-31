@@ -1,0 +1,133 @@
+/* Sección «Qroma en movimiento»: tira inferior de capítulos clicables (hermano de LandingMotion.css). */
+
+.motion-rail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin: 48px 0 14px;
+}
+
+.motion-rail-head p {
+  margin: 0;
+  color: var(--landing-muted);
+  font-size: 14px;
+}
+
+.motion-shortcuts {
+  color: var(--landing-muted);
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+.motion-rail {
+  display: grid;
+  grid-template-columns: repeat(var(--motion-count, 9), minmax(0, 1fr));
+  gap: 12px;
+}
+
+.motion-thumb {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--landing-field);
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 864 / 1080;
+  opacity: 0.64;
+  transition: opacity 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.motion-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 200ms ease;
+}
+
+.motion-thumb:hover,
+.motion-thumb:focus-visible {
+  opacity: 0.92;
+  transform: translateY(-3px);
+}
+
+.motion-thumb[aria-current="true"] {
+  opacity: 1;
+}
+
+.motion-thumb[aria-current="true"]::after {
+  box-shadow: inset 0 0 0 2px var(--motion-a);
+}
+
+.motion-thumb-num,
+.motion-thumb-time {
+  position: absolute;
+  bottom: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(14, 16, 22, 0.82);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+
+.motion-thumb-num {
+  left: 7px;
+}
+
+.motion-thumb-time {
+  right: 7px;
+  color: #cbd5e1;
+  font-weight: 550;
+}
+
+@media (max-width: 860px) {
+  .motion-shortcuts {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .motion-rail-head {
+    margin-top: 38px;
+  }
+
+  .motion-rail {
+    grid-template-columns: repeat(var(--motion-count, 9), 31%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+
+  .motion-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .motion-thumb {
+    scroll-snap-align: start;
+  }
+
+  .motion-thumb-time {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-thumb {
+    transition: none !important;
+  }
+}

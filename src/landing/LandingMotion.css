@@ -1,0 +1,471 @@
+/* Sección «Qroma en movimiento»: reproductor 4:5 con capítulos sincronizados y descarga .qroma. */
+
+@property --motion-a {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7c3aed;
+}
+
+@property --motion-b {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #facc15;
+}
+
+.motion {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 84px 0 72px;
+  transition: --motion-a 850ms ease, --motion-b 850ms ease;
+}
+
+/* Brillo ambiental que acompaña el color del capítulo activo. */
+.motion-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 44% 50% at 22% 45%, color-mix(in srgb, var(--motion-a) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 38% 42% at 78% 60%, color-mix(in srgb, var(--motion-b) 22%, transparent), transparent 72%);
+  filter: blur(8px);
+}
+
+.motion-head {
+  max-width: 740px;
+}
+
+.motion-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--motion-a) 45%, var(--landing-border-strong));
+  border-radius: 999px;
+  background: rgba(24, 26, 31, 0.82);
+  color: var(--landing-text);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.motion-eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--motion-a);
+  box-shadow: 0 0 10px var(--motion-a);
+  animation: landing-pulse 2.2s ease-in-out infinite;
+}
+
+.motion-head h2 {
+  font-size: clamp(1.9rem, 4.2vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+.motion-gradient-text {
+  background: linear-gradient(100deg, var(--motion-a), var(--motion-b));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.motion-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 72px);
+  margin-top: 12px;
+}
+
+/* Escenario 4:5 del video */
+.motion-stage-col {
+  display: grid;
+  gap: 14px;
+}
+
+.motion-stage {
+  position: relative;
+  aspect-ratio: 864 / 1080;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0d0f14;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow:
+    0 40px 90px -30px color-mix(in srgb, var(--motion-a) 55%, transparent),
+    0 18px 40px -18px rgba(0, 0, 0, 0.72);
+  transition: box-shadow 850ms ease, border-color 240ms ease;
+}
+
+.motion-stage:focus-visible {
+  outline: 2px solid var(--landing-cyan);
+  outline-offset: 4px;
+}
+
+.motion-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #0d0f14;
+}
+
+/* En pantalla completa nativa del escenario, muestra el video completo centrado sin recortes. */
+.motion-stage:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  border: 0;
+  background: #06080c;
+}
+
+.motion-stage:fullscreen .motion-video {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.motion-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(14, 16, 22, 0.74);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 560;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+/* Botón grande sobre el póster antes del primer Play */
+.motion-play-hero {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(12, 14, 20, 0.42), rgba(12, 14, 20, 0.16) 58%, transparent 100%);
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+  transition: opacity 220ms ease, background 220ms ease;
+}
+
+.motion-play-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  background: rgba(18, 19, 22, 0.78);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 0 8px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease, border-color 180ms ease;
+}
+
+.motion-play-ring svg {
+  margin-left: 3px;
+}
+
+.motion-play-label {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 16, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  backdrop-filter: blur(8px);
+}
+
+.motion-play-hero:hover .motion-play-ring,
+.motion-play-hero:focus-visible .motion-play-ring {
+  transform: scale(1.07);
+  background: var(--landing-accent);
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+/* Una vez iniciado el video se ocultan póster-overlay e insignia para no tapar ninguna lámina. */
+.motion[data-started="true"] .motion-play-hero,
+.motion[data-started="true"] .motion-badge {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Barra de controles inferior */
+.motion-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.motion-ctrl-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 50%;
+  background: var(--landing-field);
+  color: var(--landing-text);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.motion-ctrl-btn:hover,
+.motion-ctrl-btn:focus-visible {
+  border-color: var(--landing-cyan);
+  background: var(--landing-panel);
+}
+
+.motion[data-playing="false"] .motion-icon-pause,
+.motion[data-playing="true"] .motion-icon-play,
+.motion[data-muted="false"] .motion-icon-muted,
+.motion[data-muted="true"] .motion-icon-vol {
+  display: none;
+}
+
+/* Barra segmentada en 9 capítulos con anchos proporcionales a la duración real de cada escena */
+.motion-progress {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.motion-seg {
+  display: flex;
+  align-items: center;
+  flex-basis: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.motion-seg-track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transition: height 140ms ease, background 140ms ease;
+}
+
+.motion-seg:hover .motion-seg-track,
+.motion-seg:focus-visible .motion-seg-track {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.motion-seg-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--motion-a), var(--motion-b));
+  transform: scaleX(var(--seg-fill, 0));
+  transform-origin: left center;
+}
+
+.motion-seg[data-state="done"] .motion-seg-track i {
+  transform: scaleX(1);
+}
+
+.motion-time {
+  flex: none;
+  color: var(--landing-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Ficha derecha sincronizada con el capítulo en reproducción */
+.motion-info {
+  display: grid;
+  gap: 22px;
+}
+
+.motion-detail {
+  animation: motion-detail-in 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-detail:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 292px;
+}
+
+.motion-detail[hidden] {
+  display: none;
+}
+
+.motion-kicker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+}
+
+.motion-kicker {
+  color: var(--landing-muted);
+  font-size: 13px;
+  font-weight: 560;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.motion-kicker strong {
+  color: var(--landing-text);
+  font-size: 15px;
+}
+
+.motion-timestamp {
+  padding: 3px 9px;
+  border: 1px solid var(--landing-border-strong);
+  border-radius: 999px;
+  background: rgba(24, 26, 31, 0.85);
+  color: var(--landing-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.motion-detail h3 {
+  margin: 0 0 12px;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  font-weight: 720;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.motion-detail p {
+  margin: 0 0 18px;
+  max-width: 52ch;
+  color: var(--landing-muted);
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+
+.motion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.motion-chips li {
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--motion-a) 42%, var(--landing-border-strong));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--motion-a) 11%, rgba(24, 26, 31, 0.85));
+  color: var(--landing-text);
+  font-size: 13px;
+}
+
+.motion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.motion-howto {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--landing-border-strong);
+  border-radius: 12px;
+  background: rgba(24, 26, 31, 0.6);
+  color: var(--landing-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.motion-howto svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--landing-cyan);
+}
+
+.motion-howto strong {
+  color: var(--landing-text);
+}
+
+@keyframes motion-detail-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 860px) {
+  .motion-layout {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .motion-stage-col {
+    width: min(440px, 100%);
+  }
+
+  .motion-info {
+    width: min(560px, 100%);
+  }
+
+  .motion-detail:not([hidden]) {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .motion {
+    padding: 56px 0 52px;
+  }
+
+  .motion-actions .landing-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion,
+  .motion-eyebrow-dot,
+  .motion-detail {
+    animation: none !important;
+    transition: none !important;
+  }
+}

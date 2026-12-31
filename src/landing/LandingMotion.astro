@@ -1,0 +1,271 @@
+---
+/**
+ * Sección «Qroma en movimiento» de la portada de Qroma Studio.
+ *
+ * Muestra un video 4:5 (864 × 1080) generado íntegramente por el motor de animación de Qroma
+ * con música offline, micro-SFX y 9 capítulos sincronizados. Cada capítulo enlaza su ficha
+ * técnica y el archivo `.qroma` editable correspondiente para probarlo en el editor.
+ *
+ * No usa React: Astro entrega el HTML completo y `motionShowcase.ts` sincroniza el reproductor.
+ */
+import { publicUrl } from "../editor/publicUrl";
+import {
+  motionAssetFolder,
+  motionChapters,
+  motionDurationSec,
+  motionPosterFile,
+  motionVideoFile,
+} from "./motionSlides";
+import "./LandingMotion.css";
+import "./LandingMotionRail.css";
+
+const total = motionChapters.length;
+const first = motionChapters[0];
+const videoHref = publicUrl(`${motionAssetFolder}/${motionVideoFile}`);
+const posterHref = publicUrl(`${motionAssetFolder}/${motionPosterFile}`);
+
+/**
+ * Convierte un índice basado en cero en texto de dos dígitos («01»..«09»).
+ *
+ * @param index Posición de la escena empezando en cero.
+ * @returns Cadena con dos dígitos empezando en «01».
+ */
+function twoDigits(index: number): string {
+  return String(index + 1).padStart(2, "0");
+}
+
+/**
+ * Da formato `m:ss` a una marca de tiempo en segundos para mostrar capítulos y reloj.
+ *
+ * @param seconds Tiempo en segundos (puede traer decimales).
+ * @returns Texto legible como «0:10» o «1:45».
+ */
+function formatTime(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+const totalLabel = formatTime(motionDurationSec);
+---
+
+<section
+  id="en-movimiento"
+  class="landing-section motion"
+  data-motion
+  data-playing="false"
+  data-started="false"
+  data-muted="false"
+  style={`--motion-a: ${first.glowA}; --motion-b: ${first.glowB}; --motion-count: ${total};`}
+>
+  <div class="motion-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="landing-section-head motion-head">
+      <span class="motion-eyebrow">
+        <span class="motion-eyebrow-dot" aria-hidden="true"></span>
+        Animación nativa · MP4, WebM y GIF hechos 100 % en Qroma
+      </span>
+      <h2>Qroma <span class="motion-gradient-text">en movimiento</span></h2>
+      <p>
+        Coreografía declarativa, tipografía cinética, gráficas que se dibujan solas, cámara Ken Burns y música offline. Este reel de 9 escenas salió directo del motor de Qroma y cada capítulo se descarga como <code>.qroma</code> editable.
+      </p>
+    </div>
+
+    <div class="motion-layout">
+      {/* Columna del reproductor 4:5 */}
+      <div class="motion-stage-col">
+        <div
+          class="motion-stage"
+          data-motion-stage
+          tabindex="0"
+          role="region"
+          aria-label="Video de demostración Qroma en movimiento. Espacio para reproducir o pausar, flechas izquierda y derecha para cambiar de capítulo."
+        >
+          <video
+            class="motion-video"
+            data-motion-video
+            poster={posterHref}
+            preload="none"
+            playsinline
+            width="864"
+            height="1080"
+          >
+            <source src={videoHref} type="video/mp4" />
+            Tu navegador no admite reproducción de video HTML5. Puedes descargar el MP4 abajo.
+          </video>
+
+          {/* Insignia inicial de duración y audio: desaparece en cuanto comienza la reproducción */}
+          <span class="motion-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /></svg>
+            {totalLabel} · Con música offline
+          </span>
+
+          {/* Botón central sobre el póster antes de arrancar */}
+          <button
+            type="button"
+            class="motion-play-hero"
+            data-motion-play-hero
+            aria-label="Reproducir video Qroma en movimiento con música"
+          >
+            <span class="motion-play-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M7.5 5.2v13.6a1 1 0 0 0 1.52.85l11.1-6.8a1 1 0 0 0 0-1.7L9.02 4.35a1 1 0 0 0-1.52.85Z" /></svg>
+            </span>
+            <span class="motion-play-label">Ver demo en acción</span>
+          </button>
+        </div>
+
+        {/* Barra de controles: play/pausa, 9 segmentos clicables proporcionales, reloj, audio y pantalla completa */}
+        <div class="motion-controls">
+          <button
+            type="button"
+            class="motion-ctrl-btn"
+            data-motion-play
+            aria-pressed="false"
+            aria-label="Reproducir video"
+          >
+            <svg class="motion-icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z" /></svg>
+            <svg class="motion-icon-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+          </button>
+
+          <div class="motion-progress" role="group" aria-label="Capítulos del video">
+            {motionChapters.map((chapter, index) => {
+              const span = Math.max(1, Number((chapter.endSec - chapter.startSec).toFixed(2)));
+              return (
+                <button
+                  type="button"
+                  class="motion-seg"
+                  data-motion-seg
+                  data-start={chapter.startSec}
+                  data-end={chapter.endSec}
+                  data-state={index === 0 ? "active" : "next"}
+                  style={`flex-grow: ${span}; --seg-fill: 0;`}
+                  aria-label={`Saltar al capítulo ${index + 1}: ${chapter.title} (${formatTime(chapter.startSec)})`}
+                  title={`${twoDigits(index)} · ${chapter.title} (${formatTime(chapter.startSec)})`}
+                >
+                  <span class="motion-seg-track" aria-hidden="true"><i></i></span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span class="motion-time" data-motion-time>0:00 / {totalLabel}</span>
+
+          <button
+            type="button"
+            class="motion-ctrl-btn"
+            data-motion-mute
+            aria-pressed="false"
+            aria-label="Silenciar audio"
+            title="Silenciar o activar audio (M)"
+          >
+            <svg class="motion-icon-vol" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></svg>
+            <svg class="motion-icon-muted" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><line x1="22" y1="9" x2="16" y2="15" /><line x1="16" y1="9" x2="22" y2="15" /></svg>
+          </button>
+
+          <button
+            type="button"
+            class="motion-ctrl-btn"
+            data-motion-fullscreen
+            aria-label="Ver video en pantalla completa"
+            title="Pantalla completa (F)"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /></svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Columna de la ficha sincronizada con el capítulo activo */}
+      <div class="motion-info" data-motion-info aria-live="off">
+        {motionChapters.map((chapter, index) => (
+          <article
+            class="motion-detail"
+            data-motion-detail
+            data-glow-a={chapter.glowA}
+            data-glow-b={chapter.glowB}
+            hidden={index !== 0}
+          >
+            <div class="motion-kicker-row">
+              <span class="motion-kicker">
+                <strong>{twoDigits(index)}</strong> / {twoDigits(total - 1)} · {chapter.style}
+              </span>
+              <span class="motion-timestamp">
+                {formatTime(chapter.startSec)} – {formatTime(chapter.endSec)}
+              </span>
+            </div>
+            <h3>{chapter.title}</h3>
+            <p>{chapter.summary}</p>
+            <ul class="motion-chips" aria-label="Capacidades de animación en esta escena">
+              {chapter.techniques.map((technique) => <li>{technique}</li>)}
+            </ul>
+            <div class="motion-actions">
+              <a
+                class="landing-btn landing-btn-primary"
+                href={publicUrl(`${motionAssetFolder}/${chapter.slug}.qroma`)}
+                download
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                Descargar .qroma (escena {twoDigits(index)})
+              </a>
+              <a
+                class="landing-btn landing-btn-secondary"
+                href={videoHref}
+                download="qroma-en-movimiento.mp4"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+                Descargar MP4 (7.7 MB)
+              </a>
+            </div>
+          </article>
+        ))}
+
+        <p class="motion-howto">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+          <span>
+            Importa cualquiera de los 9 <strong>.qroma</strong> en el estudio para inspeccionar su línea de tiempo, cambiar textos o datos y volver a exportar a <strong>MP4, WebM o GIF</strong> en tu navegador.
+          </span>
+        </p>
+      </div>
+    </div>
+
+    {/* Tira de 9 capítulos clicables para saltar directo a cualquier escena */}
+    <div class="motion-rail-head">
+      <p>Salta directo a cualquier escena del reel o elige una para bajar su archivo <code>.qroma</code>.</p>
+      <span class="motion-shortcuts" aria-hidden="true">Espacio: Play · ← →: Escenas · M: Audio · F: Completa</span>
+    </div>
+    <div class="motion-rail" role="list" aria-label="Capítulos de Qroma en movimiento">
+      {motionChapters.map((chapter, index) => (
+        <button
+          type="button"
+          class="motion-thumb"
+          data-motion-thumb
+          aria-current={index === 0 ? "true" : "false"}
+          aria-label={`Ir a la escena ${index + 1} (${formatTime(chapter.startSec)}): ${chapter.title}`}
+        >
+          <img
+            src={publicUrl(`${motionAssetFolder}/${chapter.slug}-mini.webp`)}
+            alt=""
+            width="360"
+            height="450"
+            loading="lazy"
+            decoding="async"
+            draggable="false"
+          />
+          <span class="motion-thumb-num" aria-hidden="true">{twoDigits(index)}</span>
+          <span class="motion-thumb-time" aria-hidden="true">{formatTime(chapter.startSec)}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initMotionShowcase } from "./motionShowcase";
+
+  /** Inicializa el reproductor de capítulos de «Qroma en movimiento» en la portada. */
+  const root = document.querySelector<HTMLElement>("[data-motion]");
+  if (root && root.dataset.motionReady !== "true") {
+    root.dataset.motionReady = "true";
+    initMotionShowcase(root);
+  }
+</script>

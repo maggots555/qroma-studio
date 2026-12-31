@@ -105,7 +105,8 @@ function initScrollReveal(reducedMotion: boolean): void {
         observer.unobserve(entry.target);
       }
     },
-    { threshold: 0.12, rootMargin: "0px 0px -30px 0px" },
+    // Umbral bajo (0.04) para que secciones altas como el Bento Grid se revelen apenas asoman en móvil y escritorio.
+    { threshold: 0.04, rootMargin: "0px 0px -20px 0px" },
   );
   for (const node of revealNodes) observer.observe(node);
 }

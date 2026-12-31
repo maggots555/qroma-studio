@@ -17,11 +17,14 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json",
   ".mjs": "text/javascript; charset=utf-8",
+  ".mp4": "video/mp4",
   ".pdf": "application/pdf",
   ".png": "image/png",
+  ".qroma": "application/zip",
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
   ".wasm": "application/wasm",
+  ".webm": "video/webm",
   ".webp": "image/webp",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
@@ -71,8 +74,34 @@ function serve() {
     try {
       const info = await stat(target);
       const file = info.isDirectory() ? join(target, "index.html") : target;
-      await stat(file);
-      response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
+      const fileStat = await stat(file);
+      const contentType = types[extname(file)] ?? "application/octet-stream";
+      const rangeHeader = request.headers.range;
+
+      // Responde rangos parciales (206) para que <video> pueda posicionar capítulos igual que en GitHub Pages.
+      if (rangeHeader && fileStat.size > 0) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+        if (match) {
+          const start = match[1] ? Number(match[1]) : 0;
+          const end = match[2] ? Math.min(Number(match[2]), fileStat.size - 1) : fileStat.size - 1;
+          if (start <= end && start < fileStat.size) {
+            response.writeHead(206, {
+              "accept-ranges": "bytes",
+              "content-length": String(end - start + 1),
+              "content-range": `bytes ${start}-${end}/${fileStat.size}`,
+              "content-type": contentType,
+            });
+            createReadStream(file, { start, end }).pipe(response);
+            return;
+          }
+        }
+      }
+
+      response.writeHead(200, {
+        "accept-ranges": "bytes",
+        "content-length": String(fileStat.size),
+        "content-type": contentType,
+      });
       createReadStream(file).pipe(response);
     } catch {
       response.writeHead(404).end();

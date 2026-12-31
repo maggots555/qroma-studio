@@ -1,0 +1,82 @@
+---
+/**
+ * Sección final «Guardado local y privacidad» (`#privacidad`) de la portada.
+ *
+ * Cierra la presentación explicando los tres pilares de privacidad y portabilidad
+ * (IndexedDB local offline, clave BYOK directa sin servidor y paquetes `.qroma` ZIP)
+ * junto a los accesos principales al estudio y al repositorio open source.
+ */
+import "./LandingPrivacy.css";
+
+/** Propiedades recibidas desde `Landing.astro` para los enlaces finales. */
+interface Props {
+  /** Ruta pública al editor de Qroma Studio (respeta `QROMA_BASE`). */
+  editorHref: string;
+  /** URL del repositorio open source en GitHub. */
+  repoHref: string;
+}
+
+const { editorHref, repoHref } = Astro.props;
+---
+
+<section id="privacidad" class="landing-section privacy">
+  <div class="privacy-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="privacy-shell">
+      <div class="privacy-head">
+        <span class="privacy-eyebrow">
+          <span class="privacy-eyebrow-dot" aria-hidden="true"></span>
+          Privacidad por diseño · Open source (MIT)
+        </span>
+        <h2>Todo vive en tu navegador. <span class="privacy-gradient-text">Tus archivos son tuyos.</span></h2>
+        <p>
+          Qroma Studio no usa servidor propio, no pide cuenta ni recopila tus diseños. Instálalo como app (PWA) y trabaja incluso sin conexión con tus plantillas, tu Kit de diseño y tus exportaciones.
+        </p>
+      </div>
+
+      <div class="privacy-pillars">
+        <article class="privacy-pillar">
+          <span class="privacy-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14a9 3 0 0 0 18 0V5" /><path d="M3 12a9 3 0 0 0 18 0" /></svg>
+          </span>
+          <h3>Almacenamiento local</h3>
+          <p>
+            Plantillas, piezas, Kit de diseño e historial de chat se guardan en <code>IndexedDB</code> dentro de tu equipo.
+          </p>
+        </article>
+
+        <article class="privacy-pillar">
+          <span class="privacy-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+          </span>
+          <h3>Clave BYOK directa</h3>
+          <p>
+            Tu API Key vive en <code>localStorage</code> o <code>sessionStorage</code> y habla directo con el proveedor que elijas.
+          </p>
+        </article>
+
+        <article class="privacy-pillar">
+          <span class="privacy-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+          </span>
+          <h3>Respaldo .qroma</h3>
+          <p>
+            Usa <strong>Compartir archivo .qroma</strong> para llevar capas, animaciones e imágenes en un ZIP editable a cualquier equipo.
+          </p>
+        </article>
+      </div>
+
+      <div class="privacy-cta">
+        <a class="landing-btn landing-btn-primary landing-btn-lg" href={editorHref}>
+          Entrar al estudio
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" /><path d="m13 5 7 7-7 7" />
+          </svg>
+        </a>
+        <a class="landing-btn landing-btn-secondary landing-btn-lg" href={repoHref} target="_blank" rel="noopener noreferrer">
+          Ver código en GitHub
+        </a>
+      </div>
+    </div>
+  </div>
+</section>

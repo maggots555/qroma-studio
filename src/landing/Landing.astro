@@ -2,9 +2,12 @@
 import { publicUrl } from "../editor/publicUrl";
 import "./Landing.css";
 import "./LandingHero.css";
-import "./LandingSections.css";
 import LandingShowcase from "./LandingShowcase.astro";
 import LandingDeck from "./LandingDeck.astro";
+import LandingMotion from "./LandingMotion.astro";
+import LandingWorkflows from "./LandingWorkflows.astro";
+import LandingCapabilities from "./LandingCapabilities.astro";
+import LandingPrivacy from "./LandingPrivacy.astro";
 import { insideAssetFolder, insidePdfFile, insideSlides } from "./insideSlides";
 
 const editorHref = publicUrl("/editor/");
@@ -23,12 +26,13 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
         <span>Qroma<span class="landing-brand-sub"> Studio</span></span>
       </a>
       <nav class="landing-links" aria-label="Secciones de presentación">
+        <a href="#en-movimiento">Animación</a>
         <a href="#por-dentro">Por dentro</a>
         <a href="#mundos">Ejemplos</a>
         <a href="#presentaciones">Presentaciones</a>
         <a href="#como-funciona">Cómo funciona</a>
         <a href="#funciones">Funciones</a>
-        <a href="#privacidad">Guardado local</a>
+        <a href="#privacidad">Local</a>
       </nav>
       <div class="landing-nav-actions">
         <a
@@ -55,10 +59,10 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
       <span class="landing-spotlight" data-landing-spotlight aria-hidden="true"></span>
       <div class="landing-wrap">
         <div class="landing-hero-copy">
-          {/* La píldora anuncia el carrusel educativo y lleva directo a él. */}
-          <a class="landing-pill landing-pill-link" href="#por-dentro">
+          {/* La píldora anuncia el motor de animación y lleva directo al reel interactivo. */}
+          <a class="landing-pill landing-pill-link" href="#en-movimiento">
             <span class="landing-pill-dot" aria-hidden="true"></span>
-            <span><strong>Nuevo</strong> · Cómo está hecho Qroma en 9 láminas</span>
+            <span><strong>Nuevo</strong> · Qroma en movimiento: video MP4, WebM y GIF con música</span>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m13 5 7 7-7 7" /></svg>
           </a>
           <h1>Diseña plantillas y anuncios editables, sin cuenta ni servidor.</h1>
@@ -90,7 +94,7 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
           <ul class="landing-hero-meta" aria-label="Características principales">
             <li>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-              PNG, PDF, PPTX y paquetes .qroma
+              PNG, PDF, PPTX, MP4/WebM/GIF y .qroma
             </li>
             <li>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
@@ -160,6 +164,8 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
       </div>
     </section>
 
+    <LandingMotion />
+
     <LandingShowcase
       id="por-dentro"
       folder={insideAssetFolder}
@@ -174,208 +180,19 @@ const repoHref = "https://github.com/maggots555/qroma-studio";
       pdfHref={insidePdfHref}
       pdfDownloadName="Qroma-por-dentro-9-laminas.pdf"
       pdfLabel="Descargar PDF (9 láminas)"
-      eagerFirst={true}
+      eagerFirst={false}
+      layout="right"
     />
 
-    <LandingShowcase layout="right" />
+    <LandingShowcase layout="left" />
 
     <LandingDeck />
 
-    <section id="como-funciona" class="landing-section">
-      <div class="landing-wrap" data-reveal>
-        <div class="landing-section-head">
-          <h2>El mismo motor en cada flujo del estudio</h2>
-          <p>
-            Lo que construyes a mano, lo que guardas en tu Kit de diseño y lo que compone la IA (en el navegador, por consola o por MCP) usan el mismo documento por capas. Nada queda congelado en una imagen plana.
-          </p>
-        </div>
+    <LandingWorkflows />
 
-        <div class="landing-tabs" role="tablist" aria-label="Modos de trabajo en Qroma Studio">
-          <button type="button" class="landing-tab" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="true">
-            A mano en el lienzo
-          </button>
-          <button type="button" class="landing-tab" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false">
-            IA con tu propia clave
-          </button>
-          <button type="button" class="landing-tab" role="tab" id="tab-brand" aria-controls="panel-brand" aria-selected="false">
-            Kit de diseño local
-          </button>
-        </div>
+    <LandingCapabilities />
 
-        <div class="landing-tab-panel" role="tabpanel" id="panel-manual" aria-labelledby="tab-manual">
-          <div>
-            <h3>Control preciso de cada capa y cada palabra</h3>
-            <p>
-              Crea plantillas con medidas propias o elige un formato estándar. Marca qué textos o fotos se pueden editar en una pieza derivada y exporta PNG a tamaño real sin perder alineación.
-            </p>
-            <ul class="landing-checklist">
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Guías magnéticas, selección múltiple, alineación y grupos reutilizables.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Estilo por palabra (color, tamaño, negrita y cursiva) dentro de un mismo titular.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Retoque reversible con pincel de máscara y eliminación de fondo claro.
-              </li>
-            </ul>
-          </div>
-          <div class="landing-flow-box" aria-hidden="true">
-            <div class="landing-flow-step"><strong>1. Plantilla maestra</strong><span>Bloquea el diseño base</span></div>
-            <div class="landing-flow-step"><strong>2. Crea una pieza</strong><span>Edita solo texto o foto</span></div>
-            <div class="landing-flow-step"><strong>3. Exporta PNG / .qroma</strong><span>Resolución 1:1 y respaldo</span></div>
-          </div>
-        </div>
-
-        <div class="landing-tab-panel" role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" hidden>
-          <div>
-            <h3>La IA mide, corrige y te entrega capas editables</h3>
-            <p>
-              Conecta tu API Key de Google Gemini, OpenAI, OpenRouter, Ollama local o LM Studio. Qroma detecta los modelos compatibles en un desplegable y ejecuta el agente directo en tu navegador.
-            </p>
-            <ul class="landing-checklist">
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Consulta el catálogo instalado y tu Kit de diseño antes de componer.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Mide contraste, desbordes de texto, logos cubiertos y márgenes de seguridad.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Cuando termina, puedes mover cualquier capa o cambiar el texto a mano.
-              </li>
-            </ul>
-          </div>
-          <div class="landing-flow-box" aria-hidden="true">
-            <div class="landing-flow-step"><strong>qroma_catalogo</strong><span>Lee plantillas, fotos y tu kit</span></div>
-            <div class="landing-flow-step"><strong>qroma_medir</strong><span>Revisa contraste, cajas y PNG</span></div>
-            <div class="landing-flow-step"><strong>qroma_componer</strong><span>Entrega el anuncio editable</span></div>
-          </div>
-        </div>
-
-        <div class="landing-tab-panel" role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" hidden>
-          <div>
-            <h3>Tus imágenes y colores, siempre a un clic</h3>
-            <p>
-              Guarda logos, fotos para memes o carteles, una paleta y frases frecuentes en IndexedDB. Los colores se sincronizan en el inspector y con el asistente de IA.
-            </p>
-            <ul class="landing-checklist">
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Logos con vista previa sobre fondo claro u oscuro y proporción respetada.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Muestras rápidas de tu paleta listas en cada campo de color.
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                Al exportar .qroma, cada imagen usada viaja incrustada automáticamente.
-              </li>
-            </ul>
-          </div>
-          <div class="landing-flow-box" aria-hidden="true">
-            <div class="landing-flow-step"><strong>Logos y fotos</strong><span>PNG, WebP o JPG en IndexedDB</span></div>
-            <div class="landing-flow-step"><strong>Paleta propia</strong><span>Sincronizada con el inspector</span></div>
-            <div class="landing-flow-step"><strong>Textos rápidos</strong><span>Placas editables reutilizables</span></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="funciones" class="landing-section">
-      <div class="landing-wrap" data-reveal>
-        <div class="landing-section-head">
-          <h2>Pensado para publicar sin sorpresas</h2>
-          <p>
-            Detalles de producción integrados en el lienzo para que el archivo exportado coincida píxel a píxel con lo que ves.
-          </p>
-        </div>
-
-        <div class="landing-grid">
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M7 7h10v10H7z" stroke-dasharray="2 2" /></svg>
-            </span>
-            <h3>Márgenes de seguridad y formatos listos</h3>
-            <p>
-              Guías opcionales para banners web y redes sociales (1080×1080, 1080×1350, 1080×1920, 1200×628 y más) que se ocultan automáticamente en el PNG final.
-            </p>
-          </article>
-
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3" /><path d="M9 20h6" /><path d="M12 4v16" /></svg>
-            </span>
-            <h3>15 familias tipográficas empaquetadas</h3>
-            <p>
-              De Anton y Bangers a Fraunces y Caveat: cada fuente viaja en WOFF2 con negrita y cursivas reales para que tu diseño se dibuje igual en cualquier sistema operativo.
-            </p>
-          </article>
-
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="3" /><circle cx="18" cy="6" r="3" /><path d="M8.5 15.5 15.5 8.5" /></svg>
-            </span>
-            <h3>Conectores, arcos y distintivos</h3>
-            <p>
-              Fija conectores a capas que siguen su movimiento y giro, dibuja arcos y anillos editables y aplica degradados y sombras cortas en distintivos.
-            </p>
-          </article>
-
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" /><rect x="12" y="8" width="3" height="10" /><rect x="17" y="5" width="3" height="13" /></svg>
-            </span>
-            <h3>Gráficas y QR vectoriales</h3>
-            <p>
-              Barras, donas que suman exacto 100 % y líneas de progreso que cambias desde sus datos, más códigos QR escaneables (ISO/IEC 18004) con enlace y color editables.
-            </p>
-          </article>
-
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3" /><path d="M12 19v3" /><path d="M2 12h3" /><path d="M19 12h3" /></svg>
-            </span>
-            <h3>Cotas, miras, bandas y stickers</h3>
-            <p>
-              Señala piezas con miras y cotas con medida, repite frases en bandas continuas, recorta fotos con borde sticker y arma cupones tipo boleto.
-            </p>
-          </article>
-
-          <article class="landing-card">
-            <span class="landing-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>
-            </span>
-            <h3>CLI y servidor MCP local</h3>
-            <p>
-              Si clonas el repositorio, puedes componer, medir, comparar diseños y exportar presentaciones PDF o PPTX por terminal o desde el servidor MCP usando el mismo motor.
-            </p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="privacidad" class="landing-section">
-      <div class="landing-wrap" data-reveal>
-        <div class="landing-local-box">
-          <div>
-            <h2>Todo se guarda solo en este navegador</h2>
-            <p>
-              Qroma Studio no usa servidor intermedio ni recopila tus diseños. Tus plantillas, Kit de diseño, historial de chat y clave BYOK viven localmente en tu navegador (<code>IndexedDB</code> y <code>localStorage</code> / <code>sessionStorage</code>). Usa <strong>Compartir archivo .qroma</strong> cuando quieras respaldar o mover un proyecto a otro equipo.
-            </p>
-          </div>
-          <a class="landing-btn landing-btn-primary landing-btn-lg" href={editorHref}>
-            Entrar al estudio
-          </a>
-        </div>
-      </div>
-    </section>
+    <LandingPrivacy editorHref={editorHref} repoHref={repoHref} />
   </main>
 
   <footer class="landing-footer">

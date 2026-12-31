@@ -1,0 +1,224 @@
+---
+/**
+ * Sección «Cómo funciona» (`#como-funciona`) de la portada de Qroma Studio.
+ *
+ * Presenta las cuatro formas de trabajar sobre el mismo documento editable por capas:
+ * edición manual en el lienzo, asistente IA con clave propia (BYOK), Kit de diseño local
+ * y automatización desde consola o servidor MCP.
+ *
+ * No usa React: la conmutación accesible de pestañas la conecta `initWorkModeTabs()`
+ * en `landingPage.ts` usando los atributos `role="tab"`, `aria-controls` y `hidden`.
+ */
+import "./LandingWorkflows.css";
+---
+
+<section id="como-funciona" class="landing-section workflows">
+  <div class="workflows-glow" aria-hidden="true"></div>
+  <div class="landing-wrap" data-reveal>
+    <div class="landing-section-head workflows-head">
+      <span class="workflows-eyebrow">
+        <span class="workflows-eyebrow-dot" aria-hidden="true"></span>
+        Un motor · Cuatro puertas
+      </span>
+      <h2>El mismo motor en <span class="workflows-gradient-text">cada flujo del estudio</span></h2>
+      <p>
+        Lo que armas a mano, lo que guardas en tu Kit de diseño y lo que compone la IA (en el navegador, por consola o por MCP) modifican exactamente el mismo documento por capas. Nada queda congelado en una imagen plana.
+      </p>
+    </div>
+
+    <div class="workflows-tabs" role="tablist" aria-label="Modos de trabajo en Qroma Studio">
+      <button type="button" class="landing-tab" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="true">
+        A mano en el lienzo
+      </button>
+      <button type="button" class="landing-tab" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false">
+        IA con tu propia clave
+      </button>
+      <button type="button" class="landing-tab" role="tab" id="tab-brand" aria-controls="panel-brand" aria-selected="false">
+        Kit de diseño local
+      </button>
+      <button type="button" class="landing-tab" role="tab" id="tab-cli" aria-controls="panel-cli" aria-selected="false">
+        Consola y servidor MCP
+      </button>
+    </div>
+
+    {/* Pestaña 1: Edición visual manual */}
+    <div class="workflows-panel" role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" data-accent="cyan">
+      <div class="workflows-copy">
+        <span class="workflows-kicker">01 · Lienzo Konva + Línea de tiempo</span>
+        <h3>Control preciso de cada capa, cada palabra y cada paso</h3>
+        <p>
+          Crea plantillas con medidas propias o elige entre 18 formatos estándar. Define qué campos puede cambiar una pieza derivada, anima en lote desde la línea de tiempo y exporta sin perder un solo píxel.
+        </p>
+        <ul class="workflows-checklist">
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Guías magnéticas, multiselección, grupos reutilizables y estilo por palabra dentro de un mismo titular.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Recorte de fondo con IA local (ONNX en el navegador) más pincel de máscara reversible.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Línea de tiempo plegable con vista previa en vivo, música offline y copia rápida de animación entre capas.</span>
+          </li>
+        </ul>
+      </div>
+      <div class="workflows-diagram" aria-hidden="true">
+        <div class="workflows-diagram-head">
+          <span>Flujo en el editor</span>
+          <code>Documento v1 · editable</code>
+        </div>
+        <ol class="workflows-steps">
+          <li>
+            <span class="workflows-step-num">01</span>
+            <div><strong>Plantilla maestra</strong><span>Bloquea estructura y elige campos editables</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">02</span>
+            <div><strong>Pieza o serie animada</strong><span>Ajusta textos, fotos, datos y coreografía</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">03</span>
+            <div><strong>Exporta a tu destino</strong><span>PNG 1:1, PDF, PPTX, MP4/WebM/GIF y .qroma</span></div>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    {/* Pestaña 2: Diseño asistido por IA BYOK */}
+    <div class="workflows-panel" role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" data-accent="violet" hidden>
+      <div class="workflows-copy">
+        <span class="workflows-kicker">02 · Chat IA BYOK en el navegador</span>
+        <h3>La IA mide, corrige y te entrega capas editables</h3>
+        <p>
+          Conecta tu propia API Key de Google Gemini, OpenAI, OpenRouter, Ollama local o LM Studio. Qroma detecta tus modelos disponibles y ejecuta el bucle de herramientas directo en tu pestaña, sin servidor intermedio.
+        </p>
+        <ul class="workflows-checklist">
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Consulta el catálogo de 198 recursos, 148 estilos gráficos y tu Kit de diseño antes de componer.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Audita contraste WCAG, desbordes de texto, logos cubiertos, encuadre Ken Burns y ritmo antes de entregar.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Al terminar, puedes mover cualquier capa, retocar texto o cambiar la animación a mano.</span>
+          </li>
+        </ul>
+      </div>
+      <div class="workflows-diagram" aria-hidden="true">
+        <div class="workflows-diagram-head">
+          <span>Bucle local del agente</span>
+          <code>BYOK · cero backend</code>
+        </div>
+        <ol class="workflows-steps">
+          <li>
+            <span class="workflows-step-num">01</span>
+            <div><strong>qroma_catalogo</strong><span>Lee plantillas, fotos, estilos y tu Kit local</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">02</span>
+            <div><strong>qroma_medir</strong><span>Revisa contraste, cajas, storyboard y vista previa</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">03</span>
+            <div><strong>qroma_componer</strong><span>Entrega el anuncio o escena editable en el lienzo</span></div>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    {/* Pestaña 3: Kit de diseño local */}
+    <div class="workflows-panel" role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" data-accent="emerald" hidden>
+      <div class="workflows-copy">
+        <span class="workflows-kicker">03 · Identidad persistente en IndexedDB</span>
+        <h3>Tus imágenes y colores, siempre a un clic</h3>
+        <p>
+          Guarda logos, fotos propias para memes o carteles, tu paleta de marca y textos frecuentes en IndexedDB. Todo aparece sincronizado en el inspector de capas y disponible para el asistente de IA.
+        </p>
+        <ul class="workflows-checklist">
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Logos con vista previa sobre fondo claro u oscuro y proporción siempre respetada.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Muestras rápidas de tu paleta listas en cada selector de color, fondo, texto o gráfica.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Al exportar un paquete <code>.qroma</code>, cada imagen usada viaja incrustada automáticamente.</span>
+          </li>
+        </ul>
+      </div>
+      <div class="workflows-diagram" aria-hidden="true">
+        <div class="workflows-diagram-head">
+          <span>Sincronizado en todo el estudio</span>
+          <code>IndexedDB local</code>
+        </div>
+        <ol class="workflows-steps">
+          <li>
+            <span class="workflows-step-num">01</span>
+            <div><strong>Logos y fotos propias</strong><span>PNG, WebP o JPG listos para insertar o recortar</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">02</span>
+            <div><strong>Paleta de marca</strong><span>Muestras directas en inspector y sugerencias de IA</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">03</span>
+            <div><strong>Textos rápidos</strong><span>Placas, avisos y llamados a la acción reutilizables</span></div>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    {/* Pestaña 4: Consola CLI y servidor MCP */}
+    <div class="workflows-panel" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" data-accent="amber" hidden>
+      <div class="workflows-copy">
+        <span class="workflows-kicker">04 · Automatización por terminal y MCP</span>
+        <h3>Produce carruseles, decks y reels en serie desde tu flujo técnico</h3>
+        <p>
+          Al clonar el repositorio, el CLI (<code>qroma-arte</code>) y el servidor MCP local ejecutan el mismo motor de dibujo, medición y video para generar series completas, remasterizar <code>.qroma</code> viejos o comparar cambios visuales.
+        </p>
+        <ul class="workflows-checklist">
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>6 herramientas MCP: <code>catalogo</code>, <code>abrir</code>, <code>medir</code>, <code>componer</code>, <code>comparar</code> y <code>presentar</code>.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Remasteriza diseños <code>.qroma</code> estáticos en videos MP4, WebM o GIF sin tocar el archivo original.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>Importa imágenes locales por ruta y exporta presentaciones completas a PDF y PowerPoint (<code>.pptx</code>).</span>
+          </li>
+        </ul>
+      </div>
+      <div class="workflows-diagram" aria-hidden="true">
+        <div class="workflows-diagram-head">
+          <span>Flujo reproducible en lote</span>
+          <code>CLI + MCP local</code>
+        </div>
+        <ol class="workflows-steps">
+          <li>
+            <span class="workflows-step-num">01</span>
+            <div><strong>qroma_abrir / receta</strong><span>Parte de cero o remasteriza un .qroma existente</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">02</span>
+            <div><strong>qroma_medir + comparar</strong><span>Audita avisos, storyboard y diferencias visuales</span></div>
+          </li>
+          <li>
+            <span class="workflows-step-num">03</span>
+            <div><strong>qroma_presentar</strong><span>Entrega PDF, PPTX, MP4, WebM, GIF y los .qroma</span></div>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
