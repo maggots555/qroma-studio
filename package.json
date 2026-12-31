@@ -1,6 +1,6 @@
 {
   "name": "qroma-studio",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Standalone open-source browser-based template and ad design editor built with Astro, React, TypeScript, and Konva.",
   "author": "Jorge Magos",
   "license": "MIT",

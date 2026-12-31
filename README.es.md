@@ -2,28 +2,31 @@
 
 > **Language / Idioma:** **Español** · [Read in English](README.md)
 
-![Qroma Studio v1.0.0](https://img.shields.io/badge/Qroma%20Studio-v1.0.0-blue?style=flat)
+![Qroma Studio v2.0.0](https://img.shields.io/badge/Qroma%20Studio-v2.0.0-blue?style=flat)
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-brightgreen?style=flat)
 [![M8ven Score](https://m8ven.ai/badge/mcp/maggots555-qroma-studio-7d7qcs?v=e06ac50478b7571a54c86a4a30e25220)](https://m8ven.ai/mcp/maggots555-qroma-studio-7d7qcs?s=readme)
 
-![Astro 7.4.13](https://img.shields.io/badge/Astro-7.4.13-8A3D17?style=flat&logo=astro&logoColor=white)
+![Astro 7.5.5](https://img.shields.io/badge/Astro-7.5.5-8A3D17?style=flat&logo=astro&logoColor=white)
 ![React 19.3.1](https://img.shields.io/badge/React-19.3.1-087EA4?style=flat&logo=react&logoColor=white)
 ![TypeScript 6.0.3](https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=flat&logo=typescript&logoColor=white)
-![Konva 10.10.0](https://img.shields.io/badge/Konva-10.10.0-1D4ED8?style=flat)
+![Konva 10.14.0](https://img.shields.io/badge/Konva-10.14.0-1D4ED8?style=flat)
 ![IndexedDB, guardado local](https://img.shields.io/badge/IndexedDB-guardado%20local-475569?style=flat)
 
 ![Node.js 26.13.1](https://img.shields.io/badge/Node.js-26.13.1-339933?style=flat&logo=nodedotjs&logoColor=white)
 ![pnpm 12.21.0](https://img.shields.io/badge/pnpm-12.21.0-965200?style=flat&logo=pnpm&logoColor=white)
 
-Editor de plantillas y diseño gráfico en el navegador, open source y 100 % local, construido con Astro, React, TypeScript y react-konva. Guarda tus diseños en IndexedDB, exporta PNG a resolución completa y permite compartir proyectos editables en formato `.qroma`.
+Editor de plantillas, diseño gráfico, presentaciones y animación en el navegador, open source y 100 % local, construido con Astro, React, TypeScript y `react-konva`. Guarda tus diseños en IndexedDB, exporta PNG a resolución completa, presentaciones PDF/PPTX, videos MP4/WebM y GIF con música offline, y comparte proyectos editables en formato `.qroma`.
 
 **Pruébalo en vivo:** https://maggots555.github.io/qroma-studio/
 
+- **Motor de animación y video 100 % local (nuevo en v2.0):** coreografía declarativa en 1 clic (`choreograph`), 15 entradas, 7 bucles, 10 cierres, tipografía cinética (`words`, `lines`, `highlight`, `maskUp`, `typewriter`), conteo KPI (`countUp`), gráficas y tablas animadas (`dataReveal`), cámara Ken Burns auditada, 7 músicas generativas offline + micro-SFX con *auto-ducking*, línea de tiempo visual y exportación directa a **MP4, WebM y GIF**.
+- **Recorte de fondos complejos por IA local (ONNX):** quita fondos directamente en el navegador mediante `onnxruntime-web` (WebGPU/WASM, sin subir tus fotos a ningún servidor) junto al pincel de máscara reversible.
+- **Presentaciones y series multipropósito:** diseña decks 16:9 y carruseles 4:5 exportables a **PDF** y **PowerPoint (`.pptx`)** con notas, transiciones y remasterización de `.qroma` estáticos a video.
 - **Plantillas de muestra (14):** Frecuencia Studio, Promoción · Laptop, Venta de equipos, Servicio · Diagnóstico, Recursos · Servicios (con 13 grupos reutilizables), Invitación de evento, Cartel de evento, Historia de evento, Cita en voz baja, Meme con viñeta, Meme cara a cara, Meme antes y después, Meme expectativa vs realidad y Meme del cable.
 - **Kit de diseño local:** sube logos, fotos para memes o carteles (PNG, WebP o JPG), una paleta de colores y textos frecuentes guardados en IndexedDB.
 - **Diseño asistido por IA (BYOK):** conecta tu propia API Key de Google Gemini o de cualquier servidor OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio) directo desde el navegador, con carga automática de los modelos disponibles y sin servidor intermedio.
 
-> **Qroma Studio 1.0.0 es la versión estable standalone del editor.** Todo se guarda únicamente en tu navegador (sin cuenta ni servidor). Exporta un archivo `.qroma` para respaldar o abrir tus diseños en otro equipo.
+> **Qroma Studio 2.0.0 — 100 % retrocompatible con `1.x`:** el salto a `2.0.0` refleja el paso de editor estático a motor animado con video, audio offline, presentaciones y recorte IA local, **manteniendo intacto el formato `schemaVersion: 1`**. Todos los diseños guardados en `IndexedDB` y los archivos `.qroma` creados en `1.0` abren sin migración e incluso se pueden animar en 1 clic. Todo sigue viviendo únicamente en tu navegador (sin cuenta ni servidor).
 
 ## Capturas de pantalla
 
@@ -159,13 +162,14 @@ node scripts/qroma-arte.mjs componer serie.json ./salida --laminas 2,4 --actuali
 
 `catalogo` devuelve los recursos y el esquema de la receta. Cada foto trae `background`, `note` y `crop` (`focusX`, `focusY`, `photoZoom`). `crop` es un punto de partida. Con un ID muestra las capas y los márgenes de la plantilla. `--recurso` pide la ficha de una foto, un logo, un gráfico o una forma. `width` y `height` son la caja del dibujo en píxeles, no el tamaño de la miniatura. En una forma, `paint` dice si se pinta con `color` o con `ink`. Con `--vista` guarda su miniatura y deja la ruta en `vista`. `abrir` inspecciona un archivo local y devuelve su base para usarla en una receta. `medir` devuelve el informe como JSON en la consola. Con `--vista` también guarda una miniatura y no escribe el PNG ni el `.qroma`. `componer` guarda el PNG y el archivo editable en una subcarpeta nueva dentro de Descargas del sistema (con respaldo automático en la carpeta temporal si Descargas no está disponible). Puedes pasar un directorio existente como argumento adicional solo si quieres guardar en otra ruta. Se requiere Chromium. Si falta, instala el de Playwright con `pnpm exec playwright install chromium` o fija `QROMA_CHROMIUM` con su ruta.
 
-#### Las 5 herramientas MCP
+#### Las 6 herramientas MCP
 
 - `qroma_catalogo`: consulta `plantillas`, `fotos`, `formas`, `fuentes` (incluidas `italicFonts` y `symbols`) y `esquema`. Admite `id`, `recurso`, `recursos` (2 a 8 fichas; con `vistaPrevia: true` devuelve hoja de contacto PNG), `parte`, `partes` (2 a 5 secciones), `categoria`, `buscar`, `limite` (1 a 100), `operaciones` y `compacto: true`.
 - `qroma_abrir`: inspecciona un `.qroma` local (`ruta`, `vistaPrevia: true` opcional) y devuelve capas, grupos, `safeArea`, `embeddedAssetIds` y `base`.
-- `qroma_medir`: evalúa una `receta`, una `serie` (2 a 12 láminas), un `archivo` `.json` local (preferiblemente ruta absoluta), una `frase` suelta o solo `imagenes` (inspección previa de dimensiones, orientación, fondo, `opaqueBounds`, `dominantColors` y hoja de contacto con `vistaPrevia: true`). Admite `laminas`, `compacto`, `soloAvisos` y `vistaPrevia`.
-- `qroma_componer`: exporta `.png` y `.qroma` desde `receta`, `serie` o `archivo` (incrustando `imagenes` locales; admite `laminas`, `directorio` y `actualizar: true`).
+- `qroma_medir`: evalúa una `receta`, una `serie` (2 a 12 láminas), un `archivo` `.json` local (preferiblemente ruta absoluta), una `frase` suelta o solo `imagenes` (inspección previa de dimensiones, orientación, fondo, `opaqueBounds`, `dominantColors` y hoja de contacto con `vistaPrevia: true`). Admite `laminas`, `compacto`, `soloAvisos`, `vistaPrevia` y `vistaAnimacion` (storyboard de 4 cuadros).
+- `qroma_componer`: exporta `.png`, `.qroma` y video animado (`.mp4`, `.webm`, `.gif`) desde `receta`, `serie` o `archivo` (incrustando `imagenes` locales; admite `laminas`, `directorio`, `calidadVideo` y `actualizar: true`).
 - `qroma_comparar`: compara dos `.qroma` (`original`, `revision`) y devuelve `changedPixels`, `bounds` y una miniatura con diferencias en rosa.
+- `qroma_presentar`: ensambla y exporta series y presentaciones completas a **PDF**, **PowerPoint (`.pptx`)** con notas y transiciones, o **video animado (MP4/WebM/GIF)** con música offline, micro-SFX y remasterización de `.qroma` existentes.
 
 #### Las 19 operaciones de receta (`changes`)
 

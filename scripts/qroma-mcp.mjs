@@ -15,7 +15,7 @@ import { readRecipeFile } from "./qroma-recipe-file.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const packageMeta = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-const serverVersion = typeof packageMeta.version === "string" ? packageMeta.version : "1.0.0";
+const serverVersion = typeof packageMeta.version === "string" ? packageMeta.version : "2.0.0";
 
 /**
  * Guía breve que el servidor MCP envía al cliente al inicializar la conexión.

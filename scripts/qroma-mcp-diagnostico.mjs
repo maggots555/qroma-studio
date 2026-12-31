@@ -6,7 +6,7 @@ async function main() {
   const [{ Client }, { StdioClientTransport }] = await inPhase("cargar cliente de diagnóstico", () => Promise.all([
     import("@modelcontextprotocol/client"), import("@modelcontextprotocol/client/stdio"),
   ]), "Ejecuta pnpm install --frozen-lockfile si faltan dependencias.");
-  const client = new Client({ name: "qroma-diagnostico", version: "1.0.0" });
+  const client = new Client({ name: "qroma-diagnostico", version: "2.0.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [fileURLToPath(new URL("./qroma-mcp.mjs", import.meta.url))],

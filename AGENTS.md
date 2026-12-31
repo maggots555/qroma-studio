@@ -222,4 +222,4 @@ Los tests no entran en este tope.
 ---
 
 **Actualizado**: diciembre 2026  
-**Editor**: Qroma Studio 1.0.0 · Node 26.13.1 · pnpm 12.21.0
+**Editor**: Qroma Studio 2.0.0 · Node 26.13.1 · pnpm 12.21.0
