@@ -14,6 +14,7 @@ import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { buildMotionAudioSource, pickMotionAudioOptions, resolveMotionAudioInput } from "./qroma-local-audio.mjs";
 import { readBoundedLocalFile } from "./qroma-local-file.mjs";
+import { configureSmartBgPage, serveSmartBgRoute } from "./qroma-onnx-cache.mjs";
 import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
 import { buildSeriesArchiveUrlMap, collectSeriesArchivePaths, resolveSlideArchiveUrl } from "./qroma-series-archives.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
@@ -58,16 +59,12 @@ async function compileRenderer() {
     publicDir: false,
     logLevel: "silent",
     // El modo biblioteca conserva NODE_ENV para sus consumidores. Aquí React se ejecuta directamente en Chromium.
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {
       write: false,
       lib: { entry: join(root, "src/editor/agentRender.ts"), formats: ["es"] },
-      rolldownOptions: {
-        // Mantiene excluido el paquete opcional propietario de HE-AAC; Qroma usa solo AAC-LC libre.
-        external: ["@audio/encode-aac-fdk"],
-      },
+      // Mantiene excluido el paquete opcional propietario de HE-AAC; Qroma usa solo AAC-LC libre.
+      rolldownOptions: { external: ["@audio/encode-aac-fdk"] },
     },
   });
   // Vite devuelve un resultado por configuración de salida cuando compila en modo biblioteca.
@@ -130,11 +127,13 @@ export async function withRenderer(action, { archive, revision, images = [], arc
   try {
     const page = await inPhase("preparar página de Qroma", async () => {
       const page = await browser.newPage({ serviceWorkers: "block" });
+      await configureSmartBgPage(page, origin);
       await page.route("**/*", async (route) => {
         const { origin: source, pathname } = new URL(route.request().url());
         // Solo se sirven los paquetes, las imágenes de esta llamada y la biblioteca local.
         if (source !== origin || route.request().method() !== "GET") return route.abort();
         if (pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><meta charset=utf-8>" });
+        if (await serveSmartBgRoute(pathname, route, signal)) return;
         const packageFile = pathname === archivePath ? archive : pathname === revisionPath ? revision : undefined;
         if (packageFile) return route.fulfill({ contentType: "application/zip", body: packageFile.bytes });
         const extraArchivePath = localArchivePaths.get(pathname);

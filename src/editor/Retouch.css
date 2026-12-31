@@ -1,0 +1,99 @@
+/* Panel de recorte inteligente por IA local dentro del diálogo Retocar. */
+.retouch-smart-bg {
+  margin-block: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--workbench);
+  display: grid;
+  gap: 8px;
+}
+
+.retouch-smart-bg-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.retouch-smart-bg-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.retouch-smart-bg-quality select {
+  background: var(--field);
+  color: #ffffff;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.retouch-smart-bg-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.retouch-smart-bg-progress {
+  display: grid;
+  gap: 6px;
+}
+
+.retouch-smart-bg-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.retouch-smart-bg-cancel {
+  padding: 4px 9px;
+  font-size: 12px;
+  gap: 4px;
+}
+
+.retouch-smart-bg-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+  position: relative;
+}
+
+.retouch-smart-bg-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--highlight);
+  transition: width 140ms ease;
+}
+
+.retouch-smart-bg-bar.indeterminate {
+  width: 38%;
+  animation: retouch-smart-bg-slide 1.15s ease-in-out infinite;
+}
+
+@keyframes retouch-smart-bg-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.retouch-smart-bg-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.retouch-smart-bg-note.warn {
+  color: #fcd34d;
+}

@@ -1,3 +1,6 @@
+allowBuilds:
+  # protobufjs (dependencia interna de onnxruntime-web) no requiere scripts de compilación al instalar.
+  protobufjs: false
 # Qroma solo usa el perfil libre AAC-LC (MIT + LGPL de FFmpeg WASM) dentro de @audio/encode-aac.
 # Se omite @audio/encode-aac-fdk porque trae la licencia restrictiva Fraunhofer FDK-AAC para HE-AAC.
 ignoredOptionalDependencies:

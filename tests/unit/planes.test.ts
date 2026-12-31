@@ -26,6 +26,7 @@ import { buildSeriesPreviewTimeline, planSeriesPreviewPlayback, resolveSeriesPre
 import { planMotionExportSlides, planMotionExportTimeline } from "../../src/editor/exportMotion";
 import { applyExportSpeedMultiplier, documentWithMotion } from "../../src/editor/documentMotion";
 import { motionTiming } from "../../src/editor/layerMotion";
+import { describeSmartBgResult, planSmartBgAction } from "../../src/editor/smartBgPlan";
 
 test("el arranque no abre una muestra si el editor se cerró a propósito", () => {
   assert.equal(planStartup({
@@ -481,4 +482,68 @@ test("planSelectionMotion habilita animación en lote solo con 2+ capas y respet
   assert.equal(planDocumentChoreography([bg, title]).canApply, true);
   assert.equal(planDocumentChoreography([bg, title]).canClear, false);
   assert.equal(planDocumentChoreography([bg, aFade]).canClear, true);
+});
+
+test("planSmartBgAction gobierna disponibilidad, progreso, cancelación y avisos de caché", () => {
+  // Sin imagen cargada o comparando con el original, no permite ejecutar recorte con IA.
+  assert.equal(
+    planSmartBgAction({
+      hasImage: false, applying: false, running: false, comparing: false,
+      cacheStatus: null, progress: null, quality: "auto",
+    }).canRun,
+    false,
+  );
+  assert.equal(
+    planSmartBgAction({
+      hasImage: true, applying: false, running: false, comparing: true,
+      cacheStatus: null, progress: null, quality: "auto",
+    }).canRun,
+    false,
+  );
+
+  // Listo con modelo pendiente de descarga: habilita ejecución y muestra pista de tamaño.
+  const ready = planSmartBgAction({
+    hasImage: true, applying: false, running: false, comparing: false,
+    cacheStatus: {
+      profileId: "compact", label: "Compacto (44 MB)", approxBytes: 44_315_205,
+      cached: false, hasWebGpu: false, isMobile: true,
+    },
+    progress: null, quality: "auto",
+  });
+  assert.equal(ready.canRun, true);
+  assert.equal(ready.canCancel, false);
+  assert.match(ready.cacheHint, /42 MB.*móvil/);
+
+  // Durante la descarga: bloquea el botón y el selector, activa Cancelar y expone el porcentaje real.
+  const downloading = planSmartBgAction({
+    hasImage: true, applying: false, running: true, comparing: false,
+    cacheStatus: null,
+    progress: {
+      phase: "downloading", percent: 45, loadedBytes: 20_000_000,
+      totalBytes: 44_315_205, profileId: "compact",
+    },
+    quality: "fast",
+  });
+  assert.equal(downloading.canRun, false);
+  assert.equal(downloading.canCancel, true);
+  assert.equal(downloading.disableQuality, true);
+  assert.equal(downloading.progressPercent, 45);
+  assert.match(downloading.statusText, /45 %/);
+
+  // Resumen de resultado advierte si la silueta quedó vacía y confirma cuando salió bien.
+  const okSummary = describeSmartBgResult({
+    alpha: new Uint8ClampedArray([0, 255]), width: 2, height: 1,
+    profileId: "compact", provider: "webgpu", fromCache: true, durationMs: 1200,
+    quality: { foregroundRatio: 0.5, isEmpty: false, isFull: false },
+  });
+  assert.equal(okSummary.isWarning, false);
+  assert.match(okSummary.message, /1\.2 s.*WebGPU/);
+
+  const emptySummary = describeSmartBgResult({
+    alpha: new Uint8ClampedArray([0, 0]), width: 2, height: 1,
+    profileId: "compact", provider: "wasm", fromCache: false, durationMs: 3200,
+    quality: { foregroundRatio: 0, isEmpty: true, isFull: false },
+  });
+  assert.equal(emptySummary.isWarning, true);
+  assert.match(emptySummary.message, /Ctrl\+Z/);
 });

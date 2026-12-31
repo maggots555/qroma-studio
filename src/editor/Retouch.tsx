@@ -1,13 +1,25 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Brush, Eraser, Eye, Redo2, RotateCcw, Undo2, WandSparkles } from "lucide-react";
+import { Brush, Eraser, Eye, Redo2, RotateCcw, Sparkles, Undo2, WandSparkles, X } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { uid, type LayerData } from "./model";
 import { RetouchCanvas, type BrushMode, type BrushPoint, type RetouchTool } from "./RetouchCanvas";
 import { captureMask, restoreMask } from "./retouchMask";
 import { describePhoto } from "./assetCard";
-import { clearLightBackground, paintMask, prepareRetouch, retouchLimits, type RetouchWork } from "./photoRetouch";
+import {
+  clearLightBackground,
+  paintMask,
+  prepareRetouch,
+  removeComplexBackground,
+  retouchLimits,
+  type RetouchWork,
+  type SmartBgProgress,
+  type SmartBgQuality,
+} from "./photoRetouch";
+import { inspectSmartBgCache, isSmartBgAbortError, type SmartBgCacheStatus } from "./smartBgEngine";
+import { describeSmartBgResult, planSmartBgAction } from "./smartBgPlan";
 import { toBlob } from "./Scene";
 import { assets } from "./storage";
+import "./Retouch.css";
 
 type History = { undo: Uint8Array[]; redo: Uint8Array[] };
 
@@ -48,6 +60,9 @@ export function Retouch({
   const display = useRef<HTMLCanvasElement>(null);
   const work = useRef<RetouchWork | null>(null);
   const opened = useRef(false);
+  const smartBgAbort = useRef<AbortController | null>(null);
+  const smartBgButton = useRef<HTMLButtonElement>(null);
+  const restoreSmartBgFocus = useRef(false);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   const [history, setHistory] = useState<History>({ undo: [], redo: [] });
   const [mode, setMode] = useState<RetouchTool>("erase");
@@ -55,9 +70,24 @@ export function Retouch({
   const [tolerance, setTolerance] = useState(42);
   const [comparing, setComparing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [smartBgQuality, setSmartBgQuality] = useState<SmartBgQuality>("auto");
+  const [smartBgRunning, setSmartBgRunning] = useState(false);
+  const [smartBgProgress, setSmartBgProgress] = useState<SmartBgProgress | null>(null);
+  const [smartBgCache, setSmartBgCache] = useState<SmartBgCacheStatus | null>(null);
+  const [smartBgNote, setSmartBgNote] = useState<{ message: string; isWarning: boolean } | null>(null);
   const [error, setError] = useState("");
   const [darkNote, setDarkNote] = useState("");
-  const editable = !!dimensions && !busy && !comparing;
+  const blocked = busy || smartBgRunning;
+  const editable = !!dimensions && !blocked && !comparing;
+  const smartBgPlan = planSmartBgAction({
+    hasImage: !!dimensions,
+    applying: busy,
+    running: smartBgRunning,
+    comparing,
+    cacheStatus: smartBgCache,
+    progress: smartBgProgress,
+    quality: smartBgQuality,
+  });
 
   useEffect(() => {
     let current = true;
@@ -75,10 +105,10 @@ export function Retouch({
       canvas.height = height;
       work.current = prepared;
       drawPreview(canvas, work.current, false);
-      // La misma ficha que ve la receta. El aviso aparece donde está el botón de quitar fondo claro.
+      // La misma ficha que ve la receta. En fondos oscuros orienta hacia el recorte por IA local.
       const source = prepared.source;
       const card = describePhoto(source.getImageData(0, 0, source.canvas.width, source.canvas.height));
-      setDarkNote(card.background === "dark" ? card.note : "");
+      setDarkNote(card.background === "dark" ? `${card.note} Usa «Quitar fondo (IA)» para fondos oscuros o complejos.` : "");
       setDimensions({ width, height });
     }
     void prepare().catch((reason: unknown) => {
@@ -87,8 +117,30 @@ export function Retouch({
     return () => {
       current = false;
       opened.current = false;
+      // Si se cierra el diálogo en medio de una descarga o inferencia, cancela el Worker al instante.
+      smartBgAbort.current?.abort();
+      smartBgAbort.current = null;
     };
   }, [item.assetId, item.maskId]);
+
+  useEffect(() => {
+    let active = true;
+    void inspectSmartBgCache(smartBgQuality)
+      .then((status) => { if (active) setSmartBgCache(status); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [smartBgQuality]);
+
+  useEffect(() => {
+    // Al deshabilitar el botón durante la inferencia, el navegador suelta el foco hacia body;
+    // al terminar lo devolvemos dentro del diálogo para que Ctrl+Z funcione de inmediato.
+    if (!smartBgRunning && restoreSmartBgFocus.current) {
+      restoreSmartBgFocus.current = false;
+      if (document.activeElement === document.body || document.activeElement === null) {
+        smartBgButton.current?.focus();
+      }
+    }
+  }, [smartBgRunning]);
 
   /** Vuelve a pintar la vista con la máscara resultante de la última acción. */
   function redraw(original = comparing) {
@@ -147,7 +199,61 @@ export function Retouch({
     const pixels = readMask(current.mask);
     remember(pixels);
     clearLightBackground(current, tolerance, pixels);
+    setSmartBgNote(null);
     redraw();
+  }
+
+  /**
+   * Recorta fondos complejos localmente con ONNX (WebGPU con respaldo WASM).
+   * Guarda el estado previo en el historial justo antes de aplicar la nueva máscara para que
+   * Ctrl+Z restaure la máscara exacta y cancelar no ensucie el historial.
+   */
+  async function clearComplexBackground() {
+    const current = work.current;
+    if (!current || !smartBgPlan.canRun) return;
+    const controller = new AbortController();
+    smartBgAbort.current = controller;
+    restoreSmartBgFocus.current = true;
+    setSmartBgRunning(true);
+    setSmartBgProgress(null);
+    setSmartBgNote(null);
+    setError("");
+    const snapshotBefore = readMask(current.mask);
+    try {
+      const result = await removeComplexBackground(current, {
+        quality: smartBgQuality,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (opened.current) setSmartBgProgress(progress);
+        },
+      });
+      if (!opened.current) return;
+      remember(snapshotBefore);
+      setSmartBgNote(describeSmartBgResult(result));
+      redraw(false);
+      // Actualiza la pista de caché para reflejar que el modelo ya quedó guardado localmente.
+      void inspectSmartBgCache(smartBgQuality)
+        .then((status) => { if (opened.current) setSmartBgCache(status); })
+        .catch(() => {});
+    } catch (reason) {
+      if (!opened.current) return;
+      if (isSmartBgAbortError(reason)) {
+        setSmartBgNote({ message: "Recorte con IA cancelado.", isWarning: false });
+      } else {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally {
+      if (smartBgAbort.current === controller) smartBgAbort.current = null;
+      if (opened.current) {
+        setSmartBgRunning(false);
+        setSmartBgProgress(null);
+      }
+    }
+  }
+
+  /** Interrumpe la descarga o inferencia local de IA en curso sin perder los trazos anteriores. */
+  function cancelSmartBg() {
+    smartBgAbort.current?.abort();
   }
 
   /** Repone toda la foto y conserva la máscara anterior en el historial del diálogo. */
@@ -157,13 +263,14 @@ export function Retouch({
     remember(readMask(mask));
     mask.fillStyle = "white";
     mask.fillRect(0, 0, mask.canvas.width, mask.canvas.height);
+    setSmartBgNote(null);
     redraw();
   }
 
   /** Guarda el PNG de la máscara y lo aplica si el mismo diálogo sigue abierto al terminar. */
   async function applyMask() {
     const mask = work.current?.mask;
-    if (!mask || busy) return;
+    if (!mask || blocked) return;
     try {
       setBusy(true);
       setError("");
@@ -187,7 +294,7 @@ export function Retouch({
           brushSize={size}
           mode={mode}
           comparing={comparing}
-          blocked={busy}
+          blocked={blocked}
           onPan={() => setMode(mode === "pan" ? "erase" : "pan")}
           onStrokeStart={beginStroke}
           onStroke={paint}
@@ -197,7 +304,7 @@ export function Retouch({
           <button
             className={mode === "erase" && !comparing ? "active" : ""}
             aria-pressed={mode === "erase" && !comparing}
-            disabled={!dimensions || busy}
+            disabled={!dimensions || blocked}
             onClick={() => { setMode("erase"); setComparing(false); redraw(false); }}
           >
             <Eraser /> Borrar
@@ -205,7 +312,7 @@ export function Retouch({
           <button
             className={mode === "restore" && !comparing ? "active" : ""}
             aria-pressed={mode === "restore" && !comparing}
-            disabled={!dimensions || busy}
+            disabled={!dimensions || blocked}
             onClick={() => { setMode("restore"); setComparing(false); redraw(false); }}
           >
             <Brush /> Recuperar
@@ -213,6 +320,67 @@ export function Retouch({
           <button disabled={!editable} onClick={clearBackground}>
             <WandSparkles /> Quitar fondo claro
           </button>
+          <button ref={smartBgButton} disabled={!smartBgPlan.canRun} onClick={() => void clearComplexBackground()}>
+            <Sparkles /> {smartBgPlan.buttonLabel}
+          </button>
+        </div>
+        <div className="retouch-smart-bg" aria-live="polite">
+          <div className="retouch-smart-bg-row">
+            <label className="retouch-smart-bg-quality">
+              <span>Precisión IA</span>
+              <select
+                aria-label="Precisión de recorte con IA"
+                value={smartBgQuality}
+                disabled={smartBgPlan.disableQuality}
+                onChange={(event) => setSmartBgQuality(event.target.value as SmartBgQuality)}
+              >
+                <option value="auto">Automático (según equipo)</option>
+                <option value="fast">Rápido · 44 MB</option>
+                <option value="high">Alta precisión · 88 MB</option>
+              </select>
+            </label>
+            {!smartBgRunning && smartBgPlan.cacheHint && (
+              <p className="retouch-smart-bg-hint">{smartBgPlan.cacheHint}</p>
+            )}
+          </div>
+          {smartBgRunning && (
+            <div className="retouch-smart-bg-progress" role="status">
+              <div className="retouch-smart-bg-progress-head">
+                <span>{smartBgPlan.statusText}</span>
+                {smartBgPlan.canCancel && (
+                  <button
+                    type="button"
+                    className="retouch-smart-bg-cancel"
+                    onClick={cancelSmartBg}
+                  >
+                    <X size={14} /> Cancelar IA
+                  </button>
+                )}
+              </div>
+              <div className="retouch-smart-bg-track" aria-hidden="true">
+                <div
+                  className={
+                    smartBgPlan.progressPercent === null
+                      ? "retouch-smart-bg-bar indeterminate"
+                      : "retouch-smart-bg-bar"
+                  }
+                  style={
+                    smartBgPlan.progressPercent === null
+                      ? undefined
+                      : { width: `${smartBgPlan.progressPercent}%` }
+                  }
+                />
+              </div>
+            </div>
+          )}
+          {!smartBgRunning && smartBgNote && (
+            <p
+              role="status"
+              className={smartBgNote.isWarning ? "retouch-smart-bg-note warn" : "retouch-smart-bg-note"}
+            >
+              {smartBgNote.message}
+            </p>
+          )}
         </div>
         {darkNote && <p role="status">{darkNote}</p>}
         <div className="retouch-adjustments">
@@ -238,7 +406,7 @@ export function Retouch({
           <button
             className={comparing ? "active" : ""}
             aria-pressed={comparing}
-            disabled={!dimensions || busy}
+            disabled={!dimensions || blocked}
             onClick={() => { setComparing(!comparing); redraw(!comparing); }}
           >
             <Eye /> Ver original
@@ -247,7 +415,7 @@ export function Retouch({
         {error && <p role="alert">{error}</p>}
         <div className="dialog-actions">
           <button onClick={onClose}>Cancelar</button>
-          <button className="primary" disabled={!dimensions || busy} onClick={applyMask}>
+          <button className="primary" disabled={!dimensions || blocked} onClick={applyMask}>
             {busy ? "Aplicando…" : "Aplicar retoque"}
           </button>
         </div>

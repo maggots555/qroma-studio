@@ -20,7 +20,7 @@ import { groupMotionSchema, setLayerGroupMotion } from "./groupMotion";
 import { groupMotionChangeSchema } from "./recipeGroupMotion";
 import { transformLayerSelection } from "./selectionTransform";
 import { assetIds, blank, copyTemplate, documentSchema, fontNames, groupNameSchema, layer, layerSchema, paletteSchema, resizeCanvas, uid, type LayerData, type TemplateDocument } from "./model";
-import { clearLightBackground, paintMask, prepareRetouch, retouchLimits } from "./photoRetouch";
+import { retouchActionSchema, retouchLayerWithActions } from "./recipeRetouch";
 import { photoMetadataOf } from "./garabatoMetadata";
 import { photoSamples } from "./photoCatalog";
 import { bundled, presets } from "./presets";
@@ -28,10 +28,8 @@ import { missingLayerError } from "./missingLayer";
 import { rememberPalette } from "./paletteAgreement";
 import { rememberNotes, speakerNotesSchema } from "./speakerNotes";
 import { normalizeRecipe } from "./recipeShape";
-import { toBlob } from "./Scene";
 import { brandAssetIdSet, currentBrandKit } from "./brandKit";
 import { safeAreaForDocument } from "./safeArea";
-import { assets } from "./storage";
 import { addLayerChangeSchema, distributeChangeSchema, editLayerChangeSchema, resolveAddLayerIndex, stackChangeSchema } from "./addLayerOrder";
 import { anchorChangeSchema } from "./anchorChange";
 import { styleWord } from "./wordStyles";
@@ -57,7 +55,6 @@ const layerProperties = layerSchema.omit({ id: true, kind: true, maskId: true, c
   motion: layerMotionSchema.nullable().optional().describe("Animación declarativa de la capa, o null para quitarla al editar."),
 }).partial().strict();
 const axis = z.enum(["x", "y"]);
-const coordinate = z.number().min(0).max(1);
 // X e Y señalan la esquina superior izquierda del bloque, scale es el factor proporcional y angle gira sobre pivot.
 const placement = {
   x: z.number().optional(),
@@ -66,18 +63,6 @@ const placement = {
   angle: z.number().min(-3600).max(3600).optional().describe("Giro relativo en grados (horario positivo) aplicado alrededor de pivot."),
   pivot: rotationPivotSchema.optional().describe("Punto de la caja envolvente que permanece inmóvil al girar (defecto center)."),
 };
-const retouchAction = z.discriminatedUnion("op", [
-  z.strictObject({
-    op: z.literal("clear-light"),
-    tolerance: z.number().int().min(retouchLimits.tolerance.min).max(retouchLimits.tolerance.max),
-  }),
-  z.strictObject({
-    op: z.literal("brush"),
-    mode: z.enum(["erase", "restore"]),
-    diameter: z.number().int().min(retouchLimits.brush.min).max(retouchLimits.brush.max),
-    points: z.array(z.strictObject({ x: coordinate, y: coordinate })).min(1).max(500),
-  }),
-]);
 
 // La receta aplica cambios en orden sobre una copia. Las medidas del anuncio usan los límites del documento v1.
 const compositionSchema = z.strictObject({
@@ -107,7 +92,7 @@ const compositionSchema = z.strictObject({
     anchorChangeSchema(layerRef),
     connectChangeSchema(layerRef),
     fitContainerChangeSchema(layerRef), choreographChangeSchema(layerRef),
-    z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchAction).min(1).max(32) }),
+    z.strictObject({ op: z.literal("retouch"), layer: layerRef, actions: z.array(retouchActionSchema).min(1).max(32) }),
     z.strictObject({
       op: z.literal("group"), name: groupNameSchema, layers: z.array(layerRef).min(2).max(200),
       motion: groupMotionSchema.optional(),
@@ -277,32 +262,6 @@ function addLayer(doc: TemplateDocument, { kind, name, set, pivot }: Extract<Cha
   return applyAddRotationPivot(created, pivot);
 }
 
-/** Crea una máscara de retoque con los pinceles de Qroma y la guarda junto a la foto original. */
-async function retouchLayer(
-  item: LayerData,
-  actions: Extract<Change, { op: "retouch" }>["actions"],
-  embeddedIds: ReadonlySet<string> | undefined,
-) {
-  if (item.kind !== "photo" || !item.assetId) throw Error("El retoque requiere una foto con imagen.");
-  checkAsset(item.assetId, embeddedIds);
-  const work = await prepareRetouch(item.assetId, item.maskId);
-  const { width, height } = work.mask.canvas;
-  for (const action of actions) {
-    if (action.op === "clear-light") {
-      clearLightBackground(work, action.tolerance);
-    } else {
-      // Los puntos de la receta son proporciones de la foto original. El pincel trabaja en píxeles de la máscara.
-      const points = action.points.map(({ x, y }) => ({ x: x * width, y: y * height }));
-      for (const [index, point] of points.entries()) {
-        paintMask(work.mask, action.mode, action.diameter, point, points[index - 1]);
-      }
-    }
-  }
-  const maskId = uid();
-  await assets.put(maskId, await toBlob(work.mask.canvas));
-  item.maskId = maskId;
-}
-
 /** Aplica un paso sobre la copia con las mismas capas y acciones de alineación que usa el editor. */
 async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: ReadonlySet<string> | undefined) {
   const { layers } = doc;
@@ -392,7 +351,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       layers.splice(change.index, 0, item);
       break;
     case "retouch":
-      await retouchLayer(item, change.actions, embeddedIds);
+      await retouchLayerWithActions(item, change.actions, (assetId) => checkAsset(assetId, embeddedIds));
       break;
     case "anchor": {
       const target = findLayer(layers, change.to);

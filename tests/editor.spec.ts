@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFile, writeFile } from "node:fs/promises";
 import { blank, layer, type TemplateDocument } from "../src/editor/model";
 import { openCurrentEditor, saveCurrentTemplate, showAllDocuments } from "./navigation";
+import { buildSyntheticSmartBgOnnx } from "./onnxTestModel";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => console.error(e.message));
@@ -7954,6 +7955,97 @@ test("Fase 12 Inspector: gráfico decorativo, intensidad de cámara y animación
   expect(savedPhoto.motion?.camera).toBe("zoomIn");
   expect(savedPhoto.motion?.cameraIntensity).toBe("subtle");
   expect(savedGroup?.motion).toEqual({ entrance: "bounceIn", idle: "pulse", step: 1 });
+});
+
+test("Fase 14: quita fondos oscuros con IA local ONNX en Retocar (Worker, caché, deshacer y .qroma)", async ({ page }) => {
+  // Sirve un modelo ONNX real de 169 bytes para probar el motor ONNX/WASM + Worker + Cache API sin salir a internet.
+  const modelBytes = Buffer.from(buildSyntheticSmartBgOnnx(4));
+  let modelDownloads = 0;
+  await page.context().route("https://huggingface.co/onnx-community/ormbg-ONNX/**", async (route) => {
+    modelDownloads += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      headers: {
+        "Content-Length": String(modelBytes.byteLength),
+        "Access-Control-Allow-Origin": "*",
+      },
+      body: modelBytes,
+    });
+  });
+
+  await page.goto("/editor/");
+  await openCurrentEditor(page);
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).first().click();
+  await page.getByRole("button", { name: "Crear plantilla" }).click();
+  const createDialog = page.getByRole("dialog");
+  await createDialog.getByLabel("Nombre", { exact: true }).fill("Recorte IA Fase 14");
+  await createDialog.getByRole("button", { name: "Crear plantilla" }).click();
+
+  await page.getByTitle("Añadir foto").click();
+  const pick = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Reemplazar imagen" }).click();
+  // Foto con fondo oscuro (#050508) y sujeto claro al centro (#ffffff): clear-light no puede recortarla.
+  const darkPhotoBase64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#040404";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(16, 16, 32, 32);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await (await pick).setFiles({
+    name: "sujeto-oscuro.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(darkPhotoBase64, "base64"),
+  });
+
+  await page.getByRole("button", { name: "Retocar foto" }).click();
+  const dialog = page.getByRole("dialog");
+  // En fondos oscuros el diálogo orienta ahora hacia Quitar fondo (IA).
+  await expect(dialog.getByText(/Usa «Quitar fondo \(IA\)»/)).toBeVisible();
+  await dialog.getByLabel("Precisión de recorte con IA").selectOption("fast");
+
+  await dialog.getByRole("button", { name: "Quitar fondo (IA)" }).click();
+  await expect(dialog.getByText(/Fondo recortado en/)).toBeVisible({ timeout: 20_000 });
+  expect(modelDownloads).toBe(1);
+
+  const readCornerAndCenterAlpha = () =>
+    dialog.locator(".retouch-area canvas").evaluate((canvas) => {
+      const ctx = (canvas as HTMLCanvasElement).getContext("2d")!;
+      return [
+        ctx.getImageData(0, 0, 1, 1).data[3],
+        ctx.getImageData(32, 32, 1, 1).data[3],
+      ];
+    });
+  // El fondo oscuro quedó transparente (0) y el sujeto central quedó sólido (255).
+  expect(await readCornerAndCenterAlpha()).toEqual([0, 255]);
+
+  // Ctrl+Z deshace el recorte de IA y Rehacer lo recupera.
+  await page.keyboard.press("Control+z");
+  expect(await readCornerAndCenterAlpha()).toEqual([255, 255]);
+  await dialog.getByRole("button", { name: "Rehacer retoque" }).click();
+  expect(await readCornerAndCenterAlpha()).toEqual([0, 255]);
+
+  // Una segunda ejecución usa la caché local del navegador sin volver a descargar el modelo.
+  await expect(dialog.getByText(/guardado en este navegador/i)).toBeVisible();
+  await dialog.getByRole("button", { name: "Quitar fondo (IA)" }).click();
+  await expect(dialog.getByText(/caché local/)).toBeVisible({ timeout: 20_000 });
+  expect(modelDownloads).toBe(1);
+
+  // Al aplicar y compartir .qroma, la máscara generada por IA viaja incrustada en el paquete.
+  await dialog.getByRole("button", { name: "Aplicar retoque" }).click();
+  await expect(dialog).toHaveCount(0);
+  const packPath = await downloaded(page, () =>
+    page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
+  );
+  const files = unzipSync(await readFile(packPath));
+  const doc = JSON.parse(strFromU8(files["template.json"])) as TemplateDocument;
+  const photoLayer = doc.layers.find((entry) => entry.kind === "photo");
+  expect(photoLayer?.maskId).toBeTruthy();
+  expect(files[`assets/${photoLayer?.maskId}`]).toBeDefined();
 });
 
 

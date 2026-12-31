@@ -16,6 +16,7 @@ import { captureLayerGroup, createLayerGroup, groupAsTemplate } from "../src/edi
 import { qrCodeGeometry } from "../src/editor/qrCodeGeometry";
 import { normalizeRecipe } from "../src/editor/recipeShape";
 import { decodeQrMatrix } from "./unit/qrDecoder";
+import { buildSyntheticSmartBgOnnx } from "./onnxTestModel";
 import { equipmentSaleRecipe } from "../src/editor/equipmentSale";
 import { archiveChangedDuringRead, measureTextPhrase, writeComposition } from "../scripts/qroma-render.mjs";
 
@@ -10606,6 +10607,110 @@ test("Fase 12 MCP: decorative en gráfico, cameraIntensity + PHOTO_ZONE_CAMERA_C
     expect(seriesImages[0].mimeType).toBe("image/png");
   } finally {
     await client.close();
+  }
+});
+
+/** Comprueba paridad total de Fase 14 en MCP: esquema de catálogo, recorte remove-bg sin CLEAR_LIGHT_ON_DARK y .qroma con máscara. */
+test("Fase 14: el MCP expone remove-bg y recorta fondos oscuros con ONNX local sin disparar CLEAR_LIGHT_ON_DARK", async ({ page }, info) => {
+  const cacheDir = await mkdtemp(join(tmpdir(), "qroma-mcp-onnx-"));
+  const outputDir = await mkdtemp(join(tmpdir(), "qroma-mcp-out-"));
+  const syntheticModel = buildSyntheticSmartBgOnnx(4);
+  await writeFile(join(cacheDir, "ormbg-quantized.onnx"), syntheticModel);
+  await writeFile(join(cacheDir, "ormbg-fp16.onnx"), syntheticModel);
+
+  const client = new Client({ name: "prueba-fase14", version: "1.0.0" });
+  await client.connect(qromaTransport({ env: { QROMA_MODEL_CACHE_DIR: cacheDir } }));
+  try {
+    // 1. El catálogo compacto publica remove-bg dentro de retouch.actionShapes con sus calidades.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true, operaciones: ["retouch"] },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema?: { operations?: { retouch?: { actionShapes?: Record<string, { values?: { quality?: string[] } }> } } };
+    };
+    expect(schemaData.schema?.operations?.retouch?.actionShapes?.["remove-bg"]?.values?.quality).toEqual(["auto", "fast", "high"]);
+
+    // 2. Genera una foto con fondo oscuro y sujeto blanco central en disco para pasarla por `imagenes`.
+    await page.goto("/editor/");
+    const darkPhotoDataUrl = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#050508";
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(16, 16, 32, 32);
+      return c.toDataURL("image/png");
+    });
+    const imgPath = join(cacheDir, "sujeto-oscuro.png");
+    await writeFile(imgPath, Buffer.from(darkPhotoDataUrl.split(",")[1] ?? "", "base64"));
+
+    const receta = {
+      name: "Recorte IA MCP",
+      base: { type: "blank", width: 320, height: 320, color: "#e11d48" },
+      changes: [
+        {
+          op: "add", kind: "photo", name: "Sujeto oscuro",
+          set: { assetId: "sujeto-oscuro", x: 60, y: 60, width: 200, height: 200, fit: "contain" },
+        },
+        {
+          op: "retouch", layer: "Sujeto oscuro",
+          actions: [{ op: "remove-bg", quality: "fast" }],
+        },
+      ],
+    };
+
+    // 3. Medir no debe disparar CLEAR_LIGHT_ON_DARK cuando se usa remove-bg sobre fondo oscuro.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { receta, imagenes: [{ id: "sujeto-oscuro", ruta: imgPath }] },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const report = toolData(measured) as { warnings: Array<{ code?: string }> };
+    expect(report.warnings.some((w) => w.code === "CLEAR_LIGHT_ON_DARK")).toBe(false);
+
+    // 4. Componer guarda .qroma con máscara incrustada y PNG donde el fondo rojo asoma en la esquina recortada.
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: { receta, imagenes: [{ id: "sujeto-oscuro", ruta: imgPath }], directorio: outputDir },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const { qroma, png } = toolData(composed) as { qroma: string; png: string };
+    const archiveFiles = unzipSync(await readFile(qroma));
+    const doc = JSON.parse(strFromU8(archiveFiles["template.json"])) as TemplateDocument;
+    const photo = doc.layers.find((entry) => entry.name === "Sujeto oscuro");
+    expect(photo?.maskId).toBeTruthy();
+    expect(archiveFiles[`assets/${photo?.maskId}`]).toBeDefined();
+
+    // Comprueba visualmente en el PNG exportado: esquina de la foto deja ver el fondo rojo (#e11d48) y centro es blanco.
+    const pngBase64 = (await readFile(png)).toString("base64");
+    const sampled = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return {
+        border: Array.from(ctx.getImageData(70, 70, 1, 1).data.slice(0, 3)),
+        center: Array.from(ctx.getImageData(160, 160, 1, 1).data.slice(0, 3)),
+      };
+    }, pngBase64);
+    // Esquina de la foto (70, 70) muestra el rojo del fondo (R > 190, G < 60), no el negro original.
+    expect(sampled.border[0]).toBeGreaterThan(190);
+    expect(sampled.border[1]).toBeLessThan(60);
+    // Centro de la foto (160, 160) conserva el sujeto blanco (RGB > 230).
+    expect(sampled.center[0]).toBeGreaterThan(230);
+    expect(sampled.center[1]).toBeGreaterThan(230);
+    expect(sampled.center[2]).toBeGreaterThan(230);
+  } finally {
+    await client.close();
+    await rm(cacheDir, { recursive: true, force: true });
+    await rm(outputDir, { recursive: true, force: true });
   }
 });
 
