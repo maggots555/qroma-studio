@@ -50,7 +50,7 @@ function validateAudioRange(value, min, max, label) {
 }
 
 /** Ambientes musicales integrados 100 % offline admitidos en CLI y MCP (espejo de `ambientAudioPresets`). */
-export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"];
+export const localAudioPresets = ["editorial", "tecnologia", "calma", "dinamico", "romantico", "curioso", "rewind"];
 
 /**
  * Claves canónicas de las opciones de audio que viajan entre MCP, CLI, `qroma-deck`,

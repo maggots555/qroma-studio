@@ -21,24 +21,31 @@ export function MotionTimelineDrawer({
   currentTimeMs,
   docMotion,
   selectedIds = [],
+  activeGroupId,
   disabled = false,
   onSeek,
   onSelectLayer,
+  onSelectGroup,
   onStepChange,
+  onGroupStepChange,
 }: {
   tracks: readonly MotionTimelineTrack[];
   totalDurationMs: number;
   currentTimeMs: number;
   docMotion?: DocumentMotion;
   selectedIds?: readonly string[];
+  activeGroupId?: string;
   disabled?: boolean;
   onSeek: (timeMs: number) => void;
   onSelectLayer?: (id: string) => void;
+  onSelectGroup?: (groupId: string) => void;
   onStepChange?: (id: string, step: number) => void;
+  onGroupStepChange?: (groupId: string, step: number) => void;
 }) {
   const [dragPreview, setDragPreview] = useState<{ id: string; step: number } | null>(null);
   const dragState = useRef<{
     id: string;
+    isGroup: boolean;
     initialStep: number;
     startX: number;
     laneWidth: number;
@@ -66,9 +73,22 @@ export function MotionTimelineDrawer({
     onSeek(Math.round(frac * safeTotal));
   }
 
+  /** Selecciona la capa o el grupo correspondiente al pulsar una pista de la línea de tiempo. */
+  function selectTrack(track: MotionTimelineTrack) {
+    if (track.isGroup) onSelectGroup?.(track.id);
+    else onSelectLayer?.(track.id);
+  }
+
+  /** Aplica el cambio de paso `step` sobre una capa o un grupo según el tipo de pista. */
+  function commitTrackStep(id: string, isGroup: boolean, step: number) {
+    if (isGroup) onGroupStepChange?.(id, step);
+    else onStepChange?.(id, step);
+  }
+
   /** Inicia el arrastre horizontal de una barra para reordenar su `step` con 1 solo paso de historial. */
   function beginDrag(track: MotionTimelineTrack, event: PointerEvent<HTMLDivElement>) {
-    if (disabled || track.locked || !onStepChange) return;
+    const hasHandler = track.isGroup ? Boolean(onGroupStepChange) : Boolean(onStepChange);
+    if (disabled || track.locked || !hasHandler) return;
     const lane = event.currentTarget.parentElement;
     if (!lane) return;
     const laneWidth = lane.getBoundingClientRect().width;
@@ -77,13 +97,14 @@ export function MotionTimelineDrawer({
     event.currentTarget.setPointerCapture(event.pointerId);
     dragState.current = {
       id: track.id,
+      isGroup: Boolean(track.isGroup),
       initialStep: track.step,
       startX: event.clientX,
       laneWidth,
       latestStep: track.step,
     };
     setDragPreview({ id: track.id, step: track.step });
-    onSelectLayer?.(track.id);
+    selectTrack(track);
   }
 
   /** Actualiza la vista previa local del paso mientras la persona arrastra la barra. */
@@ -109,7 +130,7 @@ export function MotionTimelineDrawer({
     dragState.current = null;
     setDragPreview(null);
     if (active && active.latestStep !== active.initialStep) {
-      onStepChange?.(active.id, active.latestStep);
+      commitTrackStep(active.id, active.isGroup, active.latestStep);
     }
   }
 
@@ -119,9 +140,10 @@ export function MotionTimelineDrawer({
     setDragPreview(null);
   }
 
-  /** Permite ajustar el paso `step` de la capa desde el teclado con flechas, Inicio, Fin y Escape. */
+  /** Permite ajustar el paso `step` de la capa o grupo desde el teclado con flechas, Inicio, Fin y Escape. */
   function handleBarKeyDown(track: MotionTimelineTrack, event: KeyboardEvent<HTMLDivElement>) {
-    if (disabled || track.locked || !onStepChange) return;
+    const hasHandler = track.isGroup ? Boolean(onGroupStepChange) : Boolean(onStepChange);
+    if (disabled || track.locked || !hasHandler) return;
     if (event.key === "Escape") {
       cancelDrag();
       return;
@@ -134,8 +156,8 @@ export function MotionTimelineDrawer({
     if (nextStep !== null) {
       event.preventDefault();
       event.stopPropagation();
-      onSelectLayer?.(track.id);
-      if (nextStep !== track.step) onStepChange(track.id, nextStep);
+      selectTrack(track);
+      if (nextStep !== track.step) commitTrackStep(track.id, Boolean(track.isGroup), nextStep);
     }
   }
 
@@ -158,7 +180,7 @@ export function MotionTimelineDrawer({
 
       <div className="motion-timeline-rows">
         {tracks.map((track) => {
-          const isSelected = selectedSet.has(track.id);
+          const isSelected = track.isGroup ? activeGroupId === track.id : selectedSet.has(track.id);
           const isDragging = dragPreview?.id === track.id;
           const displayStep = isDragging ? dragPreview.step : track.step;
           const stepShiftMs = isDragging
@@ -171,7 +193,8 @@ export function MotionTimelineDrawer({
           const exitEndMs = track.exitEndMs;
 
           const hasEntrance = entranceDurMs > 0;
-          const canDragStep = !disabled && !track.locked && !track.isGroup && Boolean(onStepChange) && (hasEntrance || track.hasContinuous);
+          const hasStepHandler = track.isGroup ? Boolean(onGroupStepChange) : Boolean(onStepChange);
+          const canDragStep = !disabled && !track.locked && hasStepHandler && (hasEntrance || track.hasContinuous);
           // Acota el inicio visual a `96 %` para que barras al borde derecho no queden recortadas por `overflow: hidden`.
           const startPct = Math.min(96, (delayMs / safeTotal) * 100);
           const entranceWidthPct = hasEntrance
@@ -194,7 +217,7 @@ export function MotionTimelineDrawer({
                 type="button"
                 className="motion-timeline-name"
                 disabled={disabled}
-                onClick={() => onSelectLayer?.(track.id)}
+                onClick={() => selectTrack(track)}
                 title={`${track.name} · Paso ${displayStep} (${track.tags.join(", ")})`}
               >
                 <span className="motion-timeline-step-pill">P{displayStep}</span>

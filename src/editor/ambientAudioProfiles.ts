@@ -1,5 +1,13 @@
 /** Catálogo oficial de ambientes musicales generativos 100 % offline y sin derechos de autor. */
-export const ambientAudioPresets = ["editorial", "tecnologia", "calma", "dinamico"] as const;
+export const ambientAudioPresets = [
+  "editorial",
+  "tecnologia",
+  "calma",
+  "dinamico",
+  "romantico",
+  "curioso",
+  "rewind",
+] as const;
 export type AmbientAudioPreset = (typeof ambientAudioPresets)[number];
 
 /** Etiquetas y descripciones en español para el selector en el Editor, CLI y MCP. */
@@ -8,6 +16,9 @@ export const ambientAudioPresetMeta: Record<AmbientAudioPreset, { label: string;
   tecnologia: { label: "Tecnología moderna", hint: "Arpegio cristalino y bajo sutil para producto y datos." },
   calma: { label: "Calma ambiental", hint: "Pad lento y envolvente para citas, historias y lecturas." },
   dinamico: { label: "Dinámico redes", hint: "Pulso ágil y brillante pensado para Reels y anuncios cortos." },
+  romantico: { label: "Romántico íntimo", hint: "Piano cálido y arpegio dulce sin percusión para recuerdos y dedicatorias." },
+  curioso: { label: "Datos curiosos", hint: "Pulso ligero y arpegio juguetón pensado para trivias y datos rápidos." },
+  rewind: { label: "Rewind nostálgico", hint: "Vibra retro-emotiva con pulso constante para resúmenes y recap." },
 };
 
 /** Perfil armónico, rítmico y tímbrico determinista (Sección A principal + Sección B de puente). */
@@ -177,6 +188,102 @@ export const ambientAudioProfiles: Record<AmbientAudioPreset, AmbientAudioPreset
     sectionBArpPattern: [0, 2, 3, 1],
     sectionBArpGainScale: 1.18,
     sectionBHarmonicScale: 1.16,
+  },
+  romantico: {
+    // Fa mayor íntimo: Fmaj7 – Dm9 – Bbmaj7 – Csus2  |  Puente B: Gm9 – C9 – Am7 – Dm9
+    chords: [
+      [174.61, 220.0, 261.63, 329.63],
+      [146.83, 174.61, 220.0, 329.63],
+      [116.54, 174.61, 220.0, 293.66],
+      [130.81, 146.83, 196.0, 261.63],
+    ],
+    chordsB: [
+      [98.0, 146.83, 174.61, 220.0],
+      [130.81, 196.0, 233.08, 293.66],
+      [110.0, 164.81, 196.0, 261.63],
+      [146.83, 220.0, 261.63, 329.63],
+    ],
+    chordSeconds: 4.5,
+    arpRateHz: 1.5,
+    arpGain: 0.085,
+    arpDecay: 4.2,
+    kickRateHz: 0,
+    kickGain: 0,
+    padPulseHz: 0.35,
+    harmonicMix: 0.3,
+    subGain: 0.13,
+    filterCutoffHz: 1850,
+    filterLfoHz: 0.12,
+    filterSweepHz: 420,
+    reverbWet: 0.36,
+    reverbDecay: 0.46,
+    sectionBArpPattern: [0, 2, 3, 1],
+    sectionBArpGainScale: 1.18,
+    sectionBHarmonicScale: 1.16,
+  },
+  curioso: {
+    // Sol mayor juguetón: G – Em7 – Cmaj7 – D6  |  Puente B: Am7 – Bm7 – Cmaj7 – D9
+    chords: [
+      [196.0, 246.94, 293.66, 392.0],
+      [164.81, 196.0, 246.94, 293.66],
+      [130.81, 196.0, 246.94, 329.63],
+      [146.83, 185.0, 220.0, 246.94],
+    ],
+    chordsB: [
+      [110.0, 164.81, 196.0, 261.63],
+      [123.47, 185.0, 220.0, 293.66],
+      [130.81, 196.0, 246.94, 329.63],
+      [146.83, 220.0, 261.63, 329.63],
+    ],
+    chordSeconds: 3,
+    arpRateHz: 4.5,
+    arpGain: 0.12,
+    arpDecay: 7.8,
+    kickRateHz: 1.5,
+    kickGain: 0.12,
+    padPulseHz: 0.75,
+    harmonicMix: 0.24,
+    subGain: 0.11,
+    filterCutoffHz: 2950,
+    filterLfoHz: 0.22,
+    filterSweepHz: 560,
+    reverbWet: 0.15,
+    reverbDecay: 0.24,
+    sectionBArpPattern: [1, 3, 0, 2],
+    sectionBArpGainScale: 1.15,
+    sectionBHarmonicScale: 1.12,
+  },
+  rewind: {
+    // Mi bemol mayor nostálgico: Eb – Bb – Cm7 – Abmaj7  |  Puente B: Fm9 – Abmaj7 – Eb – Bb6
+    chords: [
+      [155.56, 196.0, 233.08, 311.13],
+      [116.54, 174.61, 233.08, 293.66],
+      [130.81, 155.56, 196.0, 233.08],
+      [103.83, 155.56, 196.0, 261.63],
+    ],
+    chordsB: [
+      [87.31, 130.81, 174.61, 207.65],
+      [103.83, 155.56, 207.65, 261.63],
+      [155.56, 196.0, 233.08, 311.13],
+      [116.54, 174.61, 196.0, 293.66],
+    ],
+    chordSeconds: 3.2,
+    arpRateHz: 3.5,
+    arpGain: 0.11,
+    arpDecay: 5.4,
+    kickRateHz: 1.875,
+    kickGain: 0.17,
+    padPulseHz: 0.9375,
+    harmonicMix: 0.36,
+    subGain: 0.16,
+    filterCutoffHz: 2650,
+    filterLfoHz: 0.18,
+    filterSweepHz: 680,
+    reverbWet: 0.28,
+    reverbDecay: 0.4,
+    sectionBArpPattern: [0, 1, 2, 3],
+    sectionBArpGainScale: 1.2,
+    sectionBHarmonicScale: 1.22,
   },
 };
 

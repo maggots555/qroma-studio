@@ -40,6 +40,7 @@ export function MotionPreviewBar({
   layers,
   groups,
   selectedIds,
+  activeGroupId,
   seriesCount = 0,
   disabled = false,
   onPlay,
@@ -49,7 +50,9 @@ export function MotionPreviewBar({
   onMotion,
   onApplyToSeries,
   onSelectLayer,
+  onSelectGroup,
   onLayerStepChange,
+  onGroupStepChange,
 }: {
   summary: DocumentMotionSummary;
   status: MotionPlaybackState["status"];
@@ -58,6 +61,7 @@ export function MotionPreviewBar({
   layers?: readonly TimelineLayerLike[];
   groups?: readonly { id: string; name: string; layerIds: readonly string[]; motion?: GroupMotion }[];
   selectedIds?: readonly string[];
+  activeGroupId?: string;
   seriesCount?: number;
   disabled?: boolean;
   onPlay: () => void;
@@ -67,7 +71,9 @@ export function MotionPreviewBar({
   onMotion?: (next: DocumentMotion | null) => void;
   onApplyToSeries?: () => void;
   onSelectLayer?: (id: string) => void;
+  onSelectGroup?: (groupId: string) => void;
   onLayerStepChange?: (id: string, step: number) => void;
+  onGroupStepChange?: (groupId: string, step: number) => void;
 }) {
   const currentSpeed = resolveDocumentSpeed(docMotion);
   const currentHoldSeconds = Number((resolveDocumentHoldMs(docMotion) / 1000).toFixed(1));
@@ -127,10 +133,13 @@ export function MotionPreviewBar({
           currentTimeMs={displayTime}
           docMotion={docMotion}
           selectedIds={selectedIds}
+          activeGroupId={activeGroupId}
           disabled={disabled}
           onSeek={onSeek}
           onSelectLayer={onSelectLayer}
+          onSelectGroup={onSelectGroup}
           onStepChange={onLayerStepChange}
+          onGroupStepChange={onGroupStepChange}
         />
       )}
       <div className="motion-preview-bar" role="region" aria-label="Vista previa de animación">

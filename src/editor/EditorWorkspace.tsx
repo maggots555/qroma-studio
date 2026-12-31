@@ -6,8 +6,10 @@ import { AiCanvasMotion } from "./AiCanvasMotion";
 import { IconBtn } from "./LayerPanels";
 import { layoutGridForDocument } from "./layoutGrid";
 import type { DocumentMotion } from "./documentMotion";
+import { setLayerGroupMotion } from "./groupMotion";
+import { selectedLayerGroup } from "./layerGroups";
 import { patchLayerMotion } from "./layerMotion";
-import type { TemplateDocument } from "./model";
+import type { LayerGroup, TemplateDocument } from "./model";
 import { MotionPreviewBar } from "./MotionPreviewBar";
 import { Scene } from "./Scene";
 import { canvasHorizontalSpacing, type useCanvasZoom } from "./useCanvasZoom";
@@ -36,6 +38,8 @@ type Props = {
   onLibrary: () => void;
   onRename: (name: string) => void;
   onMotion?: (motion: DocumentMotion | null) => void;
+  onEditDoc?: (next: TemplateDocument) => void;
+  onSelectGroup?: (group: LayerGroup) => void;
   seriesCount?: number;
   onApplyMotionToSeries?: () => void;
   onShare: () => void;
@@ -53,9 +57,10 @@ type Props = {
 export function EditorWorkspace({
   doc, aiWorking, aiPhase, pieceLayers, showPieceLayers, zoom, grid, setGrid, hand, canSelectCanvas,
   snapGuides, setSnapGuides, safeArea, showSafeArea, setShowSafeArea, scene, draftActions, onLibrary,
-  onRename, onMotion, seriesCount, onApplyMotionToSeries, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
+  onRename, onMotion, onEditDoc, onSelectGroup, seriesCount, onApplyMotionToSeries, onShare, onDuplicateSlide, canUndo, canRedo, undo, redo,
 }: Props) {
   const piece = doc.type === "piece";
+  const activeGroup = !piece && scene.selection ? selectedLayerGroup(doc, scene.selection) : undefined;
   const { viewport, canvas, scale, fitted, stepZoom, fitCanvas } = zoom;
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [showColumnsGrid, setShowColumnsGrid] = useState(false);
@@ -198,6 +203,7 @@ export function EditorWorkspace({
         layers={doc.layers}
         groups={doc.groups}
         selectedIds={scene.selection}
+        activeGroupId={activeGroup?.id}
         seriesCount={seriesCount}
         disabled={aiWorking}
         onPlay={motionPlayer.play}
@@ -207,12 +213,21 @@ export function EditorWorkspace({
         onMotion={!piece ? onMotion : undefined}
         onApplyToSeries={!piece ? onApplyMotionToSeries : undefined}
         onSelectLayer={!piece ? (id) => scene.onSelect?.(id) : undefined}
+        onSelectGroup={!piece && onSelectGroup
+          ? (groupId) => {
+            const target = doc.groups?.find((group) => group.id === groupId);
+            if (target) onSelectGroup(target);
+          }
+          : undefined}
         onLayerStepChange={!piece && scene.onChange
           ? (id, step) => {
             const target = doc.layers.find((item) => item.id === id);
             if (!target) return;
             scene.onChange?.(id, { motion: patchLayerMotion(target.motion, { step }) });
           }
+          : undefined}
+        onGroupStepChange={!piece && onEditDoc
+          ? (groupId, step) => onEditDoc(setLayerGroupMotion(doc, { id: groupId }, { step }))
           : undefined}
       />
       <div className="workspace-foot">

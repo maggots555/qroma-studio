@@ -1256,7 +1256,7 @@ export default function Editor() {
               showSafeArea={showSafeArea} setShowSafeArea={setShowSafeArea}
               zoom={zoom}
               onLibrary={() => void requestLeave(() => showLibrary(true))}
-              onRename={(name) => edit({ ...doc, name })} onMotion={(motion) => edit(documentWithMotion(doc, motion))}
+              onRename={(name) => edit({ ...doc, name })} onMotion={(motion) => edit(documentWithMotion(doc, motion))} onEditDoc={edit} onSelectGroup={pickGroup}
               seriesCount={seriesMotionCount(doc)} onApplyMotionToSeries={() => void applyMotionToSeries(doc)}
               onShare={() => share(doc).catch(report)} onDuplicateSlide={() => void duplicateSlide(doc)}
               canUndo={Boolean(past.current.length)} canRedo={Boolean(future.current.length)}

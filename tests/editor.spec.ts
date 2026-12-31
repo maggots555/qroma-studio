@@ -7929,6 +7929,17 @@ test("Fase 12 Inspector: gráfico decorativo, intensidad de cámara y animación
   await inspector.getByLabel("Entrada de animación del grupo").selectOption("bounceIn");
   await inspector.getByLabel("Movimiento continuo del grupo").selectOption("pulse");
 
+  // 4. Línea de tiempo: abrir pistas y ajustar el paso del grupo «Sello completo» con teclado + Deshacer.
+  await page.getByRole("button", { name: /Línea de tiempo/i }).click();
+  const groupSlider = page.getByRole("slider", { name: "Paso de Sello completo" });
+  await expect(groupSlider).toBeVisible();
+  await groupSlider.press("ArrowRight");
+  await expect(groupSlider).toHaveAttribute("aria-valuenow", "1");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(groupSlider).toHaveAttribute("aria-valuenow", "0");
+  await groupSlider.press("ArrowRight");
+  await expect(groupSlider).toHaveAttribute("aria-valuenow", "1");
+
   const pack = await readFile(await downloaded(page, () =>
     page.getByRole("button", { name: "Compartir archivo .qroma" }).click(),
   ));
@@ -7940,7 +7951,7 @@ test("Fase 12 Inspector: gráfico decorativo, intensidad de cámara y animación
   expect(savedSeal.design?.decorative).toBe(true);
   expect(savedPhoto.motion?.camera).toBe("zoomIn");
   expect(savedPhoto.motion?.cameraIntensity).toBe("subtle");
-  expect(savedGroup?.motion).toEqual({ entrance: "bounceIn", idle: "pulse" });
+  expect(savedGroup?.motion).toEqual({ entrance: "bounceIn", idle: "pulse", step: 1 });
 });
 
 
