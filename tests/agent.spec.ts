@@ -414,6 +414,18 @@ test("el MCP enumera recursos, acerca y retoca una foto y devuelve los archivos 
   try {
     const { tools } = await client.listTools();
     expect(tools.map(({ name }) => name).sort()).toEqual(["qroma_abrir", "qroma_catalogo", "qroma_comparar", "qroma_componer", "qroma_medir", "qroma_presentar"]);
+    // Cada herramienta del MCP debe exponer explícitamente los 4 hints estándar para clientes y directorios.
+    const annotationsByTool = Object.fromEntries(tools.map(({ name, annotations }) => [name, annotations]));
+    const readOnlyHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+    const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+    expect(annotationsByTool).toEqual({
+      qroma_catalogo: readOnlyHints,
+      qroma_abrir: readOnlyHints,
+      qroma_comparar: readOnlyHints,
+      qroma_medir: readOnlyHints,
+      qroma_componer: writeHints,
+      qroma_presentar: writeHints,
+    });
     const catalog = await client.callTool({ name: "qroma_catalogo", arguments: {} });
     expect(catalog.isError, JSON.stringify(catalog.content)).not.toBe(true);
     expect(toolData(catalog).images).toEqual(expect.arrayContaining([

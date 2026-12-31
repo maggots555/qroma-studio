@@ -170,7 +170,8 @@ async function main() {
       vistaPrevia: z.boolean().optional()
         .describe("Con recurso adjunta su miniatura; con recursos adjunta una hoja de contacto PNG etiquetada. No escribe archivos."),
     }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    // Todas las herramientas de consulta declaran explícitamente los 4 hints MCP para clientes y directorios.
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ id, recurso, recursos, parte, partes, categoria, buscar, limite, operaciones, grupos, compacto, vistaPrevia }) => {
     // El mismo dibujante arma las secciones y conserva la miniatura de un recurso o la hoja de contacto de un lote.
     const data = await readCatalog({
@@ -187,7 +188,8 @@ async function main() {
       ruta: nonEmptyPath.describe("Ruta local del archivo .qroma (preferiblemente absoluta, o relativa al directorio de trabajo del MCP)."),
       vistaPrevia: z.boolean().optional().describe("Si es true, adjunta una miniatura PNG del diseño actual."),
     }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    // Todas las herramientas de consulta declaran explícitamente los 4 hints MCP para clientes y directorios.
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ ruta, vistaPrevia }) => resultWithPreview(await inspectQromaFile(ruta, { includePreview: vistaPrevia })));
 
   register("qroma_comparar", {
@@ -196,7 +198,8 @@ async function main() {
       original: nonEmptyPath.describe("Ruta local del archivo .qroma original."),
       revision: nonEmptyPath.describe("Ruta local del archivo .qroma revisado."),
     }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    // Todas las herramientas de consulta declaran explícitamente los 4 hints MCP para clientes y directorios.
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ original, revision }) => resultWithPreview(await compareQromaFiles(original, revision)));
 
   register("qroma_medir", {
@@ -222,7 +225,8 @@ async function main() {
       soloAvisos: z.boolean().optional().describe("Con receta, serie o archivo, devuelve solo warnings, dimensiones, safeArea y layerCount sin el listado de capas (recomendado en series con vistaPrevia: true)."),
       sinPaleta: z.boolean().optional().describe("Con receta, serie o archivo, oculta temporalmente PALETTE_COLOR y PALETTE_FONT conservando los demás avisos."),
     }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    // Todas las herramientas de consulta declaran explícitamente los 4 hints MCP para clientes y directorios.
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ receta, serie, archivo, laminas, frase, vistaPrevia, vistaAnimacion, compacto, soloAvisos, sinPaleta, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo)) + Number(Boolean(frase));
     // Modo inspección previa de imágenes locales: sin receta, serie, archivo ni frase, solo `imagenes` (y `vistaPrevia` opcional).
@@ -294,7 +298,8 @@ async function main() {
       directorio: nonEmptyPath.optional().describe("Opcional: omítelo por defecto para guardar en Descargas del sistema (con respaldo en temporal) y no ensuciar el proyecto. Pásalo solo si el usuario pide otra carpeta o junto con actualizar: true."),
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
-    annotations: { destructiveHint: false, openWorldHint: false },
+    // Escribe archivos locales sin salir a internet ni destruir archivos ajenos; no es idempotente porque sin directorio crea subcarpetas nuevas.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, calidadVideo, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
@@ -369,7 +374,8 @@ async function main() {
       bucleAudio: audioLoopSchema,
       orden: deckOrder.optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
-    annotations: { destructiveHint: false, openWorldHint: false },
+    // Escribe archivos locales sin salir a internet ni destruir archivos ajenos; no es idempotente porque sin directorio crea subcarpetas nuevas.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, calidadVideo, avanceAutomatico, velocidad, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, orden }) => {
     const audioOptions = mcpAudioOptions({ audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio });
     return result(await exportDeckFromQromaFiles({
