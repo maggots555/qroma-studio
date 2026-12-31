@@ -7,6 +7,7 @@ import {
   resolvePptxTransition,
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
+import { resolveMotionVideoQuality } from "../src/editor/motionVideoQuality.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
 import {
   buildMotionAudioSource,
@@ -54,6 +55,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
     output,
     fps,
     maxDimension,
+    videoQuality,
     transition,
     autoAdvanceSeconds,
     speedMultiplier,
@@ -76,6 +78,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
 
   const resolvedFps = validateOptionalIntRange(fps, 6, 60, "fps");
   const resolvedMaxDim = validateOptionalIntRange(maxDimension, 240, 1920, "ladoMaximoAnimacion");
+  const resolvedVideoQuality = resolveMotionVideoQuality(videoQuality, format);
   const resolvedTransition = resolvePptxTransition(transition);
   const resolvedAutoAdvance = resolvePptxAutoAdvanceSeconds(autoAdvanceSeconds);
   const resolvedSpeedMultiplier = validateOptionalNumberRange(speedMultiplier, 0.5, 2, "velocidad");
@@ -131,6 +134,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
               preferExplicit: hasFiles,
               fps: resolvedFps,
               maxDimension: resolvedMaxDim,
+              videoQuality: resolvedVideoQuality,
               transition: resolvedTransition,
               autoAdvanceSeconds: resolvedAutoAdvance,
               speedMultiplier: resolvedSpeedMultiplier,

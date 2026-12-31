@@ -129,6 +129,8 @@ async function main() {
     .describe("Con audio: duración del desvanecido final en segundos (0 a 10, defecto 1.2).");
   const audioLoopSchema = z.boolean().optional()
     .describe("Con audio: true (defecto) repite la pista con crossfade suave de 0.35 s si es más corta que el video; false la deja terminar en silencio.");
+  const videoQualitySchema = z.enum(["ligera", "estandar", "alta"]).optional()
+    .describe("Solo con video mp4 o webm: perfil de compresión (ligera reduce el peso ~50 % ideal para WhatsApp y web; estandar es el equilibrio por defecto; alta da mayor nitidez en degradados y foto).");
 
   /** Registra la última etapa de cada herramienta y le entrega la señal de cancelación del protocolo. */
   function register(name, options, handler) {
@@ -276,6 +278,7 @@ async function main() {
       animacion: z.enum(["mp4", "webm", "gif"]).optional().describe("Exporta además la animación determinista en mp4 (H.264), webm o gif con el mismo motor del navegador (en receta individual con layer.motion o en serie completa con transiciones)."),
       fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
+      calidadVideo: videoQualitySchema,
       porLamina: z.boolean().optional().describe("Solo con animacion en una serie: true exporta un clip independiente por cada lámina (01-..., 02-...) en lugar de unirlas en un solo video, ideal para carruseles deslizables."),
       audio: audioPathSchema,
       audioPreset: audioPresetSchema,
@@ -292,7 +295,7 @@ async function main() {
       actualizar: z.boolean().optional().describe("Solo junto con directorio: escribe atómicamente dentro de directorio sin crear subcarpeta nueva, reemplazando solo los archivos generados."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
+  }, async ({ receta, serie, archivo, laminas, formato, formatoImagen, animacion, fps, ladoMaximoAnimacion, calidadVideo, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, calidad, imagenPptx, transicion, directorio, actualizar, imagenes }) => {
     const selectors = Number(Boolean(receta)) + Number(Boolean(serie)) + Number(Boolean(archivo));
     if (selectors !== 1) throw Error("Indica exactamente uno: receta, serie o archivo.");
     if (actualizar && !directorio) throw Error("Usa actualizar: true junto con directorio para indicar la carpeta existente.");
@@ -304,6 +307,9 @@ async function main() {
     if (porLamina && !isSeries) throw Error("Usa porLamina solo con una serie.");
     if ((fps !== undefined || ladoMaximoAnimacion !== undefined || porLamina) && !animacion) {
       throw Error("Usa fps, ladoMaximoAnimacion y porLamina junto con animacion.");
+    }
+    if (calidadVideo !== undefined && animacion !== "mp4" && animacion !== "webm") {
+      throw Error("Usa calidadVideo solo con animacion mp4 o webm.");
     }
     const audioOptions = mcpAudioOptions({ audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio });
     if (hasMotionAudioOptions(audioOptions) && animacion !== "mp4" && animacion !== "webm") {
@@ -324,14 +330,14 @@ async function main() {
       return result(await composeSeriesWithDeck(payload, {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
-        motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion, motionPerSlide: Boolean(porLamina),
+        motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion, motionVideoQuality: calidadVideo, motionPerSlide: Boolean(porLamina),
         ...audioOptions,
       }));
     }
     return resultWithPreview(await writeComposition(payload, {
       output: directorio, update: Boolean(actualizar), includePreview: true, images,
       imageFormat: formatoImagen, quality: calidad,
-      motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion,
+      motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion, motionVideoQuality: calidadVideo,
       ...audioOptions,
     }));
   });
@@ -349,6 +355,7 @@ async function main() {
       transicion: pptxTransition.optional().describe(`Transición entre láminas para PowerPoint, MP4, WebM o GIF: ${transitionsText}. Si se omite, respeta la transición guardada en cada .qroma (o corte directo none si no tienen).`),
       fps: z.number().int().min(6).max(60).optional().describe("Solo con formato mp4, webm o gif: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Solo con formato mp4, webm o gif: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
+      calidadVideo: videoQualitySchema,
       avanceAutomatico: z.number().min(0.5).max(30).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio (0.5 a 30 s)."),
       velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato mp4, webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
       porLamina: z.boolean().optional().describe("Solo con formato mp4, webm o gif: true exporta un clip independiente por cada lámina (01-..., 02-...) listo para carruseles deslizables en redes."),
@@ -363,7 +370,7 @@ async function main() {
       orden: deckOrder.optional().describe("Orden de las láminas: auto (por series.order si comparten serie; si no, explicito con archivos o nombre natural con directorio), serie, archivo o explicito."),
     }),
     annotations: { destructiveHint: false, openWorldHint: false },
-  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, avanceAutomatico, velocidad, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, orden }) => {
+  }, async ({ directorio, archivos, formato, titulo, salida, calidad, imagenPptx, transicion, fps, ladoMaximoAnimacion, calidadVideo, avanceAutomatico, velocidad, porLamina, audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio, orden }) => {
     const audioOptions = mcpAudioOptions({ audio, audioPreset, audioSfx, volumenAudio, inicioAudio, entradaAudio, desvanecidoAudio, bucleAudio });
     return result(await exportDeckFromQromaFiles({
       directory: directorio,
@@ -376,6 +383,7 @@ async function main() {
       transition: transicion,
       fps,
       maxDimension: ladoMaximoAnimacion,
+      videoQuality: calidadVideo,
       autoAdvanceSeconds: avanceAutomatico,
       speedMultiplier: velocidad,
       perSlide: Boolean(porLamina),

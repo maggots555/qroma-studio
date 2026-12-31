@@ -8,6 +8,7 @@ import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } from "../src/editor/deckSourcePlan.ts";
+import { resolveMotionVideoQuality } from "../src/editor/motionVideoQuality.ts";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
@@ -334,13 +335,12 @@ async function removeObsoleteSlideFiles(directory, updatedSlides) {
  * Carpeta de salida, actualización directa en carpeta existente, vista previa, paquete de origen, marca de generación e imágenes locales en bytes.
  */
 export async function writeComposition(input, options = {}) {
-  const { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension } = options;
-  if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") {
-    throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
-  }
+  const { output, update = false, includePreview = false, archive, generatedWithAi = false, images, imageFormat = "png", quality, motionFormat, motionFps, motionMaxDimension, motionVideoQuality } = options;
+  if (imageFormat !== "png" && imageFormat !== "jpeg" && imageFormat !== "webp") throw Error("Formato de imagen inválido. Usa png, jpeg o webp.");
   if (motionFormat !== undefined && motionFormat !== "webm" && motionFormat !== "gif" && motionFormat !== "mp4") throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   if (motionFps !== undefined && (!Number.isInteger(motionFps) || motionFps < 6 || motionFps > 60)) throw Error("fps debe ser un entero entre 6 y 60.");
   if (motionMaxDimension !== undefined && (!Number.isInteger(motionMaxDimension) || motionMaxDimension < 240 || motionMaxDimension > 1920)) throw Error("ladoMaximoAnimacion debe ser un entero entre 240 y 1920.");
+  const resolvedVideoQuality = resolveMotionVideoQuality(motionVideoQuality, motionFormat);
   const resolvedAudio = await resolveMotionAudioInput({ ...pickMotionAudioOptions(options), format: motionFormat });
   const resolvedQuality = resolveDeckQuality(quality);
   const opened = archive ?? await archiveForRecipe(input);
@@ -359,12 +359,12 @@ export async function writeComposition(input, options = {}) {
         motionBase64, motionExtension, motionDurationMs, motionFrameCount, motionWidth, motionHeight,
         ...design
       } = await page.evaluate(
-        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource }) =>
+        async ({ entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource, resolvedVideoQuality }) =>
           (await import(entry)).renderComposition(
             input, includePreview, archiveUrl, generatedWithAi, imageSources, undefined, false, resolvedQuality, imageFormat,
-            motionFormat, motionFps, motionMaxDimension, undefined, motionAudioSource,
+            motionFormat, motionFps, motionMaxDimension, undefined, motionAudioSource, resolvedVideoQuality,
           ),
-        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource },
+        { entry, input, includePreview, archiveUrl, generatedWithAi, imageSources, resolvedQuality, imageFormat, motionFormat, motionFps, motionMaxDimension, motionAudioSource, resolvedVideoQuality },
       );
       const ext = imageExtension || "png";
       const staged = await inPhase(`guardar ${ext.toUpperCase()} y .qroma`, () =>

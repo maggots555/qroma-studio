@@ -12,6 +12,7 @@ import {
   shouldRepackDirectoryDeckOnPartialUpdate,
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
+import { resolveMotionVideoQuality } from "../src/editor/motionVideoQuality.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
 import {
   hasMotionAudioOptions,
@@ -49,6 +50,7 @@ export async function exportDeckFromQromaFiles(options = {}) {
     speedMultiplier,
     fps,
     maxDimension,
+    videoQuality,
     perSlide = false,
     order = "auto",
   } = rest;
@@ -65,6 +67,7 @@ export async function exportDeckFromQromaFiles(options = {}) {
       output,
       fps,
       maxDimension,
+      videoQuality,
       transition,
       autoAdvanceSeconds,
       speedMultiplier,
@@ -73,8 +76,8 @@ export async function exportDeckFromQromaFiles(options = {}) {
       order,
     });
   }
-  if (fps !== undefined || maxDimension !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined || perSlide) {
-    throw Error("Usa fps, ladoMaximoAnimacion, avanceAutomatico, velocidad y porLamina solo con formato mp4, webm o gif.");
+  if (fps !== undefined || maxDimension !== undefined || videoQuality !== undefined || autoAdvanceSeconds !== undefined || speedMultiplier !== undefined || perSlide) {
+    throw Error("Usa fps, ladoMaximoAnimacion, calidadVideo, avanceAutomatico, velocidad y porLamina solo con formato mp4, webm o gif.");
   }
   if (hasMotionAudioOptions(audioOptions)) {
     throw Error(motionAudioFormatError);
@@ -238,12 +241,14 @@ export async function composeSeriesWithDeck(input, options = {}) {
     motionFormat,
     motionFps,
     motionMaxDimension,
+    motionVideoQuality,
     motionPerSlide = false,
     ...seriesOptions
   } = rest;
   if (motionFormat !== undefined && motionFormat !== "mp4" && motionFormat !== "webm" && motionFormat !== "gif") {
     throw Error("Formato de animación inválido. Usa mp4, webm o gif.");
   }
+  const resolvedVideoQuality = resolveMotionVideoQuality(motionVideoQuality, motionFormat);
   if (hasMotionAudioOptions(audioOptions)) {
     // Valida formato, rangos y legibilidad del audio (archivo o preset) antes de renderizar la serie.
     await resolveMotionAudioInput({
@@ -337,6 +342,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
             output: composed.directory,
             fps: motionFps,
             maxDimension: motionMaxDimension,
+            videoQuality: resolvedVideoQuality,
             transition: seriesOptions.transition,
             perSlide: motionPerSlide,
             ...audioOptions,
@@ -349,6 +355,7 @@ export async function composeSeriesWithDeck(input, options = {}) {
             output: composed.directory,
             fps: motionFps,
             maxDimension: motionMaxDimension,
+            videoQuality: resolvedVideoQuality,
             transition: seriesOptions.transition,
             perSlide: motionPerSlide,
             ...audioOptions,

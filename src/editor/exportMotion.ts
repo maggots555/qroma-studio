@@ -4,6 +4,11 @@ import { planDeckExportSlides } from "./exportDeck";
 import { documentHasMotion, motionTiming, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
 import { motionTransitionDurationMs, type SlideTransitionSpec } from "./motionTransitions";
+import {
+  recommendedAudioBitrate,
+  recommendedVideoBitrate,
+  type MotionVideoQuality,
+} from "./motionVideoQuality";
 import { resolveEffectiveSlidePptxTiming, type SlidePptxTimingOverride } from "./slidePptxTiming";
 
 /**
@@ -26,12 +31,13 @@ export type MotionExportQuickPreset = {
   format: MotionExportFormat;
   fps: number;
   maxDimension: number;
+  videoQuality?: MotionVideoQuality;
 };
 
-/** 3 presets de 1 clic para configurar formato, fluidez y resolución sin bloquear ajustes manuales. */
+/** 3 presets de 1 clic para configurar formato, fluidez, resolución y calidad sin bloquear ajustes manuales. */
 export const motionExportQuickPresets: readonly MotionExportQuickPreset[] = [
-  { id: "reels", label: "Reels / TikTok", hint: "MP4 30 fps · 1080 px", format: "mp4", fps: 30, maxDimension: 1080 },
-  { id: "whatsapp", label: "WhatsApp ligero", hint: "MP4 24 fps · 720 px", format: "mp4", fps: 24, maxDimension: 720 },
+  { id: "reels", label: "Reels / TikTok", hint: "MP4 30 fps · 1080 px", format: "mp4", fps: 30, maxDimension: 1080, videoQuality: "estandar" },
+  { id: "whatsapp", label: "WhatsApp ligero", hint: "MP4 24 fps · 720 px · ligero", format: "mp4", fps: 24, maxDimension: 720, videoQuality: "ligera" },
   { id: "gif", label: "GIF compacto", hint: "GIF 15 fps · 480 px", format: "gif", fps: 15, maxDimension: 480 },
 ];
 
@@ -42,13 +48,16 @@ export const motionExportQuickPresets: readonly MotionExportQuickPreset[] = [
 export function resolveQuickExportPreset(
   preset: MotionExportQuickPreset,
   caps: { mp4Supported: boolean; webmSupported: boolean },
-): { format: MotionExportFormat; fps: number; maxDimension: number } {
+): { format: MotionExportFormat; fps: number; maxDimension: number; videoQuality?: MotionVideoQuality } {
+  const quality: MotionVideoQuality = preset.videoQuality ?? "estandar";
   if (preset.format === "mp4" && !caps.mp4Supported) {
-    if (caps.webmSupported) return { format: "webm", fps: preset.fps, maxDimension: preset.maxDimension };
+    if (caps.webmSupported) return { format: "webm", fps: preset.fps, maxDimension: preset.maxDimension, videoQuality: quality };
     // En respaldo a GIF acota FPS al máximo seleccionable del diálogo (`15 fps`) para conservar coherencia visual y tope de cuadros.
     return { format: "gif", fps: Math.min(motionExportFormatMeta.gif.defaultFps, preset.fps), maxDimension: Math.min(640, preset.maxDimension) };
   }
-  return { format: preset.format, fps: preset.fps, maxDimension: preset.maxDimension };
+  return preset.format === "gif"
+    ? { format: preset.format, fps: preset.fps, maxDimension: preset.maxDimension }
+    : { format: preset.format, fps: preset.fps, maxDimension: preset.maxDimension, videoQuality: quality };
 }
 
 /** Metadatos compartidos entre el diálogo del navegador, el CLI y el MCP. */
@@ -397,13 +406,16 @@ export function planMotionExportTimeline(
 }
 
 /**
- * Estima una tasa de bits equilibrada para WebM (VP8/VP9) según el área en píxeles y los FPS,
- * conservando bordes tipográficos nítidos sin inflar innecesariamente el archivo.
+ * Estima una tasa de bits equilibrada para WebM (VP8/VP9) según el área en píxeles, los FPS
+ * y el perfil de calidad elegido (`"ligera"`, `"estandar"` o `"alta"`).
  */
-export function recommendedWebmBitrate(width: number, height: number, fps: number): number {
-  const pixelsPerSec = width * height * fps;
-  // ~0.16 bits por píxel ofrece excelente nitidez en textos y gráficas vectoriales.
-  return Math.max(1_200_000, Math.min(8_000_000, Math.round(pixelsPerSec * 0.16)));
+export function recommendedWebmBitrate(
+  width: number,
+  height: number,
+  fps: number,
+  videoQuality: MotionVideoQuality = "estandar",
+): number {
+  return recommendedVideoBitrate(width, height, fps, "webm", videoQuality);
 }
 
 /** Diagnóstico orientativo de peso y fluidez de un plan de exportación animado (sin bloquear). */
@@ -425,11 +437,13 @@ export type MotionExportWeightAssessment = {
 export function assessMotionExportWeight(
   plan: Pick<MotionExportPlan, "format" | "width" | "height" | "fps" | "totalDurationMs" | "frames">,
   hasAudio = false,
+  videoQuality: MotionVideoQuality = "estandar",
 ): MotionExportWeightAssessment {
   const durationSec = Math.max(0.1, plan.totalDurationMs / 1000);
-  const baseBitrate = recommendedWebmBitrate(plan.width, plan.height, plan.fps);
-  const videoBitrate = plan.format === "mp4" ? Math.min(10_000_000, Math.round(baseBitrate * 1.25)) : baseBitrate;
-  const audioBitrate = hasAudio && plan.format !== "gif" ? 128_000 : 0;
+  const videoBitrate = plan.format === "gif"
+    ? recommendedVideoBitrate(plan.width, plan.height, plan.fps, "webm", videoQuality)
+    : recommendedVideoBitrate(plan.width, plan.height, plan.fps, plan.format, videoQuality);
+  const audioBitrate = hasAudio && plan.format !== "gif" ? recommendedAudioBitrate(videoQuality) : 0;
   // Estima en MB con factor conservador de compresión real en gráficos planos (~0.75 del techo de tasa).
   const rawMb = ((videoBitrate * 0.75 + audioBitrate) * durationSec) / 8 / (1024 * 1024);
   const estimatedMb = Math.max(0.1, Math.round(rawMb * 10) / 10);

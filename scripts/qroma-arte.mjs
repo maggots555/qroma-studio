@@ -50,7 +50,7 @@ function readArgs(args) {
     vista: false, vistaAnimacion: false, compacto: false, soloAvisos: false, sinPaleta: false, actualizar: false,
     recurso: undefined, recursos: undefined, parte: undefined, partes: undefined,
     categoria: undefined, buscar: undefined, limite: undefined, operaciones: undefined, grupos: undefined, laminas: undefined,
-    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, avanceAutomatico: undefined, velocidad: undefined, porLamina: false,
+    formato: undefined, formatoImagen: undefined, animacion: undefined, fps: undefined, ladoMaximo: undefined, calidadVideo: undefined, avanceAutomatico: undefined, velocidad: undefined, porLamina: false,
     audio: undefined, audioPreset: undefined, sfx: undefined, volumenAudio: undefined, inicioAudio: undefined, entradaAudio: undefined, desvanecidoAudio: undefined, bucleAudio: undefined,
     titulo: undefined, salida: undefined, calidad: undefined, imagenPptx: undefined, orden: undefined,
     imagenes: [],
@@ -65,7 +65,7 @@ function readArgs(args) {
     else if (arg === "--sin-paleta") options.sinPaleta = true;
     else if (arg === "--actualizar") options.actualizar = true;
     else if (arg === "--sin-bucle-audio") options.bucleAudio = false;
-    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--audio-preset" || arg === "--sfx" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
+    else if (arg === "--recurso" || arg === "--recursos" || arg === "--parte" || arg === "--partes" || arg === "--categoria" || arg === "--buscar" || arg === "--limite" || arg === "--operaciones" || arg === "--grupos" || arg === "--laminas" || arg === "--formato" || arg === "--formato-imagen" || arg === "--animacion" || arg === "--fps" || arg === "--lado-maximo" || arg === "--calidad-video" || arg === "--avance-automatico" || arg === "--velocidad" || arg === "--audio" || arg === "--audio-preset" || arg === "--sfx" || arg === "--volumen-audio" || arg === "--inicio-audio" || arg === "--entrada-audio" || arg === "--desvanecido-audio" || arg === "--titulo" || arg === "--salida" || arg === "--calidad" || arg === "--imagen-pptx" || arg === "--transicion" || arg === "--orden" || arg === "--imagen") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw Error(help);
       // La consola separa por comas. El dibujante valida los mismos id, secciones, filtros y láminas que por MCP.
@@ -104,6 +104,8 @@ function readArgs(args) {
       } else if (arg === "--lado-maximo") {
         if (!/^\d+$/.test(value.trim())) throw Error(`Valor inválido en --lado-maximo: ${value}`);
         options.ladoMaximo = Number(value.trim());
+      } else if (arg === "--calidad-video") {
+        options.calidadVideo = value.trim().toLowerCase();
       } else if (arg === "--avance-automatico") {
         const num = Number(value.trim());
         if (!Number.isFinite(num) || num < 0.5 || num > 30) {
@@ -192,7 +194,7 @@ async function main(argv) {
   if (options.formato && command !== "componer" && command !== "presentar") throw Error(help);
   if (options.formatoImagen && command !== "componer") throw Error(help);
   if (options.animacion && command !== "componer") throw Error(help);
-  if ((options.fps !== undefined || options.ladoMaximo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
+  if ((options.fps !== undefined || options.ladoMaximo !== undefined || options.calidadVideo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
   const audioOptions = cliAudioOptions(options);
   if (hasMotionAudioOptions(audioOptions) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
@@ -252,6 +254,9 @@ async function main(argv) {
     if ((options.fps !== undefined || options.ladoMaximo !== undefined) && !options.animacion) {
       throw Error("Usa --fps y --lado-maximo junto con --animacion.");
     }
+    if (options.calidadVideo !== undefined && options.animacion !== "mp4" && options.animacion !== "webm") {
+      throw Error("Usa --calidad-video solo junto con --animacion mp4 o webm.");
+    }
     if (options.velocidad !== undefined) {
       throw Error("Usa --velocidad solo con presentar --formato mp4|webm|gif (en recetas fija motion.speed).");
     }
@@ -277,6 +282,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          motionVideoQuality: options.calidadVideo,
           motionPerSlide: options.porLamina,
           ...audioOptions,
         })
@@ -289,6 +295,7 @@ async function main(argv) {
           motionFormat: options.animacion,
           motionFps: options.fps,
           motionMaxDimension: options.ladoMaximo,
+          motionVideoQuality: options.calidadVideo,
           motionPerSlide: options.porLamina,
           ...audioOptions,
         });
@@ -304,6 +311,7 @@ async function main(argv) {
       transition: options.transicion,
       fps: options.fps,
       maxDimension: options.ladoMaximo,
+      videoQuality: options.calidadVideo,
       autoAdvanceSeconds: options.avanceAutomatico,
       speedMultiplier: options.velocidad,
       perSlide: options.porLamina,

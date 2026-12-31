@@ -14,6 +14,7 @@ import { buildGif, type GifFrameInput } from "./gifEncoder";
 import type { TemplateDocument } from "./model";
 import { collectMotionSfxEvents, type MotionSfxMode } from "./motionSfxSynth";
 import { compositeSlideTransition } from "./motionTransitions";
+import { recommendedAudioBitrate, type MotionVideoQuality } from "./motionVideoQuality";
 import { surface } from "./photoRender";
 import { withAnimatedScene } from "./sceneMotion";
 import type { SlidePptxTimingOverride } from "./slidePptxTiming";
@@ -42,6 +43,8 @@ export type MotionExportOptions = {
   title?: string;
   fps?: number;
   maxDimension?: number;
+  /** Perfil de compresión para MP4/WebM (`"ligera"`, `"estandar"` o `"alta"`). */
+  videoQuality?: MotionVideoQuality;
   /** Transición por defecto entre láminas de una serie cuando la lámina no fija una propia. */
   transition?: PptxTransition;
   /** Pausa opcional en segundos por lámina cuando la lámina no fija `autoAdvanceSeconds` propio. */
@@ -235,7 +238,7 @@ export async function renderMotionExport(
     const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs, sfxEvents);
     if (options.signal?.aborted) throw Error("Exportación cancelada.");
     options.onProgress?.(0, plan.frames.length, "Codificando audio");
-    audioTrack = await encodeAudioTrack(pcm, options.format, options.signal);
+    audioTrack = await encodeAudioTrack(pcm, options.format, options.signal, recommendedAudioBitrate(options.videoQuality));
   }
 
   const pumpFrames = (onFrame: (frame: MotionTimelineFrame, canvas: HTMLCanvasElement) => Promise<void>) =>
@@ -255,6 +258,7 @@ export async function renderMotionExport(
       height: plan.height,
       fps: plan.fps,
       totalFrames: plan.frames.length,
+      videoQuality: options.videoQuality,
       audioTrack,
       signal: options.signal,
       onProgress: options.onProgress,
@@ -278,6 +282,7 @@ export async function renderMotionExport(
     fps: plan.fps,
     durationMs: plan.totalDurationMs,
     totalFrames: plan.frames.length,
+    videoQuality: options.videoQuality,
     audioTrack,
     signal: options.signal,
     onProgress: options.onProgress,
@@ -369,7 +374,7 @@ async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<Motio
  */
 export async function renderSeriesMotionBase64(
   docs: readonly TemplateDocument[],
-  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "transition" | "autoAdvanceSeconds" | "speedMultiplier"> & {
+  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "videoQuality" | "transition" | "autoAdvanceSeconds" | "speedMultiplier"> & {
     audioSource?: MotionAudioSource;
   },
 ): Promise<{
@@ -399,7 +404,7 @@ export async function renderSeriesMotionBase64(
 /** Atajo para renderizar a base64 una sola lámina animada dentro de Chromium. */
 export async function renderMotionBase64(
   doc: TemplateDocument,
-  options: Pick<MotionExportOptions, "format" | "fps" | "maxDimension"> & { audioSource?: MotionAudioSource },
+  options: Pick<MotionExportOptions, "format" | "fps" | "maxDimension" | "videoQuality"> & { audioSource?: MotionAudioSource },
 ): Promise<{
   motionBase64: string;
   motionExtension: MotionExportFormat;

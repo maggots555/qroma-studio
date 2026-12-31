@@ -1,5 +1,6 @@
 import type { EncodedAudioTrack } from "./audioEncoder";
-import { recommendedWebmBitrate, type MotionTimelineFrame } from "./exportMotion";
+import type { MotionTimelineFrame } from "./exportMotion";
+import { recommendedVideoBitrate, type MotionVideoQuality } from "./motionVideoQuality";
 import { buildMp4, type Mp4EncodedChunk } from "./mp4Muxer";
 import { buildWebm, type WebmEncodedChunk, type WebmVideoCodec } from "./webmMuxer";
 
@@ -28,10 +29,11 @@ async function resolveMp4CodecConfig(
   width: number,
   height: number,
   fps: number,
+  videoQuality: MotionVideoQuality = "estandar",
 ): Promise<{ codec: string; config: VideoEncoderConfig } | null> {
   if (!hasWebCodecsSupport()) return null;
-  // Tasa de bits ligeramente mayor que VP9 para mantener bordes tipográficos vectoriales impecables en H.264.
-  const bitrate = Math.min(10_000_000, Math.round(recommendedWebmBitrate(width, height, fps) * 1.25));
+  // Tasa de bits calibrada según área, FPS y perfil de calidad (`ligera`, `estandar`, `alta`).
+  const bitrate = recommendedVideoBitrate(width, height, fps, "mp4", videoQuality);
   const codecCandidates = ["avc1.4D4028", "avc1.42E028", "avc1.640028", "avc1.42001f", "avc1.42E01F"];
   const accelModes: HardwareAcceleration[] = ["prefer-software", "no-preference"];
 
@@ -74,9 +76,10 @@ async function resolveWebmCodecConfig(
   width: number,
   height: number,
   fps: number,
+  videoQuality: MotionVideoQuality = "estandar",
 ): Promise<{ webCodec: string; muxCodec: WebmVideoCodec; config: VideoEncoderConfig } | null> {
   if (!hasWebCodecsSupport()) return null;
-  const bitrate = recommendedWebmBitrate(width, height, fps);
+  const bitrate = recommendedVideoBitrate(width, height, fps, "webm", videoQuality);
   const candidates: Array<{
     webCodec: string;
     muxCodec: WebmVideoCodec;
@@ -169,12 +172,13 @@ export async function encodeVideoToMp4(params: {
   height: number;
   fps: number;
   totalFrames: number;
+  videoQuality?: MotionVideoQuality;
   audioTrack?: EncodedAudioTrack;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
   pumpFrames: FramePump;
 }): Promise<Uint8Array> {
-  const resolved = await resolveMp4CodecConfig(params.width, params.height, params.fps);
+  const resolved = await resolveMp4CodecConfig(params.width, params.height, params.fps, params.videoQuality);
   if (!resolved) {
     throw Error("Este navegador no soporta la codificación MP4 (H.264) por WebCodecs. Usa WebM o GIF como alternativa.");
   }
@@ -215,12 +219,13 @@ export async function encodeVideoToWebm(params: {
   fps: number;
   durationMs: number;
   totalFrames: number;
+  videoQuality?: MotionVideoQuality;
   audioTrack?: EncodedAudioTrack;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
   pumpFrames: FramePump;
 }): Promise<{ bytes: Uint8Array; codec: WebmVideoCodec }> {
-  const resolved = await resolveWebmCodecConfig(params.width, params.height, params.fps);
+  const resolved = await resolveWebmCodecConfig(params.width, params.height, params.fps, params.videoQuality);
   if (!resolved) {
     throw Error("Este navegador no soporta la exportación de video WebM (WebCodecs). Usa el formato GIF como alternativa.");
   }

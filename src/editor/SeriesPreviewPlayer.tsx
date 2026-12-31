@@ -4,15 +4,16 @@ import {
   ambientAudioPresetMeta,
   ambientAudioPresets,
   encodePcmToWavBytes,
-  synthesizeAmbientAudioPcm,
   type AmbientAudioPreset,
 } from "./ambientAudioSynth";
 import { pptxTransitions } from "./deckSourcePlan";
 import { motionSpeedPresets } from "./documentMotion";
 import type { TemplateDocument } from "./model";
+import { motionSfxMeta, motionSfxModes, type MotionSfxMode } from "./motionSfxSynth";
 import { compositeSlideTransition } from "./motionTransitions";
 import { surface } from "./photoRender";
 import { openAnimatedScene, type OpenAnimatedSceneHandle } from "./sceneMotion";
+import { buildSeriesPreviewAudioPcm } from "./seriesPreviewAudio";
 import {
   buildSeriesPreviewTimeline,
   planSeriesPreviewPlayback,
@@ -55,6 +56,7 @@ export function SeriesPreviewPlayer({
   const [transition, setTransition] = useState<SeriesPreviewTransitionChoice>("auto");
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [audioPreset, setAudioPreset] = useState<"" | AmbientAudioPreset>("");
+  const [audioSfx, setAudioSfx] = useState<MotionSfxMode>("none");
   const [playback, setPlayback] = useState<SeriesPreviewPlaybackState>({ status: "paused", timeMs: 0 });
   const [loadingSlide, setLoadingSlide] = useState(false);
   const [error, setError] = useState("");
@@ -223,7 +225,7 @@ export function SeriesPreviewPlayer({
   const activeSegment = timeline.segments[position.slideIndex];
   const isPlaying = playback.status === "playing";
 
-  // Prepara la pista WAV sintetizada en memoria cuando la persona elige un ambiente musical en la vista previa.
+  // Prepara la pista WAV sintetizada en memoria (música ambiental y/o micro-SFX con auto-ducking).
   useEffect(() => {
     if (audioElRef.current) {
       audioElRef.current.pause();
@@ -233,12 +235,8 @@ export function SeriesPreviewPlayer({
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
-    if (!audioPreset || timeline.totalDurationMs <= 0) return;
-    const pcm = synthesizeAmbientAudioPcm(audioPreset, timeline.totalDurationMs, {
-      volume: 0.72,
-      fadeInSeconds: 0.35,
-      fadeOutSeconds: 1.2,
-    });
+    const pcm = buildSeriesPreviewAudioPcm(timeline, { audioPreset, audioSfx });
+    if (!pcm) return;
     const wav = encodePcmToWavBytes(pcm);
     const url = URL.createObjectURL(new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" }));
     audioUrlRef.current = url;
@@ -253,7 +251,7 @@ export function SeriesPreviewPlayer({
         audioUrlRef.current = null;
       }
     };
-  }, [audioPreset, timeline.totalDurationMs]);
+  }, [audioPreset, audioSfx, timeline]);
 
   // Sincroniza reproducción, pausa y saltos de cabezal del audio con el reloj de la serie.
   // Pausa el audio mientras se carga de forma asíncrona la siguiente lámina para evitar brincos al re-sincronizar.
@@ -269,7 +267,7 @@ export function SeriesPreviewPlayer({
     } else if (!el.paused) {
       el.pause();
     }
-  }, [isPlaying, loadingSlide, playback.timeMs, audioPreset, timeline.totalDurationMs]);
+  }, [isPlaying, loadingSlide, playback.timeMs, audioPreset, audioSfx, timeline]);
 
   return (
     <div className="series-preview-player" role="region" aria-label="Reproductor continuo de la serie">
@@ -379,6 +377,18 @@ export function SeriesPreviewPlayer({
               <option value="">Sin música</option>
               {ambientAudioPresets.map((preset) => (
                 <option key={preset} value={preset}>{ambientAudioPresetMeta[preset].label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Micro-sonidos</span>
+            <select
+              aria-label="Micro-sonidos en vista previa de serie"
+              value={audioSfx}
+              onChange={(event) => setAudioSfx(event.target.value as MotionSfxMode)}
+            >
+              {motionSfxModes.map((mode) => (
+                <option key={mode} value={mode}>{motionSfxMeta[mode].label}</option>
               ))}
             </select>
           </label>

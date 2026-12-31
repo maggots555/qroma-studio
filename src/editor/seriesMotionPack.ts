@@ -11,6 +11,7 @@ import type { MotionExportFormat } from "./exportMotion";
 import { slideClipFileName } from "./exportMotionClipsPlan";
 import { renderSeriesMotionBase64, type MotionAudioSource } from "./exportMotionBrowser";
 import type { TemplateDocument } from "./model";
+import type { MotionVideoQuality } from "./motionVideoQuality";
 import { assets } from "./storage";
 
 /** Entrada de archivo `.qroma` servido en memoria a Chromium para componer un video/GIF de serie. */
@@ -37,6 +38,7 @@ export async function renderArchiveSeriesMotion(
     preferExplicit?: boolean;
     fps?: number;
     maxDimension?: number;
+    videoQuality?: MotionVideoQuality;
     transition?: PptxTransition;
     autoAdvanceSeconds?: number;
     speedMultiplier?: number;
@@ -87,6 +89,7 @@ export async function renderArchiveSeriesMotion(
           title: fileName.replace(/\.[^.]+$/, ""),
           fps: options.fps,
           maxDimension: options.maxDimension,
+          videoQuality: options.videoQuality,
           transition: "none",
           autoAdvanceSeconds: options.autoAdvanceSeconds,
           speedMultiplier: options.speedMultiplier,
@@ -127,6 +130,7 @@ export async function renderArchiveSeriesMotion(
         title: baseName,
         fps: options.fps,
         maxDimension: options.maxDimension,
+        videoQuality: options.videoQuality,
         transition: options.transition,
         autoAdvanceSeconds: options.autoAdvanceSeconds,
         speedMultiplier: options.speedMultiplier,

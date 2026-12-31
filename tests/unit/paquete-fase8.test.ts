@@ -164,8 +164,8 @@ test("Fase 8 Lote 3: motionExportQuickPresets y respaldo automático MP4 -> WebM
   const whatsapp = motionExportQuickPresets.find((p) => p.id === "whatsapp")!;
   const gif = motionExportQuickPresets.find((p) => p.id === "gif")!;
 
-  assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: true, webmSupported: true }), { format: "mp4", fps: 30, maxDimension: 1080 });
-  assert.deepEqual(resolveQuickExportPreset(whatsapp, { mp4Supported: false, webmSupported: true }), { format: "webm", fps: 24, maxDimension: 720 });
+  assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: true, webmSupported: true }), { format: "mp4", fps: 30, maxDimension: 1080, videoQuality: "estandar" });
+  assert.deepEqual(resolveQuickExportPreset(whatsapp, { mp4Supported: false, webmSupported: true }), { format: "webm", fps: 24, maxDimension: 720, videoQuality: "ligera" });
   assert.deepEqual(resolveQuickExportPreset(reels, { mp4Supported: false, webmSupported: false }), { format: "gif", fps: 15, maxDimension: 640 });
   assert.deepEqual(resolveQuickExportPreset(gif, { mp4Supported: true, webmSupported: true }), { format: "gif", fps: 15, maxDimension: 480 });
 });

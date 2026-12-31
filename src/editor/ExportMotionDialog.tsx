@@ -21,6 +21,7 @@ import { downloadSeriesMotionClipsZip, planPerSlideMotionSummary } from "./expor
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
 import { documentHasMotion, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
+import { motionVideoQualities, motionVideoQualityMeta, type MotionVideoQuality } from "./motionVideoQuality";
 import type { SlidePptxTimingOverride } from "./slidePptxTiming";
 import "./ExportMotionDialog.css";
 
@@ -74,6 +75,7 @@ export function ExportMotionDialog({
     };
   }, [webmSupported]);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
+  const [videoQuality, setVideoQuality] = useState<MotionVideoQuality>("estandar");
   const [audio, setAudio] = useState<MotionAudioInput | null>(null);
   const [audioEncodingSupported, setAudioEncodingSupported] = useState(true);
   const [transition, setTransition] = useState<PptxTransition>("fade");
@@ -152,6 +154,7 @@ export function ExportMotionDialog({
     setFormat(resolved.format);
     setFps(resolved.fps);
     setMaxDimension(resolved.maxDimension);
+    if (resolved.format !== "gif") setVideoQuality(resolved.videoQuality ?? "estandar");
     setError("");
   }
 
@@ -206,6 +209,7 @@ export function ExportMotionDialog({
         format,
         title: exportingSeries ? (title.trim() || initialTitle || "Serie") : doc.name,
         fps, maxDimension,
+        videoQuality: format !== "gif" ? videoQuality : undefined,
         transition: exportingSeries ? transition : "none",
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
@@ -276,17 +280,12 @@ export function ExportMotionDialog({
           <div className="segments" role="group" aria-label="Atajos rápidos de exportación">
             {motionExportQuickPresets.map((preset) => {
               const resolved = resolveQuickExportPreset(preset, { mp4Supported, webmSupported });
-              const active = format === resolved.format && fps === resolved.fps && maxDimension === resolved.maxDimension;
-              const resolvedHint = `${motionExportFormatMeta[resolved.format].label} ${resolved.fps} fps · ${resolved.maxDimension} px`;
+              const targetQuality = resolved.videoQuality ?? "estandar";
+              const qualityMatches = resolved.format === "gif" || videoQuality === targetQuality;
+              const active = format === resolved.format && fps === resolved.fps && maxDimension === resolved.maxDimension && qualityMatches;
+              const resolvedHint = `${motionExportFormatMeta[resolved.format].label} ${resolved.fps} fps · ${resolved.maxDimension} px${resolved.format !== "gif" ? ` · ${motionVideoQualityMeta[targetQuality].label.toLowerCase()}` : ""}`;
               return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={busy}
-                  title={resolvedHint}
-                  onClick={() => applyQuickPreset(preset)}
-                >
+                <button key={preset.id} type="button" aria-pressed={active} disabled={busy} title={resolvedHint} onClick={() => applyQuickPreset(preset)}>
                   {preset.label}
                 </button>
               );
@@ -363,6 +362,19 @@ export function ExportMotionDialog({
         </div>
 
         {(format === "mp4" || format === "webm") && (
+          <div className="export-motion-row">
+            <span className="export-motion-label">Calidad</span>
+            <div className="segments" role="group" aria-label="Calidad y peso del video">
+              {motionVideoQualities.map((option) => (
+                <button key={option} type="button" aria-pressed={videoQuality === option} disabled={busy} title={motionVideoQualityMeta[option].hint} onClick={() => setVideoQuality(option)}>
+                  {motionVideoQualityMeta[option].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(format === "mp4" || format === "webm") && (
           <ExportAudioControls
             format={format}
             value={audio}
@@ -373,7 +385,7 @@ export function ExportMotionDialog({
         )}
 
         {planPreview.plan && (() => {
-          const weight = assessMotionExportWeight(planPreview.plan, Boolean(audio && audioEncodingSupported));
+          const weight = assessMotionExportWeight(planPreview.plan, Boolean(audio && audioEncodingSupported), videoQuality);
           return (
             <>
               <p className="export-motion-summary">

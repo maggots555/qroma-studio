@@ -70,13 +70,14 @@ async function probeWebCodecsCandidate(
   codec: MotionAudioCodec,
   webCodec: string,
   frameSize: number,
+  bitrate = AUDIO_BITRATE,
 ): Promise<{ codec: MotionAudioCodec; frameSize: number; config: AudioEncoderConfig } | null> {
   if (!hasWebCodecsAudioSupport()) return null;
   const config: AudioEncoderConfig = {
     codec: webCodec,
     sampleRate: motionAudioSampleRate,
     numberOfChannels: motionAudioChannels,
-    bitrate: AUDIO_BITRATE,
+    bitrate,
   };
   try {
     const support = await AudioEncoder.isConfigSupported(config);
@@ -127,19 +128,21 @@ export async function encodeAudioTrack(
   pcm: PreparedAudioPcm,
   format: "mp4" | "webm",
   signal?: AbortSignal,
+  bitrate = AUDIO_BITRATE,
 ): Promise<EncodedAudioTrack> {
   let resolved: { codec: MotionAudioCodec; frameSize: number; config: AudioEncoderConfig } | null = null;
+  const safeBitrate = Number.isFinite(bitrate) && bitrate > 0 ? Math.round(bitrate) : AUDIO_BITRATE;
 
   if (format === "mp4") {
-    resolved = await probeWebCodecsCandidate("aac", "mp4a.40.2", 1024);
+    resolved = await probeWebCodecsCandidate("aac", "mp4a.40.2", 1024, safeBitrate);
     if (!resolved && hasWasmAudioSupport()) {
-      return encodePcmToAacWasm(pcm, Math.round(AUDIO_BITRATE / 1000), signal);
+      return encodePcmToAacWasm(pcm, Math.round(safeBitrate / 1000), signal);
     }
     if (!resolved) {
-      resolved = await probeWebCodecsCandidate("opus", "opus", 960);
+      resolved = await probeWebCodecsCandidate("opus", "opus", 960, safeBitrate);
     }
   } else {
-    resolved = await probeWebCodecsCandidate("opus", "opus", 960);
+    resolved = await probeWebCodecsCandidate("opus", "opus", 960, safeBitrate);
   }
 
   if (!resolved) {
