@@ -7958,10 +7958,13 @@ test("Fase 12 Inspector: gráfico decorativo, intensidad de cámara y animación
 });
 
 test("Fase 14: quita fondos oscuros con IA local ONNX en Retocar (Worker, caché, deshacer y .qroma)", async ({ page }) => {
-  // Sirve un modelo ONNX real de 169 bytes para probar el motor ONNX/WASM + Worker + Cache API sin salir a internet.
+  // Sirve un modelo ONNX sintético de 169 bytes vía `modelBaseUrl` para probar Worker + Cache API sin relajar SHA-256 oficial.
   const modelBytes = Buffer.from(buildSyntheticSmartBgOnnx(4));
   let modelDownloads = 0;
-  await page.context().route("https://huggingface.co/onnx-community/ormbg-ONNX/**", async (route) => {
+  await page.addInitScript(() => {
+    window.__QROMA_SMART_BG__ = { modelBaseUrl: `${location.origin}/__test-onnx` };
+  });
+  await page.context().route("**/__test-onnx/**", async (route) => {
     modelDownloads += 1;
     await route.fulfill({
       status: 200,

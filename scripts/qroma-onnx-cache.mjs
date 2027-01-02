@@ -1,9 +1,9 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { smartBgModels } from "../src/editor/smartBgProfile.ts";
@@ -86,9 +86,14 @@ function attachSubscriber(entry, signal) {
 
 /**
  * Verifica que `fileName` pertenezca al catálogo oficial de modelos de recorte y devuelve su ruta
- * local en caché, descargándolo de forma atómica únicamente la primera vez que se solicita.
+ * local en caché, descargándolo de forma atómica y validando su SHA-256 en streaming la primera vez.
+ *
+ * @param {string} fileName Nombre del modelo dentro del catálogo oficial.
+ * @param {AbortSignal} [signal] Señal opcional para cancelar la espera de esta solicitud.
+ * @param {{ verifyIntegrity?: boolean }} [options] Opciones internas (por defecto siempre verifica SHA-256).
  */
-export async function ensureCachedOnnxModel(fileName, signal) {
+export async function ensureCachedOnnxModel(fileName, signal, options = {}) {
+  const { verifyIntegrity = true } = options;
   const spec = allowedModels.get(fileName);
   if (!spec) {
     throw Error(`Modelo ONNX «${fileName}» no permitido.`);
@@ -118,11 +123,25 @@ export async function ensureCachedOnnxModel(fileName, signal) {
         if (!response.ok || !response.body) {
           throw Error(`No se pudo descargar el modelo «${spec.fileName}» (${response.status}).`);
         }
+        const hash = createHash("sha256");
+        // Calcula el SHA-256 al vuelo sobre cada fragmento para no cargar 44–88 MB en RAM.
+        const hashStream = new Transform({
+          transform(chunk, _encoding, callback) {
+            hash.update(chunk);
+            callback(null, chunk);
+          },
+        });
         const nodeStream = Readable.fromWeb(response.body);
-        await pipeline(nodeStream, createWriteStream(tempPath));
+        await pipeline(nodeStream, hashStream, createWriteStream(tempPath));
         const written = await stat(tempPath);
         if (!written.size) {
           throw Error(`El modelo «${spec.fileName}» se descargó vacío.`);
+        }
+        if (verifyIntegrity && spec.sha256) {
+          const actualSha256 = hash.digest("hex");
+          if (actualSha256 !== spec.sha256.toLowerCase()) {
+            throw Error(`La verificación de integridad SHA-256 del modelo «${spec.fileName}» falló.`);
+          }
         }
         await rename(tempPath, targetPath);
         return targetPath;

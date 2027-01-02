@@ -5,8 +5,9 @@ import { buildWebmAudioTrackEntry } from "./webmAudioTrack";
  * Empaquetador EBML/Matroska puro en TypeScript para contenedores WebM (VP8/VP9 + audio Opus opcional).
  *
  * Recibe cuadros ya codificados por `VideoEncoder` (WebCodecs) con sus marcas de tiempo exactas
- * en microsegundos y devuelve los bytes de un archivo `.webm` válido sin depender de librerías
- * externas ni de un servidor intermedio.
+ * en microsegundos y devuelve los bytes de un archivo `.webm` válido con índice `SeekHead` y
+ * tabla `Cues` por cuadro clave para búsqueda aleatoria (*seek*) instantánea en videos largos,
+ * sin depender de librerías externas ni de un servidor intermedio.
  */
 
 /** Códec de video WebM soportado por este muxer. */
@@ -44,6 +45,12 @@ const ID_DOC_TYPE_VERSION = [0x42, 0x87] as const;
 const ID_DOC_TYPE_READ_VERSION = [0x42, 0x85] as const;
 
 const ID_SEGMENT = [0x18, 0x53, 0x80, 0x67] as const;
+const ID_SEEK_HEAD = [0x11, 0x4d, 0x9b, 0x74] as const;
+const ID_SEEK = [0x4d, 0xbb] as const;
+const ID_SEEK_ID = [0x53, 0xab] as const;
+const ID_SEEK_POSITION = [0x53, 0xac] as const;
+const ID_VOID = [0xec] as const;
+
 const ID_INFO = [0x15, 0x49, 0xa9, 0x66] as const;
 const ID_TIMECODE_SCALE = [0x2a, 0xd7, 0xb1] as const;
 const ID_DURATION = [0x44, 0x89] as const;
@@ -64,8 +71,17 @@ const ID_CLUSTER = [0x1f, 0x43, 0xb6, 0x75] as const;
 const ID_TIMECODE = [0xe7] as const;
 const ID_SIMPLE_BLOCK = [0xa3] as const;
 
+const ID_CUES = [0x1c, 0x53, 0xbb, 0x6b] as const;
+const ID_CUE_POINT = [0xbb] as const;
+const ID_CUE_TIME = [0xb3] as const;
+const ID_CUE_TRACK_POSITIONS = [0xb7] as const;
+const ID_CUE_TRACK = [0xf7] as const;
+const ID_CUE_CLUSTER_POSITION = [0xf1] as const;
+
 // Un bloque SimpleBlock guarda el desplazamiento relativo al Cluster en un entero de 16 bits con signo (-32768..32767 ms).
 const MAX_CLUSTER_SPAN_MS = 30000;
+// Espacio fijo reservado al inicio del Segment para `SeekHead` + `Void` de relleno (3 entradas caben en <= 62 bytes).
+const SEEK_HEAD_SLOT_BYTES = 72;
 
 const textEncoder = new TextEncoder();
 
@@ -155,8 +171,63 @@ function buildSimpleBlock(trackNumber: 1 | 2, data: Uint8Array, isKeyFrame: bool
 }
 
 /**
+ * Construye un bloque `SeekHead` de longitud exacta `slotBytes` completando el resto con un
+ * elemento EBML `Void` (`0xEC`). Al fijar su tamaño antes de escribir los `Clusters`, todas las
+ * posiciones relativas al inicio del `Segment` permanecen invariables y exactas al byte.
+ */
+function buildFixedSeekHeadSlot(
+  entries: ReadonlyArray<{ id: readonly number[]; position: number }>,
+  slotBytes = SEEK_HEAD_SLOT_BYTES,
+): Uint8Array {
+  const seeks = entries.map(({ id, position }) =>
+    ebmlElement(
+      ID_SEEK,
+      concatBytes([
+        ebmlElement(ID_SEEK_ID, new Uint8Array(id)),
+        ebmlUint(ID_SEEK_POSITION, position),
+      ]),
+    ),
+  );
+  const seekHead = ebmlElement(ID_SEEK_HEAD, concatBytes(seeks));
+  const remaining = slotBytes - seekHead.length;
+  if (remaining === 0) return seekHead;
+  if (remaining < 2) {
+    throw Error("El espacio reservado para SeekHead en WebM es insuficiente.");
+  }
+  // `Void` ocupa 1 byte de ID (`0xEC`) + 1 byte de tamaño VINT (para cuerpos <= 126 bytes) + ceros.
+  const voidPayloadLen = remaining - 2;
+  const voidElement = ebmlElement(ID_VOID, new Uint8Array(voidPayloadLen));
+  return concatBytes([seekHead, voidElement]);
+}
+
+/**
+ * Construye la tabla `Cues` con un `CuePoint` por cada `Cluster` que contiene un cuadro clave de video,
+ * apuntando al desplazamiento exacto en bytes relativo al inicio del contenido de `Segment`.
+ */
+function buildCuesElement(
+  cueEntries: ReadonlyArray<{ timeMs: number; clusterPosition: number }>,
+): Uint8Array {
+  const points = cueEntries.map(({ timeMs, clusterPosition }) =>
+    ebmlElement(
+      ID_CUE_POINT,
+      concatBytes([
+        ebmlUint(ID_CUE_TIME, timeMs),
+        ebmlElement(
+          ID_CUE_TRACK_POSITIONS,
+          concatBytes([
+            ebmlUint(ID_CUE_TRACK, 1),
+            ebmlUint(ID_CUE_CLUSTER_POSITION, clusterPosition),
+          ]),
+        ),
+      ]),
+    ),
+  );
+  return ebmlElement(ID_CUES, concatBytes(points));
+}
+
+/**
  * Construye los bytes completos de un archivo WebM válido a partir de los cuadros codificados
- * y las dimensiones del video.
+ * y las dimensiones del video, incluyendo `SeekHead` y `Cues` para búsqueda instantánea.
  */
 export function buildWebm(chunks: readonly WebmEncodedChunk[], options: WebmMuxOptions): Uint8Array {
   if (!chunks.length) {
@@ -234,20 +305,31 @@ export function buildWebm(chunks: readonly WebmEncodedChunk[], options: WebmMuxO
     packets.sort((a, b) => (a.timestampUs !== b.timestampUs ? a.timestampUs - b.timestampUs : a.trackNumber - b.trackNumber));
   }
 
-  // Agrupa paquetes en Clusters abriendo uno nuevo en cada keyframe de video (después del primero) o al pasar 30 s.
+  // Agrupa paquetes en Clusters abriendo uno nuevo en cada keyframe de video (después del primero) o al pasar 30 s,
+  // registrando su posición exacta dentro del Segment para la tabla de búsqueda `Cues`.
+  const infoPosition = SEEK_HEAD_SLOT_BYTES;
+  const tracksPosition = infoPosition + info.length;
+  let segmentCursor = tracksPosition + tracks.length;
+
   const clusters: Uint8Array[] = [];
+  const cueEntries: Array<{ timeMs: number; clusterPosition: number }> = [];
   let clusterStartMs = Math.max(0, Math.round(packets[0]!.timestampUs / 1000));
+  let clusterHasVideoKeyFrame = false;
   let clusterBlocks: Uint8Array[] = [];
 
   const flushCluster = () => {
     if (!clusterBlocks.length) return;
-    clusters.push(
-      ebmlElement(
-        ID_CLUSTER,
-        concatBytes([ebmlUint(ID_TIMECODE, clusterStartMs), ...clusterBlocks]),
-      ),
+    const clusterBytes = ebmlElement(
+      ID_CLUSTER,
+      concatBytes([ebmlUint(ID_TIMECODE, clusterStartMs), ...clusterBlocks]),
     );
+    if (clusterHasVideoKeyFrame || cueEntries.length === 0) {
+      cueEntries.push({ timeMs: clusterStartMs, clusterPosition: segmentCursor });
+    }
+    clusters.push(clusterBytes);
+    segmentCursor += clusterBytes.length;
     clusterBlocks = [];
+    clusterHasVideoKeyFrame = false;
   };
 
   for (let i = 0; i < packets.length; i += 1) {
@@ -259,10 +341,19 @@ export function buildWebm(chunks: readonly WebmEncodedChunk[], options: WebmMuxO
       flushCluster();
       clusterStartMs = frameMs;
     }
+    if (isVideoKey) clusterHasVideoKeyFrame = true;
     clusterBlocks.push(buildSimpleBlock(pkt.trackNumber, pkt.data, pkt.isKeyFrame, frameMs - clusterStartMs));
   }
   flushCluster();
 
-  const segment = ebmlElement(ID_SEGMENT, concatBytes([info, tracks, ...clusters]));
+  const cuesPosition = segmentCursor;
+  const cues = buildCuesElement(cueEntries);
+  const seekHeadSlot = buildFixedSeekHeadSlot([
+    { id: ID_INFO, position: infoPosition },
+    { id: ID_TRACKS, position: tracksPosition },
+    { id: ID_CUES, position: cuesPosition },
+  ]);
+
+  const segment = ebmlElement(ID_SEGMENT, concatBytes([seekHeadSlot, info, tracks, ...clusters, cues]));
   return concatBytes([ebmlHeader, segment]);
 }

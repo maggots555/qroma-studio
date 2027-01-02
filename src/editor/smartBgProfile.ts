@@ -21,8 +21,10 @@ export type SmartBgModelSpec = {
   readonly label: string;
   /** Nombre estable del archivo usado tanto en Cache API como en la caché local del MCP. */
   readonly fileName: string;
-  /** URL pública oficial para descarga bajo demanda (modelo Open RMBG bajo Apache-2.0). */
+  /** URL pública oficial para descarga bajo demanda (modelo Open RMBG bajo Apache-2.0, fijada a commit SHA). */
   readonly url: string;
+  /** Resumen criptográfico SHA-256 en hexadecimal (64 car.) del archivo LFS oficial para verificar integridad. */
+  readonly sha256: string;
   /** Licencia verificada compatible con proyectos MIT. */
   readonly license: "Apache-2.0";
   /** Peso aproximado en bytes para informar al usuario antes o durante la descarga. */
@@ -42,17 +44,21 @@ export type SmartBgModelSpec = {
   } | null;
 };
 
+/** Revisión de commit inmutable en `onnx-community/ormbg-ONNX` para evitar descargas desde la rama mutable `main`. */
+export const SMART_BG_HF_REVISION = "034e2d884afbab897e10e78fc5bb566b29533fd6";
+
 /**
  * Catálogo de modelos de segmentación local usados por Qroma Studio.
  * Ambos provienen de `onnx-community/ormbg-ONNX` (licencia Apache-2.0, 100 % compatible con MIT)
- * y funcionan sobre personas, productos, mascotas y objetos complejos sin enviar datos a terceros.
+ * fijados a un commit inmutable y verificados por SHA-256 para proteger la integridad sin terceros.
  */
 export const smartBgModels: Record<SmartBgProfileId, SmartBgModelSpec> = {
   compact: {
     id: "compact",
     label: "Compacto (44 MB)",
     fileName: "ormbg-quantized.onnx",
-    url: "https://huggingface.co/onnx-community/ormbg-ONNX/resolve/main/onnx/model_quantized.onnx",
+    url: `https://huggingface.co/onnx-community/ormbg-ONNX/resolve/${SMART_BG_HF_REVISION}/onnx/model_quantized.onnx`,
+    sha256: "ffbcae62a7b675d616e64cb392ee028786c4cf74f83596590fba13733ef00171",
     license: "Apache-2.0",
     approxBytes: 44_315_205,
     inputName: "pixel_values",
@@ -65,7 +71,8 @@ export const smartBgModels: Record<SmartBgProfileId, SmartBgModelSpec> = {
     id: "high",
     label: "Alta precisión (88 MB)",
     fileName: "ormbg-fp16.onnx",
-    url: "https://huggingface.co/onnx-community/ormbg-ONNX/resolve/main/onnx/model_fp16.onnx",
+    url: `https://huggingface.co/onnx-community/ormbg-ONNX/resolve/${SMART_BG_HF_REVISION}/onnx/model_fp16.onnx`,
+    sha256: "06e4236d2c2fae771f56b6e4723b6ed870a554b661ea4da4a74f650bbd53cf57",
     license: "Apache-2.0",
     approxBytes: 88_117_930,
     inputName: "pixel_values",

@@ -84,8 +84,29 @@ function concatChunks(chunks: readonly Uint8Array[], totalLength: number): Uint8
 }
 
 /**
+ * Calcula el resumen SHA-256 en hexadecimal minúscula usando Web Crypto API (`crypto.subtle`).
+ * Devuelve `null` únicamente si el contexto de ejecución no expone `crypto.subtle` (p. ej. HTTP sin TLS).
+ */
+export async function computeSha256Hex(bytes: Uint8Array): Promise<string | null> {
+  if (typeof globalThis.crypto?.subtle?.digest !== "function") return null;
+  // Crea una vista acotada de ArrayBuffer para compatibilidad estricta con BufferSource en TS 6.
+  const slice = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? (bytes.buffer as ArrayBuffer)
+    : bytes.slice().buffer;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", slice);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Verifica que los bytes coincidan con el SHA-256 esperado cuando la plataforma expone `crypto.subtle`. */
+async function matchesModelSha256(bytes: Uint8Array, expectedSha256: string): Promise<boolean> {
+  const actual = await computeSha256Hex(bytes);
+  if (actual === null) return true;
+  return actual === expectedSha256.toLowerCase();
+}
+
+/**
  * Obtiene los bytes del modelo `.onnx` desde la caché local o lo descarga por streaming bajo demanda,
- * reportando progreso real y respetando `AbortSignal` sin guardar descargas incompletas.
+ * reportando progreso real, verificando su integridad SHA-256 en descargas oficiales y respetando `AbortSignal`.
  */
 export async function loadSmartBgModelBytes(
   model: SmartBgModelSpec,
@@ -94,9 +115,12 @@ export async function loadSmartBgModelBytes(
     signal?: AbortSignal;
     onProgress?: (progress: SmartBgDownloadProgress) => void;
     fetchImpl?: typeof fetch;
+    /** Por defecto verifica SHA-256 siempre que se descargue desde la URL oficial (sin `overrideBaseUrl`). */
+    verifyIntegrity?: boolean;
   } = {},
 ): Promise<LoadedSmartBgModel> {
   const { overrideBaseUrl, signal, onProgress, fetchImpl = fetch } = options;
+  const shouldVerify = options.verifyIntegrity ?? (!overrideBaseUrl && Boolean(model.sha256));
   throwIfAborted(signal);
 
   const url = resolveSmartBgModelUrl(model, overrideBaseUrl);
@@ -110,13 +134,19 @@ export async function loadSmartBgModelBytes(
         const buffer = await cached.arrayBuffer();
         throwIfAborted(signal);
         if (buffer.byteLength > 0) {
-          onProgress?.({
-            phase: "loading-cache",
-            loadedBytes: buffer.byteLength,
-            totalBytes: buffer.byteLength,
-            percent: 100,
-          });
-          return { bytes: new Uint8Array(buffer), fromCache: true, url };
+          const cachedBytes = new Uint8Array(buffer);
+          // Si la copia cacheada se corrompió, la elimina y re-descarga limpia desde la red.
+          if (shouldVerify && !(await matchesModelSha256(cachedBytes, model.sha256))) {
+            await cache.delete(url).catch(() => {});
+          } else {
+            onProgress?.({
+              phase: "loading-cache",
+              loadedBytes: cachedBytes.byteLength,
+              totalBytes: cachedBytes.byteLength,
+              percent: 100,
+            });
+            return { bytes: cachedBytes, fromCache: true, url };
+          }
         }
       }
     } catch (error) {
@@ -176,6 +206,15 @@ export async function loadSmartBgModelBytes(
 
   if (bytes.byteLength === 0) {
     throw Error("El archivo del modelo de recorte llegó vacío.");
+  }
+
+  // Verifica la integridad SHA-256 antes de confirmar o guardar en Cache API.
+  if (shouldVerify) {
+    throwIfAborted(signal);
+    const valid = await matchesModelSha256(bytes, model.sha256);
+    if (!valid) {
+      throw Error("La verificación de integridad SHA-256 del modelo de recorte falló. Reintenta la descarga.");
+    }
   }
 
   onProgress?.({

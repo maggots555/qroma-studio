@@ -1,13 +1,13 @@
 import type { EncodedAudioTrack } from "./audioEncoder";
-import { buildMp4AudioTrak } from "./mp4AudioTrack";
+import { buildMp4AudioTrak, buildMp4StscBox } from "./mp4AudioTrack";
 
 /**
  * Empaquetador ISO BMFF (`.mp4`) puro en TypeScript para video H.264 (AVC) con pista de audio opcional (AAC-LC u Opus).
  *
- * Coloca la caja `moov` antes de `mdat` (*fast-start*) e incluye relación de píxeles
- * cuadrada (`pasp`) y tabla de cuadros clave (`stss`) para máxima compatibilidad con
- * WhatsApp, Instagram Reels, LinkedIn, QuickTime, iOS, Android y navegadores modernos,
- * sin depender de librerías externas ni de un servidor intermedio.
+ * Coloca la caja `moov` antes de `mdat` (*fast-start*), intercala chunks de video y audio de ~1 segundo
+ * cronológicamente dentro de `mdat` para reproducción progresiva instantánea, e incluye relación de píxeles
+ * cuadrada (`pasp`) y tabla de cuadros clave (`stss`) para máxima compatibilidad con WhatsApp, Instagram Reels,
+ * LinkedIn, QuickTime, iOS, Android y navegadores modernos sin librerías externas.
  */
 
 /** Cuadro H.264 comprimido entregado por `VideoEncoder` listo para empaquetarse en `mdat`. */
@@ -35,7 +35,63 @@ export type Mp4MuxOptions = {
 };
 
 const DEFAULT_TIMESCALE = 90000;
+/** Ventana de intercalado de 1 segundo entre chunks de video y audio dentro de `mdat` (estándar streaming HTTP). */
+const INTERLEAVE_CHUNK_US = 1_000_000;
 const textEncoder = new TextEncoder();
+
+/** Grupo contiguo de muestras de una misma pista que se escribe como un chunk ISO BMFF en `mdat`. */
+type TrackChunkGroup = {
+  startUs: number;
+  samples: Uint8Array[];
+};
+
+/**
+ * Agrupa las muestras ordenadas de una pista en chunks de hasta `chunkSpanUs` microsegundos.
+ * Reduce drásticamente el tamaño de `stco` en videos largos y permite intercalar video y audio cada ~1 s.
+ */
+function groupTrackSamples(
+  timestampsUs: readonly number[],
+  samples: readonly Uint8Array[],
+  chunkSpanUs = INTERLEAVE_CHUNK_US,
+): TrackChunkGroup[] {
+  const groups: TrackChunkGroup[] = [];
+  for (let i = 0; i < samples.length; i += 1) {
+    const ts = Math.max(0, timestampsUs[i] ?? 0);
+    const sample = samples[i]!;
+    const current = groups[groups.length - 1];
+    if (!current || ts - current.startUs >= chunkSpanUs) {
+      groups.push({ startUs: ts, samples: [sample] });
+    } else {
+      current.samples.push(sample);
+    }
+  }
+  return groups;
+}
+
+/**
+ * Intercala los chunks de video y audio en orden cronológico ascendente por `startUs`
+ * (video primero en empates), igual que `ffmpeg -movflags +faststart`.
+ */
+function interleaveTrackChunks(
+  videoChunks: readonly TrackChunkGroup[],
+  audioChunks: readonly TrackChunkGroup[],
+): Array<{ track: "video" | "audio"; samples: readonly Uint8Array[] }> {
+  const plan: Array<{ track: "video" | "audio"; samples: readonly Uint8Array[] }> = [];
+  let vIdx = 0;
+  let aIdx = 0;
+  while (vIdx < videoChunks.length || aIdx < audioChunks.length) {
+    const v = videoChunks[vIdx];
+    const a = audioChunks[aIdx];
+    if (v && (!a || v.startUs <= a.startUs)) {
+      plan.push({ track: "video", samples: v.samples });
+      vIdx += 1;
+    } else if (a) {
+      plan.push({ track: "audio", samples: a.samples });
+      aIdx += 1;
+    }
+  }
+  return plan;
+}
 
 /** Concatena un arreglo de bloques `Uint8Array` en un único buffer contiguo. */
 function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
@@ -256,7 +312,7 @@ function buildAvc1Box(width: number, height: number, avcConfig: Uint8Array): Uin
   );
 }
 
-/** Construye la caja completa `moov` dados los offsets absolutos de cada muestra dentro de `mdat`. */
+/** Construye la caja completa `moov` dados los offsets absolutos de cada chunk dentro de `mdat`. */
 function buildMoov(params: {
   width: number;
   height: number;
@@ -266,12 +322,17 @@ function buildMoov(params: {
   stts: Uint8Array;
   syncSampleNumbers: readonly number[];
   sampleSizes: readonly number[];
-  sampleOffsets: readonly number[];
+  chunkOffsets: readonly number[];
+  chunkSampleCounts: readonly number[];
   audioTrack?: EncodedAudioTrack;
-  audioOffsets?: readonly number[];
+  audioChunkOffsets?: readonly number[];
+  audioChunkSampleCounts?: readonly number[];
 }): Uint8Array {
-  const { width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes, sampleOffsets, audioTrack, audioOffsets } = params;
-  const hasAudio = Boolean(audioTrack && audioTrack.chunks.length > 0 && audioOffsets);
+  const {
+    width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes,
+    chunkOffsets, chunkSampleCounts, audioTrack, audioChunkOffsets, audioChunkSampleCounts,
+  } = params;
+  const hasAudio = Boolean(audioTrack && audioTrack.chunks.length > 0 && audioChunkOffsets && audioChunkSampleCounts);
 
   const mvhd = fullBox(
     "mvhd", 0, 0,
@@ -324,21 +385,22 @@ function buildMoov(params: {
 
   const stsd = fullBox("stsd", 0, 0, u32(1), buildAvc1Box(width, height, avcConfig));
   const stss = fullBox("stss", 0, 0, u32(syncSampleNumbers.length), ...syncSampleNumbers.map(u32));
-  const stsc = fullBox("stsc", 0, 0, u32(1), u32(1), u32(1), u32(1));
+  const stsc = buildMp4StscBox(chunkSampleCounts);
   const stsz = fullBox("stsz", 0, 0, u32(0), u32(sampleSizes.length), ...sampleSizes.map(u32));
-  const stco = fullBox("stco", 0, 0, u32(sampleOffsets.length), ...sampleOffsets.map(u32));
+  const stco = fullBox("stco", 0, 0, u32(chunkOffsets.length), ...chunkOffsets.map(u32));
 
   const stbl = box("stbl", stsd, stts, stss, stsc, stsz, stco);
   const minf = box("minf", vmhd, dinf, stbl);
   const mdia = box("mdia", mdhd, hdlr, minf);
   const trak = box("trak", tkhd, mdia);
 
-  if (hasAudio && audioTrack && audioOffsets) {
+  if (hasAudio && audioTrack && audioChunkOffsets && audioChunkSampleCounts) {
     const audioTrak = buildMp4AudioTrak({
       track: audioTrack,
       movieTimescale: timescale,
       movieDurationTicks: totalTicks,
-      sampleOffsets: audioOffsets,
+      chunkOffsets: audioChunkOffsets,
+      chunkSampleCounts: audioChunkSampleCounts,
     });
     return box("moov", mvhd, trak, audioTrak);
   }
@@ -377,32 +439,46 @@ export function buildMp4(chunks: readonly Mp4EncodedChunk[], options: Mp4MuxOpti
   const audioTrack = options.audioTrack && options.audioTrack.chunks.length > 0 ? options.audioTrack : undefined;
   const audioSamples = audioTrack ? audioTrack.chunks.map((chunk) => chunk.data) : [];
 
-  // Pasada 1: construye `moov` con offsets provisionales para medir su tamaño exacto en bytes.
-  const zeroOffsets = sampleSizes.map(() => 0);
-  const zeroAudioOffsets = audioSamples.map(() => 0);
+  // Sin audio basta un único chunk contiguo de video; con audio agrupa ambas pistas en tramos de ~1 s intercalados.
+  const videoChunks: TrackChunkGroup[] = audioTrack
+    ? groupTrackSamples(chunks.map((chunk) => chunk.timestampUs), samples)
+    : [{ startUs: Math.max(0, chunks[0]!.timestampUs), samples }];
+  const audioChunks: TrackChunkGroup[] = audioTrack
+    ? groupTrackSamples(audioTrack.chunks.map((chunk) => chunk.timestampUs), audioSamples)
+    : [];
+  const videoChunkSampleCounts = videoChunks.map((group) => group.samples.length);
+  const audioChunkSampleCounts = audioChunks.map((group) => group.samples.length);
+  const interleaved = interleaveTrackChunks(videoChunks, audioChunks);
+
+  // Pasada 1: construye `moov` con offsets provisionales por chunk para medir su tamaño exacto en bytes.
+  const zeroVideoOffsets = videoChunks.map(() => 0);
+  const zeroAudioOffsets = audioChunks.map(() => 0);
   const draftMoov = buildMoov({
     width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes,
-    sampleOffsets: zeroOffsets, audioTrack, audioOffsets: zeroAudioOffsets,
+    chunkOffsets: zeroVideoOffsets, chunkSampleCounts: videoChunkSampleCounts,
+    audioTrack, audioChunkOffsets: zeroAudioOffsets, audioChunkSampleCounts,
   });
 
-  // Pasada 2: ubica `mdat` justo después de `ftyp + moov` y escribe el offset absoluto de video y audio.
+  // Pasada 2: intercala video y audio en `mdat` y registra el offset absoluto real de cada chunk.
   const mdatPayloadStart = ftyp.length + draftMoov.length + 8;
-  const realOffsets: number[] = [];
-  let cursor = mdatPayloadStart;
-  for (const size of sampleSizes) {
-    realOffsets.push(cursor);
-    cursor += size;
-  }
+  const realVideoOffsets: number[] = [];
   const realAudioOffsets: number[] = [];
-  for (const audioSample of audioSamples) {
-    realAudioOffsets.push(cursor);
-    cursor += audioSample.length;
+  const mdatParts: Uint8Array[] = [];
+  let cursor = mdatPayloadStart;
+  for (const entry of interleaved) {
+    if (entry.track === "video") realVideoOffsets.push(cursor);
+    else realAudioOffsets.push(cursor);
+    for (const sample of entry.samples) {
+      mdatParts.push(sample);
+      cursor += sample.length;
+    }
   }
   const moov = buildMoov({
     width, height, timescale, totalTicks, avcConfig, stts, syncSampleNumbers, sampleSizes,
-    sampleOffsets: realOffsets, audioTrack, audioOffsets: realAudioOffsets,
+    chunkOffsets: realVideoOffsets, chunkSampleCounts: videoChunkSampleCounts,
+    audioTrack, audioChunkOffsets: realAudioOffsets, audioChunkSampleCounts,
   });
-  const mdat = box("mdat", ...samples, ...audioSamples);
+  const mdat = box("mdat", ...mdatParts);
 
   return concatBytes([ftyp, moov, mdat]);
 }

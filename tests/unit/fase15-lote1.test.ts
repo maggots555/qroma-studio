@@ -131,8 +131,8 @@ test("Fase 15 Lote 1 · ensureCachedOnnxModel aísla el AbortSignal entre descar
   try {
     const c1 = new AbortController();
     const c2 = new AbortController();
-    const p1 = ensureCachedOnnxModel("ormbg-quantized.onnx", c1.signal);
-    const p2 = ensureCachedOnnxModel("ormbg-quantized.onnx", c2.signal);
+    const p1 = ensureCachedOnnxModel("ormbg-quantized.onnx", c1.signal, { verifyIntegrity: false });
+    const p2 = ensureCachedOnnxModel("ormbg-quantized.onnx", c2.signal, { verifyIntegrity: false });
 
     // Abortar la primera solicitud solo cancela p1; la descarga compartida continúa para p2.
     c1.abort();

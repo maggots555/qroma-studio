@@ -177,16 +177,38 @@ function buildAudioStts(track: EncodedAudioTrack): { boxBytes: Uint8Array; total
 }
 
 /**
- * Construye la caja `trak` completa de audio (`track_ID = 2`) con los offsets absolutos `sampleOffsets`
- * dentro de `mdat` y la duración sincronizada en `movieTimescale`.
+ * Construye la tabla `stsc` (Sample-to-Chunk) comprimida con run-length encoding estándar
+ * de ISO/IEC 14496-12 a partir del número de muestras que contiene cada chunk.
+ */
+export function buildMp4StscBox(chunkSampleCounts: readonly number[]): Uint8Array {
+  const entries: Array<{ firstChunk: number; samplesPerChunk: number }> = [];
+  let prevCount = -1;
+  for (let i = 0; i < chunkSampleCounts.length; i += 1) {
+    const count = chunkSampleCounts[i]!;
+    if (count !== prevCount) {
+      entries.push({ firstChunk: i + 1, samplesPerChunk: count });
+      prevCount = count;
+    }
+  }
+  const parts: Uint8Array[] = [u32(entries.length)];
+  for (const entry of entries) {
+    parts.push(u32(entry.firstChunk), u32(entry.samplesPerChunk), u32(1));
+  }
+  return fullBox("stsc", 0, 0, ...parts);
+}
+
+/**
+ * Construye la caja `trak` completa de audio (`track_ID = 2`) con los offsets absolutos por chunk
+ * (`chunkOffsets`) y la tabla `stsc` derivada de `chunkSampleCounts` dentro de `mdat`.
  */
 export function buildMp4AudioTrak(params: {
   track: EncodedAudioTrack;
   movieTimescale: number;
   movieDurationTicks: number;
-  sampleOffsets: readonly number[];
+  chunkOffsets: readonly number[];
+  chunkSampleCounts: readonly number[];
 }): Uint8Array {
-  const { track, movieTimescale, movieDurationTicks, sampleOffsets } = params;
+  const { track, movieTimescale, movieDurationTicks, chunkOffsets, chunkSampleCounts } = params;
   const { boxBytes: stts, totalSamples } = buildAudioStts(track);
   const audioDurationInMovie = Math.min(
     movieDurationTicks,
@@ -230,9 +252,9 @@ export function buildMp4AudioTrak(params: {
   const dinf = box("dinf", dref);
 
   const stsd = fullBox("stsd", 0, 0, u32(1), buildAudioSampleEntry(track));
-  const stsc = fullBox("stsc", 0, 0, u32(1), u32(1), u32(1), u32(1));
+  const stsc = buildMp4StscBox(chunkSampleCounts);
   const stsz = fullBox("stsz", 0, 0, u32(0), u32(sampleSizes.length), ...sampleSizes.map(u32));
-  const stco = fullBox("stco", 0, 0, u32(sampleOffsets.length), ...sampleOffsets.map(u32));
+  const stco = fullBox("stco", 0, 0, u32(chunkOffsets.length), ...chunkOffsets.map(u32));
 
   const stbl = box("stbl", stsd, stts, stsc, stsz, stco);
   const minf = box("minf", smhd, dinf, stbl);
