@@ -1,4 +1,5 @@
 import { applyDarkOutlineCardNote } from "./cutoutDarkOutline";
+import { imageDimensionsOf, type ImageOrientation } from "./localImageInfo";
 import { normalizedRatio, type NormalizedOpaqueBounds } from "./opaqueBounds";
 import { photoSamples } from "./photoCatalog";
 import { extractDominantColors } from "./photoPalette";
@@ -14,6 +15,16 @@ export type PhotoCrop = {
 };
 
 export type PhotoCard = {
+  /** Ancho natural de la imagen original en píxeles (no de la miniatura reducida de análisis). */
+  width?: number;
+  /** Alto natural de la imagen original en píxeles (no de la miniatura reducida de análisis). */
+  height?: number;
+  /** Relación ancho / alto del archivo original redondeada a centésimas. */
+  aspectRatio?: number;
+  /** Orientación general (`portrait`, `landscape` o `square`) para elegir cajas proporcionadas. */
+  orientation?: ImageOrientation;
+  /** Relación ancho / alto real de la silueta opaca sin aire transparente (solo recortes transparentes). */
+  opaqueAspectRatio?: number;
   background: PhotoBackground;
   note: string;
   crop: PhotoCrop;
@@ -130,15 +141,22 @@ function isSubject(pixel: Pixel, background: PhotoBackground, reference: { r: nu
 }
 
 /**
- * Clasifica el fondo y propone un encuadre a partir de píxeles ya decodificados.
- * El encuadre es un punto de partida: un objeto oscuro sobre negro puede no separarse del borde.
+ * Clasifica el fondo, dimensiones reales y encuadre sugerido a partir de píxeles ya decodificados.
+ * Cuando los píxeles fueron reducidos para análisis rápido, recibe `naturalSize` con las dimensiones
+ * reales del archivo original para informar `width`, `height`, `aspectRatio`, `orientation` y
+ * `opaqueAspectRatio` sin distorsionarse por la miniatura.
  */
-export function describePhoto(pixels: ImageData): PhotoCard {
+export function describePhoto(
+  pixels: ImageData,
+  naturalSize?: { width: number; height: number },
+): PhotoCard {
   const sample = sampleOf(pixels);
   const border = borderPixels(sample);
   const background = backgroundOf(border);
   const reference = referenceColor(border);
   const dominantColors = extractDominantColors(sample, 4);
+  const naturalWidth = naturalSize && naturalSize.width > 0 ? naturalSize.width : pixels.width;
+  const naturalHeight = naturalSize && naturalSize.height > 0 ? naturalSize.height : pixels.height;
   // Detecta trazo exterior oscuro en recortes transparentes (como garabatos) para sugerir borde sticker en fondos oscuros.
   const { darkOutline, note } = applyDarkOutlineCardNote(background, notes[background], sample);
   let minX = sample.width;
@@ -156,7 +174,9 @@ export function describePhoto(pixels: ImageData): PhotoCard {
   }
   // Sin un motivo distinto del borde, el centro y el zoom 1 dejan la foto como está.
   if (maxX < minX || maxY < minY) {
+    const dimensions = imageDimensionsOf(naturalWidth, naturalHeight);
     return {
+      ...dimensions,
       background,
       note,
       crop: { focusX: 0.5, focusY: 0.5, photoZoom: 1 },
@@ -177,7 +197,9 @@ export function describePhoto(pixels: ImageData): PhotoCard {
       bottom: normalizedRatio((maxY + 1) / sample.height),
     }
     : undefined;
+  const dimensions = imageDimensionsOf(naturalWidth, naturalHeight, opaqueBounds);
   return {
+    ...dimensions,
     background,
     note,
     crop: {
@@ -203,7 +225,7 @@ export function photoCard(id: string): Promise<PhotoCard> {
   return pending;
 }
 
-/** Reduce un bitmap ya decodificado al tamaño de análisis y calcula su ficha de fondo y silueta opaca. */
+/** Reduce un bitmap ya decodificado al tamaño de análisis y calcula su ficha preservando sus dimensiones naturales. */
 function describeBitmap(source: CanvasImageSource, naturalWidth: number, naturalHeight: number) {
   const scale = Math.min(1, analysisSide / Math.max(naturalWidth, naturalHeight));
   const width = Math.max(1, Math.round(naturalWidth * scale));
@@ -212,7 +234,8 @@ function describeBitmap(source: CanvasImageSource, naturalWidth: number, natural
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw Error("No se pudo leer la foto.");
   context.drawImage(source, 0, 0, width, height);
-  return describePhoto(context.getImageData(0, 0, width, height));
+  // Pasa naturalWidth/naturalHeight para que la ficha informe el tamaño real del archivo y no el de la muestra de 160 px.
+  return describePhoto(context.getImageData(0, 0, width, height), { width: naturalWidth, height: naturalHeight });
 }
 
 /** Decodifica la foto a un tamaño de análisis y devuelve la ficha de esos píxeles. */

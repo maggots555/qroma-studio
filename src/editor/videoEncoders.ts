@@ -258,3 +258,125 @@ export async function encodeVideoToWebm(params: {
   });
   return { bytes, codec: resolved.muxCodec };
 }
+
+/**
+ * Codificador en streaming (MP4 H.264 o WebM VP8/VP9) alimentado cuadro por cuadro.
+ * Permite alimentar dos salidas a la vez (video completo + clip individual de la lámina activa)
+ * durante una única pasada de Konva sin re-renderizar los cuadros ni retener frames crudos en RAM.
+ */
+export type StreamingVideoEncoder = {
+  /** Envía un cuadro ya dibujado en un canvas escalado al codificador respetando backpressure. */
+  push: (canvas: HTMLCanvasElement, timestampUs: number, durationUs: number, frameIndex: number) => Promise<void>;
+  /** Vacía la cola pendiente, cierra el `VideoEncoder` y empaqueta el contenedor MP4 o WebM final. */
+  finish: () => Promise<{ bytes: Uint8Array; codec?: WebmVideoCodec }>;
+  /** Cierra el codificador de inmediato en caso de cancelación o error para no fugar recursos. */
+  abort: () => void;
+};
+
+/**
+ * Abre un `VideoEncoder` configurado con exactamente los mismos perfiles de calidad y códec que
+ * `encodeVideoToMp4` / `encodeVideoToWebm`, listo para recibir cuadros uno por uno con `push()`.
+ */
+export async function openStreamingVideoEncoder(params: {
+  format: "mp4" | "webm";
+  width: number;
+  height: number;
+  fps: number;
+  durationMs: number;
+  videoQuality?: MotionVideoQuality;
+  audioTrack?: EncodedAudioTrack;
+  signal?: AbortSignal;
+}): Promise<StreamingVideoEncoder> {
+  const { format, width, height, fps, durationMs, videoQuality, audioTrack, signal } = params;
+  const resolvedMp4 = format === "mp4" ? await resolveMp4CodecConfig(width, height, fps, videoQuality) : null;
+  const resolvedWebm = format === "webm" ? await resolveWebmCodecConfig(width, height, fps, videoQuality) : null;
+  if (format === "mp4" && !resolvedMp4) {
+    throw Error("Este navegador no soporta la codificación MP4 (H.264) por WebCodecs. Usa WebM o GIF como alternativa.");
+  }
+  if (format === "webm" && !resolvedWebm) {
+    throw Error("Este navegador no soporta la exportación de video WebM (WebCodecs). Usa el formato GIF como alternativa.");
+  }
+
+  const mp4Chunks: Mp4EncodedChunk[] = [];
+  const webmChunks: WebmEncodedChunk[] = [];
+  let avcDecoderConfig: Uint8Array | undefined;
+  let encoderError: unknown = null;
+  const keyFrameInterval = Math.max(1, fps * 2);
+
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      const dur = chunk.duration ?? Math.round(1_000_000 / fps);
+      if (format === "mp4") {
+        if (!avcDecoderConfig && metadata?.decoderConfig?.description) {
+          const desc = metadata.decoderConfig.description;
+          avcDecoderConfig = ArrayBuffer.isView(desc)
+            ? new Uint8Array(desc.buffer.slice(desc.byteOffset, desc.byteOffset + desc.byteLength))
+            : new Uint8Array(desc.slice(0));
+        }
+        mp4Chunks.push({ data, timestampUs: chunk.timestamp, durationUs: dur, isKeyFrame: chunk.type === "key" });
+      } else {
+        webmChunks.push({ data, timestampUs: chunk.timestamp, isKeyFrame: chunk.type === "key" });
+      }
+    },
+    error: (err) => {
+      encoderError = err;
+    },
+  });
+  encoder.configure(format === "mp4" ? resolvedMp4!.config : resolvedWebm!.config);
+
+  const closeSafely = () => {
+    if (encoder.state !== "closed") {
+      try {
+        encoder.close();
+      } catch {
+        // Ignora cierre duplicado si el encoder ya falló.
+      }
+    }
+  };
+
+  return {
+    async push(canvas, timestampUs, durationUs, frameIndex) {
+      if (encoderError) throw encoderError;
+      if (signal?.aborted) throw Error("Exportación cancelada.");
+      while (encoder.encodeQueueSize > 8) {
+        await yieldFrame();
+        if (encoderError) throw encoderError;
+        if (signal?.aborted) throw Error("Exportación cancelada.");
+      }
+      const videoFrame = new VideoFrame(canvas, { timestamp: timestampUs, duration: durationUs });
+      try {
+        encoder.encode(videoFrame, { keyFrame: frameIndex % keyFrameInterval === 0 });
+      } finally {
+        videoFrame.close();
+      }
+    },
+    async finish() {
+      try {
+        if (signal?.aborted) throw Error("Exportación cancelada.");
+        await encoder.flush();
+        if (signal?.aborted) throw Error("Exportación cancelada.");
+        if (encoderError) throw encoderError;
+      } finally {
+        closeSafely();
+      }
+      if (format === "mp4") {
+        return {
+          bytes: buildMp4(mp4Chunks, { width, height, avcDecoderConfig, audioTrack }),
+        };
+      }
+      return {
+        bytes: buildWebm(webmChunks, {
+          width,
+          height,
+          codec: resolvedWebm!.muxCodec,
+          durationMs,
+          audioTrack,
+        }),
+        codec: resolvedWebm!.muxCodec,
+      };
+    },
+    abort: closeSafely,
+  };
+}

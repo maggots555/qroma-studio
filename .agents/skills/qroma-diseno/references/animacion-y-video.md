@@ -21,7 +21,7 @@ Disponible en cualquier capa excepto `background`:
 | `idle` | Movimiento continuo sutil: `"float"`, `"pulse"`, `"sway"`, `"spinSlow"`, `"shimmer"`, `"nudge"`, o `"marquee"` (exclusivo en `textMarquee`). |
 | `emphasis` | Guiño único de atención tras entrar: `"none"`, `"pulse"`, `"pop"`, `"nudge"` o `"shimmer"`. |
 | `emphasisStep` | `0..20`. Paso en que se dispara `emphasis`. |
-| `progressSync` | `"none"`, `"slide"` o `"series"` (exclusivo en `progressBar`) para llenarse en tiempo real durante la lámina —estilo Historias en barras segmentadas— o a lo largo del video completo. |
+| `progressSync` | `"none"`, `"slide"` o `"series"` (exclusivo en `progressBar`). En `"slide"` con 1 segmento llena `0 → design.progress` durante la lámina; con `2..12` segmentos deja llenos al 100 % los segmentos previos y llena en tiempo real únicamente el segmento activo (estilo Historias de Instagram, usando `entrance: "none"` si quieres ver el avance desde el primer cuadro). En `"series"` llena `0 → 100 %` de forma continua a lo largo del video completo (y respalda en `"slide"` si se exporta una lámina aislada). En PNG y PDF estáticos siempre conserva intacto `design.progress`. |
 | `speed` | `0.5..2`. Multiplicador de velocidad de esa capa. |
 
 ---
@@ -80,10 +80,10 @@ En la raíz de una receta o serie —y combinable parcialmente por lámina con `
   - `fps`: `6..60` (defecto `30` en MP4/WebM, `15` en GIF).
   - `ladoMaximoAnimacion`: `240..1920` px (defecto `1080` en MP4/WebM, `640` en GIF).
   - `calidadVideo`: `"ligera"` (~50 % menos peso, ideal para WhatsApp y web), `"estandar"` (defecto) o `"alta"` (solo MP4/WebM).
-  - `porLamina: true` (en series): exporta un clip independiente por lámina (`01-...`, `02-...`) para carruseles deslizables en lugar de unirlas en un solo video.
+  - `porLamina` (en series): `false` (defecto) exporta un solo video con transiciones; `true` exporta un clip independiente por lámina (`01-...`, `02-...`) para carruseles deslizables; `"ambos"` genera **tanto el video completo como todos los clips individuales en una sola pasada de Konva** sin renderizar dos veces (en consola: `--por-lamina` o `--por-lamina ambos` / `--video-y-clips`; en el editor: «Video y clips (.zip)»).
   - `transicion` (en series): `"none"`, `"fade"`, `"push"`, `"wipe"`, `"slideUp"`, `"slideDown"`, `"zoom"`, `"zoomOut"` o `"fadeBlack"`.
 - **Exportar o re-empaquetar desde `qroma_presentar`**:
-  - `formato: "mp4" | "webm" | "gif"`, con `fps`, `ladoMaximoAnimacion`, `calidadVideo`, `porLamina`, `transicion`, `avanceAutomatico` (`0.5..30` s cuando la lámina no fija `autoAdvanceSeconds`) y `velocidad` (`0.5..2` multiplicador global sin modificar los `.qroma`).
+  - `formato: "mp4" | "webm" | "gif"`, con `fps`, `ladoMaximoAnimacion`, `calidadVideo`, `porLamina` (`true` o `"ambos"`), `transicion`, `avanceAutomatico` (`0.5..30` s cuando la lámina no fija `autoAdvanceSeconds`) y `velocidad` (`0.5..2` multiplicador global sin modificar los `.qroma`).
 - **Audio y micro-sonidos generativos (solo MP4 AAC-LC y WebM Opus; nunca se incrustan en el `.qroma`)**:
   - `audio`: ruta local a un archivo MP3, WAV, M4A, OGG o WebM (hasta 24 MB).
   - `audioPreset` (sin combinar con `audio`): música ambiental generativa 100 % offline sin copyright con forma A→A→B→A (`"editorial"`, `"tecnologia"`, `"calma"`, `"dinamico"`, `"romantico"`, `"curioso"`, `"rewind"`).

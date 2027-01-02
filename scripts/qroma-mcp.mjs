@@ -294,7 +294,7 @@ async function main() {
       fps: z.number().int().min(6).max(60).optional().describe("Con animacion: cuadros por segundo (defecto 30 en mp4/webm, 15 en gif)."),
       ladoMaximoAnimacion: z.number().int().min(240).max(1920).optional().describe("Con animacion: lado máximo en píxeles de salida (defecto 1080 en mp4/webm, 640 en gif)."),
       calidadVideo: videoQualitySchema,
-      porLamina: z.boolean().optional().describe("Solo con animacion en una serie: true exporta un clip independiente por cada lámina (01-..., 02-...) en lugar de unirlas en un solo video, ideal para carruseles deslizables."),
+      porLamina: z.union([z.boolean(), z.literal("ambos")]).optional().describe("Solo con animacion en una serie: true exporta un clip independiente por cada lámina (01-..., 02-...), false (defecto) un solo video y \"ambos\" genera el video completo más todos los clips en una sola pasada sin renderizar dos veces."),
       audio: audioPathSchema,
       audioPreset: audioPresetSchema,
       audioSfx: audioSfxSchema,
@@ -346,7 +346,7 @@ async function main() {
       return result(await composeSeriesWithDeck(payload, {
         output: directorio, update: Boolean(actualizar), images, slides: laminas, deckFormat: formato,
         quality: calidad, pptxImageFormat: imagenPptx, transition: transicion, imageFormat: formatoImagen,
-        motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion, motionVideoQuality: calidadVideo, motionPerSlide: Boolean(porLamina),
+        motionFormat: animacion, motionFps: fps, motionMaxDimension: ladoMaximoAnimacion, motionVideoQuality: calidadVideo, motionPerSlide: porLamina ?? false,
         ...audioOptions,
       }));
     }
@@ -375,7 +375,7 @@ async function main() {
       calidadVideo: videoQualitySchema,
       avanceAutomatico: z.number().min(0.5).max(30).optional().describe("Solo con formato mp4, webm o gif: pausa opcional en segundos por lámina cuando la lámina no fija autoAdvanceSeconds propio (0.5 a 30 s)."),
       velocidad: z.number().min(0.5).max(2).optional().describe("Solo con formato mp4, webm o gif: multiplicador global opcional de ritmo (0.5 = más pausado, 1 = según diseño, 2 = doble de ágil) aplicado al exportar sin modificar los .qroma."),
-      porLamina: z.boolean().optional().describe("Solo con formato mp4, webm o gif: true exporta un clip independiente por cada lámina (01-..., 02-...) listo para carruseles deslizables en redes."),
+      porLamina: z.union([z.boolean(), z.literal("ambos")]).optional().describe("Solo con formato mp4, webm o gif: true exporta un clip independiente por cada lámina (01-..., 02-...), false (defecto) un solo video y \"ambos\" genera el video completo más todos los clips en una sola pasada sin renderizar dos veces."),
       audio: audioPathSchema,
       audioPreset: audioPresetSchema,
       audioSfx: audioSfxSchema,
@@ -404,7 +404,7 @@ async function main() {
       videoQuality: calidadVideo,
       autoAdvanceSeconds: avanceAutomatico,
       speedMultiplier: velocidad,
-      perSlide: Boolean(porLamina),
+      perSlide: porLamina ?? false,
       ...audioOptions,
       order: orden ?? "auto",
     }));

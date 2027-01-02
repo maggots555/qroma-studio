@@ -11,7 +11,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--vista-animacion] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina] [--avance-automatico 0.5-30] [--velocidad 0.5-2] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--vista-animacion] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina [ambos]] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina [ambos]] [--avance-automatico 0.5-30] [--velocidad 0.5-2] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--orden auto|serie|archivo|explicito]";
 
 /**
  * Traduce las banderas de audio del CLI a las claves canónicas compartidas con el MCP y el motor.
@@ -59,7 +59,16 @@ function readArgs(args) {
     const arg = args[index];
     if (arg === "--vista") options.vista = true;
     else if (arg === "--vista-animacion") options.vistaAnimacion = true;
-    else if (arg === "--por-lamina") options.porLamina = true;
+    else if (arg === "--por-lamina") {
+      // Acepta `--por-lamina` (solo clips) o `--por-lamina ambos` (video completo + clips en una pasada).
+      const nextVal = args[index + 1];
+      if (nextVal && nextVal.toLowerCase() === "ambos") {
+        options.porLamina = "ambos";
+        index += 1;
+      } else {
+        options.porLamina = true;
+      }
+    } else if (arg === "--por-lamina=ambos" || arg === "--video-y-clips") options.porLamina = "ambos";
     else if (arg === "--compacto") options.compacto = true;
     else if (arg === "--solo-avisos") options.soloAvisos = true;
     else if (arg === "--sin-paleta") options.sinPaleta = true;

@@ -10843,6 +10843,283 @@ test("Fase 13–15: el MCP mide storyboard y exporta serie mixta porLamina con �
   }
 });
 
+test("MCP Fase 16 · Lote 1: qroma_catalogo devuelve dimensiones reales, orientación y opaqueAspectRatio en recurso y recursos", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Consulta individual (`recurso`) sobre un recorte panorámico con aire transparente arriba y abajo.
+    const singleRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recurso: "studio-papel-rasgado" },
+    });
+    expect(singleRes.isError, JSON.stringify(singleRes.content)).not.toBe(true);
+    const single = toolData(singleRes) as {
+      width?: number;
+      height?: number;
+      aspectRatio?: number;
+      orientation?: string;
+      opaqueAspectRatio?: number;
+      opaqueBounds?: { left: number; top: number; right: number; bottom: number };
+    };
+    expect(single.width).toBeGreaterThan(200);
+    expect(single.height).toBeGreaterThan(200);
+    expect(single.aspectRatio).toBeGreaterThan(1);
+    expect(single.orientation).toBe("landscape");
+    expect(single.opaqueBounds).toBeDefined();
+    expect(single.opaqueAspectRatio).toBeGreaterThan(single.aspectRatio!);
+
+    // 2. Consulta por lote (`recursos`) sobre recortes de distintas proporciones.
+    const batchRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { recursos: ["studio-garabato-flor", "studio-hoja-papel-cuadriculado"] },
+    });
+    expect(batchRes.isError, JSON.stringify(batchRes.content)).not.toBe(true);
+    const batch = toolData(batchRes) as {
+      recursos: Record<string, {
+        width?: number;
+        height?: number;
+        aspectRatio?: number;
+        orientation?: string;
+        opaqueAspectRatio?: number;
+      }>;
+    };
+    const doodle = batch.recursos["studio-garabato-flor"];
+    const gridSheet = batch.recursos["studio-hoja-papel-cuadriculado"];
+    expect(doodle?.width).toBeGreaterThan(200);
+    expect(doodle?.height).toBeGreaterThan(200);
+    expect(doodle?.aspectRatio).toBeGreaterThan(0);
+    expect(["portrait", "landscape", "square"]).toContain(doodle?.orientation);
+    expect(doodle?.opaqueAspectRatio).toBeGreaterThan(0);
+    expect(gridSheet?.width).toBeGreaterThan(200);
+    expect(gridSheet?.height).toBeGreaterThan(200);
+    expect(gridSheet?.opaqueAspectRatio).toBeGreaterThan(1);
+  } finally {
+    await client.close();
+  }
+});
+
+test("MCP Fase 16 · Lote 2: series multi-tema no disparan PALETTE_COLOR en Fondo cubierto y soportan base.color con $bg", async () => {
+  const client = await connectQroma();
+  try {
+    // 1. Serie con base.color oscuro donde la lámina 2 (tema claro) cubre el lienzo con Fondo claro opaco.
+    const coveredRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        serie: {
+          name: "Serie Fondo Cubierto F16",
+          base: { type: "blank", width: 800, height: 800, color: "#0f172a" },
+          themePalettes: {
+            dark: { colors: ["#0f172a", "#f8fafc", "#38bdf8"], fonts: ["Inter Variable"] },
+            light: { colors: ["#f8fafc", "#0f172a", "#0284c7"], fonts: ["Inter Variable"] },
+          },
+          slides: [
+            {
+              name: "Oscura",
+              theme: "dark",
+              changes: [
+                {
+                  op: "add", kind: "text", name: "Titulo 1",
+                  set: { x: 80, y: 340, width: 640, height: 80, text: "Oscura", font: "Inter Variable", fontSize: 54, bold: true, ink: "#f8fafc" },
+                },
+              ],
+            },
+            {
+              name: "Clara",
+              theme: "light",
+              changes: [
+                {
+                  op: "add", kind: "graphic", name: "Fondo claro", after: "Fondo",
+                  set: { style: "plain", x: 0, y: 0, width: 800, height: 800, color: "#f8fafc" },
+                },
+                {
+                  op: "add", kind: "text", name: "Titulo 2",
+                  set: { x: 80, y: 340, width: 640, height: 80, text: "Clara", font: "Inter Variable", fontSize: 54, bold: true, ink: "#0f172a" },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(coveredRes.isError, JSON.stringify(coveredRes.content)).not.toBe(true);
+    const coveredData = toolData(coveredRes) as {
+      totalWarnings: number;
+      slides: Array<{ warnings: Array<{ code: string; layer?: string }> }>;
+    };
+    expect(coveredData.totalWarnings).toBe(0);
+
+    // 2. Serie que usa directamente base.color: "$bg" con tokens por lámina sin necesitar capa parche.
+    const tokenRes = await client.callTool({
+      name: "qroma_medir",
+      arguments: {
+        soloAvisos: true,
+        serie: {
+          name: "Serie Token BG F16",
+          base: { type: "blank", width: 800, height: 800, color: "$bg" },
+          themePalettes: {
+            dark: { colors: ["#141923", "#f7f1e5"], fonts: ["Inter Variable"] },
+            light: { colors: ["#f6f0e4", "#1c1917"], fonts: ["Inter Variable"] },
+          },
+          slides: [
+            {
+              name: "Noche",
+              theme: "dark",
+              tokens: { bg: "#141923" },
+              changes: [
+                {
+                  op: "add", kind: "text", name: "Texto 1",
+                  set: { x: 80, y: 340, width: 640, height: 80, text: "Noche", font: "Inter Variable", fontSize: 54, bold: true, ink: "#f7f1e5" },
+                },
+              ],
+            },
+            {
+              name: "Papel",
+              theme: "light",
+              tokens: { bg: "#f6f0e4" },
+              changes: [
+                {
+                  op: "add", kind: "text", name: "Texto 2",
+                  set: { x: 80, y: 340, width: 640, height: 80, text: "Papel", font: "Inter Variable", fontSize: 54, bold: true, ink: "#1c1917" },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(tokenRes.isError, JSON.stringify(tokenRes.content)).not.toBe(true);
+    const tokenData = toolData(tokenRes) as { totalWarnings: number };
+    expect(tokenData.totalWarnings).toBe(0);
+  } finally {
+    await client.close();
+  }
+});
+
+test("MCP Fase 16 · Lote 3: porLamina: 'ambos' genera video completo y clips individuales en una sola pasada", async () => {
+  const client = await connectQroma();
+  const outputDir = await mkdtemp(join(tmpdir(), "qroma-fase16-lote3-"));
+  try {
+    const serie = {
+      name: "Dual Fase 16",
+      base: { type: "blank", width: 320, height: 320, color: "#0f172a" },
+      transition: "fade",
+      autoAdvanceSeconds: 1.5,
+      slides: [
+        {
+          name: "Primera",
+          changes: [
+            {
+              op: "add", kind: "text", name: "T1",
+              set: {
+                x: 24, y: 110, width: 272, height: 80, text: "Uno",
+                font: "Inter Variable", fontSize: 42, bold: true, align: "center", ink: "#f8fafc",
+                motion: { entrance: "fadeUp", step: 0 },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Progreso",
+              set: {
+                style: "progressBar", x: 24, y: 24, width: 272, height: 10, color: "#38bdf8",
+                design: { segments: 2, progress: 50 },
+                motion: { entrance: "none", step: 0, progressSync: "slide" },
+              },
+            },
+          ],
+        },
+        {
+          name: "Segunda",
+          changes: [
+            {
+              op: "add", kind: "badge", name: "T2",
+              set: {
+                x: 32, y: 120, width: 256, height: 76, color: "#2563eb", ink: "#ffffff",
+                text: "Dos", fontSize: 34, bold: true,
+                motion: { entrance: "popScale", step: 0 },
+              },
+            },
+            {
+              op: "add", kind: "graphic", name: "Progreso",
+              set: {
+                style: "progressBar", x: 24, y: 24, width: 272, height: 10, color: "#38bdf8",
+                design: { segments: 2, progress: 100 },
+                motion: { entrance: "none", step: 0, progressSync: "slide" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    // 1. qroma_componer con porLamina: "ambos" produce video WebM completo + 2 clips individuales en una sola llamada.
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie,
+        directorio: outputDir,
+        actualizar: true,
+        animacion: "webm",
+        fps: 12,
+        ladoMaximoAnimacion: 240,
+        calidadVideo: "ligera",
+        porLamina: "ambos",
+        audioPreset: "calma",
+        audioSfx: "sutil",
+      },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const compOut = toolData(composed) as {
+      perSlide?: string;
+      webm?: string;
+      clips?: Array<{ webm?: string; frameCount?: number; bytes?: number }>;
+      motionBytes?: number;
+      clipsBytes?: number;
+    };
+    expect(compOut.perSlide).toBe("ambos");
+    expect(compOut.webm).toBeTruthy();
+    expect(compOut.clips?.length).toBe(2);
+    expect((compOut.motionBytes ?? 0)).toBeGreaterThan(500);
+    expect((compOut.clipsBytes ?? 0)).toBeGreaterThan(1000);
+    const fullWebmBytes = await readFile(compOut.webm!);
+    expect([...fullWebmBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    for (const clip of compOut.clips ?? []) {
+      const clipBytes = await readFile(clip.webm!);
+      expect([...clipBytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+      expect((clip.frameCount ?? 0)).toBeGreaterThan(5);
+    }
+
+    // 2. qroma_presentar con porLamina: "ambos" sobre la misma carpeta exporta GIF completo + 2 clips GIF.
+    const presented = await client.callTool({
+      name: "qroma_presentar",
+      arguments: {
+        directorio: outputDir,
+        formato: "gif",
+        fps: 10,
+        ladoMaximoAnimacion: 240,
+        porLamina: "ambos",
+      },
+    });
+    expect(presented.isError, JSON.stringify(presented.content)).not.toBe(true);
+    const presOut = toolData(presented) as {
+      perSlide?: string;
+      gif?: string;
+      clips?: Array<{ gif?: string; frameCount?: number }>;
+    };
+    expect(presOut.perSlide).toBe("ambos");
+    expect(presOut.gif).toBeTruthy();
+    expect(presOut.clips?.length).toBe(2);
+    const fullGifBytes = await readFile(presOut.gif!);
+    expect(fullGifBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+    for (const clip of presOut.clips ?? []) {
+      const clipBytes = await readFile(clip.gif!);
+      expect(clipBytes.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+    }
+  } finally {
+    await client.close();
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+
 
 
 

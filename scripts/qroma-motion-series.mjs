@@ -7,6 +7,7 @@ import {
   resolvePptxTransition,
   validateDeckSourceCount,
 } from "../src/editor/deckSourcePlan.ts";
+import { resolveSeriesMotionDelivery } from "../src/editor/motionDeliveryMode.ts";
 import { resolveMotionVideoQuality } from "../src/editor/motionVideoQuality.ts";
 import { inPhase } from "./qroma-diagnostics.mjs";
 import {
@@ -82,6 +83,7 @@ export async function exportMotionFromQromaFiles(options = {}) {
   const resolvedTransition = resolvePptxTransition(transition);
   const resolvedAutoAdvance = resolvePptxAutoAdvanceSeconds(autoAdvanceSeconds);
   const resolvedSpeedMultiplier = validateOptionalNumberRange(speedMultiplier, 0.5, 2, "velocidad");
+  const resolvedDelivery = resolveSeriesMotionDelivery(perSlide);
   // Valida y lee la pista de audio (local o preset offline) antes de abrir Chromium para fallar rápido.
   const resolvedAudio = await resolveMotionAudioInput({
     ...audioOptions,
@@ -139,13 +141,62 @@ export async function exportMotionFromQromaFiles(options = {}) {
               autoAdvanceSeconds: resolvedAutoAdvance,
               speedMultiplier: resolvedSpeedMultiplier,
               audioSource,
-              perSlide: Boolean(perSlide),
+              perSlide: resolvedDelivery,
               selectedSlides,
               totalSlides,
             },
           },
         ),
       );
+
+      if (rendered.perSlide === "ambos" && Array.isArray(rendered.clips)) {
+        const outPath = join(targetDir, rendered.motionFileName);
+        const fullTmp = join(targetDir, `.qroma-tmp-${tempToken}-${rendered.motionFileName}`);
+        const fullBytes = Buffer.from(rendered.motionBase64, "base64");
+        const pendingRenames = [{ from: fullTmp, to: outPath }];
+        const savedClips = [];
+        await inPhase(`guardar video completo y ${rendered.clips.length} clips ${format.toUpperCase()}`, async () => {
+          tempPaths.push(fullTmp);
+          await writeFile(fullTmp, fullBytes);
+          for (const clip of rendered.clips) {
+            const clipPath = join(targetDir, clip.fileName);
+            const clipTmp = join(targetDir, `.qroma-tmp-${tempToken}-${clip.fileName}`);
+            const bytes = Buffer.from(clip.base64, "base64");
+            tempPaths.push(clipTmp);
+            await writeFile(clipTmp, bytes);
+            pendingRenames.push({ from: clipTmp, to: clipPath });
+            savedClips.push({
+              index: clip.index,
+              name: clip.name,
+              [format]: clipPath,
+              durationMs: clip.durationMs,
+              frameCount: clip.frameCount,
+              width: clip.width,
+              height: clip.height,
+              bytes: bytes.length,
+            });
+          }
+          await Promise.all(pendingRenames.map(({ from, to }) => rename(from, to)));
+          tempPaths.length = 0;
+        });
+
+        return {
+          directory: targetDir,
+          title: rendered.title,
+          count: rendered.slides.length,
+          orderBy: rendered.orderBy,
+          perSlide: "ambos",
+          slides: rendered.slides,
+          [format]: outPath,
+          clips: savedClips,
+          motionDurationMs: rendered.motionDurationMs,
+          motionFrameCount: rendered.motionFrameCount,
+          motionWidth: rendered.motionWidth,
+          motionHeight: rendered.motionHeight,
+          motionBytes: fullBytes.length,
+          clipsBytes: savedClips.reduce((sum, item) => sum + item.bytes, 0),
+        };
+      }
 
       if (rendered.perSlide && Array.isArray(rendered.clips)) {
         const pendingRenames = [];

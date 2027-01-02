@@ -8117,6 +8117,14 @@ test("Fase 13–15: bloquea animación en grupo con Fondo, permite cascada/énfa
   await expect(dialog.getByRole("button", { name: "Ligero", exact: true })).toHaveAttribute("aria-pressed", "true");
   await dialog.getByLabel("Música integrada sin copyright").selectOption("romantico");
   await dialog.getByLabel("Micro-sonidos sincronizados").selectOption("sutil");
+
+  // 5. Fase 16 · Lote 3: verifica en pantalla el modo dual "Video y clips (.zip)" con selector de transición activo.
+  const dualBtn = dialog.getByRole("button", { name: "Video y clips (.zip)", exact: true });
+  await dualBtn.click();
+  await expect(dualBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Transición entre láminas del video")).toBeVisible();
+  await expect(dialog.getByText(/video completo \+ 2 clips en ZIP/i)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Descargar video y clips/i })).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar" }).last().click();
 });
 

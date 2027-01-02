@@ -65,7 +65,7 @@ export type MotionExportOptions = {
  * Dibuja un cuadro rasterizado de Konva dentro del lienzo escalado destino con proporción intacta
  * y fondo blanco detrás para evitar halos negros en H.264/VP8/GIF si el diseño tiene transparencias.
  */
-function drawScaledFrame(
+export function drawScaledFrame(
   source: HTMLCanvasElement,
   targetCtx: CanvasRenderingContext2D,
   targetW: number,
@@ -316,7 +316,7 @@ export async function downloadMotionExport(
 }
 
 /** Convierte un Blob binario de video/GIF a cadena base64 para transportarlo desde Playwright a Node. */
-function motionBlobToBase64(blob: Blob): Promise<string> {
+export function motionBlobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -341,7 +341,7 @@ export type MotionAudioSource = {
 };
 
 /** Carga una pista de audio servida por URL interna o prepara un ambiente integrado / micro-SFX como `MotionAudioInput`. */
-async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<MotionAudioInput | undefined> {
+export async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<MotionAudioInput | undefined> {
   if (!source) return undefined;
   if (source.preset) {
     return {

@@ -17,7 +17,10 @@ import {
   type MotionExportQuickPreset,
 } from "./exportMotion";
 import { downloadMotionExport, hasWebCodecsSupport, probeMp4Support } from "./exportMotionBrowser";
-import { combinedPerSlideWeightPlan, downloadSeriesMotionClipsZip, planPerSlideMotionSummary } from "./exportMotionClips";
+import {
+  combinedPerSlideWeightPlan, downloadSeriesMotionBothZip, downloadSeriesMotionClipsZip,
+  motionDeliveryActionLabel, planBothMotionSummary, planPerSlideMotionSummary, type SeriesMotionDeliveryMode,
+} from "./exportMotionClips";
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
 import { documentHasMotion, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -48,7 +51,7 @@ export function ExportMotionDialog({
   const webmSupported = hasWebCodecsSupport();
   const [mp4Supported, setMp4Supported] = useState<boolean>(webmSupported);
   const [scope, setScope] = useState<MotionExportScope>(isSeries ? "series" : "single");
-  const [perSlide, setPerSlide] = useState(false);
+  const [delivery, setDelivery] = useState<SeriesMotionDeliveryMode>("single");
   const [title, setTitle] = useState((initialTitle ?? doc.series?.name ?? doc.name).trim() || "Animacion");
   const [format, setFormat] = useState<MotionExportFormat>(webmSupported ? "mp4" : "gif");
   const [fps, setFps] = useState<number>(motionExportFormatMeta[webmSupported ? "mp4" : "gif"].defaultFps);
@@ -119,26 +122,26 @@ export function ExportMotionDialog({
     if (parsedAutoAdvance.error) return { plan: null, perSlideSummary: null, error: parsedAutoAdvance.error };
     const exportingSeries = isSeries && scope === "series";
     try {
-      if (exportingSeries && perSlide) {
-        const perSlideSummary = planPerSlideMotionSummary(activeDocs, {
-          format, fps, maxDimension,
-          autoAdvanceSeconds: parsedAutoAdvance.value, slideOverrides,
-          speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
-        });
-        return { plan: perSlideSummary.clipPlans[0] ?? null, perSlideSummary, error: "" };
-      }
-      const plan = planMotionExportTimeline(activeDocs, {
+      const opts = {
         format, fps, maxDimension,
         transition: exportingSeries ? transition : "none",
         autoAdvanceSeconds: exportingSeries ? parsedAutoAdvance.value : undefined,
         slideOverrides: exportingSeries ? slideOverrides : undefined,
         speedMultiplier: speedMultiplier !== 1 ? speedMultiplier : undefined,
-      });
-      return { plan, perSlideSummary: null, error: "" };
+      };
+      if (exportingSeries && delivery === "perSlide") {
+        const perSlideSummary = planPerSlideMotionSummary(activeDocs, opts);
+        return { plan: perSlideSummary.clipPlans[0] ?? null, perSlideSummary, error: "" };
+      }
+      if (exportingSeries && delivery === "both") {
+        const { fullPlan, perSlideSummary } = planBothMotionSummary(activeDocs, opts);
+        return { plan: fullPlan, perSlideSummary, error: "" };
+      }
+      return { plan: planMotionExportTimeline(activeDocs, opts), perSlideSummary: null, error: "" };
     } catch (err) {
       return { plan: null, perSlideSummary: null, error: err instanceof Error ? err.message : "No se puede planificar la animación." };
     }
-  }, [activeDocs, format, fps, maxDimension, speedMultiplier, isSeries, scope, perSlide, transition, parsedAutoAdvance, slideOverrides]);
+  }, [activeDocs, format, fps, maxDimension, speedMultiplier, isSeries, scope, delivery, transition, parsedAutoAdvance, slideOverrides]);
 
   const meta = motionExportFormatMeta[format];
   const animatedSlideCount = useMemo(
@@ -222,7 +225,8 @@ export function ExportMotionDialog({
         signal: controller.signal,
         onProgress: (done: number, total: number, stage: string) => setProgress({ done, total, stage }),
       };
-      if (exportingSeries && perSlide) await downloadSeriesMotionClipsZip(activeDocs, exportOpts);
+      if (exportingSeries && delivery === "both") await downloadSeriesMotionBothZip(activeDocs, exportOpts);
+      else if (exportingSeries && delivery === "perSlide") await downloadSeriesMotionClipsZip(activeDocs, exportOpts);
       else await downloadMotionExport(activeDocs, exportOpts);
       onClose();
     } catch (err) {
@@ -259,7 +263,7 @@ export function ExportMotionDialog({
         {isSeries && (
           <ExportMotionSlides
             scope={scope}
-            perSlide={perSlide}
+            delivery={delivery}
             currentHasMotion={currentHasMotion}
             title={title}
             transition={transition}
@@ -269,7 +273,7 @@ export function ExportMotionDialog({
             slideOverrides={slideOverrides}
             busy={busy}
             onScopeChange={(next) => { setScope(next); setError(""); }}
-            onPerSlideChange={(next) => { setPerSlide(next); setError(""); }}
+            onDeliveryChange={(next) => { setDelivery(next); setError(""); }}
             onTitleChange={setTitle}
             onTransitionChange={setTransition}
             onAutoAdvanceChange={setAutoAdvanceInput}
@@ -406,7 +410,9 @@ export function ExportMotionDialog({
                 <strong>{((planPreview.perSlideSummary?.totalDurationMs ?? planPreview.plan.totalDurationMs) / 1000).toFixed(1)} s</strong>{" "}
                 ({planPreview.perSlideSummary?.totalFrames ?? planPreview.plan.frames.length} cuadros) ·{" "}
                 {planPreview.perSlideSummary
-                  ? `${planPreview.perSlideSummary.clipCount} clips independientes en ZIP.`
+                  ? delivery === "both"
+                    ? `video completo + ${planPreview.perSlideSummary.clipCount} clips en ZIP.`
+                    : `${planPreview.perSlideSummary.clipCount} clips independientes en ZIP.`
                   : planPreview.plan.slideCount > 1
                     ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación).`
                     : singleSlideLabel}
@@ -476,18 +482,9 @@ export function ExportMotionDialog({
           <button type="button" onClick={handleClose}>
             {busy ? "Cancelar exportación" : "Cerrar"}
           </button>
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || !planPreview.plan}
-            onClick={() => void handleExport()}
-          >
+          <button type="button" className="primary" disabled={busy || !planPreview.plan} onClick={() => void handleExport()}>
             <Download size={15} />
-            {busy
-              ? `Generando ${isSeries && scope === "series" && perSlide ? "clips ZIP" : meta.label}…`
-              : isSeries && scope === "series" && perSlide
-                ? `Descargar clips ${meta.label} (.zip)`
-                : `Descargar ${meta.label}`}
+            {motionDeliveryActionLabel(isSeries && scope === "series", delivery, meta.label, busy)}
           </button>
         </div>
       </div>

@@ -8,8 +8,13 @@ import {
 } from "./deckSourcePlan";
 import { seriesDeckBaseName } from "./exportDeck";
 import type { MotionExportFormat } from "./exportMotion";
-import { slideClipFileName } from "./exportMotionClipsPlan";
+import {
+  resolveSeriesMotionDelivery,
+  slideClipFileName,
+  type SeriesMotionDeliveryMode,
+} from "./exportMotionClipsPlan";
 import { renderSeriesMotionBase64, type MotionAudioSource } from "./exportMotionBrowser";
+import { renderSeriesMotionBothBase64 } from "./exportMotionDual";
 import type { TemplateDocument } from "./model";
 import type { MotionVideoQuality } from "./motionVideoQuality";
 import { assets } from "./storage";
@@ -43,7 +48,7 @@ export async function renderArchiveSeriesMotion(
     autoAdvanceSeconds?: number;
     speedMultiplier?: number;
     audioSource?: MotionAudioSource;
-    perSlide?: boolean;
+    perSlide?: boolean | SeriesMotionDeliveryMode | "ambos";
     selectedSlides?: readonly number[];
     totalSlides?: number;
   },
@@ -78,7 +83,40 @@ export async function renderArchiveSeriesMotion(
     );
     const finalTitle = resolveDeckOutputTitle(options.title, ordered, options.fallbackFolder);
     const baseName = seriesDeckBaseName(finalTitle, options.selectedSlides, options.totalSlides);
-    if (options.perSlide) {
+    const delivery = resolveSeriesMotionDelivery(options.perSlide);
+    if (delivery === "both") {
+      // Una sola pasada Konva por lámina: entrega video completo con transiciones + todos los clips individuales.
+      const dual = await renderSeriesMotionBothBase64(
+        ordered.map((entry) => entry.doc),
+        {
+          format: options.format,
+          title: baseName,
+          fps: options.fps,
+          maxDimension: options.maxDimension,
+          videoQuality: options.videoQuality,
+          transition: options.transition,
+          autoAdvanceSeconds: options.autoAdvanceSeconds,
+          speedMultiplier: options.speedMultiplier,
+          audioSource: options.audioSource,
+        },
+      );
+      return {
+        title: finalTitle,
+        orderBy,
+        perSlide: "ambos" as const,
+        slides: ordered.map((entry, idx) => ({
+          index: idx + 1,
+          name: entry.name,
+          width: entry.width,
+          height: entry.height,
+          file: entry.file,
+          ...(entry.series ? { series: entry.series } : {}),
+        })),
+        ...dual,
+        clips: dual.clips.map((clip, idx) => ({ ...clip, file: ordered[idx]?.file ?? "" })),
+      };
+    }
+    if (delivery === "perSlide") {
       // Renderiza cada lámina por separado en la misma sesión de Chromium para carruseles deslizables.
       const clips = [];
       for (let i = 0; i < ordered.length; i += 1) {

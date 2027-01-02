@@ -373,9 +373,11 @@ export async function composeSeriesWithDeck(input, options = {}) {
 
   return {
     ...composed,
-    ...(motionOut.perSlide
-      ? { perSlide: true, clips: motionOut.clips }
-      : { [motionFormat]: motionOut[motionFormat] }),
+    ...(motionOut.perSlide === "ambos"
+      ? { perSlide: "ambos", [motionFormat]: motionOut[motionFormat], clips: motionOut.clips, clipsBytes: motionOut.clipsBytes }
+      : motionOut.perSlide
+        ? { perSlide: true, clips: motionOut.clips }
+        : { [motionFormat]: motionOut[motionFormat] }),
     motionDurationMs: motionOut.motionDurationMs,
     motionFrameCount: motionOut.motionFrameCount,
     motionWidth: motionOut.motionWidth,

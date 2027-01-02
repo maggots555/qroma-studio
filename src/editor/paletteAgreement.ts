@@ -281,19 +281,65 @@ export function paletteFromBrandColors(
 }
 
 /**
+ * Indica si una capa cubre por completo el rectángulo del lienzo de forma totalmente opaca,
+ * sin transparencia, modo de mezcla, rotación, recorte, desenfoque ni esquinas recortadas.
+ * Se usa para saber cuándo una capa de fondo inferior queda 100 % oculta visualmente.
+ */
+function isFullCanvasOpaqueCover(item: LayerData, docWidth: number, docHeight: number): boolean {
+  if (!item.visible || item.opacity < 0.999) return false;
+  if (item.blend) return false;
+  if (Math.abs(item.rotation ?? 0) >= 0.01) return false;
+  if (item.clipTo) return false;
+  if ((item.design?.blur ?? 0) > 0 || (item.design?.backdropBlur ?? 0) > 0) return false;
+  // Tolera hasta 0.5 px por redondeos al comparar contra las dimensiones completas del lienzo.
+  const coversCanvas = item.x <= 0.5
+    && item.y <= 0.5
+    && item.x + item.width >= docWidth - 0.5
+    && item.y + item.height >= docHeight - 0.5;
+  if (!coversCanvas) return false;
+  // Cualquier capa `background` pinta su rectángulo completo de forma opaca al 100 % cuando opacity === 1.
+  if (item.kind === "background") return true;
+  // Un rectángulo gráfico simple sin imagen, sin radio de esquina, sin chaflán ni trazo a mano también cubre al 100 %.
+  if (item.kind === "graphic" && !item.assetId && item.style === "plain") {
+    if ((item.design?.cornerRadius ?? 0) > 0) return false;
+    if ((item.design?.frameCut ?? 0) > 0) return false;
+    if (item.design?.handDrawn) return false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Devuelve `true` cuando la capa en `index` es un fondo (`kind: "background"`) completamente
+ * cubierto por otra capa opaca de pantalla completa colocada encima (`j > index`).
+ * Evita falsos positivos de `PALETTE_COLOR` (y colores fantasmas en `suggestPalette`) en series
+ * multi-tema donde una lámina añade `backgroundAurora` o un fondo sólido sobre la capa base `"Fondo"`.
+ */
+export function isBackgroundOccluded(doc: TemplateDocument, index: number): boolean {
+  const target = doc.layers[index];
+  if (!target || target.kind !== "background") return false;
+  for (let upper = index + 1; upper < doc.layers.length; upper += 1) {
+    if (isFullCanvasOpaqueCover(doc.layers[upper], doc.width, doc.height)) return true;
+  }
+  return false;
+}
+
+/**
  * Arma un acuerdo con lo que el lienzo ya pinta, sin pasarse de ocho colores ni de tres fuentes.
+ * Ignora fondos inferiores cubiertos al 100 % por otra capa opaca de pantalla completa.
  * Si falta un segundo color, agrega negro o blanco para que el acuerdo se pueda guardar.
  */
 export function suggestPalette(doc: TemplateDocument): PaletteAgreement {
   const colors: string[] = [];
   const fonts: PaletteAgreement["fonts"] = [];
-  for (const item of doc.layers) {
+  doc.layers.forEach((item, index) => {
+    if (isBackgroundOccluded(doc, index)) return;
     for (const color of paintedColors(item)) {
       if (colors.length < paletteColorLimits.max && !colors.some((known) => sameColor(known, color))) colors.push(color);
     }
     const font = paintedFont(item);
     if (font && fonts.length < paletteFontLimits.max && !fonts.includes(font)) fonts.push(font);
-  }
+  });
   if (colors.length < paletteColorLimits.min) {
     const spare = colors.some((color) => sameColor(color, "#111111")) ? "#ffffff" : "#111111";
     colors.push(spare);
@@ -305,6 +351,7 @@ export function suggestPalette(doc: TemplateDocument): PaletteAgreement {
 /**
  * Avisa qué capa se salió del acuerdo.
  * Acepta coincidencias exactas y tintes o sombras cercanos de la misma familia perceptual (OKLab).
+ * Omite capas de fondo cubiertas al 100 % por otra capa opaca de pantalla completa (`isBackgroundOccluded`).
  * Sin acuerdo no hay aviso: los documentos anteriores siguen siendo válidos y no se regañan.
  * Cuando `options.layerPaletteOverrides` incluye el nombre de una capa puente panorámica, evalúa
  * esa capa contra la unión de paletas de las láminas que cruza (sin relajar el acuerdo de las demás).
@@ -316,6 +363,8 @@ export function paletteWarnings(doc: TemplateDocument, options?: PaletteWarningO
   const extendedColors = options?.extendedColors;
   const warnings: PaletteWarning[] = [];
   doc.layers.forEach((item, index) => {
+    // Si una capa de fondo está totalmente tapada por otro fondo o rectángulo opaco, no pinta píxeles visibles.
+    if (isBackgroundOccluded(doc, index)) return;
     const hasOverride = overrides?.has(item.name) ?? false;
     const effective = hasOverride ? overrides!.get(item.name) : palette;
     // Si una lámina puenteada no define paleta (`null`), esa capa de transición no se marca como fuera de acuerdo.

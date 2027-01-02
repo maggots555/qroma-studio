@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { pptxAutoAdvanceLimits, type PptxTransition } from "./deckSourcePlan";
 import { ExportDeckSlideTiming, type SlidePptxTimingOverride } from "./ExportDeckSlideTiming";
+import type { SeriesMotionDeliveryMode } from "./exportMotionClipsPlan";
 import { summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
 import "./ExportMotionSlides.css";
@@ -14,7 +15,7 @@ export type MotionExportScope = "single" | "series";
  */
 export function ExportMotionSlides({
   scope,
-  perSlide,
+  delivery,
   currentHasMotion,
   title,
   transition,
@@ -24,7 +25,7 @@ export function ExportMotionSlides({
   slideOverrides,
   busy,
   onScopeChange,
-  onPerSlideChange,
+  onDeliveryChange,
   onTitleChange,
   onTransitionChange,
   onAutoAdvanceChange,
@@ -33,7 +34,7 @@ export function ExportMotionSlides({
   onSlideOverrideChange,
 }: {
   scope: MotionExportScope;
-  perSlide: boolean;
+  delivery: SeriesMotionDeliveryMode;
   currentHasMotion: boolean;
   title: string;
   transition: PptxTransition;
@@ -43,7 +44,7 @@ export function ExportMotionSlides({
   slideOverrides: Readonly<Record<string, SlidePptxTimingOverride>>;
   busy: boolean;
   onScopeChange: (next: MotionExportScope) => void;
-  onPerSlideChange: (next: boolean) => void;
+  onDeliveryChange: (next: SeriesMotionDeliveryMode) => void;
   onTitleChange: (next: string) => void;
   onTransitionChange: (next: PptxTransition) => void;
   onAutoAdvanceChange: (next: string) => void;
@@ -83,20 +84,29 @@ export function ExportMotionSlides({
             <div className="segments" role="group" aria-label="Modo de entrega de la serie animada">
               <button
                 type="button"
-                aria-pressed={!perSlide}
+                aria-pressed={delivery === "single"}
                 disabled={busy}
-                onClick={() => onPerSlideChange(false)}
+                onClick={() => onDeliveryChange("single")}
               >
                 Un solo video
               </button>
               <button
                 type="button"
-                aria-pressed={perSlide}
+                aria-pressed={delivery === "perSlide"}
                 disabled={busy}
                 title="Exporta un clip independiente por cada lámina dentro de un ZIP listo para carruseles"
-                onClick={() => onPerSlideChange(true)}
+                onClick={() => onDeliveryChange("perSlide")}
               >
                 Un clip por lámina (.zip)
+              </button>
+              <button
+                type="button"
+                aria-pressed={delivery === "both"}
+                disabled={busy}
+                title="Exporta el video completo y todos los clips individuales en un solo ZIP sin renderizar dos veces"
+                onClick={() => onDeliveryChange("both")}
+              >
+                Video y clips (.zip)
               </button>
             </div>
           </div>
@@ -114,7 +124,7 @@ export function ExportMotionSlides({
           </label>
 
           <div className="export-motion-series-controls">
-            {!perSlide && (
+            {delivery !== "perSlide" && (
               <label className="export-motion-field">
                 <span>Transición entre láminas</span>
                 <select
