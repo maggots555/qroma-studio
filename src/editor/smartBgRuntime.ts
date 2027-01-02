@@ -116,8 +116,37 @@ async function loadOrtModule(wasmThreads: number, wasmBaseUrl?: string): Promise
 }
 
 /**
- * Obtiene o inicializa la sesión ONNX probando WebGPU primero y cayendo a WASM si WebGPU no
- * puede crearse en este equipo o navegador.
+ * Filtra la lista de proveedores pedidos según si WebGPU ya falló en esta sesión.
+ * Si se pidió exclusivamente `["webgpu"]` (por ejemplo el perfil `high` FP16 de 88 MB) y WebGPU
+ * ya está marcado como no disponible, devuelve `[]` en lugar de caer silenciosamente a WASM
+ * para que `smartBgEngine.ts` degrade al modelo compacto de 44 MB.
+ */
+export function resolveEffectiveSmartBgProviders(
+  providers: readonly SmartBgProvider[],
+  webGpuUnsupported: boolean,
+): SmartBgProvider[] {
+  return webGpuUnsupported
+    ? providers.filter((provider) => provider !== "webgpu")
+    : [...providers];
+}
+
+/** Libera todos los tensores ONNX de un mapa de salida ignorando errores de drivers ya cerrados. */
+function disposeTensorMap(
+  outputs: Record<string, { dispose?: () => void }> | undefined,
+): void {
+  if (!outputs) return;
+  for (const tensor of Object.values(outputs)) {
+    try {
+      tensor.dispose?.();
+    } catch {
+      // Algunos backends WebGPU liberan el búfer antes; no debe ocultar el error original.
+    }
+  }
+}
+
+/**
+ * Obtiene o inicializa la sesión ONNX probando WebGPU primero y cayendo a WASM solo si
+ * el llamador incluyó `"wasm"` como proveedor permitido.
  */
 async function getOrCreateSession(
   ort: OrtModule,
@@ -125,10 +154,10 @@ async function getOrCreateSession(
   bytes: Uint8Array,
   providers: readonly SmartBgProvider[],
 ): Promise<{ session: OrtSession; provider: SmartBgProvider }> {
-  const effectiveProviders = webGpuMarkedUnsupported
-    ? providers.filter((p) => p !== "webgpu")
-    : providers;
-  const ordered: SmartBgProvider[] = effectiveProviders.length ? [...effectiveProviders] : ["wasm"];
+  const ordered = resolveEffectiveSmartBgProviders(providers, webGpuMarkedUnsupported);
+  if (!ordered.length) {
+    throw Error("WebGPU no está disponible en esta sesión; se requiere un perfil compatible con WebAssembly.");
+  }
 
   for (const provider of ordered) {
     const key = `${modelUrl}|${provider}`;
@@ -224,28 +253,37 @@ export async function runSmartBgRuntime(params: {
   const outputName = session.outputNames[0] ?? model.outputName;
   const inputTensor = new ort.Tensor("float32", tensorData, [1, 3, inputSize, inputSize]);
 
-  let outputs: Record<string, { data: unknown; dims: readonly number[]; dispose?: () => void }>;
+  let outputs: Record<string, { data: unknown; dims: readonly number[]; dispose?: () => void }> | undefined;
+  let activeProvider: SmartBgProvider = provider;
   try {
-    outputs = await session.run({ [inputName]: inputTensor }) as typeof outputs;
-  } catch (error) {
-    // Si WebGPU falló durante la inferencia (por ejemplo pérdida de dispositivo), reintenta una vez en WASM.
-    if (provider === "webgpu" && providers.includes("wasm")) {
-      webGpuMarkedUnsupported = true;
-      await releaseSmartBgSession();
-      const wasmSession = await getOrCreateSession(ort, loaded.url, loaded.bytes, ["wasm"]);
-      outputs = await wasmSession.session.run({ [inputName]: inputTensor }) as typeof outputs;
-      const result = finalizeOutputs(outputs, outputName, inputSize, width, height, model.id, "wasm", loaded.fromCache, startedAt);
-      inputTensor.dispose?.();
-      return result;
+    try {
+      outputs = await session.run({ [inputName]: inputTensor }) as typeof outputs;
+    } catch (error) {
+      // Si WebGPU falló durante la inferencia (por ejemplo pérdida de dispositivo), reintenta una vez en WASM.
+      if (provider === "webgpu" && providers.includes("wasm")) {
+        throwIfAborted(signal);
+        webGpuMarkedUnsupported = true;
+        await releaseSmartBgSession();
+        throwIfAborted(signal);
+        const wasmSession = await getOrCreateSession(ort, loaded.url, loaded.bytes, ["wasm"]);
+        activeProvider = "wasm";
+        outputs = await wasmSession.session.run({ [inputName]: inputTensor }) as typeof outputs;
+      } else {
+        throw error;
+      }
     }
-    inputTensor.dispose?.();
-    throw error;
+
+    throwIfAborted(signal);
+    return finalizeOutputs(outputs!, outputName, inputSize, width, height, model.id, activeProvider, loaded.fromCache, startedAt);
+  } finally {
+    // Libera siempre tanto el tensor de entrada como cualquier tensor de salida pendiente (incluso ante cancelación).
+    disposeTensorMap(outputs);
+    try {
+      inputTensor.dispose?.();
+    } catch {
+      // No oculta errores previos si el driver GPU ya descartó el recurso.
+    }
   }
-
-  inputTensor.dispose?.();
-  throwIfAborted(signal);
-
-  return finalizeOutputs(outputs, outputName, inputSize, width, height, model.id, provider, loaded.fromCache, startedAt);
 }
 
 /**
@@ -263,31 +301,31 @@ function finalizeOutputs(
   fromCache: boolean,
   startedAt: number,
 ): SmartBgResult {
-  const firstKey = Object.keys(outputs)[0];
-  const outputTensor = outputs[outputName] ?? (firstKey ? outputs[firstKey] : undefined);
-  if (!outputTensor) {
-    throw Error("El modelo ONNX no devolvió ningún tensor de máscara.");
+  try {
+    const firstKey = Object.keys(outputs)[0];
+    const outputTensor = outputs[outputName] ?? (firstKey ? outputs[firstKey] : undefined);
+    if (!outputTensor) {
+      throw Error("El modelo ONNX no devolvió ningún tensor de máscara.");
+    }
+
+    const dims = outputTensor.dims;
+    const matteHeight = dims.length >= 2 ? Number(dims[dims.length - 2]) || fallbackSize : fallbackSize;
+    const matteWidth = dims.length >= 1 ? Number(dims[dims.length - 1]) || fallbackSize : fallbackSize;
+    const rawValues = outputTensor.data as ArrayLike<number>;
+    const alpha = matteTensorToAlpha(rawValues, matteWidth, matteHeight, dstWidth, dstHeight);
+
+    return {
+      alpha,
+      width: dstWidth,
+      height: dstHeight,
+      profileId,
+      provider,
+      fromCache,
+      durationMs: Math.round(performance.now() - startedAt),
+      quality: evaluateCutoutQuality(alpha),
+    };
+  } finally {
+    // Libera explícitamente la memoria de los tensores de salida (importante en WebGPU) incluso si falla el postprocesado.
+    disposeTensorMap(outputs);
   }
-
-  const dims = outputTensor.dims;
-  const matteHeight = dims.length >= 2 ? Number(dims[dims.length - 2]) || fallbackSize : fallbackSize;
-  const matteWidth = dims.length >= 1 ? Number(dims[dims.length - 1]) || fallbackSize : fallbackSize;
-  const rawValues = outputTensor.data as ArrayLike<number>;
-  const alpha = matteTensorToAlpha(rawValues, matteWidth, matteHeight, dstWidth, dstHeight);
-
-  // Libera explícitamente la memoria de los tensores de salida (importante en WebGPU).
-  for (const tensor of Object.values(outputs)) {
-    tensor.dispose?.();
-  }
-
-  return {
-    alpha,
-    width: dstWidth,
-    height: dstHeight,
-    profileId,
-    provider,
-    fromCache,
-    durationMs: Math.round(performance.now() - startedAt),
-    quality: evaluateCutoutQuality(alpha),
-  };
 }

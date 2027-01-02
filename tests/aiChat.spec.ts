@@ -279,3 +279,100 @@ test("usa streaming SSE en Ollama local y reintenta sin imagen si el modelo no s
   expect(rejectedVisionOnce).toBe(true);
   await expect(page.getByLabel("Nombre del documento")).toHaveValue("Promo Ollama");
 });
+
+test("Fase 15: el chat BYOK adjunta storyboard vistaAnimacion junto con vistaPrevia y aplica group-motion", async ({ page }) => {
+  let turn = 0;
+  let maxImagesInToolTurn = 0;
+
+  await page.route("https://generativelanguage.googleapis.com/**", async (route) => {
+    const body = route.request().postDataJSON() as {
+      contents?: Array<{ parts?: Array<{ inlineData?: { mimeType?: string } }> }>;
+    };
+    for (const content of body.contents ?? []) {
+      const pngCount = (content.parts ?? []).filter((part) => part.inlineData?.mimeType === "image/png").length;
+      if (pngCount > maxImagesInToolTurn) maxImagesInToolTurn = pngCount;
+    }
+
+    turn += 1;
+    const recipe = {
+      name: "Promo Animada BYOK",
+      base: { type: "blank", width: 1080, height: 1080, color: "#0f172a" },
+      motion: { feel: "agil", holdSeconds: 2.5 },
+      changes: [
+        {
+          op: "add",
+          kind: "text",
+          name: "Titular",
+          set: {
+            text: "LANZAMIENTO", x: 90, y: 120, width: 900, height: 120, fontSize: 80, ink: "#ffffff", bold: true,
+            motion: { entrance: "fadeUp", emphasis: "pulse", emphasisStep: 1 },
+          },
+        },
+        {
+          op: "add",
+          kind: "badge",
+          name: "Etiqueta",
+          set: { text: "HOY", x: 90, y: 280, width: 220, height: 70, fontSize: 28, color: "#7c3aed", ink: "#ffffff" },
+        },
+        {
+          op: "group",
+          name: "Bloque principal",
+          layers: ["Titular", "Etiqueta"],
+          motion: { entrance: "fadeUp", stagger: "agil", step: 0 },
+        },
+      ],
+    };
+
+    if (turn === 1) {
+      return route.fulfill({
+        json: {
+          candidates: [{
+            content: {
+              parts: [{
+                functionCall: {
+                  name: "qroma_medir",
+                  args: { receta: recipe, vistaPrevia: true, vistaAnimacion: true },
+                },
+              }],
+            },
+          }],
+        },
+      });
+    }
+    if (turn === 2) {
+      return route.fulfill({
+        json: {
+          candidates: [{
+            content: {
+              parts: [{ functionCall: { name: "qroma_componer", args: { receta: recipe } } }],
+            },
+          }],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        candidates: [{
+          content: {
+            parts: [{ text: "Listo, animé el anuncio con storyboard revisado." }],
+          },
+        }],
+      },
+    });
+  });
+
+  await openAiPanel(page);
+  await page.getByRole("button", { name: "Configurar API Key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar IA (BYOK)" });
+  await dialog.getByLabel("API Key").fill("AIza-test-fase15");
+  await dialog.getByRole("button", { name: "Guardar configuración" }).click();
+
+  await page.getByRole("textbox", { name: "Encargo" }).fill("Crea un anuncio animado y revisa el storyboard");
+  await page.getByRole("button", { name: /Enviar/i }).click();
+
+  await expect(page.getByText("Listo, animé el anuncio con storyboard revisado.")).toBeVisible({ timeout: 25000 });
+  // Confirma que Gemini recibió tanto la miniatura PNG como el storyboard PNG de 4 cuadros en la misma respuesta.
+  expect(maxImagesInToolTurn).toBe(2);
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Promo Animada BYOK");
+});
+

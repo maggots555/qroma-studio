@@ -39,6 +39,51 @@ export function resolveOrtDistFile(fileName) {
   return existsSync(fullPath) ? fullPath : null;
 }
 
+/** Crea un error de cancelación coherente cuando un llamador aborta su propia espera. */
+function abortDownloadError(signal) {
+  if (signal?.reason instanceof Error) return signal.reason;
+  const error = Error("Descarga del modelo ONNX cancelada.");
+  error.name = "AbortError";
+  return error;
+}
+
+/**
+ * Permite que cada solicitud concurrente cancele su propia espera sobre una descarga compartida
+ * sin abortar a otros llamadores activos; solo cancela la descarga de red cuando ya no queda
+ * ningún suscriptor esperando ese archivo.
+ */
+function attachSubscriber(entry, signal) {
+  if (signal?.aborted) {
+    return Promise.reject(abortDownloadError(signal));
+  }
+  entry.waiters += 1;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const detach = () => {
+      if (settled) return false;
+      settled = true;
+      signal?.removeEventListener("abort", onAbort);
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      return true;
+    };
+    const onAbort = () => {
+      if (!detach()) return;
+      // Solo corta la descarga compartida en red si este era el último llamador vivo.
+      if (entry.waiters === 0) entry.controller.abort();
+      reject(abortDownloadError(signal));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    entry.promise.then(
+      (value) => {
+        if (detach()) resolve(value);
+      },
+      (error) => {
+        if (detach()) reject(error);
+      },
+    );
+  });
+}
+
 /**
  * Verifica que `fileName` pertenezca al catálogo oficial de modelos de recorte y devuelve su ruta
  * local en caché, descargándolo de forma atómica únicamente la primera vez que se solicita.
@@ -48,6 +93,7 @@ export async function ensureCachedOnnxModel(fileName, signal) {
   if (!spec) {
     throw Error(`Modelo ONNX «${fileName}» no permitido.`);
   }
+  if (signal?.aborted) throw abortDownloadError(signal);
 
   const cacheDir = resolveModelCacheDir();
   const targetPath = join(cacheDir, spec.fileName);
@@ -60,37 +106,42 @@ export async function ensureCachedOnnxModel(fileName, signal) {
     // No existe todavía; se descarga abajo.
   }
 
-  // Reutiliza una descarga ya en curso para el mismo archivo si llegan dos llamadas simultáneas.
-  if (inflightDownloads.has(targetPath)) {
-    return inflightDownloads.get(targetPath);
+  // Reutiliza una descarga ya en curso aislando el `AbortSignal` de cada llamador.
+  let entry = inflightDownloads.get(targetPath);
+  if (!entry) {
+    const controller = new AbortController();
+    const promise = (async () => {
+      await mkdir(cacheDir, { recursive: true });
+      const tempPath = join(cacheDir, `.${spec.fileName}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
+      try {
+        const response = await fetch(spec.url, { signal: controller.signal });
+        if (!response.ok || !response.body) {
+          throw Error(`No se pudo descargar el modelo «${spec.fileName}» (${response.status}).`);
+        }
+        const nodeStream = Readable.fromWeb(response.body);
+        await pipeline(nodeStream, createWriteStream(tempPath));
+        const written = await stat(tempPath);
+        if (!written.size) {
+          throw Error(`El modelo «${spec.fileName}» se descargó vacío.`);
+        }
+        await rename(tempPath, targetPath);
+        return targetPath;
+      } catch (error) {
+        await rm(tempPath, { force: true }).catch(() => {});
+        throw error;
+      }
+    })().finally(() => {
+      if (inflightDownloads.get(targetPath) === entry) {
+        inflightDownloads.delete(targetPath);
+      }
+    });
+    // Evita rechazo no manejado si todos los suscriptores abortan antes de que termine el cleanup.
+    promise.catch(() => {});
+    entry = { promise, controller, waiters: 0 };
+    inflightDownloads.set(targetPath, entry);
   }
 
-  const task = (async () => {
-    await mkdir(cacheDir, { recursive: true });
-    const tempPath = join(cacheDir, `.${spec.fileName}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
-    try {
-      const response = await fetch(spec.url, { signal });
-      if (!response.ok || !response.body) {
-        throw Error(`No se pudo descargar el modelo «${spec.fileName}» (${response.status}).`);
-      }
-      const nodeStream = Readable.fromWeb(response.body);
-      await pipeline(nodeStream, createWriteStream(tempPath));
-      const written = await stat(tempPath);
-      if (!written.size) {
-        throw Error(`El modelo «${spec.fileName}» se descargó vacío.`);
-      }
-      await rename(tempPath, targetPath);
-      return targetPath;
-    } catch (error) {
-      await rm(tempPath, { force: true }).catch(() => {});
-      throw error;
-    }
-  })().finally(() => {
-    inflightDownloads.delete(targetPath);
-  });
-
-  inflightDownloads.set(targetPath, task);
-  return task;
+  return attachSubscriber(entry, signal);
 }
 
 /**

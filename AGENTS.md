@@ -173,12 +173,13 @@ Una corrección de un bug dentro de una función que ya existe puede quedarse ah
 
 | Archivo | Líneas (última revisión) | Qué no se le agrega | A dónde sale lo siguiente |
 | --- | --- | --- | --- |
-| `Editor.tsx` | 1406 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`LocalSaveBadge.tsx`, `GithubRepoLink.tsx`, `useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
+| `Editor.tsx` | 1404 | Otra pantalla, otro viaje de guardado o otro bloque de JSX | Un `.tsx` o un `.ts` hermano (`LocalSaveBadge.tsx`, `GithubRepoLink.tsx`, `useUnsavedLeave.tsx`, `useScratchDraft.ts`, `usePublishTemplate.ts`, `useDiscardDraft.tsx`, `startupPlan.ts`) |
 | `studio.css` | 1562 | El estilo de una sección que ya tiene componente | Un `.css` junto a ese componente, importado por él |
-| `Scene.tsx` | 487 | Otro gesto o adorno del lienzo | Un hermano del lienzo |
-| `recipeShape.ts` | 519 | Otra familia de la receta | El módulo de esa familia (`recipeDesignFields.ts`) |
+| `Scene.tsx` | 494 | Otro gesto o adorno del lienzo | Un hermano del lienzo (`sceneMotion.tsx`) |
+| `recipeShape.ts` | 518 | Otra familia de la receta | El módulo de esa familia (`recipeDesignFields.ts`, `recipeMotionFields.ts`) |
+| `compactCatalog.ts` | 558 | Otro sub-esquema o listado | `designSubSchemas.ts` o un módulo hermano |
 | `AiChat.tsx` | 490 | Otro panel o proveedor del chat | Un hermano (`AiSettingsDialog.tsx`, `aiProviders.ts`, `aiModels.ts`, `aiAgent.ts`, `pendingResultPlan.ts`) |
-| `Inspector.tsx` | 462 | Otro grupo de propiedades | Un panel hermano (`TypographyFields.tsx`, `BadgeFillFields.tsx`, `BrandColorChoices.tsx`) |
+| `Inspector.tsx` | 474 | Otro grupo de propiedades | Un panel hermano (`TypographyFields.tsx`, `BadgeFillFields.tsx`, `BrandColorChoices.tsx`, `MotionFields.tsx`) |
 
 Los tests no entran en este tope.
 

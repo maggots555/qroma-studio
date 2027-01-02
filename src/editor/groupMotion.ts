@@ -21,12 +21,13 @@ import {
 } from "./layerMotionMath";
 import { motionExits, motionStepLimits, type MotionExit } from "./motionRules";
 import {
+  groupIncludesBackground,
   groupMotionStaggers,
   groupStaggerStepMs,
   type GroupMotionStagger,
 } from "./groupMotionStagger";
 
-export { groupMotionStaggers, groupStaggerStepMs, type GroupMotionStagger };
+export { groupIncludesBackground, groupMotionStaggers, groupStaggerStepMs, type GroupMotionStagger };
 
 /**
  * Motor puro y determinista de animación rígida a nivel de grupo (`group.motion`).
@@ -157,15 +158,23 @@ export function patchGroupMotion(
   return cleanGroupMotion({ ...current, ...patch });
 }
 
-/** Actualiza inmutablemente `group.motion` dentro del documento conservando el resto de grupos. */
+/**
+ * Actualiza inmutablemente `group.motion` dentro del documento conservando el resto de grupos.
+ * Si el documento incluye sus capas y el grupo contiene un fondo, solo permite limpiar (`null`).
+ */
 export function setLayerGroupMotion<
-  TDoc extends { groups?: readonly { id: string; motion?: GroupMotion }[] },
->(
-  doc: TDoc,
-  group: { id: string },
-  patch: Partial<GroupMotion> | null,
-): TDoc {
+  TDoc extends {
+    layers?: readonly { id: string; kind: string }[];
+    groups?: readonly { id: string; layerIds?: readonly string[]; motion?: GroupMotion }[];
+  },
+>(doc: TDoc, group: { id: string; layerIds?: readonly string[] }, patch: Partial<GroupMotion> | null): TDoc {
   if (!doc.groups) return doc;
+  const target = doc.groups.find((entry) => entry.id === group.id);
+  if (!target) return doc;
+  const memberIds = target.layerIds ?? group.layerIds;
+  if (patch !== null && doc.layers && memberIds && groupIncludesBackground(doc.layers, { layerIds: memberIds })) {
+    throw Error("Un grupo con animación no puede incluir la capa de fondo.");
+  }
   return {
     ...doc,
     groups: doc.groups.map((entry) => {
@@ -270,6 +279,7 @@ export function evaluateGroupMotion(
         harmonicCycleMs(spinCycleDur, loopSpan, loopEnabled),
         ramp,
         1 - easedExit,
+        harmonicCycleMs(motionAmplitudes.nudgeCycleMs / rate, loopSpan, loopEnabled),
       );
     }
   }

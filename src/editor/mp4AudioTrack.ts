@@ -147,7 +147,7 @@ function buildAudioSampleEntry(track: EncodedAudioTrack): Uint8Array {
     const asc = track.decoderConfig && track.decoderConfig.length >= 2
       ? track.decoderConfig
       : buildAacAudioSpecificConfig(track.sampleRate, track.channels);
-    return box("mp4a", commonHeader, buildAacEsdsBox(asc));
+    return box("mp4a", commonHeader, buildAacEsdsBox(asc, track.bitrate));
   }
 
   return box("Opus", commonHeader, buildOpusDopsBox(track.channels, track.sampleRate, track.preSkip));

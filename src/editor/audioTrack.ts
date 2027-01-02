@@ -191,7 +191,9 @@ export async function prepareAudioTrackPcm(
   audio: MotionAudioInput,
   targetDurationMs: number,
   sfxEvents: readonly MotionSfxEvent[] = [],
+  signal?: AbortSignal,
 ): Promise<PreparedAudioPcm> {
+  if (signal?.aborted) throw Error("Exportación cancelada.");
   const sfxMode: MotionSfxMode = audio.sfx ?? "none";
   if (audio.preset) {
     const base = synthesizeAmbientAudioPcm(audio.preset, targetDurationMs, {
@@ -199,6 +201,7 @@ export async function prepareAudioTrackPcm(
       fadeInSeconds: audio.fadeInSeconds,
       fadeOutSeconds: audio.fadeOutSeconds,
     });
+    if (signal?.aborted) throw Error("Exportación cancelada.");
     return mixMotionSfxIntoPcm(base, sfxEvents, sfxMode);
   }
   if (!audio.data) {
@@ -211,6 +214,7 @@ export async function prepareAudioTrackPcm(
         totalFrames,
         channels: [new Float32Array(totalFrames), new Float32Array(totalFrames)],
       };
+      if (signal?.aborted) throw Error("Exportación cancelada.");
       return mixMotionSfxIntoPcm(silent, sfxEvents, sfxMode);
     }
     throw Error("Indica un archivo de audio, un ambiente musical integrado o micro-sonidos sfx.");
@@ -219,13 +223,16 @@ export async function prepareAudioTrackPcm(
     throw Error("Este navegador no soporta OfflineAudioContext para mezclar pistas de audio.");
   }
   const rawBuffer = await readAudioArrayBuffer(audio.data);
+  if (signal?.aborted) throw Error("Exportación cancelada.");
   const decoderCtx = new OfflineAudioContext(motionAudioChannels, 1, motionAudioSampleRate);
   let decoded: AudioBuffer;
   try {
-    decoded = await decoderCtx.decodeAudioData(rawBuffer.slice(0));
+    // `readAudioArrayBuffer` ya entrega un ArrayBuffer independiente; evitamos duplicarlo con `.slice(0)`.
+    decoded = await decoderCtx.decodeAudioData(rawBuffer);
   } catch {
     throw Error("No se pudo decodificar el archivo de audio. Usa un MP3, WAV, M4A, OGG o WebM válido.");
   }
+  if (signal?.aborted) throw Error("Exportación cancelada.");
   if (decoded.duration <= 0 || decoded.length <= 0) {
     throw Error("El archivo de audio no contiene muestras reproducibles.");
   }
@@ -251,6 +258,7 @@ export async function prepareAudioTrackPcm(
   source.connect(resampleCtx.destination);
   source.start(0, trimStart, windowSeconds);
   const resampled = await resampleCtx.startRendering();
+  if (signal?.aborted) throw Error("Exportación cancelada.");
 
   const rawLeft = renderLoopedChannelWithCrossfade(
     resampled.getChannelData(0),

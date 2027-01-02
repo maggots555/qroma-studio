@@ -67,6 +67,8 @@ export function planPerSlideMotionSummary(
       transition: "none",
       autoAdvanceSeconds: options.autoAdvanceSeconds,
       slideOverrides: options.slideOverrides,
+      // En series de 2+ láminas, permite que una portada o lámina estática también genere su clip con `staticSlideHoldMs`.
+      allowStaticSingle: effectiveDocs.length > 1,
     }),
   );
 
@@ -77,5 +79,17 @@ export function planPerSlideMotionSummary(
     totalDurationMs: clipPlans.reduce((sum, plan) => sum + plan.totalDurationMs, 0),
     totalFrames: clipPlans.reduce((sum, plan) => sum + plan.frames.length, 0),
     clipCount: clipPlans.length,
+  };
+}
+
+/** Construye un plan equivalente con la duración y cuadros acumulados de todos los clips para estimar peso. */
+export function combinedPerSlideWeightPlan(
+  firstPlan: MotionExportPlan,
+  summary: PerSlideMotionSummary,
+): MotionExportPlan {
+  return {
+    ...firstPlan,
+    totalDurationMs: summary.totalDurationMs,
+    frames: Array.from({ length: summary.totalFrames }, () => firstPlan.frames[0]!),
   };
 }

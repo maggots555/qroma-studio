@@ -15,6 +15,7 @@ import {
   acceptsDrawStroke,
   acceptsLayerMotion,
   acceptsMarqueeMotion,
+  acceptsProgressSync,
   acceptsTextReveal,
   motionEntrances,
   motionExits,
@@ -348,8 +349,13 @@ export function buildSelectionMotionPatches(
     if (safePatch.idle === "marquee" && !acceptsMarqueeMotion(layer)) delete safePatch.idle;
     if (safePatch.textReveal && safePatch.textReveal !== "none" && !acceptsTextReveal(layer)) delete safePatch.textReveal;
     if (safePatch.camera && safePatch.camera !== "none" && !acceptsCamera(layer)) delete safePatch.camera;
+    if (safePatch.cameraIntensity && !acceptsCamera(layer)) delete safePatch.cameraIntensity;
     if (safePatch.dataReveal && !acceptsDataReveal(layer)) delete safePatch.dataReveal;
     if (safePatch.countUp && !acceptsCountUp(layer)) delete safePatch.countUp;
+    if (safePatch.progressSync && safePatch.progressSync !== "none" && !acceptsProgressSync(layer)) delete safePatch.progressSync;
+    if (safePatch.emphasisStep !== undefined && (!safePatch.emphasis || safePatch.emphasis === "none") && (!layer.motion?.emphasis || layer.motion.emphasis === "none")) {
+      delete safePatch.emphasisStep;
+    }
     if (Object.keys(safePatch).length === 0) continue;
     updates.push({
       id: layer.id,

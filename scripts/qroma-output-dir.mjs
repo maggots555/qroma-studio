@@ -1,6 +1,6 @@
-import { access, constants, mkdtemp, readFile, stat } from "node:fs/promises";
+import { access, constants, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 
 // Longitud máxima del slug en el nombre de la subcarpeta de salida (ej. "qroma-cosmos-ysjh1i").
 const maxFolderSlugLength = 32;
@@ -221,4 +221,88 @@ export function obsoleteSlideFilenames(entries, updatedSlides) {
     }
   }
   return stale;
+}
+
+/** Comprueba que la ruta exista y sea una carpeta accesible, devolviendo su ruta absoluta. */
+export async function resolveExistingDirectory(directoryPath) {
+  const parent = resolve(directoryPath);
+  let info;
+  try {
+    info = await stat(parent);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      throw Error("No existe la carpeta de salida.");
+    }
+    throw error;
+  }
+  if (!info.isDirectory()) throw Error("El directorio de salida debe ser una carpeta.");
+  return parent;
+}
+
+/** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
+export async function freshOutputDirectory(output, prefix = "qroma-arte-") {
+  // Sin directorio explícito guarda en Descargas (con respaldo seguro en tmpdir si no es escribible).
+  if (output === undefined) return createDefaultOutputSubdir(prefix);
+  return mkdtemp(join(await resolveExistingDirectory(output), prefix));
+}
+
+/**
+ * Resuelve la carpeta donde se guardarán los archivos: crea una subcarpeta exclusiva nueva por defecto,
+ * o reutiliza la carpeta existente cuando `update` es `true` (sin borrarla jamás si ocurre un error).
+ */
+export async function prepareOutputDirectory(output, prefix, update) {
+  if (!update) {
+    return { directory: await freshOutputDirectory(output, prefix), owned: true };
+  }
+  if (typeof output !== "string" || !output.trim()) {
+    throw Error("Usa actualizar junto con directorio para indicar la carpeta existente.");
+  }
+  return { directory: await resolveExistingDirectory(output), owned: false };
+}
+
+/**
+ * Escribe un par imagen + `.qroma` desde base64. Si `atomic` es true, escribe primero en archivos
+ * temporales dentro del mismo directorio para que ningún error a mitad de una actualización corrompa archivos previos.
+ */
+export async function stageRenderedPair(
+  directory,
+  baseName,
+  qromaBase64,
+  imageBase64,
+  atomic,
+  tempToken,
+  tempFiles,
+  imageExtension = "png",
+) {
+  const qromaPath = join(directory, `${baseName}.qroma`);
+  const imagePath = join(directory, `${baseName}.${imageExtension}`);
+  const qromaBytes = Buffer.from(qromaBase64, "base64");
+  const imageBytes = Buffer.from(imageBase64, "base64");
+  if (!atomic) {
+    await Promise.all([writeFile(qromaPath, qromaBytes), writeFile(imagePath, imageBytes)]);
+    return { qromaPath, imagePath, pendingRenames: [] };
+  }
+  const qromaTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.qroma`);
+  const imageTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.${imageExtension}`);
+  tempFiles.push(qromaTmp, imageTmp);
+  await Promise.all([writeFile(qromaTmp, qromaBytes), writeFile(imageTmp, imageBytes)]);
+  return {
+    qromaPath,
+    imagePath,
+    pendingRenames: [
+      { from: qromaTmp, to: qromaPath },
+      { from: imageTmp, to: imagePath },
+    ],
+  };
+}
+
+/**
+ * Retira pares antiguos (imagen + `.qroma`) del mismo número de lámina cuando su nombre cambió
+ * al actualizar una carpeta existente, sin tocar archivos ajenos.
+ */
+export async function removeObsoleteSlideFiles(directory, updatedSlides) {
+  const entries = await readdir(directory);
+  const targets = updatedSlides.map(({ index, qroma }) => ({ index, slug: basename(qroma, ".qroma") }));
+  const stale = obsoleteSlideFilenames(entries, targets);
+  await Promise.all(stale.map((entry) => rm(join(directory, entry), { force: true })));
 }

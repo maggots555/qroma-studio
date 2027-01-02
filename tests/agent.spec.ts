@@ -10628,7 +10628,7 @@ test("Fase 12 MCP: decorative en gráfico, cameraIntensity + PHOTO_ZONE_CAMERA_C
 });
 
 /** Comprueba paridad total de Fase 14 en MCP: esquema de catálogo, recorte remove-bg sin CLEAR_LIGHT_ON_DARK y .qroma con máscara. */
-test("Fase 14: el MCP expone remove-bg y recorta fondos oscuros con ONNX local sin disparar CLEAR_LIGHT_ON_DARK", async ({ page }, info) => {
+test("Fase 14: el MCP expone remove-bg y recorta fondos oscuros con ONNX local sin disparar CLEAR_LIGHT_ON_DARK", async ({ page }) => {
   const cacheDir = await mkdtemp(join(tmpdir(), "qroma-mcp-onnx-"));
   const outputDir = await mkdtemp(join(tmpdir(), "qroma-mcp-out-"));
   const syntheticModel = buildSyntheticSmartBgOnnx(4);
@@ -10730,6 +10730,119 @@ test("Fase 14: el MCP expone remove-bg y recorta fondos oscuros con ONNX local s
     await rm(outputDir, { recursive: true, force: true });
   }
 });
+
+/** Comprueba E2E por MCP las capacidades de Fases 12.1–15: storyboard, énfasis, stagger, progressSync, serie mixta porLamina, calidadVideo, audioPreset romantico y audioSfx. */
+test("Fase 13–15: el MCP mide storyboard y exporta serie mixta porLamina con énfasis, stagger, progressSync, calidadVideo ligera y audioPreset romantico + audioSfx", async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), "qroma-mcp-fase15-"));
+  const client = new Client({ name: "prueba-fase15", version: "1.0.0" });
+  await client.connect(qromaTransport());
+  try {
+    // 1. El esquema compacto publica groupMotion (con stagger) en subSchemas.
+    const schemaRes = await client.callTool({
+      name: "qroma_catalogo",
+      arguments: { parte: "esquema", compacto: true, operaciones: ["group-motion"] },
+    });
+    expect(schemaRes.isError, JSON.stringify(schemaRes.content)).not.toBe(true);
+    const schemaData = toolData(schemaRes) as {
+      schema?: { subSchemas?: { groupMotion?: { stagger?: string } } };
+    };
+    expect(schemaData.schema?.subSchemas?.groupMotion?.stagger).toContain("agil");
+
+    // 2. Serie mixta: lámina 1 estática (portada) + lámina 2 con emphasis, stagger, progressSync y photoWindowColor.
+    const serie = {
+      name: "Serie Mixta Fase 15",
+      base: { type: "blank", width: 320, height: 320, color: "#0f172a" },
+      slides: [
+        {
+          name: "01 Portada fija",
+          changes: [
+            {
+              op: "add", kind: "text", name: "Portada",
+              set: { text: "RESUMEN", x: 30, y: 120, width: 260, height: 70, fontSize: 36, ink: "#ffffff", bold: true },
+            },
+          ],
+        },
+        {
+          name: "02 Datos vivos",
+          motion: { feel: "agil", holdSeconds: 1.5 },
+          changes: [
+            {
+              op: "add", kind: "text", name: "KPI",
+              set: {
+                text: "98 %", x: 30, y: 40, width: 260, height: 70, fontSize: 44, ink: "#ffffff", bold: true,
+                motion: { entrance: "fadeUp", countUp: true, emphasis: "pulse", emphasisStep: 1 },
+              },
+            },
+            {
+              op: "add", kind: "badge", name: "Tag",
+              set: { text: "TOP", x: 30, y: 130, width: 110, height: 42, fontSize: 18, color: "#7c3aed", ink: "#ffffff" },
+            },
+            {
+              op: "add", kind: "photo", name: "Foto Polaroid",
+              set: {
+                assetId: "studio-taza-cafe", x: 160, y: 120, width: 120, height: 130,
+                style: "photoPolaroid", design: { photoWindowColor: "#f8fafc" },
+              },
+            },
+            {
+              op: "group", name: "Tarjeta", layers: ["Tag", "Foto Polaroid"],
+              motion: { entrance: "fadeUp", stagger: "agil", step: 1 },
+            },
+            {
+              op: "add", kind: "graphic", name: "Progreso",
+              set: {
+                style: "progressBar", x: 30, y: 280, width: 260, height: 14, color: "#38bdf8",
+                motion: { progressSync: "slide" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    // 3. Medir con vistaAnimacion: true devuelve el storyboard PNG adjunto.
+    const measured = await client.callTool({
+      name: "qroma_medir",
+      arguments: { serie, soloAvisos: true, vistaAnimacion: true },
+    });
+    expect(measured.isError, JSON.stringify(measured.content)).not.toBe(true);
+    const images = (measured.content as Array<{ type?: string; mimeType?: string }>).filter((part) => part.type === "image");
+    expect(images.length).toBeGreaterThanOrEqual(1);
+    expect(images[0]?.mimeType).toBe("image/png");
+
+    // 4. Componer serie mixta con porLamina: true, calidadVideo: ligera, audioPreset: romantico y audioSfx: sutil.
+    const composed = await client.callTool({
+      name: "qroma_componer",
+      arguments: {
+        serie,
+        animacion: "webm",
+        fps: 12,
+        ladoMaximoAnimacion: 240,
+        calidadVideo: "ligera",
+        porLamina: true,
+        audioPreset: "romantico",
+        audioSfx: "sutil",
+        directorio: outputDir,
+      },
+    });
+    expect(composed.isError, JSON.stringify(composed.content)).not.toBe(true);
+    const out = toolData(composed) as {
+      perSlide?: boolean;
+      clips?: Array<{ webm?: string; frameCount?: number; bytes?: number }>;
+    };
+    expect(out.perSlide).toBe(true);
+    expect(out.clips?.length).toBe(2);
+    for (const clip of out.clips ?? []) {
+      expect(clip.webm).toBeTruthy();
+      expect((clip.bytes ?? 0)).toBeGreaterThan(500);
+      expect((clip.frameCount ?? 0)).toBeGreaterThan(5);
+    }
+  } finally {
+    await client.close();
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

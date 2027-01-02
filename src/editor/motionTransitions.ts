@@ -99,10 +99,12 @@ export function computeTransitionGeometry(
     };
   }
   if (kind === "fadeBlack") {
-    // Primera mitad: la lámina saliente funde a negro; segunda mitad: la entrante emerge desde negro.
+    // Primera mitad: la lámina saliente funde a negro; segunda mitad: la entrante emerge desde negro respetando `feel`.
     const raw = clamp01(progress);
     const inSecondHalf = raw >= 0.5;
-    const blackAlpha = inSecondHalf ? 1 - easeTransitionProgress((raw - 0.5) * 2) : easeTransitionProgress(raw * 2);
+    const blackAlpha = inSecondHalf
+      ? 1 - easeTransitionProgress((raw - 0.5) * 2, feel)
+      : easeTransitionProgress(raw * 2, feel);
     return {
       eased,
       prevX: 0,

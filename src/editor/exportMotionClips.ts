@@ -9,6 +9,7 @@ import type { TemplateDocument } from "./model";
 import { download } from "./storage";
 
 export {
+  combinedPerSlideWeightPlan,
   planPerSlideMotionSummary,
   seriesClipsZipFileName,
   slideClipFileName,
@@ -37,6 +38,7 @@ export async function downloadSeriesMotionClipsZip(
       ...options,
       title: clipName.replace(/\.[^.]+$/, ""),
       transition: "none",
+      allowStaticSingle: docs.length > 1,
       onProgress: (done, _total, stage) => {
         options.onProgress?.(
           completedFrames + done,

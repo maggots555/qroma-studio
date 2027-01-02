@@ -73,3 +73,12 @@ export function groupStaggerStepMs(
   const feelScale = motionFeelProfile(resolveDocumentFeel(docMotion)).staggerScale;
   return (base * feelScale) / resolveDocumentSpeed(docMotion);
 }
+
+/** Indica si un grupo contiene al menos una capa de fondo (`kind === "background"`). */
+export function groupIncludesBackground(
+  layers: readonly { id: string; kind: string }[],
+  group: { layerIds: readonly string[] },
+): boolean {
+  const layerKinds = new Map(layers.map((item) => [item.id, item.kind]));
+  return group.layerIds.some((id) => layerKinds.get(id) === "background");
+}

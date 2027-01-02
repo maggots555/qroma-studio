@@ -35,7 +35,7 @@ import { describeResource } from "./resourcePreview";
 import { renderPNG, surface } from "./Scene";
 import { formatLayoutGridSummary, layoutGridForDocument } from "./layoutGrid";
 import { safeAreaForDocument } from "./safeArea";
-import { pack } from "./storage";
+import { assets, pack } from "./storage";
 import { photoMetadataOf } from "./garabatoMetadata";
 import { filterCatalogImagesByCategory, filterCatalogImagesByQuery, photoCategoryCounts, type PhotoCatalogCategory } from "./photoCatalogFilter";
 import { supportedSymbolsCatalog } from "./glyphSupport";
@@ -332,22 +332,25 @@ export async function renderComposition(
 
 /**
  * Evalúa una receta directamente en el navegador sobre el documento abierto y el Brand Kit local.
- * Devuelve las cajas, renglones, avisos y, si se solicita, una miniatura PNG en base64.
+ * Devuelve las cajas, renglones, avisos y, si se solicita, miniatura PNG y/o storyboard de animación.
+ * Limpia en `finally` las máscaras temporales de `op: "retouch"` para no dejar blobs huérfanos en IndexedDB.
  */
 export async function measureInBrowser(
-  input: unknown,
-  currentDoc?: TemplateDocument,
-  includePreview = false,
-  compact = false,
-  warningsOnly = false,
-  noPalette = false,
+  input: unknown, currentDoc?: TemplateDocument, includePreview = false, compact = false,
+  warningsOnly = false, noPalette = false, includeMotionStoryboard = false, signal?: AbortSignal,
 ) {
   const originalLayerIds = currentDoc && new Set(currentDoc.layers.map(({ id }) => id));
-  const doc = await compose(input, undefined, undefined, currentDoc);
-  const report = await measureDocument(doc, originalLayerIds);
-  const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
-  const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
-  return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette);
+  const tempMasks = new Set<string>();
+  try {
+    const doc = await compose(input, undefined, undefined, currentDoc, { signal, trackMasks: tempMasks });
+    const report = await measureDocument(doc, originalLayerIds);
+    const warnings = [...report.warnings, ...await recipeAuditWarnings(input, doc)];
+    const preview = includePreview ? await previewOf(await renderPNG(doc)) : undefined;
+    const motionStoryboard = includeMotionStoryboard ? await renderMotionStoryboard(doc) : undefined;
+    return formatMeasurementOutput(report, warnings, preview, compact, warningsOnly, noPalette, motionStoryboard);
+  } finally {
+    for (const maskId of tempMasks) await assets.remove?.(maskId).catch(() => {});
+  }
 }
 
 /**
@@ -357,8 +360,9 @@ export async function measureInBrowser(
 export async function composeInBrowser(
   input: unknown,
   currentDoc?: TemplateDocument,
+  signal?: AbortSignal,
 ) {
-  const doc = await compose(input, undefined, undefined, currentDoc);
+  const doc = await compose(input, undefined, undefined, currentDoc, { signal });
   doc.origin = "ai";
   const png = await renderPNG(doc);
   const preview = await previewOf(png);

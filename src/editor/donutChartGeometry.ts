@@ -170,14 +170,14 @@ function annularSectorPath(
   ].join(" ");
 }
 
+/** Rango efectivo en porcentaje del grosor de anillo permitido en `donutChart` (`design.arcThickness`). */
+export const donutThicknessLimits = { min: 8, max: arcLimits.arcThickness.max } as const;
+
 /**
  * Calcula la geometría completa de `donutChart` dentro de la caja `width × height`:
  * centro, radios, pista anular de fondo, sectores con separación limpia, segmento destacado
  * ligeramente desplazado hacia afuera y propiedades opcionales de borde.
  */
-/** Rango efectivo en porcentaje del grosor de anillo permitido en `donutChart` (`design.arcThickness`). */
-export const donutThicknessLimits = { min: 8, max: arcLimits.arcThickness.max } as const;
-
 export function donutChartGeometry(
   item: Pick<LayerData, "width" | "height" | "style" | "color" | "ink" | "design"> & { font?: LayerData["font"] },
 ) {

@@ -4,7 +4,7 @@ import { resolveExistingDirectory } from "./qroma-render.mjs";
 
 /**
  * Utilidades compartidas para localizar y validar archivos `.qroma` en disco,
- * reutilizadas tanto por `qroma-deck.mjs` (PDF/PPTX) como por `qroma-motion-series.mjs` (WebM/GIF)
+ * reutilizadas tanto por `qroma-deck.mjs` (PDF/PPTX) como por `qroma-motion-series.mjs` (MP4/WebM/GIF)
  * manteniendo el grafo de importaciones libre de ciclos.
  */
 

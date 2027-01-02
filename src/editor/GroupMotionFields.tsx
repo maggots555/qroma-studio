@@ -68,11 +68,14 @@ export function GroupMotionFields({
   motion,
   docMotion,
   disabled,
+  blockedReason,
   onChange,
 }: {
   motion?: GroupMotion;
   docMotion?: DocumentMotion;
   disabled: boolean;
+  /** Aviso explicativo cuando el grupo no puede animarse (por ejemplo, si contiene la capa de fondo). */
+  blockedReason?: string;
   onChange: (patch: Partial<GroupMotion> | null) => void;
 }) {
   const active = isActiveGroupMotion(motion);
@@ -86,12 +89,15 @@ export function GroupMotionFields({
 
   /** Aplica un ajuste parcial sobre `group.motion` limpiando valores neutros. */
   function update(patch: Partial<GroupMotion> | null) {
-    if (disabled) return;
+    // Permite quitar una animación heredada incluso si el grupo quedó bloqueado por contener fondo.
+    if (disabled && !(patch === null && blockedReason)) return;
     onChange(patchGroupMotion(motion, patch) ?? null);
   }
 
   return (
-    <fieldset className="motion-fields" disabled={disabled}>
+    <>
+      {blockedReason && <p className="layer-layout-hint">{blockedReason}</p>}
+      <fieldset className="motion-fields" disabled={disabled}>
       <label>
         Entrada del grupo
         <select
@@ -181,6 +187,7 @@ export function GroupMotionFields({
           </button>
         </>
       )}
-    </fieldset>
+      </fieldset>
+    </>
   );
 }

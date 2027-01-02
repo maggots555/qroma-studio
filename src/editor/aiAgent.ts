@@ -218,19 +218,26 @@ async function executeToolCall(
         call.args.compacto === true,
         call.args.soloAvisos === true,
         call.args.sinPaleta === true,
+        call.args.vistaAnimacion === true,
+        signal,
       );
-      const { preview, ...metrics } = report;
+      const { preview, motionStoryboard, ...metrics } = report as typeof report & { motionStoryboard?: string };
+      const extraPreviews = motionStoryboard && preview
+        ? [{ label: "Storyboard PNG de animación (4 cuadros clave) generado por qroma_medir.", base64: motionStoryboard }]
+        : undefined;
       return {
         result: {
           callId: call.id,
           name: call.name,
           output: metrics,
-          ...(preview ? { previewBase64: preview } : {}),
+          // Si solo se pidió `vistaAnimacion` sin `vistaPrevia`, lo adjunta como miniatura principal.
+          ...(preview ? { previewBase64: preview } : motionStoryboard ? { previewBase64: motionStoryboard } : {}),
+          ...(extraPreviews ? { extraPreviews } : {}),
         },
       };
     }
     if (call.name === "qroma_componer") {
-      const built = await composeInBrowser(call.args.receta, currentDoc);
+      const built = await composeInBrowser(call.args.receta, currentDoc, signal);
       signal.throwIfAborted();
       const qroma = await encodeAiDesign(built.doc, signal);
       return {

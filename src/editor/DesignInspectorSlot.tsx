@@ -50,6 +50,11 @@ export function DesignInspectorSlot({
         id: savedGroup.id,
         content: <GroupInspector key={savedGroup.id} group={savedGroup} bounds={groupBounds}
           locked={selectedLayers.some((item) => item.locked)}
+          motionBlockedReason={
+            selectedLayers.some((item) => item.kind === "background")
+              ? "Los grupos con la capa de fondo no se animan en bloque. Saca el fondo del grupo o usa Fondo vivo en el documento."
+              : undefined
+          }
           docMotion={doc.motion}
           onRename={(name) => void groupAction({ kind: "rename", name })}
           onTransform={(placement) => void groupAction({ kind: "transform", placement })}

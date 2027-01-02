@@ -94,6 +94,7 @@ export async function renderArchiveSeriesMotion(
           autoAdvanceSeconds: options.autoAdvanceSeconds,
           speedMultiplier: options.speedMultiplier,
           audioSource: options.audioSource,
+          allowStaticSingle: ordered.length > 1,
         });
         clips.push({
           index: i + 1,

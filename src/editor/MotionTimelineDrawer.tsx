@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import { resolveDocumentFeel, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
 import { motionStepLimits, motionTiming } from "./layerMotion";
+import { motionFeelProfile } from "./layerMotionMath";
 import { stepFromTimelineDrag, type MotionTimelineTrack } from "./motionTimelinePlan";
 import "./MotionTimelineDrawer.css";
 
@@ -183,8 +184,9 @@ export function MotionTimelineDrawer({
           const isSelected = track.isGroup ? activeGroupId === track.id : selectedSet.has(track.id);
           const isDragging = dragPreview?.id === track.id;
           const displayStep = isDragging ? dragPreview.step : track.step;
+          const feelScale = motionFeelProfile(resolveDocumentFeel(docMotion)).staggerScale;
           const stepShiftMs = isDragging
-            ? (displayStep - track.step) * (motionTiming.staggerMs / resolveDocumentSpeed(docMotion))
+            ? (displayStep - track.step) * ((motionTiming.staggerMs * feelScale) / resolveDocumentSpeed(docMotion))
             : 0;
           const delayMs = Math.max(0, Math.min(safeTotal, track.delayMs + stepShiftMs));
           const entranceDurMs = Math.max(0, track.entranceEndMs - track.delayMs);

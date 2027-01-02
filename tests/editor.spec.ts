@@ -8048,6 +8048,76 @@ test("Fase 14: quita fondos oscuros con IA local ONNX en Retocar (Worker, caché
   expect(files[`assets/${photoLayer?.maskId}`]).toBeDefined();
 });
 
+test("Fase 13–15: bloquea animación en grupo con Fondo, permite cascada/énfasis/bucle y pausa hasta 30 s en diálogo de video", async ({ page }) => {
+  const doc = blank("Fase 15 UI", 1080, 1080, "#0f172a");
+  const title = layer("text", "Titular F15", {
+    id: "txt-f15", x: 80, y: 120, width: 800, height: 120, text: "Resultados", fontSize: 64, ink: "#ffffff", bold: true,
+  });
+  const badge = layer("badge", "Etiqueta F15", {
+    id: "bdg-f15", x: 80, y: 280, width: 260, height: 72, text: "NUEVO", color: "#7c3aed", ink: "#ffffff",
+  });
+  const sub = layer("text", "Subtítulo F15", {
+    id: "sub-f15", x: 80, y: 400, width: 700, height: 90, text: "Detalle", fontSize: 32, ink: "#e2e8f0",
+  });
+  doc.layers.push(title, badge, sub);
+  // Grupo 1 contiene el Fondo (debe bloquear animación en pantalla); Grupo 2 solo capas encima del fondo.
+  doc.groups = [
+    { id: "grp-bg-f15", name: "Grupo con fondo", layerIds: [doc.layers[0]!.id, sub.id] },
+    { id: "grp-ok-f15", name: "Bloque válido", layerIds: [title.id, badge.id] },
+  ];
+
+  await page.goto("/editor/");
+  await expect(page.getByText("Guardado local", { exact: true })).toBeVisible();
+  await page.locator('input[accept=".qroma"]').setInputFiles({
+    name: "fase15-ui.qroma",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "template.json": strToU8(JSON.stringify(doc)),
+      "assets.json": strToU8(JSON.stringify({})),
+    })),
+  });
+  await expect(page.getByLabel("Nombre del documento")).toHaveValue("Fase 15 UI");
+  const inspector = page.getByRole("complementary", { name: "Propiedades" });
+
+  // 1. El grupo que contiene la capa Fondo muestra aviso explicativo y bloquea group.motion (C1).
+  await page.getByRole("button", { name: "Seleccionar grupo Grupo con fondo" }).click();
+  await expect(inspector.getByText(/Los grupos con la capa de fondo no se animan en bloque/i)).toBeVisible();
+  await expect(inspector.getByLabel("Entrada de animación del grupo")).toBeDisabled();
+
+  // 2. El grupo válido permite configurar entrada + cascada ágil (`stagger`).
+  await page.getByRole("button", { name: "Seleccionar grupo Bloque válido" }).click();
+  await inspector.getByLabel("Entrada de animación del grupo").selectOption("fadeUp");
+  await inspector.getByLabel("Cascada de capas del grupo").selectOption("agil");
+
+  // 3. Selecciona Titular F15 y configura énfasis puntual + paso de énfasis.
+  await page.getByRole("button", { name: "Titular F15", exact: true }).click();
+  await inspector.getByText("Animación", { exact: true }).click();
+  await inspector.getByLabel("Énfasis puntual").selectOption("pulse");
+  await inspector.getByLabel("Paso de énfasis").fill("2");
+
+  // 4. Guarda y duplica como nueva lámina para abrir el diálogo Video / GIF desde Vista previa (pausa hasta 30 s, calidad y SFX).
+  await saveCurrentTemplate(page);
+  await page.getByRole("button", { name: "Duplicar como nueva lámina" }).click();
+  await page.getByRole("button", { name: "Vista previa" }).click();
+  await page.getByRole("dialog", { name: "Vista previa" }).getByRole("button", { name: "Video / GIF" }).click();
+  const dialog = page.getByRole("dialog", { name: /Exportar serie animada/i });
+  await expect(dialog).toBeVisible();
+
+  const pauseInput = dialog.getByLabel("Pausa por lámina en segundos");
+  await pauseInput.fill("25");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await pauseInput.fill("35");
+  await expect(dialog.getByText(/entre 0\.5 y 30 segundos/i)).toBeVisible();
+  await pauseInput.fill("4");
+
+  await dialog.getByRole("button", { name: "Ligero", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Ligero", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByLabel("Música integrada sin copyright").selectOption("romantico");
+  await dialog.getByLabel("Micro-sonidos sincronizados").selectOption("sutil");
+  await dialog.getByRole("button", { name: "Cerrar" }).last().click();
+});
+
+
 
 
 

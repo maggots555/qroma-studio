@@ -17,7 +17,7 @@ import {
   type MotionExportQuickPreset,
 } from "./exportMotion";
 import { downloadMotionExport, hasWebCodecsSupport, probeMp4Support } from "./exportMotionBrowser";
-import { downloadSeriesMotionClipsZip, planPerSlideMotionSummary } from "./exportMotionClips";
+import { combinedPerSlideWeightPlan, downloadSeriesMotionClipsZip, planPerSlideMotionSummary } from "./exportMotionClips";
 import { ExportMotionSlides, type MotionExportScope } from "./ExportMotionSlides";
 import { documentHasMotion, summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -103,13 +103,13 @@ export function ExportMotionDialog({
     [isSeries, scope, orderedSlides, included, doc],
   );
 
-  // Valida la pausa global opcional sin bloquear la escritura de decimales como "1.5".
+  // Valida la pausa global opcional sin bloquear la escritura de decimales como "1.5" (hasta 30 s, en paridad con CLI/MCP).
   const parsedAutoAdvance = useMemo(() => {
     const trimmed = autoAdvanceInput.trim();
     if (!trimmed) return { value: undefined, error: "" };
     const num = Number(trimmed);
-    if (!Number.isFinite(num) || num < pptxAutoAdvanceLimits.min || num > 15) {
-      return { value: undefined, error: `La pausa por lámina debe estar entre ${pptxAutoAdvanceLimits.min} y 15 segundos.` };
+    if (!Number.isFinite(num) || num < pptxAutoAdvanceLimits.min || num > 30) {
+      return { value: undefined, error: `La pausa por lámina debe estar entre ${pptxAutoAdvanceLimits.min} y 30 segundos.` };
     }
     return { value: num, error: "" };
   }, [autoAdvanceInput]);
@@ -202,7 +202,11 @@ export function ExportMotionDialog({
     abortRef.current = controller;
     setBusy(true);
     setError("");
-    setProgress({ done: 0, total: planPreview.plan.frames.length, stage: "Preparando lienzo" });
+    setProgress({
+      done: 0,
+      total: planPreview.perSlideSummary?.totalFrames ?? planPreview.plan.frames.length,
+      stage: "Preparando lienzo",
+    });
     try {
       const exportingSeries = isSeries && scope === "series";
       const exportOpts = {
@@ -385,7 +389,16 @@ export function ExportMotionDialog({
         )}
 
         {planPreview.plan && (() => {
-          const weight = assessMotionExportWeight(planPreview.plan, Boolean(audio && audioEncodingSupported), videoQuality);
+          const weightTarget = planPreview.perSlideSummary
+            ? combinedPerSlideWeightPlan(planPreview.plan, planPreview.perSlideSummary)
+            : planPreview.plan;
+          const weight = assessMotionExportWeight(weightTarget, Boolean(audio && audioEncodingSupported), videoQuality);
+          const firstSlide = planPreview.plan.slides[0];
+          const singleSlideLabel = (firstSlide?.animatedLayers ?? 0) > 0
+            ? `${firstSlide?.animatedLayers} ${firstSlide?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
+            : (firstSlide?.animatedGroups ?? 0) > 0
+              ? `${firstSlide?.animatedGroups} ${firstSlide?.animatedGroups === 1 ? "grupo animado" : "grupos animados"}.`
+              : "fondo vivo.";
           return (
             <>
               <p className="export-motion-summary">
@@ -395,10 +408,8 @@ export function ExportMotionDialog({
                 {planPreview.perSlideSummary
                   ? `${planPreview.perSlideSummary.clipCount} clips independientes en ZIP.`
                   : planPreview.plan.slideCount > 1
-                    ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación de capas).`
-                    : (planPreview.plan.slides[0]?.animatedLayers ?? 0) > 0
-                      ? `${planPreview.plan.slides[0]?.animatedLayers} ${planPreview.plan.slides[0]?.animatedLayers === 1 ? "capa animada" : "capas animadas"}.`
-                      : "fondo vivo."}
+                    ? `${planPreview.plan.slideCount} láminas (${animatedSlideCount} con animación).`
+                    : singleSlideLabel}
               </p>
               {weight.isLongClip && (
                 <div className="export-motion-advisory" role="status">

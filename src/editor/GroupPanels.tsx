@@ -39,10 +39,12 @@ export function GroupList({ groups, active, canCreate, clipboard, onCreate, onPa
 }
 
 /** Edita el nombre, geometría y animación rígida de un grupo, y permite llevárselo con sus capas editables. */
-export function GroupInspector({ group, bounds, locked, docMotion, onRename, onTransform, onMotion, onCopy, onExport, onUngroup }: {
+export function GroupInspector({ group, bounds, locked, motionBlockedReason, docMotion, onRename, onTransform, onMotion, onCopy, onExport, onUngroup }: {
   group: LayerGroup;
   bounds: Bounds;
   locked: boolean;
+  /** Motivo legible que impide asignar `group.motion` (por ejemplo, si el grupo contiene la capa de fondo). */
+  motionBlockedReason?: string;
   docMotion?: DocumentMotion;
   onRename: (name: string) => void;
   onTransform: (placement: GroupPlacement) => void;
@@ -120,7 +122,13 @@ export function GroupInspector({ group, bounds, locked, docMotion, onRename, onT
         <section className="section" aria-labelledby="group-motion-heading">
           <h3 id="group-motion-heading">Animación del grupo</h3>
           <div className="section-body">
-            <GroupMotionFields motion={group.motion} docMotion={docMotion} disabled={locked} onChange={onMotion} />
+            <GroupMotionFields
+              motion={group.motion}
+              docMotion={docMotion}
+              disabled={locked || Boolean(motionBlockedReason)}
+              blockedReason={motionBlockedReason}
+              onChange={onMotion}
+            />
           </div>
         </section>
       )}

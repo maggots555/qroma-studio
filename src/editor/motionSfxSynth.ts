@@ -4,6 +4,7 @@ import {
   acceptsCountUp,
   acceptsDataReveal,
   acceptsLayerMotion,
+  acceptsTextReveal,
   isActiveMotion,
   layerMotionDelayMs,
   motionTiming,
@@ -60,22 +61,40 @@ const popEntrances = new Set(["popScale", "bounceIn", "tiltIn"]);
 /**
  * Extrae de forma pura y determinista los instantes clave (transiciones, golpes pop/rebote,
  * revelados KPI/datos y énfasis puntuales) a partir de los documentos efectivos y su plan de video.
+ * Cuando el plan incluye `frames` cuantizados al FPS de salida, lee el inicio real de cada lámina
+ * desde su primer cuadro para evitar deriva acumulada en series largas.
  */
 export function collectMotionSfxEvents(
   docs: readonly TemplateDocument[],
-  plan: Pick<MotionExportPlan, "slides" | "totalDurationMs">,
+  plan: Pick<MotionExportPlan, "slides" | "totalDurationMs"> & Partial<Pick<MotionExportPlan, "frames">>,
 ): MotionSfxEvent[] {
   const raw: MotionSfxEvent[] = [];
+  const slideStartByIndex = new Map<number, number>();
+  if (plan.frames?.length) {
+    for (const frame of plan.frames) {
+      if (!slideStartByIndex.has(frame.slideIndex)) {
+        slideStartByIndex.set(frame.slideIndex, frame.timestampUs / 1000);
+      }
+    }
+  }
+  const effectiveTotalMs = plan.frames?.length
+    ? Math.max(
+        plan.totalDurationMs,
+        (plan.frames[plan.frames.length - 1]!.timestampUs + plan.frames[plan.frames.length - 1]!.durationUs) / 1000,
+      )
+    : plan.totalDurationMs;
+
   let slideOffsetMs = 0;
 
   for (let i = 0; i < plan.slides.length; i += 1) {
     const slideSummary = plan.slides[i];
     const doc = docs[slideSummary.index];
     if (!doc) continue;
+    const actualSlideStartMs = slideStartByIndex.get(i) ?? slideOffsetMs;
 
     // 1. Transición entre láminas (`i > 0` con transición distinta de `"none"`).
     if (i > 0 && slideSummary.transition !== "none") {
-      raw.push({ timeMs: Math.max(0, slideOffsetMs - 20), kind: "transition" });
+      raw.push({ timeMs: Math.max(0, actualSlideStartMs - 20), kind: "transition" });
     }
 
     // 2. Capas visibles animadas de esta lámina (entradas pop/bounce, KPIs/datos y énfasis).
@@ -86,29 +105,40 @@ export function collectMotionSfxEvents(
       const rate = effectiveLayerSpeed(doc.motion, motion.speed);
 
       if ((motion.countUp && acceptsCountUp(item)) || (motion.dataReveal && acceptsDataReveal(item))) {
-        raw.push({ timeMs: slideOffsetMs + delayMs, kind: "kpi" });
+        raw.push({ timeMs: actualSlideStartMs + delayMs, kind: "kpi" });
       } else if (motion.entrance && popEntrances.has(motion.entrance)) {
-        raw.push({ timeMs: slideOffsetMs + delayMs, kind: "pop" });
+        raw.push({ timeMs: actualSlideStartMs + delayMs, kind: "pop" });
       }
 
       if (motion.emphasis && motion.emphasis !== "none") {
+        // Mismo cálculo de cierre one-shot que `evaluateLayerMotion` (entrada, datos, countUp y textReveal).
         const entDur = motion.entrance && motion.entrance !== "none"
           ? (motion.entrance === "drawStroke" ? motionTiming.drawStrokeMs : motionTiming.entranceMs) / rate
           : 0;
-        const win = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, delayMs + entDur, motion.speed, doc.motion);
+        const dataDur = (motion.dataReveal && acceptsDataReveal(item)) || (motion.countUp && acceptsCountUp(item))
+          ? motionTiming.dataRevealMs / rate
+          : 0;
+        const textDur = motion.textReveal && motion.textReveal !== "none" && acceptsTextReveal(item)
+          ? motionTiming.textRevealMs / rate
+          : 0;
+        const oneShotDur = Math.max(entDur, dataDur, textDur);
+        const oneShotEnd = oneShotDur > 0 ? delayMs + oneShotDur : 0;
+        const win = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEnd, motion.speed, doc.motion);
         if (win) {
-          raw.push({ timeMs: slideOffsetMs + win.startMs, kind: "emphasis" });
+          raw.push({ timeMs: actualSlideStartMs + win.startMs, kind: "emphasis" });
         }
       }
     }
 
-    // 3. Grupos animados con entrada `popScale`, `bounceIn` o `tiltIn`.
+    // 3. Grupos animados con al menos una capa visible y entrada `popScale`, `bounceIn` o `tiltIn`.
     if (doc.groups?.length) {
+      const visibleLayerIds = new Set(doc.layers.filter((layer) => layer.visible !== false).map((layer) => layer.id));
       for (const group of doc.groups) {
         if (!isActiveGroupMotion(group.motion)) continue;
+        if (!group.layerIds.some((id) => visibleLayerIds.has(id))) continue;
         if (group.motion?.entrance && popEntrances.has(group.motion.entrance)) {
           raw.push({
-            timeMs: slideOffsetMs + groupMotionDelayMs(group.motion, doc.motion),
+            timeMs: actualSlideStartMs + groupMotionDelayMs(group.motion, doc.motion),
             kind: "pop",
           });
         }
@@ -123,7 +153,7 @@ export function collectMotionSfxEvents(
   const lastByKind: Partial<Record<MotionSfxEventKind, number>> = {};
   const filtered: MotionSfxEvent[] = [];
   for (const ev of raw) {
-    if (ev.timeMs < 0 || ev.timeMs > plan.totalDurationMs - 40) continue;
+    if (ev.timeMs < 0 || ev.timeMs > effectiveTotalMs - 40) continue;
     const prev = lastByKind[ev.kind];
     if (prev !== undefined && ev.timeMs - prev < minEventGapMs[ev.kind]) continue;
     lastByKind[ev.kind] = ev.timeMs;

@@ -149,6 +149,7 @@ export type MotionExportSlideSummary = {
   durationMs: number;
   transition: PptxTransition;
   animatedLayers: number;
+  animatedGroups?: number;
 };
 
 /** Plan completo de exportación calculado antes de abrir el renderizador Konva. */
@@ -176,6 +177,8 @@ export type MotionExportPlanOptions = {
   slideOverrides?: Readonly<Record<string, SlidePptxTimingOverride>>;
   /** Multiplicador temporal opcional de ritmo (`0.5..2`) aplicado a todas las láminas al exportar. */
   speedMultiplier?: number;
+  /** Permite planificar una lámina estática aislada (usado al exportar «un clip por lámina» en series mixtas). */
+  allowStaticSingle?: boolean;
 };
 
 /** Plan de alcance para abrir el diálogo de exportación WebM/GIF desde el editor. */
@@ -261,7 +264,7 @@ export function planMotionExportDimensions(
 
 /**
  * Resuelve la duración en milisegundos de una lámina dentro del clip final.
- * Si hay `autoAdvanceSeconds` explícito, lo respeta acotado a `0.5..15 s` y garantiza
+ * Si hay `autoAdvanceSeconds` explícito, lo respeta acotado a `0.5..30 s` y garantiza
  * completar al menos las entradas de una sola vez (`entranceEndMs + 300 ms`) para no cortar gráficas a medias.
  */
 export function resolveSlideDurationMs(
@@ -309,7 +312,7 @@ export function planMotionExportTimeline(
     : docs;
   const summaries = effectiveDocs.map((doc) => summarizeDocumentMotion(doc));
   const hasAnyMotion = summaries.some((summary) => summary.totalDurationMs > 0);
-  if (effectiveDocs.length === 1 && !hasAnyMotion) {
+  if (effectiveDocs.length === 1 && !hasAnyMotion && !options.allowStaticSingle) {
     throw Error("Agrega al menos una animación en alguna capa antes de exportar video o GIF.");
   }
 
@@ -389,6 +392,7 @@ export function planMotionExportTimeline(
       durationMs: slideDurationMs,
       transition: effectiveTransition,
       animatedLayers: summary.animatedLayers,
+      ...(summary.animatedGroups ? { animatedGroups: summary.animatedGroups } : {}),
     });
     accumulatedMs += slideDurationMs;
   }

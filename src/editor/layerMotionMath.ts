@@ -287,6 +287,8 @@ export function evaluateEntrancePose(
 /**
  * Aplica in-place el desplazamiento ambiental continuo (`idle`) tras terminar la entrada,
  * respetando la amortiguación al entrar (`ramp`) y al salir (`exitDamping`).
+ * Acepta opcionalmente `nudgeCycleDur` ya armonizado para que `idle: "nudge"` cierre en fase
+ * cuando `doc.motion.loop` está activo.
  */
 export function applyIdlePose(
   pose: { opacityFactor: number; offsetY: number; scale: number; rotationOffset: number },
@@ -296,6 +298,7 @@ export function applyIdlePose(
   spinCycleDur: number,
   ramp: number,
   exitDamping: number,
+  nudgeCycleDur?: number,
 ): void {
   if (idle === "none" || idleElapsed <= 0) return;
 
@@ -308,7 +311,7 @@ export function applyIdlePose(
 
   if (idle === "nudge") {
     // Guiño periódico de atención: actúa en el primer 25 % de cada ciclo y descansa el 75 % restante.
-    const nudgeCycle = Math.max(1, motionAmplitudes.nudgeCycleMs * (idleCycleDur / 3080));
+    const nudgeCycle = Math.max(1, nudgeCycleDur ?? motionAmplitudes.nudgeCycleMs * (idleCycleDur / 3080));
     const phase = (idleElapsed % nudgeCycle) / nudgeCycle;
     if (phase < 0.25) {
       const localT = phase / 0.25;

@@ -44,10 +44,17 @@ export type SmartBgOptions = {
   config?: SmartBgRuntimeConfig;
 };
 
+type PendingWorkerJob = {
+  reject: (error: unknown) => void;
+  cleanup: () => void;
+};
+
 let runtimeOverride: SmartBgRuntimeConfig | undefined;
 let workerInstance: Worker | null = null;
 let workerUnavailable = false;
 let nextRequestId = 1;
+// Registra cada solicitud activa en el Worker para no dejar promesas colgadas si el Worker se reinicia o falla.
+const pendingWorkerJobs = new Map<number, PendingWorkerJob>();
 
 /** Permite configurar rutas locales de modelos/WASM para el MCP o pruebas automatizadas. */
 export function configureSmartBgRuntime(config: SmartBgRuntimeConfig | undefined): void {
@@ -66,16 +73,34 @@ function effectiveRuntimeConfig(explicit?: SmartBgRuntimeConfig): SmartBgRuntime
   };
 }
 
-/** Verifica si el error corresponde a una cancelación solicitada por la persona. */
-export function isSmartBgAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
+/**
+ * Verifica si el error (o la señal activa) corresponde a una cancelación solicitada por la persona.
+ * Acepta tanto `DOMException("AbortError")` como cualquier `Error` con `name === "AbortError"` o una
+ * señal `AbortSignal` ya abortada con una razón personalizada.
+ */
+export function isSmartBgAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (error instanceof DOMException && error.name === "AbortError") return true;
+  return error instanceof Error && error.name === "AbortError";
 }
 
-/** Detiene y descarta el Web Worker actual (se usa si se cancela en medio de una inferencia pesada). */
-function terminateWorker(): void {
-  if (!workerInstance) return;
-  workerInstance.terminate();
-  workerInstance = null;
+/**
+ * Detiene y descarta el Web Worker actual. Si quedaban trabajos pendientes registrados, los rechaza
+ * de forma controlada con `reason` para evitar promesas colgadas.
+ */
+function terminateWorker(reason?: Error): void {
+  if (workerInstance) {
+    workerInstance.terminate();
+    workerInstance = null;
+  }
+  if (!pendingWorkerJobs.size) return;
+  const jobs = [...pendingWorkerJobs.values()];
+  pendingWorkerJobs.clear();
+  const error = reason ?? new DOMException("Recorte cancelado.", "AbortError");
+  for (const job of jobs) {
+    job.cleanup();
+    job.reject(error);
+  }
 }
 
 /** Obtiene o crea el Web Worker dedicado para ejecutar ONNX sin congelar la pantalla. */
@@ -117,6 +142,7 @@ function runViaWorker(params: {
     let sawActivity = false;
 
     const cleanup = () => {
+      pendingWorkerJobs.delete(id);
       worker.removeEventListener("message", onMessage);
       worker.removeEventListener("error", onError);
       params.signal?.removeEventListener("abort", onAbort);
@@ -128,8 +154,8 @@ function runViaWorker(params: {
       cleanup();
       const cancelMsg: SmartBgWorkerRequest = { type: "cancel", id };
       worker.postMessage(cancelMsg);
-      // Si la inferencia WASM ya estaba bloqueada en el Worker, terminarlo detiene el CPU de inmediato.
-      terminateWorker();
+      // Solo termina el Worker de golpe cuando no quedan otras solicitudes activas en paralelo.
+      if (pendingWorkerJobs.size === 0) terminateWorker();
       reject(new DOMException("Recorte cancelado.", "AbortError"));
     };
 
@@ -164,20 +190,30 @@ function runViaWorker(params: {
       if (settled) return;
       settled = true;
       cleanup();
-      terminateWorker();
+      const failure = Error(event.message || "Error inesperado en el proceso de recorte con IA.");
+      terminateWorker(failure);
       if (!sawActivity) {
         // Si el Worker ni siquiera pudo cargar (por ejemplo en un entorno restringido), cae al hilo actual.
         workerUnavailable = true;
         void runSmartBgRuntime(params).then(resolve, reject);
         return;
       }
-      reject(Error(event.message || "Error inesperado en el proceso de recorte con IA."));
+      reject(failure);
     };
 
     if (params.signal?.aborted) {
       onAbort();
       return;
     }
+
+    pendingWorkerJobs.set(id, {
+      reject: (error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      },
+      cleanup,
+    });
 
     worker.addEventListener("message", onMessage);
     worker.addEventListener("error", onError);
@@ -272,7 +308,7 @@ export async function segmentForegroundRgba(
     const primaryProviders: readonly SmartBgProvider[] = plan.profileId === "high" ? ["webgpu"] : plan.providers;
     return await execute(plan.model, primaryProviders);
   } catch (error) {
-    if (isSmartBgAbortError(error)) throw error;
+    if (isSmartBgAbortError(error, options.signal)) throw error;
     if (plan.fallbackProfileId) {
       return await execute(smartBgModels[plan.fallbackProfileId], ["wasm"]);
     }

@@ -1,5 +1,6 @@
-import { effectiveLayerSpeed, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
+import { effectiveLayerSpeed, resolveDocumentFeel, resolveDocumentSpeed, type DocumentMotion } from "./documentMotion";
 import { groupMotionDelayMs, groupStaggerStepMs, isActiveGroupMotion, type GroupMotion } from "./groupMotion";
+import { motionFeelProfile } from "./layerMotionMath";
 import { resolveEmphasisWindowMs } from "./motionEmphasis";
 import {
   acceptsCamera,
@@ -88,7 +89,9 @@ export function buildMotionTimelineTracks(
     const oneShotDur = Math.max(entranceDur, dataDur, countDur, textDur);
     const oneShotEnd = oneShotDur > 0 ? delayMs + oneShotDur : 0;
     const emphasisWin = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEnd, motion.speed, doc.motion);
-    const entranceEndMs = Math.min(totalMs, Math.round(Math.max(delayMs + oneShotDur, emphasisWin?.endMs ?? 0)));
+    // Si la capa solo tiene `emphasis` (sin entrada ni revelado), su barra inicia donde empieza el énfasis.
+    const effectiveDelayMs = oneShotDur === 0 && emphasisWin ? Math.min(totalMs, Math.round(emphasisWin.startMs)) : delayMs;
+    const entranceEndMs = Math.min(totalMs, Math.round(Math.max(effectiveDelayMs + oneShotDur, emphasisWin?.endMs ?? 0)));
 
     let exitStartMs: number | null = null;
     let exitEndMs: number | null = null;
@@ -119,7 +122,7 @@ export function buildMotionTimelineTracks(
       name: layer.name,
       step,
       locked: Boolean(layer.locked),
-      delayMs,
+      delayMs: effectiveDelayMs,
       entranceEndMs,
       exitStartMs,
       exitEndMs,
@@ -198,7 +201,8 @@ export function stepFromTimelineDrag(
   }
   const safeDuration = Math.max(1, totalDurationMs);
   const deltaMs = (deltaPx / trackWidthPx) * safeDuration;
-  const stepMs = motionTiming.staggerMs / resolveDocumentSpeed(docMotion);
+  const feelScale = motionFeelProfile(resolveDocumentFeel(docMotion)).staggerScale;
+  const stepMs = (motionTiming.staggerMs * feelScale) / resolveDocumentSpeed(docMotion);
   const nextStep = Math.round(initialStep + deltaMs / Math.max(1, stepMs));
   return Math.max(motionStepLimits.min, Math.min(motionStepLimits.max, nextStep));
 }

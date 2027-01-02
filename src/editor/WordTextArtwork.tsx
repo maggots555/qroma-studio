@@ -159,6 +159,7 @@ export function WordTextArtwork({
           highlight={highlight}
           clip={!layout.fits}
           revealProgress={highlightSweepProgress}
+          pillStateFor={effectiveReveal !== "none" ? decorationStateFor : undefined}
         />
       )}
       {wordPills.length > 0 && (
@@ -174,13 +175,15 @@ export function WordTextArtwork({
               context.rect(0, 0, item.width, item.height);
               context.clip();
             }
+            // Compone la opacidad heredada del grupo (fade/exit/layer.opacity) con la aparición de cada pastilla.
+            const baseAlpha = (context._context as CanvasRenderingContext2D).globalAlpha ?? 1;
             for (let idx = 0; idx < wordPills.length; idx += 1) {
               const pill = wordPills[idx]!;
               const state = decorationStateFor(pill.lineIndex, idx, wordPills.length);
               if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
               const drawnW = pill.width * state.frac;
               context.save();
-              context.setAttr("globalAlpha", state.alpha);
+              context.setAttr("globalAlpha", baseAlpha * state.alpha);
               context.beginPath();
               context.setAttr("fillStyle", pill.color);
               context.roundRect(pill.x, pill.y + state.offsetY, drawnW, pill.height, Math.min(pill.radius, drawnW / 2));
@@ -205,14 +208,15 @@ export function WordTextArtwork({
               context.rect(0, 0, item.width, item.height);
               context.clip();
             }
-            // Konva compone opacity={0.46} con la opacidad del grupo padre (fade/exit/layer.opacity).
+            // Konva compone opacity={0.46} con la opacidad del grupo padre; multiplicamos para no sobrescribirla.
+            const baseAlpha = (context._context as CanvasRenderingContext2D).globalAlpha ?? 1;
             context.setAttr("lineCap", "round");
             for (let idx = 0; idx < markerUnderlines.length; idx += 1) {
               const seg = markerUnderlines[idx]!;
               const state = decorationStateFor(seg.lineIndex, idx, markerUnderlines.length);
               if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
               context.save();
-              context.setAttr("globalAlpha", state.alpha);
+              context.setAttr("globalAlpha", baseAlpha * state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
@@ -397,6 +401,8 @@ export function WordTextArtwork({
               context.rect(0, 0, item.width, item.height);
               context.clip();
             }
+            // Preserva la opacidad compuesta del grupo (fade/exit/layer.opacity) al modular subrayados y tachados.
+            const baseAlpha = (context._context as CanvasRenderingContext2D).globalAlpha ?? 1;
             context.setAttr("lineCap", "round");
             context.setAttr("lineJoin", "round");
             for (let idx = 0; idx < frontUnderlines.length; idx += 1) {
@@ -404,7 +410,7 @@ export function WordTextArtwork({
               const state = decorationStateFor(seg.lineIndex, idx, frontUnderlines.length);
               if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
               context.save();
-              context.setAttr("globalAlpha", state.alpha);
+              context.setAttr("globalAlpha", baseAlpha * state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);
@@ -428,7 +434,7 @@ export function WordTextArtwork({
               const state = decorationStateFor(seg.lineIndex, idx, strikeSegments.length);
               if (state.frac <= 0.005 || state.alpha <= 0.005) continue;
               context.save();
-              context.setAttr("globalAlpha", state.alpha);
+              context.setAttr("globalAlpha", baseAlpha * state.alpha);
               context.beginPath();
               context.setAttr("strokeStyle", seg.color);
               context.setAttr("lineWidth", seg.thickness);

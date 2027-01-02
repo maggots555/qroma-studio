@@ -30,7 +30,7 @@ export async function encodeAiDesign(source: TemplateDocument, signal?: AbortSig
   return btoa(binary);
 }
 
-/** Describe las capas del documento abierto (incluyendo animaciones activas) para el contexto del modelo BYOK. */
+/** Describe las capas y grupos del documento abierto (incluyendo animaciones activas) para el contexto del modelo BYOK. */
 export function describeCanvas(doc: TemplateDocument) {
   // El documento admite hasta 200 capas; enviamos solo los datos útiles para diseñar sin saturar tokens.
   const layers = doc.layers.map(({ id, name, kind, text, style, visible, x, y, width, height, color, ink, font, fontSize, bold, motion }) => ({
@@ -38,7 +38,21 @@ export function describeCanvas(doc: TemplateDocument) {
     x, y, width, height, color, ink, font, fontSize, bold,
     ...(motion ? { motion } : {}),
   }));
-  return { name: doc.name, ...(doc.motion ? { motion: doc.motion } : {}), layers };
+  const nameById = new Map(doc.layers.map(({ id, name }) => [id, name]));
+  const groups = doc.groups?.length
+    ? doc.groups.map(({ id, name, layerIds, motion }) => ({
+        id,
+        name,
+        layers: layerIds.map((memberId) => nameById.get(memberId) ?? memberId),
+        ...(motion ? { motion } : {}),
+      }))
+    : undefined;
+  return {
+    name: doc.name,
+    ...(doc.motion ? { motion: doc.motion } : {}),
+    layers,
+    ...(groups ? { groups } : {}),
+  };
 }
 
 /** Recupera un archivo .qroma guardado en base64 y prepara sus recursos para abrirlo en el editor. */

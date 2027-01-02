@@ -26,6 +26,8 @@ export type AgentToolResult = {
   output: unknown;
   /** Miniatura PNG en base64 (sin prefijo data:) para que el modelo revise visualmente el anuncio. */
   previewBase64?: string;
+  /** Imágenes PNG adicionales (por ejemplo, storyboard de animación `vistaAnimacion`) en base64 sin prefijo. */
+  extraPreviews?: Array<{ label: string; base64: string }>;
 };
 
 /** Turno neutral dentro del bucle de herramientas entre el usuario, el modelo y el motor local. */
@@ -149,12 +151,12 @@ export function buildGeminiRequest(
         },
       });
       if (result.previewBase64) {
-        parts.push({
-          text: `Vista previa PNG generada por ${result.name}. Revisa contraste, alineación y recortes antes de entregar.`,
-        });
-        parts.push({
-          inlineData: { mimeType: "image/png", data: result.previewBase64 },
-        });
+        parts.push({ text: `Vista previa PNG generada por ${result.name}. Revisa contraste, alineación y recortes antes de entregar.` });
+        parts.push({ inlineData: { mimeType: "image/png", data: result.previewBase64 } });
+      }
+      for (const extra of result.extraPreviews ?? []) {
+        parts.push({ text: extra.label });
+        parts.push({ inlineData: { mimeType: "image/png", data: extra.base64 } });
       }
     }
     pushGeminiContent(contents, "user", parts);
@@ -228,6 +230,7 @@ export function buildOpenAiRequest(
         content: JSON.stringify(result.output),
       });
       if (result.previewBase64) previews.push({ name: result.name, data: result.previewBase64 });
+      for (const extra of result.extraPreviews ?? []) previews.push({ name: extra.label, data: extra.base64 });
     }
     // Las APIs OpenAI-compatible reciben imágenes en un mensaje user posterior al bloque tool.
     if (previews.length) {
@@ -452,7 +455,7 @@ export async function requestProviderStep(
   const headers: Record<string, string> = settings.apiKey
     ? { Authorization: `Bearer ${settings.apiKey}` }
     : {};
-  const hasPreviewImages = turns.some((turn) => turn.role === "tool" && turn.results.some((item) => Boolean(item.previewBase64)));
+  const hasPreviewImages = turns.some((turn) => turn.role === "tool" && turn.results.some((item) => Boolean(item.previewBase64 || item.extraPreviews?.length)));
   const first = buildOpenAiRequest(settings, systemPrompt, turns, tools, { stream: true, includeImages: true });
   const attempt = await postOpenAiStep(first.url, headers, first.body, signal, onProgress);
   if (attempt.result) return attempt.result;

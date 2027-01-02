@@ -92,7 +92,11 @@ export function BlurredGroup({
     const textOrEffectPad = item.kind === "text" || item.kind === "badge" || item.style === "connector"
       ? Math.max(24, Math.ceil(extrudePad + (item.design?.textOutlineWidth ?? 0) + 18))
       : 0;
-    const totalOffset = Math.max(offset, shadowPad, textOrEffectPad);
+    // Un conector tipo corchete o anclado puede sobresalir por `bracketOffset` o puntas; amplía el margen del caché.
+    const connectorExtraPad = item.style === "connector"
+      ? Math.min(440, Math.ceil(Math.abs(item.connector?.bracketOffset ?? 0) + (item.connector?.thickness ?? 4) * 6 + 48))
+      : 0;
+    const totalOffset = Math.max(offset, shadowPad, textOrEffectPad, connectorExtraPad);
     node.filters([`blur(${blur}px)`]);
     node.cache({
       x: 0,

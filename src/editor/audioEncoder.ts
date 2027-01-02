@@ -42,6 +42,8 @@ export type EncodedAudioTrack = {
   channels: number;
   /** Retraso inicial en muestras a 48 kHz usado por Opus (`preSkip` en `dOps`/`OpusHead`). */
   preSkip: number;
+  /** Tasa de bits objetivo en bps (ej. 96_000, 128_000 o 160_000) para metadatos `esds` en MP4. */
+  bitrate?: number;
   /** Configuración cruda del decodificador (`AudioSpecificConfig` en AAC u `OpusHead` en Opus). */
   decoderConfig?: Uint8Array;
   chunks: EncodedAudioChunkItem[];
@@ -49,6 +51,11 @@ export type EncodedAudioTrack = {
 
 const AUDIO_BITRATE = 128_000;
 const DEFAULT_OPUS_PRE_SKIP = 312;
+
+/** Cede el hilo principal brevemente para mantener viva la interfaz y el botón de cancelación. */
+function yieldAudioLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 /** Comprueba si el navegador actual expone la API WebCodecs de audio (`AudioEncoder` y `AudioData`). */
 export function hasWebCodecsAudioSupport(): boolean {
@@ -179,10 +186,18 @@ export async function encodeAudioTrack(
     const frameSize = resolved.frameSize;
     const channels = pcm.numberOfChannels;
     const planarBlock = new Float32Array(frameSize * channels);
+    let blockIndex = 0;
 
     for (let offset = 0; offset < pcm.totalFrames; offset += frameSize) {
       if (signal?.aborted) throw Error("Exportación cancelada.");
       if (encoderError) throw encoderError;
+
+      // Control de backpressure: evita saturar la cola interna de WebCodecs en videos de 3–5 min.
+      while (encoder.encodeQueueSize > 8) {
+        await yieldAudioLoop();
+        if (signal?.aborted) throw Error("Exportación cancelada.");
+        if (encoderError) throw encoderError;
+      }
 
       const count = Math.min(frameSize, pcm.totalFrames - offset);
       // Evita emitir un bloque extra casi vacío al final que alargue la pista de audio más allá del último cuadro de video.
@@ -207,10 +222,16 @@ export async function encodeAudioTrack(
       } finally {
         audioData.close();
       }
+      blockIndex += 1;
+      // Cede periódicamente al event loop para que el botón «Cancelar exportación» responda sin demora.
+      if (blockIndex % 64 === 0) {
+        await yieldAudioLoop();
+      }
     }
 
     if (signal?.aborted) throw Error("Exportación cancelada.");
     await encoder.flush();
+    if (signal?.aborted) throw Error("Exportación cancelada.");
     if (encoderError) throw encoderError;
   } finally {
     if (encoder.state !== "closed") encoder.close();
@@ -225,6 +246,7 @@ export async function encodeAudioTrack(
     sampleRate: pcm.sampleRate,
     channels: pcm.numberOfChannels,
     preSkip: resolved.codec === "opus" ? parseOpusPreSkip(decoderConfig) : 0,
+    bitrate,
     decoderConfig,
     chunks,
   };

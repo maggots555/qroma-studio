@@ -184,7 +184,7 @@ export function estimateSlideReadingPace(
  * la cantidad de texto o gráficas visibles y devuelve un aviso informativo `MOTION_HOLD_TIGHT`.
  */
 export function readingHoldWarning(
-  doc: Pick<TemplateDocument, "layers" | "motion" | "series"> & { width?: number },
+  doc: Pick<TemplateDocument, "layers" | "groups" | "motion" | "series"> & { width?: number },
 ): {
   code: "MOTION_HOLD_TIGHT";
   severity: "info";
@@ -193,7 +193,7 @@ export function readingHoldWarning(
   message: string;
 } | undefined {
   const summary = summarizeDocumentMotion(doc);
-  if (summary.animatedLayers === 0) return undefined;
+  if (summary.animatedLayers === 0 && (summary.animatedGroups ?? 0) === 0) return undefined;
 
   const pace = estimateSlideReadingPace(doc);
   if (pace.visibleWords < 18 && pace.dataLayers === 0) return undefined;

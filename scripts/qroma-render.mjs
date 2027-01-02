@@ -1,48 +1,39 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
-import { maxArchiveBytes } from "../src/editor/assetLimits.ts";
 import { resolveDeckQuality, resolvePptxImageFormat, resolvePptxTransition } from "../src/editor/deckSourcePlan.ts";
 import { resolveMotionVideoQuality } from "../src/editor/motionVideoQuality.ts";
 import { formatAggregatedSeriesErrors, formatSeriesSlideError } from "../src/editor/recipeErrorContext.ts";
 import { validateCatalogArgsFast } from "./qroma-catalog-args.mjs";
 import { inPhase, requestSignal } from "./qroma-diagnostics.mjs";
 import { buildMotionAudioSource, pickMotionAudioOptions, resolveMotionAudioInput } from "./qroma-local-audio.mjs";
-import { readBoundedLocalFile } from "./qroma-local-file.mjs";
-import { configureSmartBgPage, serveSmartBgRoute } from "./qroma-onnx-cache.mjs";
-import { createDefaultOutputSubdir, obsoleteSlideFilenames, outputFolderPrefix } from "./qroma-output-dir.mjs";
+import { configureSmartBgPage } from "./qroma-onnx-cache.mjs";
+import {
+  freshOutputDirectory, outputFolderPrefix, prepareOutputDirectory,
+  removeObsoleteSlideFiles, resolveExistingDirectory, stageRenderedPair,
+} from "./qroma-output-dir.mjs";
+import {
+  createRendererRouteHandler, readArchiveFile, rendererArchivePath,
+  rendererOrigin, rendererRevisionPath,
+} from "./qroma-render-routes.mjs";
 import { buildSeriesArchiveUrlMap, collectSeriesArchivePaths, resolveSlideArchiveUrl } from "./qroma-series-archives.mjs";
 import { sourceFingerprint } from "./qroma-source-stamp.mjs";
 
 export { localFileChangedDuringRead as archiveChangedDuringRead } from "./qroma-local-file.mjs";
+export { freshOutputDirectory, readArchiveFile, resolveExistingDirectory };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 // Si cambia el código del editor o algún recurso incluido, el servidor MCP descarta el bundle anterior y recompila.
 const watchedSourceDirs = [join(root, "src/editor"), join(root, "public/assets")];
-const origin = "https://qroma.local";
-const archivePath = "/origen.qroma";
-const revisionPath = "/revision.qroma";
+const origin = rendererOrigin;
+const archivePath = rendererArchivePath;
+const revisionPath = rendererRevisionPath;
 let bundle;
 let bundleStamp;
-
-/** Lee únicamente el archivo local indicado y toma una copia acotada de sus bytes. */
-export async function readArchiveFile(value) {
-  if (typeof value !== "string" || extname(value).toLowerCase() !== ".qroma") {
-    throw Error("Indica la ruta local de un archivo .qroma.");
-  }
-  const path = resolve(value);
-  const bytes = await readBoundedLocalFile(path, maxArchiveBytes, {
-    notFile: "La ruta .qroma debe apuntar a un archivo.",
-    tooLarge: "El archivo .qroma supera los 80 MB.",
-    changed: "El archivo .qroma cambió durante la lectura. Vuelve a abrirlo.",
-  });
-  return { path, bytes };
-}
 
 /** Obtiene el paquete indicado como base de la receta, cuando la receta parte de un archivo. */
 function archiveForRecipe(input) {
@@ -128,31 +119,16 @@ export async function withRenderer(action, { archive, revision, images = [], arc
     const page = await inPhase("preparar página de Qroma", async () => {
       const page = await browser.newPage({ serviceWorkers: "block" });
       await configureSmartBgPage(page, origin);
-      await page.route("**/*", async (route) => {
-        const { origin: source, pathname } = new URL(route.request().url());
-        // Solo se sirven los paquetes, las imágenes de esta llamada y la biblioteca local.
-        if (source !== origin || route.request().method() !== "GET") return route.abort();
-        if (pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><meta charset=utf-8>" });
-        if (await serveSmartBgRoute(pathname, route, signal)) return;
-        const packageFile = pathname === archivePath ? archive : pathname === revisionPath ? revision : undefined;
-        if (packageFile) return route.fulfill({ contentType: "application/zip", body: packageFile.bytes });
-        const extraArchivePath = localArchivePaths.get(pathname);
-        if (extraArchivePath) {
-          // Lee un solo .qroma bajo demanda para evitar acumular todos los ZIP en RAM al armar presentaciones largas.
-          const loaded = await readArchiveFile(extraArchivePath);
-          return route.fulfill({ contentType: "application/zip", body: loaded.bytes });
-        }
-        const image = localImages.get(pathname);
-        if (image) return route.fulfill({ contentType: image.contentType, body: image.bytes });
-        if (pathname === "/audio-local" && audio) return route.fulfill({ contentType: audio.contentType, body: audio.bytes });
-        const file = files.get(pathname);
-        if (typeof file === "string") return route.fulfill({ contentType: "text/javascript", body: file });
-        // El renderizador solo lee los recursos instalados en assets y en estas dos carpetas conocidas.
-        if (/^\/assets\/(?:fonts\/|coleccion\/)?[a-z0-9_-]+\.(?:woff2|svg|webp|png|jpg|jpeg)$/i.test(pathname)) {
-          return route.fulfill({ path: join(root, "public", pathname) });
-        }
-        return route.abort();
-      });
+      await page.route("**/*", createRendererRouteHandler({
+        root,
+        files,
+        archive,
+        revision,
+        localArchivePaths,
+        localImages,
+        audio,
+        signal,
+      }));
       await page.goto(origin);
       return page;
     });
@@ -250,81 +226,6 @@ export async function readMeasurement(
       (await import(entry)).measureComposition(input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette, includeMotionStoryboard),
     { entry, input, archiveUrl, includePreview, imageSources, compact, warningsOnly, noPalette, includeMotionStoryboard },
   ), { archive: opened, images });
-}
-
-/** Comprueba que la ruta exista y sea una carpeta accesible, devolviendo su ruta absoluta. */
-export async function resolveExistingDirectory(directoryPath) {
-  const parent = resolve(directoryPath);
-  let info;
-  try {
-    info = await stat(parent);
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
-      throw Error("No existe la carpeta de salida.");
-    }
-    throw error;
-  }
-  if (!info.isDirectory()) throw Error("El directorio de salida debe ser una carpeta.");
-  return parent;
-}
-
-/** Comprueba que la carpeta exista antes de crear dentro la subcarpeta exclusiva de esta exportación. */
-export async function freshOutputDirectory(output, prefix = "qroma-arte-") {
-  // Sin directorio explícito guarda en Descargas (con respaldo seguro en tmpdir si no es escribible).
-  if (output === undefined) return createDefaultOutputSubdir(prefix);
-  return mkdtemp(join(await resolveExistingDirectory(output), prefix));
-}
-
-/**
- * Resuelve la carpeta donde se guardarán los archivos: crea una subcarpeta exclusiva nueva por defecto,
- * o reutiliza la carpeta existente cuando `update` es `true` (sin borrarla jamás si ocurre un error).
- */
-async function prepareOutputDirectory(output, prefix, update) {
-  if (!update) {
-    return { directory: await freshOutputDirectory(output, prefix), owned: true };
-  }
-  if (typeof output !== "string" || !output.trim()) {
-    throw Error("Usa actualizar junto con directorio para indicar la carpeta existente.");
-  }
-  return { directory: await resolveExistingDirectory(output), owned: false };
-}
-
-/**
- * Escribe un par PNG + `.qroma` desde base64. Si `atomic` es true, escribe primero en archivos temporales
- * dentro del mismo directorio para que ningún error a mitad de una actualización corrompa archivos existentes.
- */
-async function stageRenderedPair(directory, baseName, qromaBase64, imageBase64, atomic, tempToken, tempFiles, imageExtension = "png") {
-  const qromaPath = join(directory, `${baseName}.qroma`);
-  const imagePath = join(directory, `${baseName}.${imageExtension}`);
-  const qromaBytes = Buffer.from(qromaBase64, "base64");
-  const imageBytes = Buffer.from(imageBase64, "base64");
-  if (!atomic) {
-    await Promise.all([writeFile(qromaPath, qromaBytes), writeFile(imagePath, imageBytes)]);
-    return { qromaPath, imagePath, pendingRenames: [] };
-  }
-  const qromaTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.qroma`);
-  const imageTmp = join(directory, `.qroma-tmp-${tempToken}-${baseName}.${imageExtension}`);
-  tempFiles.push(qromaTmp, imageTmp);
-  await Promise.all([writeFile(qromaTmp, qromaBytes), writeFile(imageTmp, imageBytes)]);
-  return {
-    qromaPath,
-    imagePath,
-    pendingRenames: [
-      { from: qromaTmp, to: qromaPath },
-      { from: imageTmp, to: imagePath },
-    ],
-  };
-}
-
-/**
- * Retira pares antiguos (`.png` + `.qroma`) del mismo número de lámina cuando su nombre cambió al actualizar
- * una carpeta existente, sin tocar nunca archivos sueltos que no correspondan a una lámina previa de Qroma.
- */
-async function removeObsoleteSlideFiles(directory, updatedSlides) {
-  const entries = await readdir(directory);
-  const targets = updatedSlides.map(({ index, qroma }) => ({ index, slug: basename(qroma, ".qroma") }));
-  const stale = obsoleteSlideFilenames(entries, targets);
-  await Promise.all(stale.map((entry) => rm(join(directory, entry), { force: true })));
 }
 
 /**

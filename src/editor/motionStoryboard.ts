@@ -33,7 +33,14 @@ async function captureSlideRowFrames(
 } | null> {
   const summary = summarizeDocumentMotion(doc);
   const effectiveDurationMs = resolveSlideDurationMs(summary, doc.series?.autoAdvanceSeconds);
-  const samples = planMotionStoryboardTimes({ ...summary, totalDurationMs: effectiveDurationMs });
+  // Si `autoAdvanceSeconds` extiende la duración, ese tiempo extra pertenece a la pausa `holdMs`,
+  // no a una salida `exit` inexistente.
+  const extraHoldMs = Math.max(0, effectiveDurationMs - summary.totalDurationMs);
+  const samples = planMotionStoryboardTimes({
+    ...summary,
+    holdMs: summary.holdMs + extraHoldMs,
+    totalDurationMs: effectiveDurationMs,
+  });
   if (!samples.length) return null;
 
   const scale = Math.min(1, maxCellSide / Math.max(doc.width, doc.height));

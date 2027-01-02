@@ -20,8 +20,8 @@ import type { SeriesPreviewTimeline } from "./seriesPreviewPlan";
  * en el diálogo de Vista previa coincide con el archivo final.
  */
 
-/** Frecuencia de muestreo estándar usada por el sintetizador de vista previa y exportación. */
-const previewSampleRate = 44100;
+/** Frecuencia de muestreo estándar (48 kHz) alineada con la exportación MP4/WebM. */
+const previewSampleRate = 48000;
 
 /** Crea un buffer PCM estéreo silencioso con la duración exacta en milisegundos de la serie. */
 function createSilentPreviewPcm(durationMs: number): PreparedAudioPcm {
@@ -74,12 +74,12 @@ export function buildSeriesPreviewAudioPcm(
     return null;
   }
 
-  // Genera la música ambiental cuando se eligió un ambiente, o un lienzo silencioso si solo hay micro-SFX.
+  // Genera la música ambiental con el mismo volumen y desvanecidos que la exportación MP4/WebM.
   const basePcm = options.audioPreset
     ? synthesizeAmbientAudioPcm(options.audioPreset, timeline.totalDurationMs, {
-      volume: 0.72,
-      fadeInSeconds: 0.35,
-      fadeOutSeconds: 1.2,
+      volume: 0.78,
+      fadeInSeconds: 0.4,
+      fadeOutSeconds: 1.4,
     })
     : createSilentPreviewPcm(timeline.totalDurationMs);
 

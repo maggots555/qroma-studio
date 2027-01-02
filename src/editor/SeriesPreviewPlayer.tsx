@@ -46,7 +46,8 @@ function formatSeconds(ms: number): string {
 /**
  * Reproductor continuo de series completas dentro del diálogo de Vista previa.
  * Monta un único escenario Konva por lámina activa y compone en vivo las transiciones
- * (`fade`, `push`, `wipe`) sobre un lienzo 2D usando exactamente el mismo motor que la exportación.
+ * (`fade`, `push`, `wipe`, `slideUp`, `slideDown`, `zoom`, `zoomOut`, `fadeBlack`) sobre
+ * un lienzo 2D usando exactamente el mismo motor que la exportación.
  */
 export function SeriesPreviewPlayer({
   slides,
@@ -139,8 +140,10 @@ export function SeriesPreviewPlayer({
     const paintFrame = (handle: OpenAnimatedSceneHandle, pos: typeof position) => {
       const ctx = targetCanvas.getContext("2d");
       if (!ctx) return;
+      const posSegment = timeline.segments[pos.slideIndex];
+      const globalTimeMs = posSegment ? posSegment.startMs + pos.slideTimeMs : pos.slideTimeMs;
       const seriesProgress = timeline.totalDurationMs > 0
-        ? Math.max(0, Math.min(1, playback.timeMs / timeline.totalDurationMs))
+        ? Math.max(0, Math.min(1, globalTimeMs / timeline.totalDurationMs))
         : undefined;
       const raw = handle.renderAt(pos.slideTimeMs, pos.slideDurationMs, seriesProgress);
       const prevSnap = pos.transition ? prevSnapshotsRef.current.get(pos.slideIndex - 1) : undefined;
@@ -259,7 +262,8 @@ export function SeriesPreviewPlayer({
     const el = audioElRef.current;
     if (!el) return;
     const targetSec = Math.max(0, playback.timeMs / 1000);
-    if (Math.abs(el.currentTime - targetSec) > 0.25) {
+    // Umbral ajustado (100 ms) para mantener sincronizados micro-SFX cortos tras cargas de lámina.
+    if (Math.abs(el.currentTime - targetSec) > 0.1) {
       el.currentTime = targetSec;
     }
     if (isPlaying && !loadingSlide) {

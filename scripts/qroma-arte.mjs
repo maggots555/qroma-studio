@@ -11,7 +11,7 @@ import {
   inspectQromaFile, readCatalog, readMeasurement, readSeriesMeasurement, writeComposition,
 } from "./qroma-render.mjs";
 
-const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--avance-automatico 0.5-30] [--velocidad 0.5-2] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--orden auto|serie|archivo|explicito]";
+const help = "Uso: pnpm -s qroma:arte catalogo [id-plantilla] | catalogo --recurso <id> [--vista] | catalogo --recursos id,id [--vista] | catalogo --parte <seccion> [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | catalogo --partes fotos,formas,fuentes [--categoria <familia>] [--buscar <texto>] [--limite <n>] [--operaciones op1,op2] [--grupos g1,g2] [--compacto] | abrir <archivo.qroma> | medir <receta-o-serie.json> [--imagen id=ruta] [--vista] [--vista-animacion] [--compacto] [--solo-avisos] [--sin-paleta] [--laminas 2,4] | medir --imagen id=ruta [--imagen id2=ruta2] [--vista] | componer <receta-o-serie.json> [directorio-de-salida] [--imagen id=ruta] [--laminas 2,4] [--formato pdf|pptx|ambos] [--formato-imagen png|jpeg|webp] [--animacion mp4|webm|gif] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--actualizar] | presentar <carpeta-o-archivos.qroma...> --formato pdf|pptx|ambos|mp4|webm|gif [--titulo <nombre>] [--salida <carpeta>] [--calidad 60-100] [--imagen-pptx jpeg|png] [--transicion none|fade|push|wipe|slideUp|slideDown|zoom|zoomOut|fadeBlack] [--fps 6-60] [--lado-maximo 240-1920] [--calidad-video ligera|estandar|alta] [--por-lamina] [--avance-automatico 0.5-30] [--velocidad 0.5-2] [--audio <archivo>] [--audio-preset editorial|tecnologia|calma|dinamico|romantico|curioso|rewind] [--sfx none|sutil|pop] [--volumen-audio 0-1] [--inicio-audio <seg>] [--entrada-audio 0-10] [--desvanecido-audio 0-10] [--sin-bucle-audio] [--orden auto|serie|archivo|explicito]";
 
 /**
  * Traduce las banderas de audio del CLI a las claves canónicas compartidas con el MCP y el motor.
@@ -166,17 +166,35 @@ function readArgs(args) {
   return { positional, options };
 }
 
-/** Imprime el JSON. Si hay miniatura, la guarda en un temporal y deja la ruta en lugar del base64. */
+/**
+ * Imprime el JSON resultante. Si trae miniatura (`preview`) o storyboard de animación (`motionStoryboard`),
+ * guarda los PNG en una carpeta temporal y entrega sus rutas (`vista` / `vistaAnimacion`) en lugar de base64.
+ */
 async function printResult(data) {
-  if (!data || typeof data !== "object" || typeof data.preview !== "string") {
+  if (!data || typeof data !== "object") {
+    console.log(JSON.stringify(data, null, 2));
+    return;
+  }
+  const hasPreview = typeof data.preview === "string";
+  const hasStoryboard = typeof data.motionStoryboard === "string";
+  if (!hasPreview && !hasStoryboard) {
     console.log(JSON.stringify(data, null, 2));
     return;
   }
   const dir = await mkdtemp(join(tmpdir(), "qroma-vista-"));
-  const vista = join(dir, "vista.png");
-  await writeFile(vista, Buffer.from(data.preview, "base64"));
-  const { preview, ...rest } = data;
-  console.log(JSON.stringify({ ...rest, vista }, null, 2));
+  const { preview, motionStoryboard, ...rest } = data;
+  const extra = {};
+  if (hasPreview) {
+    const vista = join(dir, "vista.png");
+    await writeFile(vista, Buffer.from(preview, "base64"));
+    extra.vista = vista;
+  }
+  if (hasStoryboard) {
+    const vistaAnimacion = join(dir, "storyboard.png");
+    await writeFile(vistaAnimacion, Buffer.from(motionStoryboard, "base64"));
+    extra.vistaAnimacion = vistaAnimacion;
+  }
+  console.log(JSON.stringify({ ...rest, ...extra }, null, 2));
 }
 
 /** Lee las opciones de la consola y entrega el resultado como JSON para que otro programa pueda usarlo. */
@@ -188,13 +206,13 @@ async function main(argv) {
   }
   const { positional, options } = readArgs(rest);
   if ((options.parte || options.partes || options.recursos || options.categoria || options.buscar || options.limite !== undefined || options.operaciones || options.grupos) && command !== "catalogo") throw Error(help);
-  if ((options.soloAvisos || options.sinPaleta) && command !== "medir") throw Error(help);
+  if ((options.soloAvisos || options.sinPaleta || options.vistaAnimacion) && command !== "medir") throw Error(help);
   if (options.actualizar && command !== "componer") throw Error(help);
   if (options.laminas && command !== "medir" && command !== "componer") throw Error(help);
   if (options.formato && command !== "componer" && command !== "presentar") throw Error(help);
   if (options.formatoImagen && command !== "componer") throw Error(help);
   if (options.animacion && command !== "componer") throw Error(help);
-  if ((options.fps !== undefined || options.ladoMaximo !== undefined || options.calidadVideo !== undefined) && command !== "componer" && command !== "presentar") throw Error(help);
+  if ((options.fps !== undefined || options.ladoMaximo !== undefined || options.calidadVideo !== undefined || options.porLamina) && command !== "componer" && command !== "presentar") throw Error(help);
   const audioOptions = cliAudioOptions(options);
   if (hasMotionAudioOptions(audioOptions) && command !== "componer" && command !== "presentar") throw Error(help);
   if ((options.calidad !== undefined || options.imagenPptx || options.transicion) && command !== "componer" && command !== "presentar") throw Error(help);
@@ -218,7 +236,7 @@ async function main(argv) {
   } else if (command === "abrir" && positional.length === 1 && !options.vista && !options.recurso && !options.recursos) {
     console.log(JSON.stringify(await inspectQromaFile(positional[0]), null, 2));
   } else if (command === "medir" && positional.length === 0 && options.imagenes.length > 0 && !options.recurso) {
-    if (options.compacto || options.soloAvisos || options.sinPaleta || options.laminas) throw Error(help);
+    if (options.compacto || options.soloAvisos || options.sinPaleta || options.laminas || options.vistaAnimacion) throw Error(help);
     const images = await readLocalImages(parseCliImageEntries(options.imagenes));
     await printResult(await inspectLocalImages(images, { includePreview: options.vista }));
   } else if (command === "medir" && positional.length === 1 && !options.recurso) {
@@ -242,6 +260,7 @@ async function main(argv) {
     const { data: recipe, isSeries } = await readRecipeFile(positional[0]);
     if (options.laminas && !isSeries) throw Error("Usa --laminas solo con un archivo de serie.");
     if (options.formato && !isSeries) throw Error("Usa --formato solo con un archivo de serie.");
+    if (options.porLamina && !isSeries) throw Error("Usa --por-lamina solo con un archivo de serie.");
     if (options.formato === "mp4" || options.formato === "webm" || options.formato === "gif") {
       throw Error("En componer usa --animacion mp4|webm|gif en lugar de --formato.");
     }
@@ -251,8 +270,8 @@ async function main(argv) {
     if (options.transicion && !options.formato && !(options.animacion && isSeries)) {
       throw Error("Usa --transicion junto con --formato o --animacion en una serie.");
     }
-    if ((options.fps !== undefined || options.ladoMaximo !== undefined) && !options.animacion) {
-      throw Error("Usa --fps y --lado-maximo junto con --animacion.");
+    if ((options.fps !== undefined || options.ladoMaximo !== undefined || options.porLamina) && !options.animacion) {
+      throw Error("Usa --fps, --lado-maximo y --por-lamina junto con --animacion.");
     }
     if (options.calidadVideo !== undefined && options.animacion !== "mp4" && options.animacion !== "webm") {
       throw Error("Usa --calidad-video solo junto con --animacion mp4 o webm.");
@@ -261,7 +280,7 @@ async function main(argv) {
       throw Error("Usa --velocidad solo con presentar --formato mp4|webm|gif (en recetas fija motion.speed).");
     }
     if (hasMotionAudioOptions(audioOptions) && options.animacion !== "mp4" && options.animacion !== "webm") {
-      throw Error("Usa --audio, --audio-preset, --volumen-audio, --inicio-audio, --entrada-audio, --desvanecido-audio y --sin-bucle-audio solo junto con --animacion mp4 o webm.");
+      throw Error("Usa --audio, --audio-preset, --sfx, --volumen-audio, --inicio-audio, --entrada-audio, --desvanecido-audio y --sin-bucle-audio solo junto con --animacion mp4 o webm.");
     }
     const imageUsesQuality = options.formatoImagen === "jpeg" || options.formatoImagen === "webp";
     if (options.calidad !== undefined && !options.formato && !imageUsesQuality) {

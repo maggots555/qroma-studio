@@ -55,6 +55,8 @@ export type MotionExportOptions = {
   speedMultiplier?: number;
   /** Pista de audio opcional (MP3, WAV, M4A, OGG o WebM) solo para MP4 y WebM. */
   audio?: MotionAudioInput;
+  /** Permite renderizar una lámina estática aislada (usado por `perSlide` en series mixtas). */
+  allowStaticSingle?: boolean;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, stage: string) => void;
 };
@@ -82,7 +84,7 @@ function drawScaledFrame(
 async function renderPlannedFrames(
   docs: readonly TemplateDocument[],
   frames: readonly MotionTimelineFrame[],
-  totalDurationMs: number,
+  _totalDurationMs: number,
   targetW: number,
   targetH: number,
   onFrame: (
@@ -131,8 +133,9 @@ async function renderPlannedFrames(
           if (options.signal?.aborted) {
             throw Error("Exportación cancelada.");
           }
+          // Alcanza exactamente 1.0 en el último cuadro de la serie para coincidir con SeriesPreviewPlayer.
           const seriesProgress = docs.length > 1
-            ? (frame.timestampUs / 1000) / Math.max(1, totalDurationMs)
+            ? (frames.length > 1 ? frame.frameIndex / (frames.length - 1) : 1)
             : undefined;
           const rawCanvas = renderAt(frame.slideTimeMs, frame.slideDurationMs, seriesProgress);
           if (frame.transition && hasPrevSnapshot && prevEndCanvas && incomingCanvas && incomingCtx) {
@@ -163,7 +166,7 @@ async function renderPlannedFrames(
         initialTimeMs: batch[0]?.slideTimeMs,
         initialDurationMs: batch[0]?.slideDurationMs,
         initialSeriesProgress: docs.length > 1 && batch[0]
-          ? (batch[0].timestampUs / 1000) / Math.max(1, totalDurationMs)
+          ? (frames.length > 1 ? batch[0].frameIndex / (frames.length - 1) : 1)
           : undefined,
       },
     );
@@ -189,6 +192,7 @@ export async function renderMotionExport(
     transition: options.transition,
     autoAdvanceSeconds: options.autoAdvanceSeconds,
     slideOverrides: options.slideOverrides,
+    allowStaticSingle: options.allowStaticSingle,
   });
   const baseName = options.title ?? effectiveDocs[0].series?.name ?? effectiveDocs[0].name;
   const fileName = motionExportFileName(baseName, options.format);
@@ -224,18 +228,18 @@ export async function renderMotionExport(
     };
   }
 
+  const exactVideoDurationMs = Math.round((plan.frames.length / plan.fps) * 1000);
   // Prepara y codifica la pista de audio (música, archivo local y/o micro-SFX) con la duración exacta del video.
   let audioTrack: EncodedAudioTrack | undefined;
   const hasEffectiveAudio = Boolean(
     options.audio && (options.audio.preset || options.audio.data || (options.audio.sfx && options.audio.sfx !== "none")),
   );
   if (hasEffectiveAudio && options.audio) {
-    const exactVideoDurationMs = Math.round((plan.frames.length / plan.fps) * 1000);
     const sfxEvents = options.audio.sfx && options.audio.sfx !== "none"
       ? collectMotionSfxEvents(effectiveDocs, plan)
       : [];
     options.onProgress?.(0, plan.frames.length, "Preparando pista de audio");
-    const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs, sfxEvents);
+    const pcm = await prepareAudioTrackPcm(options.audio, exactVideoDurationMs, sfxEvents, options.signal);
     if (options.signal?.aborted) throw Error("Exportación cancelada.");
     options.onProgress?.(0, plan.frames.length, "Codificando audio");
     audioTrack = await encodeAudioTrack(pcm, options.format, options.signal, recommendedAudioBitrate(options.videoQuality));
@@ -280,7 +284,7 @@ export async function renderMotionExport(
     width: plan.width,
     height: plan.height,
     fps: plan.fps,
-    durationMs: plan.totalDurationMs,
+    durationMs: exactVideoDurationMs,
     totalFrames: plan.frames.length,
     videoQuality: options.videoQuality,
     audioTrack,
@@ -374,7 +378,7 @@ async function fetchMotionAudioSource(source?: MotionAudioSource): Promise<Motio
  */
 export async function renderSeriesMotionBase64(
   docs: readonly TemplateDocument[],
-  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "videoQuality" | "transition" | "autoAdvanceSeconds" | "speedMultiplier"> & {
+  options: Pick<MotionExportOptions, "format" | "title" | "fps" | "maxDimension" | "videoQuality" | "transition" | "autoAdvanceSeconds" | "speedMultiplier" | "allowStaticSingle"> & {
     audioSource?: MotionAudioSource;
   },
 ): Promise<{

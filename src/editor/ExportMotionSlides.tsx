@@ -10,7 +10,7 @@ export type MotionExportScope = "single" | "series";
 
 /**
  * Controles de alcance, transición global, pausa y reordenamiento de láminas para exportar
- * una serie completa como video WebM o GIF desde `ExportMotionDialog.tsx`.
+ * una serie completa como video MP4, WebM o GIF desde `ExportMotionDialog.tsx`.
  */
 export function ExportMotionSlides({
   scope,
@@ -142,7 +142,7 @@ export function ExportMotionSlides({
                 aria-label="Pausa por lámina en segundos"
                 disabled={busy}
                 min={pptxAutoAdvanceLimits.min}
-                max={15}
+                max={30}
                 step="0.5"
                 placeholder="Automático"
                 value={autoAdvanceInput}
@@ -156,9 +156,11 @@ export function ExportMotionSlides({
               const summary = summarizeDocumentMotion(slide);
               const badge = summary.animatedLayers > 0
                 ? `${summary.animatedLayers} anim.`
-                : summary.totalDurationMs > 0
-                  ? "Fondo vivo"
-                  : "Estática";
+                : (summary.animatedGroups ?? 0) > 0
+                  ? `${summary.animatedGroups} grp.`
+                  : summary.totalDurationMs > 0
+                    ? "Fondo vivo"
+                    : "Estática";
               return (
                 <div key={slide.id} className="export-motion-slide-item" role="listitem">
                   <label className="export-motion-slide-check">
@@ -180,7 +182,7 @@ export function ExportMotionSlides({
                     disabled={busy}
                     value={slideOverrides[slide.id]}
                     seriesTiming={slide.series}
-                    maxSeconds={15}
+                    maxSeconds={30}
                     placeholder="Automático"
                     onChange={(next) => onSlideOverrideChange(slide.id, next)}
                   />

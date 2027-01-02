@@ -281,11 +281,8 @@ export function evaluateLayerMotion(
   }
 
   // Calcula con antelación el cierre de la entrada y la ventana de énfasis puntual para coordinarlos con `exit`.
-  const oneShotEnd = delayMs + Math.max(
-    entranceDur,
-    hasReveal || hasCountUp ? dataRevealDur : 0,
-    hasTextReveal ? textRevealDur : 0,
-  );
+  const oneShotDur = Math.max(entranceDur, hasReveal || hasCountUp ? dataRevealDur : 0, hasTextReveal ? textRevealDur : 0);
+  const oneShotEnd = oneShotDur > 0 ? delayMs + oneShotDur : 0;
   const emphasisWindow = resolveEmphasisWindowMs(motion.emphasis, motion.emphasisStep, oneShotEnd, motion.speed, docMotion);
   const activeOneShotEnd = Math.max(oneShotEnd, emphasisWindow?.endMs ?? 0);
 
@@ -321,6 +318,7 @@ export function evaluateLayerMotion(
           harmonicCycleMs(spinCycleDur, loopSpan, loopEnabled),
           ramp,
           1 - easedExit,
+          harmonicCycleMs(motionAmplitudes.nudgeCycleMs / layerRate, loopSpan, loopEnabled),
         );
       }
     }
@@ -449,16 +447,16 @@ export function summarizeDocumentMotion(
   }
 
   const groupTag = animatedGroups > 0 ? { animatedGroups } : {};
+  const ambientMode = doc.motion?.ambientBackground;
+  const ambientBase = ambientMode === "flow"
+    ? ambientBackgroundTiming.flowCycleMs
+    : ambientMode === "drift"
+      ? ambientBackgroundTiming.driftCycleMs
+      : ambientBackgroundTiming.breatheCycleMs;
+  const ambientCycleMs = hasAmbientBg ? ambientBase / speed : 0;
   const loopable = (hasIdle || hasAmbientBg) && !hasOneShot && !hasCamera;
   // Si solo hay movimiento ambiental `idle` o fondo vivo, se usa un ciclo completo para cerrar sin brinco.
   if (loopable) {
-    const ambientMode = doc.motion?.ambientBackground;
-    const ambientBase = ambientMode === "flow"
-      ? ambientBackgroundTiming.flowCycleMs
-      : ambientMode === "drift"
-        ? ambientBackgroundTiming.driftCycleMs
-        : ambientBackgroundTiming.breatheCycleMs;
-    const ambientCycleMs = hasAmbientBg ? ambientBase / speed : 0;
     const baseCycle = Math.max(maxIdleCycleMs, ambientCycleMs) || motionTiming.idleCycleMs / speed;
     const cycleMs = Math.min(motionTiming.maxDurationMs, Math.max(500, Math.round(baseCycle)));
     return {
@@ -478,8 +476,9 @@ export function summarizeDocumentMotion(
   const roundedExitMs = Math.round(maxExitMs);
   const rawTotal = roundedEntranceEndMs + requestedHoldMs + roundedExitMs;
   const minClipMs = doc.motion?.holdSeconds !== undefined ? 500 : motionTiming.minDurationMs;
-  const seamlessRequested = resolveDocumentLoop(doc.motion) && (hasIdle || hasAmbientBg);
-  const dominantCycleMs = Math.max(maxIdleCycleMs, hasAmbientBg ? ambientBackgroundTiming.breatheCycleMs / speed : 0);
+  // Si hay animación de salida (`exit`), el último cuadro debe alcanzar `totalDurationMs` para cerrar en opacidad 0.
+  const seamlessRequested = resolveDocumentLoop(doc.motion) && (hasIdle || hasAmbientBg) && roundedExitMs === 0;
+  const dominantCycleMs = Math.max(maxIdleCycleMs, ambientCycleMs);
   const totalDurationMs = seamlessRequested
     ? resolveSeamlessLoopDurationMs(rawTotal, dominantCycleMs, minClipMs, motionTiming.maxDurationMs)
     : Math.min(motionTiming.maxDurationMs, Math.max(minClipMs, rawTotal));

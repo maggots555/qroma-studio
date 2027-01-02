@@ -11,7 +11,7 @@ Trabaja desde la raíz de Qroma (`package.json` y `src/editor/`). Usa el catálo
 
 - **MCP estándar (Codex, Antigravity, etc.)**: `qroma_catalogo`, `qroma_abrir`, `qroma_medir`, `qroma_componer`, `qroma_presentar` y `qroma_comparar`.
 - **OpenCode**: mismos argumentos bajo `tools.qroma.<herramienta>` (ej. `tools.qroma.qroma_catalogo`).
-- **Consola (CLI)**: `node scripts/qroma-arte.mjs <catalogo|abrir|medir|componer> ...` (requiere dependencias y Chromium; si falta Chromium, usa `pnpm exec playwright install chromium` o define `QROMA_CHROMIUM`).
+- **Consola (CLI)**: `node scripts/qroma-arte.mjs <catalogo|abrir|medir|componer|presentar> ...` (requiere dependencias y Chromium; si falta Chromium, usa `pnpm exec playwright install chromium` o define `QROMA_CHROMIUM`).
 
 ---
 

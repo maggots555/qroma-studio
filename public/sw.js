@@ -7,6 +7,11 @@
  */
 
 const CACHE_VERSION = "qroma-studio-v3";
+/**
+ * Prefijos de cachés independientes gestionadas por módulos del editor (como los modelos ONNX
+ * de 44–88 MB descargados para recorte de fondo por IA) que NO deben borrarse al subir `CACHE_VERSION`.
+ */
+const PRESERVED_CACHE_PREFIXES = ["qroma-smart-bg-"];
 
 /**
  * Devuelve la URL absoluta dentro del alcance actual del Service Worker.
@@ -49,7 +54,11 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_VERSION)
+            .filter(
+              (key) =>
+                key !== CACHE_VERSION &&
+                !PRESERVED_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix)),
+            )
             .map((key) => caches.delete(key)),
         ),
       ),
@@ -74,6 +83,8 @@ function isCacheableAsset(url) {
     rel.startsWith("assets/") ||
     rel.startsWith("designs/") ||
     rel.startsWith("icons/") ||
+    // Binarios WASM y loaders JS de ONNX Runtime para que el recorte IA funcione también offline.
+    rel.startsWith("ort/") ||
     rel === "qroma.svg" ||
     rel === "manifest.webmanifest"
   );

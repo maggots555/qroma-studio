@@ -160,6 +160,7 @@ async function runVideoEncoder(params: {
     if (signal?.aborted) throw Error("Exportación cancelada.");
     onProgress?.(totalFrames, totalFrames, stageLabel);
     await encoder.flush();
+    if (signal?.aborted) throw Error("Exportación cancelada.");
     if (encoderError) throw encoderError;
   } finally {
     if (encoder.state !== "closed") encoder.close();

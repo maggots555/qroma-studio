@@ -263,7 +263,12 @@ function addLayer(doc: TemplateDocument, { kind, name, set, pivot }: Extract<Cha
 }
 
 /** Aplica un paso sobre la copia con las mismas capas y acciones de alineación que usa el editor. */
-async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: ReadonlySet<string> | undefined) {
+async function applyChange(
+  doc: TemplateDocument,
+  change: Change,
+  embeddedIds: ReadonlySet<string> | undefined,
+  options?: { signal?: AbortSignal; trackMasks?: Set<string> },
+) {
   const { layers } = doc;
   if (change.op === "group" || change.op === "group-motion" || change.op === "rename-group" || change.op === "ungroup" ||
       change.op === "transform-group" || change.op === "duplicate-group" || change.op === "insert-group") {
@@ -351,7 +356,7 @@ async function applyChange(doc: TemplateDocument, change: Change, embeddedIds: R
       layers.splice(change.index, 0, item);
       break;
     case "retouch":
-      await retouchLayerWithActions(item, change.actions, (assetId) => checkAsset(assetId, embeddedIds));
+      await retouchLayerWithActions(item, change.actions, (assetId) => checkAsset(assetId, embeddedIds), options);
       break;
     case "anchor": {
       const target = findLayer(layers, change.to);
@@ -380,6 +385,7 @@ export async function compose(
   archive?: AgentArchive,
   localImageIds?: ReadonlySet<string>,
   currentDoc?: TemplateDocument,
+  options?: { signal?: AbortSignal; trackMasks?: Set<string> },
 ) {
   let parsed: z.infer<typeof compositionSchema>;
   try {
@@ -425,7 +431,9 @@ export async function compose(
   ]);
   const deferredErrors: string[] = [];
   for (const [index, change] of changes.entries()) {
-    try { await applyChange(doc, change, imageIds); } catch (error) {
+    options?.signal?.throwIfAborted();
+    try { await applyChange(doc, change, imageIds, options); } catch (error) {
+      if (options?.signal?.aborted) throw error;
       const formatted = formatChangeError(index, change, error);
       // Acumula fallos de `style-word` (no alteran la estructura de capas) para reportar todos juntos en una sola pasada.
       if (change.op === "style-word") { deferredErrors.push(formatted); continue; }

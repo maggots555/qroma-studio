@@ -137,6 +137,7 @@ export async function encodePcmToAacWasm(
     sampleRate: pcm.sampleRate,
     channels: pcm.numberOfChannels,
     preSkip: 0,
+    bitrate: Math.round(bitrateKbps * 1000),
     decoderConfig: buildAacAudioSpecificConfig(pcm.sampleRate, pcm.numberOfChannels),
     chunks,
   };

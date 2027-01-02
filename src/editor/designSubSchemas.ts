@@ -12,7 +12,10 @@ import {
 import { chartLimits } from "./chartGeometry";
 import { cornerRadiusLimits } from "./cornerRadius";
 import { designLimits } from "./designs";
+import { motionSpeedLimits } from "./documentMotion";
 import { donutThicknessLimits } from "./donutChartGeometry";
+import { groupMotionEntrances, groupMotionIdles, groupMotionStaggers } from "./groupMotion";
+import { motionExits, motionStepLimits } from "./motionRules";
 import { pictogramDensityLimits, pictogramShapes } from "./pictogramChartGeometry";
 import { qrCornerLimits, qrDotStyles, qrLogoFits, qrLogoSafeMaxPercent, qrLogoShapes, qrLogoSizeLimits } from "./qrCodeGeometry";
 import { QR_MAX_BYTES, QR_MAX_BYTES_H } from "./qrVersionSpecs";
@@ -414,6 +417,15 @@ export function compactDesignSubSchemas() {
       labelMaxLength: chartLabelMaxLength,
       chartShowLegendOn: "donutChart | stackedBar | groupedBar | multiLine",
       cornerRadiusMaxPx: cornerRadiusLimits.max,
+    },
+    groupMotion: {
+      entrance: groupMotionEntrances.join(" | "),
+      stagger: groupMotionStaggers.join(" | "),
+      idle: groupMotionIdles.join(" | "),
+      exit: motionExits.join(" | "),
+      step: `int? (${motionStepLimits.min}..${motionStepLimits.max})`,
+      speed: `number? (${motionSpeedLimits.min}..${motionSpeedLimits.max})`,
+      note: "Sin drawStroke, marquee, emphasis, camera, dataReveal, countUp, textReveal ni progressSync; no incluir capa background.",
     },
     textHeightHint: "alto ≈ líneas × fontSize × leading × 1.08",
   };

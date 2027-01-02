@@ -1,5 +1,5 @@
 import type { PptxTransition } from "./deckSourcePlan";
-import { applyExportSpeedMultiplier, resolveDocumentSpeed } from "./documentMotion";
+import { applyExportSpeedMultiplier, resolveDocumentFeel, resolveDocumentSpeed } from "./documentMotion";
 import { resolveSlideDurationMs } from "./exportMotion";
 import { summarizeDocumentMotion } from "./layerMotion";
 import type { TemplateDocument } from "./model";
@@ -128,7 +128,7 @@ export function resolveSeriesPreviewAt(
   let transition: SlideTransitionSpec | undefined;
   if (segment.slideIndex > 0 && segment.transition !== "none" && segment.transitionDurationMs > 0 && slideTimeMs < segment.transitionDurationMs) {
     const progress = Math.max(0.001, Math.min(0.999, slideTimeMs / segment.transitionDurationMs));
-    transition = { kind: segment.transition, progress };
+    transition = { kind: segment.transition, progress, feel: resolveDocumentFeel(segment.doc.motion) };
   }
   return {
     slideIndex: segment.slideIndex,
